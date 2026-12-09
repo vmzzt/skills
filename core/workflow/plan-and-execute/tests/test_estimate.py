@@ -1,6 +1,8 @@
 """Tests of scripts/estimate.py and scripts/record_actual.py: quantiles from the reference class,
-Monte Carlo total under the sum of the P90s, critical path with N agents, dates in the work window,
-fallback and prior, backtest exit code, record of a delivery, usage errors exit 2. No network.
+Monte Carlo total under the sum of the P90s, critical path with N agents, the wave layer (clock hours,
+the only source of dates, waits per owner OK and clicked test, ALERTA under half of the similar
+waves, SPLIT of items that are not PR-size), the real case of 20 items in 6 waves, fallback and prior,
+backtest of both layers, record of a delivery, usage errors exit 2. No network.
 
 Run: python3 -I core/workflow/plan-and-execute/tests/test_estimate.py
 """
@@ -48,10 +50,45 @@ def history(d, n=20, cls="bugfix", risk="R1", hours=None, waits=0.0):
     return p
 
 
+ITEM_COLS = ["id", "class", "risk", "depends_on", "factors", "title", "wave", "owner_ok", "clicked_test",
+             "modules", "size"]
+WAVE_COLS = ["id", "closed", "waves", "items", "agents", "clock_h", "owner_oks", "clicked_tests",
+             "human_wait_h", "test_wait_h", "agent_h", "clock"]
+
+
 def items(d, rows):
     p = os.path.join(d, "items.csv")
-    write_csv(p, ["id", "class", "risk", "depends_on", "factors", "title"], rows)
+    write_csv(p, ITEM_COLS, rows)
     return p
+
+
+def waves(d, rows, name="waves.csv"):
+    p = os.path.join(d, name)
+    write_csv(p, WAVE_COLS, rows)
+    return p
+
+
+def feature_waves(d, clocks=(8.0, 9.0, 10.0, 9.5, 8.5), items_per_wave=3, agents=2, clock="wall", **extra):
+    rows = [dict({"id": f"W{i}", "closed": f"2026-02-{i + 1:02d}", "waves": "1", "items": str(items_per_wave),
+                  "agents": str(agents), "clock_h": str(c), "owner_oks": "0", "clicked_tests": "1",
+                  "clock": clock}, **extra) for i, c in enumerate(clocks)]
+    return waves(d, rows)
+
+
+def real_case_items(d):
+    """The shape of the first real use: 20 PR-size items in 6 waves of a distributed architecture,
+    chained wave after wave, 4 owner OKs and one clicked test per wave."""
+    sizes = [3, 4, 3, 3, 4, 3]
+    rows, prev_last = [], None
+    for w, n in enumerate(sizes, start=1):
+        for j in range(n):
+            iid = f"w{w}{chr(97 + j)}"
+            dep = prev_last if j == 0 else f"w{w}{chr(96 + j)}"
+            rows.append({"id": iid, "class": "bugfix", "risk": "R1", "depends_on": dep or "",
+                         "wave": f"W{w}", "owner_ok": "1" if (j == 0 and w in (1, 2, 4, 5)) else "0",
+                         "clicked_test": "1" if j == n - 1 else "0", "title": f"slice {j + 1} of wave {w}"})
+        prev_last = rows[-1]["id"]
+    return items(d, rows)
 
 
 def read_rows(path):
@@ -121,11 +158,89 @@ class Estimate(unittest.TestCase):
         agent = total(out, "agent hours")
         self.assertAlmostEqual(path[0], agent[0], delta=0.01)
 
-    def test_waits_go_to_clock_only(self):
-        h = history(self.d, waits=5.0)
+    def test_real_case_20_items_6_waves_dates_from_the_wave_layer(self):
+        # PR layer: about 0.6 agent hours per PR; wave layer: feature waves of about 9 clock hours
+        h = history(self.d, hours=[0.4 + (i % 5) * 0.1 for i in range(30)], n=30)
+        w = feature_waves(self.d)
+        it = real_case_items(self.d)
+        rc, out, err = run(EST, it, "--history", h, "--wave-history", w, "--agents", "3",
+                           "--start", "2026-12-10T09:00", "--time-zone", "America/Sao_Paulo",
+                           "--profile", os.path.join(self.d, "none.md"))
+        self.assertEqual(rc, 0, err)
+        self.assertIn("PR layer (agent hours", out)
+        self.assertIn("Wave layer (clock hours", out)
+        agent = total(out, "agent hours")
+        path = total(out, "clock hours on the wave path")
+        self.assertLess(agent[0], 16)
+        # 6 waves of about 9 h in one lane, plus 4 OKs of 7 h: far above the agent hours
+        self.assertGreater(path[0], 6 * 9 * 0.8 + 4 * 7 * 0.9)
+        self.assertIn("ALERTA: agent hours of the PR layer", out)
+        self.assertNotIn("ALERTA: wave path", out)
+        self.assertIn("7.0 h per owner OK, default (no wait measured", out)
+        self.assertIn("2.0 h per clicked test, default", out)
+        m = re.search(r"Projected dates \(America/Sao_Paulo, wave layer, window all hours\): P50 (\S+)", out)
+        self.assertTrue(m, out)
+        self.assertGreaterEqual(m.group(1), "2026-12-13")  # never the next day of the agent hours
+
+    def test_no_wave_history_no_date(self):
+        h = history(self.d)
         it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"}])
-        _, out, _ = run(EST, it, "--history", h, "--agents", "1")
-        self.assertGreater(total(out, "clock hours")[0], total(out, "critical path")[0] + 4)
+        rc, out, _ = run(EST, it, "--history", h, "--start", "2026-03-06T16:00",
+                         "--profile", os.path.join(self.d, "none.md"))
+        self.assertEqual(rc, 0)
+        self.assertNotIn("Projected dates", out)
+        self.assertIn("No clock hours and no date", out)
+        self.assertIn("ALERTA: no wave history", out)
+
+    def test_waits_default_flag_and_measured(self):
+        h = history(self.d)
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "wave": "X", "owner_ok": "2"}])
+        w = feature_waves(self.d, clocks=(5.0,) * 5)
+        _, base, _ = run(EST, it, "--history", h, "--wave-history", w)
+        self.assertAlmostEqual(total(base, "of which waits")[0], 14.0, delta=0.01)
+        _, flag, _ = run(EST, it, "--history", h, "--wave-history", w, "--wait-ok", "3")
+        self.assertAlmostEqual(total(flag, "of which waits")[0], 6.0, delta=0.01)
+        self.assertIn("estimates.wait_per_owner_ok_h (no wait measured", flag)
+        prof = os.path.join(self.d, "profile.md")
+        with open(prof, "w", encoding="utf-8") as f:
+            f.write("estimates:\n  wait_per_owner_ok_h: 1.5\n")
+        _, pro, _ = run(EST, it, "--history", h, "--wave-history", w, "--profile", prof)
+        self.assertAlmostEqual(total(pro, "of which waits")[0], 3.0, delta=0.01)
+        wm = feature_waves(self.d, clocks=(5.0,) * 5, owner_oks="1", human_wait_h="2")
+        _, meas, _ = run(EST, it, "--history", h, "--wave-history", wm, "--wait-ok", "9")
+        self.assertIn("measured in the wave history", meas)
+        # history had 1 OK per 3 items: 2 OKs on 1 item leave 2 - 1/3 OKs to add, at 2 h each
+        self.assertAlmostEqual(total(meas, "of which waits")[0], (2 - 1 / 3) * 2, delta=0.06)
+
+    def test_split_warnings(self):
+        h = history(self.d)
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R3"},
+                            {"id": "B", "class": "bugfix", "risk": "R1", "modules": "api;web"},
+                            {"id": "C", "class": "bugfix", "risk": "R1", "title": "onda 3 inteira"},
+                            {"id": "D", "class": "bugfix", "risk": "R1", "modules": "api"}])
+        _, out, _ = run(EST, it, "--history", h)
+        self.assertIn("SPLIT A: R3", out)
+        self.assertIn("SPLIT B: touches 2 modules", out)
+        self.assertIn("SPLIT C: is a wave, not a PR", out)
+        self.assertNotIn("SPLIT D", out)
+
+    def test_items_without_wave_are_their_own_wave(self):
+        h = history(self.d)
+        w = feature_waves(self.d)
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"},
+                            {"id": "B", "class": "bugfix", "risk": "R1", "wave": "Z"}])
+        _, out, _ = run(EST, it, "--history", h, "--wave-history", w)
+        self.assertIn("No wave given for 1 item(s) (A)", out)
+
+    def test_parallel_wave_lanes(self):
+        h = history(self.d)
+        w = feature_waves(self.d, clocks=(9.0,) * 5, agents=1)
+        rows = [{"id": f"I{i}", "class": "bugfix", "risk": "R1", "wave": f"V{i}"} for i in range(4)]
+        it = items(self.d, rows)
+        _, one, _ = run(EST, it, "--history", h, "--wave-history", w, "--agents", "1")
+        _, four, _ = run(EST, it, "--history", h, "--wave-history", w, "--agents", "4")
+        self.assertAlmostEqual(total(one, "clock hours on the wave path")[0], 12.0, delta=0.01)
+        self.assertAlmostEqual(total(four, "clock hours on the wave path")[0], 3.0, delta=0.01)
 
     def test_factor_pushes_up(self):
         h = history(self.d)
@@ -155,17 +270,23 @@ class Estimate(unittest.TestCase):
         self.assertAlmostEqual(p90, 8.0, delta=1.2)
 
     def test_dates_skip_hours_outside_the_window(self):
-        h = history(self.d, hours=[2.0] * 10)
-        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"},
-                            {"id": "B", "class": "bugfix", "risk": "R1", "depends_on": "A"},
-                            {"id": "C", "class": "bugfix", "risk": "R1", "depends_on": "B"},
-                            {"id": "D", "class": "bugfix", "risk": "R1", "depends_on": "C"},
-                            {"id": "E", "class": "bugfix", "risk": "R1", "depends_on": "D"}])
-        rc, out, err = run(EST, it, "--history", h, "--agents", "1", "--start", "2026-03-06T16:00",
-                           "--work-hours", "Mon-Fri 09:00-18:00", "--time-zone", "America/Sao_Paulo")
+        h = history(self.d, hours=[0.5] * 10)
+        # window clock: 2 clock hours per item, 5 items in one wave -> 10 h
+        w = feature_waves(self.d, clocks=(6.0,) * 5, clock="window", clicked_tests="0")
+        rows = [{"id": x, "class": "bugfix", "risk": "R1", "wave": "W"} for x in "ABCDE"]
+        it = items(self.d, rows)
+        rc, out, err = run(EST, it, "--history", h, "--wave-history", w, "--agents", "1",
+                           "--start", "2026-03-06T16:00", "--work-hours", "Mon-Fri 09:00-18:00",
+                           "--time-zone", "America/Sao_Paulo")
         self.assertEqual(rc, 0, err)
         # 10 h from Friday 16:00: 2 h on Friday, 8 h on Monday -> Monday 17:00
         self.assertIn("P50 2026-03-09 17:00", out)
+        ww = feature_waves(self.d, clocks=(6.0,) * 5, clicked_tests="0")
+        _, wall, _ = run(EST, it, "--history", h, "--wave-history", ww, "--agents", "1",
+                         "--start", "2026-03-06T16:00", "--work-hours", "Mon-Fri 09:00-18:00",
+                         "--time-zone", "America/Sao_Paulo")
+        self.assertIn("not applied: the wave history is wall clock", wall)
+        self.assertIn("P50 2026-03-07 02:00", wall)
 
     def test_same_seed_same_output(self):
         h = history(self.d)
@@ -184,6 +305,17 @@ class Estimate(unittest.TestCase):
         rc2, out2, _ = run(EST, "--backtest", "--history", h2)
         self.assertEqual(rc2, 1, out2)
 
+    def test_backtest_of_the_wave_layer(self):
+        varied = [1.0 + (i * 7 % 13) * 0.6 for i in range(40)]
+        h = history(self.d, n=40, hours=varied)
+        w = feature_waves(self.d, clocks=(8.0, 9.0, 10.0, 9.5, 8.5, 9.2), agent_h="3")
+        rc, out, _ = run(EST, "--backtest", "--history", h, "--wave-history", w)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("Wave layer backtest (leave one row out, 6 rows)", out)
+        self.assertIn("Active agent hours / wave clock: median 0.33", out)
+        _, none, _ = run(EST, "--backtest", "--history", h, "--profile", os.path.join(self.d, "x.md"))
+        self.assertIn("Wave layer backtest: no estimates.wave_history", none)
+
     def test_usage_errors_exit_2(self):
         h = history(self.d)
         self.assertEqual(run(EST, os.path.join(self.d, "missing.csv"), "--history", h)[0], 2)
@@ -198,6 +330,15 @@ class Estimate(unittest.TestCase):
         self.assertEqual(run(EST, unk, "--history", h)[0], 2)
         self.assertEqual(run(EST, "--backtest")[0], 2)
         self.assertEqual(run(EST, bad, "--history", h, "--work-hours", "whenever")[0], 2)
+        ok = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"}])
+        mixed = waves(self.d, [{"id": "W1", "items": "2", "clock_h": "4", "clock": "wall"},
+                               {"id": "W2", "items": "2", "clock_h": "4", "clock": "window"}], "mixed.csv")
+        rc, _, err = run(EST, ok, "--history", h, "--wave-history", mixed)
+        self.assertEqual(rc, 2)
+        self.assertIn("mixes wall and window", err)
+        self.assertEqual(run(EST, ok, "--history", h, "--wait-ok", "-1")[0], 2)
+        neg = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "owner_ok": "-1"}])
+        self.assertEqual(run(EST, neg, "--history", h)[0], 2)
 
     def test_classify_without_key_exits_2_and_never_calls_out(self):
         it = items(self.d, [{"id": "A", "title": "fix the login timeout"}])

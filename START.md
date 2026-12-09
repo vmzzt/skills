@@ -48,8 +48,9 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 
 Sizing only: when the request is to estimate or plan and not to deliver, do not open `deliver-task`. Run
 `task-intake` (brief approved), `impact-map` (consumers and what breaks), then `plan-and-execute` Step 2
-(reference class forecast with `estimate.py`: P50, P80 and P90 per item and on the total, agent hours
-apart from waits on people and on review, date from the critical path) and Step 3 (roadmap). The
+(reference class forecast with `estimate.py`: P50, P80 and P90 per item and on the total in agent
+hours, clock hours per wave with the waits, date from the wave layer, never from agent hours) and
+Step 3 (roadmap). The
 report is the item table, the total P50/P80/P90 and the waits on others; no code, no matrix file, no PR.
 If the owner then asks to build, hand the same brief and map to `deliver-task`.
 

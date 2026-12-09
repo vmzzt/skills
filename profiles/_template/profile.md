@@ -166,18 +166,21 @@ sizes:                     # overrides the deliver-task defaults when the house 
   L: "more than 1 day, 2 or more repos, or task returned from QA"
 
 estimates:
-  history: ""              # CSV of estimated vs real per delivery, OUTSIDE the repository (plan-and-execute references/estimation.md)
+  history: ""              # CSV of estimated vs real per PR (agent hours), OUTSIDE the repository (plan-and-execute references/estimation.md)
+  wave_history: ""         # CSV of clock hours per wave (first commit to merge and clicked test), OUTSIDE the repository; the only source of dates
+  wait_per_owner_ok_h: 7   # clock hours per owner OK when the wave history measured none (say it in the report)
+  wait_per_clicked_test_h: 2   # clock hours per clicked test when the wave history measured none
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
   per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
   quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
-  unit: agent_hours        # agent hours; clock hours and waits on people and on review are printed apart
+  unit: agent_hours        # agent hours size the work; the wave layer gives clock hours and dates
   step: 0.5                # rounding step of a task hour in the plan
 
 delivery:
   pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave
 
 output:
-  projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from agent hours and work_hours
+  projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from the wave layer (never from agent hours)
   time_zone: ""            # IANA zone of that line, for example "America/Sao_Paulo"
   work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"
 

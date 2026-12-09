@@ -131,6 +131,9 @@ status:
 
 estimates:
   history: "~/.local/share/agent-estimates/example.csv"
+  wave_history: "~/.local/share/agent-estimates/example-waves.csv"
+  wait_per_owner_ok_h: 7
+  wait_per_clicked_test_h: 2
   deviation_stop: 0.30
   per_conflict_min: 30
   quote: P80

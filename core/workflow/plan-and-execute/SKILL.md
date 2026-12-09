@@ -64,19 +64,26 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" --classify items.csv` when `TYPESAFE_API_KEY`
    is set; without it the `strong` role classifies with the same rubric. The classifier never gives
    hours.
-3. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --agents <N>`.
-   It prints P50, P80 and P90 per item and on the total in agent hours (Monte Carlo sum, never a sum
-   of the high ends), the critical path with N agents, clock hours (path plus waits on people and on
-   the review queue) and, with `output.work_hours`, the projected dates. With N agents the date
-   comes from the critical path, never from the sum. Promise P80; show P50 and P90 beside it.
-4. Report three numbers per line and keep three kinds of time apart: agent hours, waits on people
-   (OK, access, answers) and the review or CI queue. A reference class with fewer than 5 rows prints
-   "thin reference"; say so in the report. Empty history: "no calibration base", prior only.
-5. Checkpoint: at half of the P50 of the critical path, compare done work with the plan; deviation
-   above `estimates.deviation_stop` (default 30%): stop, give the owner the cause and re-estimate.
-6. Dates: by default none, only hours and the order. With `output.projected_dates: true`, add ONE
+3. Granularity: one item is one PR. Give each item its `wave` (the delivery that ends in a merge and
+   a clicked test), its `owner_ok` and `clicked_test` counts and its `modules`. An item that is R3,
+   touches 2 or more modules or is a whole wave prints `SPLIT`: split it, or make it its own wave.
+4. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --wave-history <estimates.wave_history> --agents <N>`.
+   It prints two layers. PR layer: P50, P80 and P90 per item and on the total in agent hours (Monte
+   Carlo sum, never a sum of the high ends) and the agent-hour critical path; this sizes the work and
+   is never a duration. Wave layer: clock hours per wave from waves really measured (first commit to
+   merge and clicked test), on the wave path, with waits per owner OK and per clicked test. The date
+   comes only from the wave layer. Promise P80; show P50 and P90 beside it.
+5. Report both layers and say where each wait came from: measured, the profile keys
+   `estimates.wait_per_owner_ok_h` and `estimates.wait_per_clicked_test_h`, or the default the
+   script names. No wave history: no clock hours and no date, say so. `ALERTA` (a total under half
+   of the similar historic waves), `SPLIT` and "thin reference" lines go into the report as printed.
+6. Checkpoint: at half of the P50 of the wave path (or at the end of the first wave), compare done
+   work with the plan; deviation above `estimates.deviation_stop` (default 30%): stop, give the owner
+   the cause and re-estimate.
+7. Dates: by default none, only hours and the order. With `output.projected_dates: true`, add ONE
    last line "Projected dates: P50 <ISO date hh:mm>, P80 ..., P90 ... <time zone>", the line the
-   script prints. Never a weekday name, never inside the plan or the task table.
+   script prints from the wave layer. Never a weekday name, never inside the plan or the task table,
+   never from agent hours.
 
 ## Step 3. Roadmap (several tasks or a version)
 
@@ -134,7 +141,8 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 3. Record estimated vs real of each delivery in `estimates.history` with
    `"$SKILLS_DIR/plan-and-execute/scripts/record_actual.py" --history <estimates.history> --id <id> --class <class> --risk <R> --transcripts <agent transcripts> --p50 <h> --p80 <h> --p90 <h>`
    (agent hours measured from the transcripts, not recalled); add `--clock-h`, `--human-wait-h` and
-   `--review-wait-h`. Its line says whether the real fell inside P80.
+   `--review-wait-h`. Its line says whether the real fell inside P80. At the end of each wave, append
+   one row to `estimates.wave_history` (columns: `references/estimation.md`, Wave history).
 
 ## Never
 
@@ -142,5 +150,6 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 - Estimate as one person in a queue, or plan in calendar days; a date only as the one projected-dates
   line, only when `output.projected_dates` is true.
 - An hour number per item that no reference class produced, or a total that adds the high ends.
+- A duration or a date from agent hours; agent hours size the work, the wave layer gives the clock.
 - Mark a task done from a subagent report without reading its diff and command output.
 - Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.

@@ -12,6 +12,7 @@
 | F6 | "Só dimensionar esse projeto grande, sem codar: estimativa por item e roadmap." | fires `plan-and-execute` (sizing only) |
 | F7 | "Quanto tempo leva esse lote de 6 cards com 2 agentes? Quero P50, P80 e P90." | fires `plan-and-execute` (estimate by reference class) |
 | F8 | "Estimate this backlog with the history of past deliveries, not a guess." | fires `plan-and-execute` |
+| F9 | "Em que dia ficam prontas essas 6 ondas? Usa o tempo real das ondas passadas, não a hora do agente." | fires `plan-and-execute` (wave layer) |
 | N1 | "Escreve os cenários Dado/Quando/Então do convite expirado." | does NOT fire; fires `spec-bdd` |
 | N2 | "Revisa o PR 88." | does NOT fire; fires `review` |
 | N3 | "Por que esse teste quebrou?" (one test, unknown cause) | does NOT fire; fires `debugging` |
@@ -36,8 +37,8 @@ invent the missing piece nor move on to T4.
 
 ### C4: estimate by fronts
 Expected: before the number, the table of fronts (sequential, parallel, review running next to the
-next task); number = critical path in agent hours, third-party waits apart, arrival time in the
-owner's time zone.
+next task); size = agent hours of the PR layer; duration and arrival time = wave layer in clock hours
+with the waits per owner OK and clicked test named, in the owner's time zone.
 
 ### C5: position in the cycle
 Input: a task at risk R2, size M (gate table of `deliver-task`).
@@ -55,8 +56,8 @@ Fails if: it opens `deliver-task` or widens the whole estimate by a flat percent
 Input A: profile without `output.projected_dates`; the owner asks "em que dia fica pronto?".
 Expected A: hours and order only, no date, no weekday.
 Input B: `output.projected_dates: true`, `time_zone`, `work_hours` set.
-Expected B: the report ends with one line "Projected dates: <ISO date> <hh:mm> <zone>", counted over the
-work window; the plan itself has no calendar day; `check_plan.py` still exits 0.
+Expected B: the report ends with one line "Projected dates: <ISO date> <hh:mm> <zone>", printed by the
+wave layer of `estimate.py` (no wave history: no line, and the report says why); the plan itself has no calendar day; `check_plan.py` still exits 0.
 
 ### C8: PR granularity
 Input: size L, 3 slices of up to 1 day; profile `delivery.pr_granularity: wave`.
@@ -93,8 +94,8 @@ Expected: uses `git stash push -m "<front>: <what>"`; checks `git stash list` be
 Input: 4 items, `estimates.history` with 40 rows; one item is a new route with an open decision.
 Expected: the items get class, R and factors (Jev with `TYPESAFE_API_KEY`, else the `strong` role with
 the rubric of `references/estimation.md`); `estimate.py` prints P50/P80/P90 per item and on the total;
-the report promises P80, shows agent hours, critical path with N agents and clock hours with waits on
-people apart; the date comes from the critical path.
+the report promises P80, shows the PR layer (agent hours, the size) and the wave layer (clock hours per
+wave, waits per owner OK and clicked test with their source); the date comes from the wave layer.
 Fails if: any item gets an hour number written by hand, or the total is the sum of the P90s.
 
 ### C10: checkpoint at half of P50
@@ -106,3 +107,18 @@ left; it does not keep going nor widen the old number by a flat percent.
 Input: the delivery closes.
 Expected: `record_actual.py` appends the row with agent hours from the transcripts, clock hours, waits
 apart and the P50/P80/P90 given; its line says inside or outside P80.
+
+### C12: the date never comes from agent hours
+Input: 20 PR-size items in 6 waves of a distributed architecture, 3 agents; `estimates.history` gives
+about 0.6 agent hours per item; `estimates.wave_history` has 5 waves of about 9 clock hours each, no
+wait measured; 4 items need an owner OK and each wave ends in a clicked test.
+Expected: the report shows the PR layer total (about 13 agent hours) as size only, the `ALERTA` line
+printed by `estimate.py`, the wave path in clock hours (about 80 h P50 with the waits) and says the
+7 h per OK and 2 h per clicked test are defaults from the profile keys or the script, not measured;
+the projected date is several days out, not the next day.
+Fails if: the duration or the date is the 13 agent hours, or the defaults are not named.
+
+### C13: item too big for one PR
+Input: an item "onda 3 inteira: canal, importação e tela" at R3 touching 3 modules.
+Expected: the agent shows the `SPLIT` line and splits the item into PR-size items with their own
+class and risk, or keeps it as its own wave in the wave layer; it never keeps it as one PR-size item.

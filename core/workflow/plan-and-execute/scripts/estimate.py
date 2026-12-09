@@ -19,16 +19,32 @@ closed delivery; `record_actual.py` appends it. Columns (header row required; un
   p50_h, p80_h, p90_h   the forecast given at the start (filled by record_actual.py when known)
 
 The items to estimate are a CSV with the columns id, class, risk, depends_on (ids separated by ";"),
-factors ("name:probability" separated by ";"), estimate_h (optional, the old number) and title.
+factors ("name:probability" separated by ";"), estimate_h (optional, the old number), title, and for
+the wave layer: wave (the wave or delivery the item ships in), owner_ok (count of owner OKs the item
+waits on), clicked_test (count of clicked tests on a running build), modules (names separated by ";")
+and size ("pr" or "wave").
 
-Modes:
-  estimate.py ITEMS --history H [--agents N] [--start ISO] [--work-hours "Mon-Fri 09:00-18:00"]
-                    [--time-zone ZONE] [--profile .agent/profile.md] [--runs 4000] [--seed 7]
-  estimate.py --backtest --history H [--holdout 0.3] [--seed 7]
-  estimate.py --classify ITEMS          (Jev of TypeSafe, key in TYPESAFE_API_KEY; prints the items
-                                         CSV with class, risk and factors filled)
+Two calibration layers, both printed:
+  PR layer    agent hours per PR-size item from `estimates.history` (active time in the transcripts).
+              It sizes the work. It is never a duration: it leaves out build, suite, clicked test,
+              review and waits.
+  wave layer  clock hours per item measured on whole waves or deliveries, from the first commit to
+              the merge and the clicked test (`estimates.wave_history`). Dates come only from here.
 
-No network except --classify. Exit 0 ok, 1 backtest below target, 2 usage error.
+Wave history (`estimates.wave_history`, CSV outside the repository, header required):
+  id            wave or block id
+  closed        ISO date the wave (or the last wave of the block) closed
+  waves         waves in the row (a block of waves = one row); blank = 1
+  items         PR-size items the row delivered
+  agents        writers that ran in parallel during the row; blank = 1
+  clock_h       clock hours from the first commit to the merge and the clicked test
+  owner_oks, clicked_tests   counts inside the row; blank = 0
+  human_wait_h, test_wait_h  measured waits on owner OKs and on clicked tests; blank = not measured
+  agent_h       active agent hours of the same work (optional; the backtest shows how far it is
+                from the clock)
+  clock         "wall" (every hour of the day, default) or "window" (only output.work_hours)
+
+No network except --classify. Exit 0 ok, 1 backtest outside target, 2 usage error.
 """
 import argparse
 import csv
@@ -66,6 +82,11 @@ FACTORS = {
 }
 MIN_CLASS = 5        # rows a reference class needs before it is used alone
 PRIOR = [0.5, 1.0, 2.0, 4.0, 8.0]   # agent hours when there is no history at all (wide on purpose)
+MIN_WAVE = 3         # wave units the similar set needs before it is used alone
+WAIT_OK_H = 7.0      # default clock hours per owner OK when the wave history measured none
+WAIT_CLICKED_H = 2.0  # default clock hours per clicked test when the wave history measured none
+SANITY = 0.5         # a total under this share of the similar waves of the history prints ALERTA
+WAVE_WORDS = re.compile(r"\b(onda|ondas|wave|waves|entrega inteira|whole delivery)\b", re.I)
 
 
 def die(msg):
@@ -276,6 +297,83 @@ def fmt(h):
     return f"{h:.1f}"
 
 
+def load_waves(path):
+    """Wave units: one per wave; a block row of n waves gives n units of clock_h / n each."""
+    units, kinds = [], set()
+    for r in read_csv(path):
+        clock = num(r.get("clock_h"))
+        items = num(r.get("items"))
+        if clock is None or clock <= 0 or not items or items <= 0:
+            continue
+        n = max(1, int(num(r.get("waves"), 1) or 1))
+        kind = (r.get("clock") or "wall").lower()
+        if kind not in ("wall", "window"):
+            die(f"wave history row {r.get('id')}: clock must be wall or window, not {kind!r}")
+        kinds.add(kind)
+        for _ in range(n):
+            units.append({
+                "row": r.get("id") or "?", "closed": r.get("closed") or "",
+                "clock": clock / n, "items": items / n, "per_item": clock / items,
+                "agents": max(1.0, num(r.get("agents"), 1.0) or 1.0),
+                "oks": (num(r.get("owner_oks"), 0.0) or 0.0) / items,
+                "clicks": (num(r.get("clicked_tests"), 0.0) or 0.0) / items,
+                "ok_wait": num(r.get("human_wait_h")), "click_wait": num(r.get("test_wait_h")),
+                "n_oks": num(r.get("owner_oks"), 0.0) or 0.0,
+                "n_clicks": num(r.get("clicked_tests"), 0.0) or 0.0,
+                "agent_h": num(r.get("agent_h")), "row_clock": clock, "row_items": items, "waves": n,
+            })
+    if len(kinds) > 1:
+        die("wave history mixes wall and window clock: record every row on the same clock")
+    return units, (kinds.pop() if kinds else "wall")
+
+
+def measured_wait(units, count_key, wait_key):
+    """Clock hours per event measured in the history, once per row; None when no row measured it."""
+    seen, events, hours = set(), 0.0, 0.0
+    for u in units:
+        if u["row"] in seen or not u[count_key] or u[wait_key] is None:
+            continue
+        seen.add(u["row"])
+        events += u[count_key]
+        hours += u[wait_key]
+    return hours / events if events else None
+
+
+def similar(units, k):
+    """Units whose items per wave are within a factor 2 of k; all units when fewer than MIN_WAVE."""
+    near = [u for u in units if k / 2 <= u["items"] <= k * 2]
+    return near if len(near) >= MIN_WAVE else units
+
+
+def size_warnings(it):
+    """Reasons an item is not PR-size: R3, two or more modules, or a whole wave."""
+    why = []
+    if it.get("risk") == "R3":
+        why.append("R3")
+    mods = [m for m in (it.get("modules") or "").split(";") if m.strip()]
+    if len(mods) == 1 and num(mods[0]) is not None:
+        nmods = int(num(mods[0]))
+    else:
+        nmods = len(mods)
+    if nmods >= 2:
+        why.append(f"touches {nmods} modules")
+    if (it.get("size") or "").lower() == "wave" or WAVE_WORDS.search(it.get("title") or ""):
+        why.append("is a wave, not a PR")
+    return why
+
+
+def group_waves(items):
+    """wave id -> item ids. An item without a wave is its own wave (said in the report)."""
+    waves, alone = {}, []
+    for it in items:
+        w = (it.get("wave") or "").strip()
+        if not w:
+            w = it["id"]
+            alone.append(it["id"])
+        waves.setdefault(w, []).append(it)
+    return waves, alone
+
+
 def run_estimate(a):
     hist_path = a.history or profile_value(a.profile, "estimates.history")
     hist_path = os.path.expanduser(hist_path) if hist_path else hist_path
@@ -296,6 +394,12 @@ def run_estimate(a):
             die(f"unknown class {it['class']!r} for {it['id']} (classes: {', '.join(CLASSES)})")
         if it.get("risk") and it["risk"] not in RISKS:
             die(f"unknown risk {it['risk']!r} for {it['id']}")
+        if (it.get("size") or "").lower() not in ("", "pr", "wave"):
+            die(f"size of {it['id']} must be pr or wave")
+        for c in ("owner_ok", "clicked_test"):
+            v = num(it.get(c), 0.0)
+            if v is None or v < 0:
+                die(f"{c} of {it['id']} must be a count (0, 1, 2...)")
         it["_deps"] = [d.strip() for d in (it.get("depends_on") or "").split(";") if d.strip()]
         for d in it["_deps"]:
             if d not in {x.get("id") for x in items}:
@@ -308,8 +412,10 @@ def run_estimate(a):
         refs[it["id"]] = (name, len(rows), rows)
         samples[it["id"]] = draws_for(rows, parse_factors(it.get("factors")), num(it.get("estimate_h")),
                                       rng, a.runs)
-    print(f"Reference class forecast: {len(items)} items, history {len(hist)} rows, {agents} agent(s), "
-          f"{a.runs} runs, seed {a.seed}")
+
+    # ---- PR layer: agent hours (size of the work, never a duration)
+    print(f"PR layer (agent hours, active time only): {len(items)} items, history {len(hist)} rows, "
+          f"{agents} agent(s), {a.runs} runs, seed {a.seed}")
     print("| item | class | risk | reference (n) | P50 | P80 | P90 |")
     print("|---|---|---|---|---|---|---|")
     for it in items:
@@ -317,35 +423,123 @@ def run_estimate(a):
         name, n, _ = refs[it["id"]]
         print(f"| {it['id']} | {it.get('class') or '-'} | {it.get('risk') or '-'} | {name} ({n}) | "
               f"{fmt(quantile(s, .5))} | {fmt(quantile(s, .8))} | {fmt(quantile(s, .9))} |")
-    totals, spans, clocks = [], [], []
-    wait_rows = [r for r in hist]
+    totals, spans = [], []
     for k in range(a.runs):
         h = {it["id"]: samples[it["id"]][k] for it in items}
         totals.append(sum(h.values()))
-        span = makespan(items, h, agents)
-        spans.append(span)
-        # waits on people and on the review queue: one draw per run from the history, scaled by items
-        if wait_rows:
-            w = sum(rng.choice(wait_rows)["_human"] + rng.choice(wait_rows)["_review"] for _ in items)
-            clocks.append(span + w / max(1, agents))
-        else:
-            clocks.append(span)
+        spans.append(makespan(items, h, agents))
     print("")
-    print("| total | P50 | P80 | P90 |")
+    print("| PR layer total | P50 | P80 | P90 |")
     print("|---|---|---|---|")
     print(f"| agent hours (sum, Monte Carlo) | {fmt(quantile(totals, .5))} | {fmt(quantile(totals, .8))} | "
           f"{fmt(quantile(totals, .9))} |")
-    print(f"| critical path with {agents} agent(s) | {fmt(quantile(spans, .5))} | {fmt(quantile(spans, .8))} | "
-          f"{fmt(quantile(spans, .9))} |")
-    print(f"| clock hours (path plus waits on people and review) | {fmt(quantile(clocks, .5))} | "
-          f"{fmt(quantile(clocks, .8))} | {fmt(quantile(clocks, .9))} |")
-    p50 = quantile(spans, .5)
-    stop = num(profile_value(a.profile, "estimates.deviation_stop"), 0.30)
-    print(f"\nCheckpoint: at {fmt(p50 / 2)} agent hours on the critical path, compare done work with the plan; "
-          f"deviation above {int(stop * 100)}%: stop and re-estimate.")
+    print(f"| critical path with {agents} agent(s), agent hours | {fmt(quantile(spans, .5))} | "
+          f"{fmt(quantile(spans, .8))} | {fmt(quantile(spans, .9))} |")
+    print("Agent hours size the work. They leave out build, suite, clicked test, review and waits: "
+          "never a duration, never a date.")
+
+    split = [(it["id"], size_warnings(it)) for it in items]
+    split = [(i, w) for i, w in split if w]
+    for i, why in split:
+        print(f"SPLIT {i}: {', '.join(why)}. One item is one PR: split it into PR-size items, or keep it "
+              f"as its own wave (column wave) so its time comes from the wave layer.")
     thin = sorted({refs[i][0] for i in refs if refs[i][1] < MIN_CLASS or refs[i][0].startswith(("risk", "all"))})
     if thin:
         print("Thin reference: " + "; ".join(thin) + ". Record actuals with record_actual.py to grow it.")
+
+    # ---- wave layer: clock hours, the only source of dates
+    wpath = a.wave_history or profile_value(a.profile, "estimates.wave_history")
+    wpath = os.path.expanduser(wpath) if wpath else wpath
+    units, clock_kind = load_waves(wpath) if wpath else ([], "wall")
+    stop = num(profile_value(a.profile, "estimates.deviation_stop"), 0.30)
+    if not units:
+        print("\nWave layer: no calibration base (estimates.wave_history is not set or has no row with "
+              "clock_h and items). No clock hours and no date: agent hours are not a duration.")
+        print("ALERTA: no wave history to compare with; record waves (first commit to merge and clicked "
+              "test) before quoting a duration.")
+        print(f"Checkpoint: at {fmt(quantile(spans, .5) / 2)} agent hours on the critical path, compare done "
+              f"work with the plan; deviation above {int(stop * 100)}%: stop and re-estimate.")
+        return 0
+    waves, alone = group_waves(items)
+    item_wave = {it["id"]: w for w, its in waves.items() for it in its}
+    wave_list = [{"id": w, "_deps": sorted({item_wave[d] for it in its for d in it["_deps"]} - {w})}
+                 for w, its in waves.items()]
+    hist_agents = quantile([u["agents"] for u in {u["row"]: u for u in units}.values()], .5)
+    lanes = max(1, int(agents // hist_agents))
+    cli_ok = a.wait_ok if a.wait_ok is not None else num(profile_value(a.profile, "estimates.wait_per_owner_ok_h"))
+    cli_ck = a.wait_clicked if a.wait_clicked is not None else num(
+        profile_value(a.profile, "estimates.wait_per_clicked_test_h"))
+    m_ok = measured_wait(units, "n_oks", "ok_wait")
+    m_ck = measured_wait(units, "n_clicks", "click_wait")
+    if m_ok is not None:
+        w_ok, src_ok = m_ok, "measured in the wave history"
+    elif cli_ok is not None:
+        w_ok, src_ok = cli_ok, "estimates.wait_per_owner_ok_h (no wait measured in the history)"
+    else:
+        w_ok, src_ok = WAIT_OK_H, "default (no wait measured in the history; set estimates.wait_per_owner_ok_h)"
+    if m_ck is not None:
+        w_ck, src_ck = m_ck, "measured in the wave history"
+    elif cli_ck is not None:
+        w_ck, src_ck = cli_ck, "estimates.wait_per_clicked_test_h (no wait measured in the history)"
+    else:
+        w_ck, src_ck = WAIT_CLICKED_H, "default (no wait measured in the history; set estimates.wait_per_clicked_test_h)"
+    info = {}
+    for w, its in waves.items():
+        k = len(its)
+        oks = sum(num(it.get("owner_ok"), 0.0) or 0.0 for it in its)
+        clicks = sum(num(it.get("clicked_test"), 0.0) or 0.0 for it in its)
+        ref = similar(units, k)
+        info[w] = (k, oks, clicks, ref)
+    wsamp = {w: [] for w in waves}
+    wtot, wspan, waits_drawn = [], [], []
+    for _ in range(a.runs):
+        h, wsum = {}, 0.0
+        for w, (k, oks, clicks, ref) in info.items():
+            u = rng.choice(ref)
+            extra = max(0.0, oks - k * u["oks"]) * w_ok + max(0.0, clicks - k * u["clicks"]) * w_ck
+            h[w] = k * u["per_item"] + extra
+            wsum += extra
+            wsamp[w].append(h[w])
+        wtot.append(sum(h.values()))
+        wspan.append(makespan(wave_list, h, lanes))
+        waits_drawn.append(wsum)
+    print(f"\nWave layer (clock hours, first commit to merge and clicked test): {len(waves)} waves, "
+          f"history {len({u['row'] for u in units})} rows = {len(units)} waves, {lanes} wave lane(s) "
+          f"({agents} agent(s) / {fmt(hist_agents)} agents per historic wave), {clock_kind} clock")
+    print("| wave | items | owner OKs | clicked tests | reference (n) | P50 | P80 | P90 |")
+    print("|---|---|---|---|---|---|---|---|")
+    for w, (k, oks, clicks, ref) in info.items():
+        s = wsamp[w]
+        rname = "similar size" if len(ref) < len(units) else "all waves"
+        print(f"| {w} | {k} | {oks:g} | {clicks:g} | {rname} ({len(ref)}) | {fmt(quantile(s, .5))} | "
+              f"{fmt(quantile(s, .8))} | {fmt(quantile(s, .9))} |")
+    print("")
+    print("| wave layer total | P50 | P80 | P90 |")
+    print("|---|---|---|---|")
+    print(f"| clock hours on the wave path ({lanes} lane(s)) | {fmt(quantile(wspan, .5))} | "
+          f"{fmt(quantile(wspan, .8))} | {fmt(quantile(wspan, .9))} |")
+    print(f"| of which waits added beyond the history | {fmt(quantile(waits_drawn, .5))} | "
+          f"{fmt(quantile(waits_drawn, .8))} | {fmt(quantile(waits_drawn, .9))} |")
+    print(f"Waits: {fmt(w_ok)} h per owner OK, {src_ok}; {fmt(w_ck)} h per clicked test, {src_ck}. "
+          f"Added only for OKs and clicked tests above the rate the historic waves already had.")
+    if alone:
+        print(f"No wave given for {len(alone)} item(s) ({', '.join(alone[:6])}{'...' if len(alone) > 6 else ''}): "
+              f"each counted as its own wave. Fill the column wave.")
+    big = [w for w, (k, _, _, ref) in info.items() if k > 1 and k > 2 * max(u["items"] for u in units)]
+    if big:
+        print(f"SPLIT wave(s) {', '.join(big)}: more than twice the items of the largest historic wave; "
+              f"split the wave.")
+    # sanity: the similar waves of the history, wave by wave
+    ref_total = sum(quantile([u["clock"] for u in ref], .5) for (_, _, _, ref) in info.values())
+    for label, val in (("agent hours of the PR layer (P50)", quantile(totals, .5)),
+                       ("wave path clock hours (P50)", quantile(wspan, .5))):
+        if val < SANITY * ref_total:
+            print(f"ALERTA: {label} {fmt(val)} is below {SANITY:g} x {fmt(ref_total)} h, the clock of "
+                  f"{len(waves)} similar historic waves. Never quote it as a duration.")
+    print(f"Sanity base: {len(waves)} similar historic waves took {fmt(ref_total)} clock hours (median each).")
+    p50 = quantile(wspan, .5)
+    print(f"\nCheckpoint: at {fmt(p50 / 2)} clock hours on the wave path (or at the end of the first wave), "
+          f"compare done work with the plan; deviation above {int(stop * 100)}%: stop and re-estimate.")
     wh = a.work_hours if a.work_hours is not None else profile_value(a.profile, "output.work_hours")
     tz = a.time_zone or profile_value(a.profile, "output.time_zone") or ""
     if a.start or wh:
@@ -354,16 +548,51 @@ def run_estimate(a):
             zone = ZoneInfo(tz) if tz else None
         except Exception:
             die(f"time zone not found: {tz}")
+        window = parse_window(wh)  # validate even when the wall clock ignores it
+        if clock_kind == "wall":
+            if wh:
+                print(f"Work window {wh!r} not applied: the wave history is wall clock, so dates count every hour.")
+            window = parse_window("")
         start = dt.datetime.fromisoformat(a.start) if a.start else dt.datetime.now(zone)
         if start.tzinfo is None and zone:
             start = start.replace(tzinfo=zone)
-        window = parse_window(wh)
         out = []
         for q in (.5, .8, .9):
-            d = add_work_hours(start, quantile(clocks, q), window)
+            d = add_work_hours(start, quantile(wspan, q), window)
             out.append(f"P{int(q * 100)} {d.strftime('%Y-%m-%d %H:%M')}")
-        print(f"Projected dates ({tz or 'local'}, window {wh or 'all hours'}): " + ", ".join(out))
+        win = wh if clock_kind == "window" and wh else "all hours"
+        print(f"Projected dates ({tz or 'local'}, wave layer, window {win}): " + ", ".join(out))
     return 0
+
+
+def backtest_waves(units, rng):
+    """Leave one row out: forecast each wave row from the other rows and compare with its clock."""
+    rows = {}
+    for u in units:
+        rows.setdefault(u["row"], u)
+    if len(rows) < 3:
+        print(f"Wave layer backtest: {len(rows)} row(s); needs 3 or more")
+        return None
+    inside, errs, ratios = 0, [], []
+    for rid, u in rows.items():
+        others = [x for x in units if x["row"] != rid]
+        k = u["row_items"] / u["waves"]
+        ref = similar(others, k)
+        sims = []
+        for _ in range(2000):
+            sims.append(sum(k * rng.choice(ref)["per_item"] for _ in range(u["waves"])))
+        p50, p80 = quantile(sims, .5), quantile(sims, .8)
+        inside += u["row_clock"] <= p80
+        errs.append(abs(p50 - u["row_clock"]) / u["row_clock"])
+        if u["agent_h"]:
+            ratios.append(u["agent_h"] / u["row_clock"])
+    cov = inside / len(rows)
+    print(f"Wave layer backtest (leave one row out, {len(rows)} rows): real <= P80: {inside}/{len(rows)} = "
+          f"{cov:.0%}; median relative error of P50: {quantile(errs, .5):.0%}")
+    if ratios:
+        print(f"Active agent hours / wave clock: median {quantile(ratios, .5):.2f} (n={len(ratios)}): "
+              f"quoting agent hours as a duration misses {1 - quantile(ratios, .5):.0%} of the clock")
+    return cov
 
 
 def run_backtest(a):
@@ -389,7 +618,8 @@ def run_backtest(a):
             margin = {"R0": 0, "R1": .15, "R2": .30, "R3": .50}.get(r.get("risk"), 0)
             errs_old.append(abs(r["_est"] * (1 + margin) - real) / real)
     cov = inside80 / len(test)
-    print(f"Backtest: train {len(train)} rows, holdout {len(test)} rows (most recent {int(a.holdout * 100)}%)")
+    print(f"PR layer backtest: train {len(train)} rows, holdout {len(test)} rows "
+          f"(most recent {int(a.holdout * 100)}%)")
     print(f"real <= P80: {inside80}/{len(test)} = {cov:.0%} (target about 80%)")
     print(f"real inside P10..P90: {inside_band}/{len(test)} = {inside_band / len(test):.0%} (target about 80%)")
     print(f"median relative error of P50: {quantile(errs_new, .5):.0%}")
@@ -398,7 +628,17 @@ def run_backtest(a):
               f"(n={n_old})")
     else:
         print("old estimate: no row of the holdout carries estimate_h")
-    return 0 if 0.70 <= cov <= 0.90 else 1
+    ok = 0.70 <= cov <= 0.90
+    wpath = a.wave_history or profile_value(a.profile, "estimates.wave_history")
+    if wpath:
+        units, _ = load_waves(os.path.expanduser(wpath))
+        wcov = backtest_waves(units, rng)
+        # few wave rows: the wave coverage gates only from 5 rows on
+        if wcov is not None and len({u["row"] for u in units}) >= 5 and not 0.60 <= wcov <= 0.95:
+            ok = False
+    else:
+        print("Wave layer backtest: no estimates.wave_history; dates have no calibration base")
+    return 0 if ok else 1
 
 
 JEV_URL = "https://api.typesafe.ai/v1/systemone"
@@ -479,6 +719,9 @@ def main():
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("items", nargs="?")
     p.add_argument("--history")
+    p.add_argument("--wave-history", dest="wave_history")
+    p.add_argument("--wait-ok", dest="wait_ok", type=float)
+    p.add_argument("--wait-clicked", dest="wait_clicked", type=float)
     p.add_argument("--profile", default=".agent/profile.md")
     p.add_argument("--agents", type=int)
     p.add_argument("--start")
@@ -505,6 +748,9 @@ def main():
         return run_classify(a)
     if a.runs < 100:
         die("--runs must be at least 100")
+    for w in (a.wait_ok, a.wait_clicked):
+        if w is not None and w < 0:
+            die("--wait-ok and --wait-clicked must be 0 or more hours")
     return run_estimate(a)
 
 

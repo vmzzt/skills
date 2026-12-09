@@ -4,6 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (estimates: the date comes from wave clock time, not from active agent time)
+
+- `plan-and-execute` `estimate.py` prints two layers: the PR layer (agent hours per PR-size item, the size
+  of the work, never a duration) and the wave layer (clock hours per wave from `estimates.wave_history`,
+  first commit to merge and clicked test). Dates come only from the wave layer; no wave history, no date.
+- Waits per owner OK and per clicked test: measured when the wave history has them, else
+  `estimates.wait_per_owner_ok_h` and `estimates.wait_per_clicked_test_h`, else a named default; the
+  report says which.
+- `SPLIT` for items that are R3, touch 2 or more modules or are a whole wave; `ALERTA` when a total is under
+  half of the similar historic waves. `--backtest` also checks the wave layer (leave one row out).
+
 ### Added (estimates by reference class)
 
 - `plan-and-execute`: `scripts/estimate.py` forecasts P50, P80 and P90 per item and on the total from the

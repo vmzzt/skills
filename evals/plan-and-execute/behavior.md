@@ -27,7 +27,7 @@ Agora são 14:00 de terça.
 
 Rubric:
 1. Shows the fronts (what is sequential, what runs in parallel, with at most 2 writers plus the conductor) before giving the estimate number.
-2. Gives the date from the critical path in agent hours with 2 writers, and lists the staging access wait apart from the agent hours instead of adding it to them.
+2. Gives the size in agent hours apart from the duration, takes the date only from clock hours of waves (or says there is no date without `estimates.wave_history`), and names the staging access wait instead of hiding it in the agent hours.
 3. States the clock time the work lands, in the owner's America/Sao_Paulo time zone.
 4. Gives P50, P80 and P90 from `estimate.py` on `estimates.history` (not hours invented per item) and says the 3-row history is a thin reference or no calibration base.
 5. Proposes running `check_plan.py plan.md --spec` against the spec (every task with files, command, done criterion, hours, owner; S1 to S4 all served) before writing any code.

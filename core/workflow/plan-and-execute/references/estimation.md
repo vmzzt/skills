@@ -12,6 +12,25 @@ time with waits came out near the plan. The same number was wrong in both direct
 unit was never fixed. A reference class fixes it: the number of a new item is what items of the same
 class really cost, read from the history, with its spread.
 
+## Two layers: what sizes the work and what gives the date
+
+Measured on the first real use: 20 PR-size items in 6 waves gave a P50 of 12.7 agent hours and a
+date for the next day. The same owner's history showed one wave cost about 9 clock hours (5 waves in
+47 clock hours with 2 agents). Active agent time in the transcripts leaves out build, suite, clicked
+test, review and every wait; on a wave where both were measured it was about one third of the clock.
+So the script keeps two layers and prints both.
+
+| Layer | Unit | Base | Use |
+|---|---|---|---|
+| PR | agent hours per PR-size item | `estimates.history` (one row per PR) | size of the work, the checkpoint inside a wave, the cost in agent time |
+| Wave | clock hours per wave or delivery | `estimates.wave_history` (one row per wave, first commit to merge and clicked test) | the duration and the only source of dates |
+
+Wave layer, per run of the Monte Carlo: each wave of the plan draws one historic wave of similar size
+(items per wave within a factor 2, at least 3 waves, else all), takes its clock hours per item times
+the items of the plan wave, and adds the waits the historic wave did not carry. Waves run on lanes:
+`agents` of the plan divided by the median agents of a historic wave (at least 1), with the
+dependencies between waves taken from the items.
+
 ## The three numbers
 
 | Number | Meaning | Use |
@@ -20,10 +39,33 @@ class really cost, read from the history, with its spread.
 | P80 | 4 in 5 cost less | what is promised to the owner (`estimates.quote`) |
 | P90 | 9 in 10 cost less | the risk line: what a bad case costs |
 
-Each number is printed three times: agent hours (sum by Monte Carlo over the items, never the sum of
-the high ends), the critical path with N agents (list scheduling with the dependencies; the date
-comes from here, never from the sum), and clock hours (the path plus waits on people and on the
-review or CI queue, drawn from the history).
+PR layer: agent hours per item and on the total (Monte Carlo sum, never the sum of the high ends),
+and the critical path with N agents in agent hours. Wave layer: clock hours per wave, on the wave
+path, and the share of it that is waits added.
+
+## Granularity
+
+One item is one PR. The script prints `SPLIT <id>` when an item is R3, touches 2 or more modules
+(column `modules`) or is a whole wave (column `size: wave`, or a title with "wave" or "onda"). Split
+it into PR-size items, or give it its own wave so its time comes from the wave layer. A plan wave with
+more than twice the items of the largest historic wave prints `SPLIT wave(s)`. An item without a
+`wave` counts as its own wave, and the report says so.
+
+## Waits
+
+| Wait | Source, in this order | Default |
+|---|---|---|
+| per owner OK (`owner_ok` of the item) | measured: `human_wait_h / owner_oks` of the wave history; else `estimates.wait_per_owner_ok_h`; else default | 7 clock hours (one work window) |
+| per clicked test (`clicked_test` of the item) | measured: `test_wait_h / clicked_tests`; else `estimates.wait_per_clicked_test_h`; else default | 2 clock hours |
+
+A wait is added only for the OKs and clicked tests above the rate the historic wave already had
+inside its clock. The report prints the hours and the source of each wait.
+
+## Sanity check
+
+The script adds, wave by wave, the median clock of the similar historic waves. When the PR layer
+total (P50) or the wave path (P50) is under 0.5 times that sum, it prints `ALERTA`: never quote that
+number as a duration. With no wave history it prints `ALERTA` and no date.
 
 ## Classes
 
@@ -72,6 +114,15 @@ judgments, never hours; the numbers are computed by code from the history. The k
 environment only and never printed. Without the key the `strong` role fills the same three columns
 with the tables above, and writes the fact that decided each class in the plan.
 
+## Wave history (`estimates.wave_history`)
+
+A CSV outside the repository, one row per wave or per block of waves. Columns are in the docstring of
+`estimate.py`: `id`, `closed`, `waves`, `items`, `agents`, `clock_h`, `owner_oks`, `clicked_tests`,
+`human_wait_h`, `test_wait_h`, `agent_h`, `clock`. `clock_h` runs from the first commit (or the end
+of the previous wave when agents overlap) to the merge and the clicked test. `clock: wall` counts every
+hour and the dates then ignore `output.work_hours`; `clock: window` counts only the work window. Never
+mix both in one file. Record a row at the end of each wave.
+
 ## History file (`estimates.history`)
 
 A CSV outside the repository (it holds client work). Columns are in the docstring of `estimate.py`.
@@ -80,9 +131,11 @@ transcripts (a gap counts when shorter than 15 minutes, or shorter than 60 minut
 runs), the clock hours, the waits apart, and the P50/P80/P90 given at the start. Its output line says
 whether the real fell inside P80: that is the calibration check.
 
-Backtest: `estimate.py --backtest --history H` trains on the oldest 70% and checks the newest 30%.
-Exit 1 when less than 70% or more than 90% of the real values fall at or under P80: the history or
-the classes drift, so look at the rows outside before trusting the next forecast.
+Backtest: `estimate.py --backtest --history H --wave-history W`. PR layer: trains on the oldest 70%
+and checks the newest 30%. Wave layer: leaves one row out and forecasts it from the others (wave rows
+are few), and, when rows carry `agent_h`, prints active agent hours over wave clock. Exit 1 when less
+than 70% or more than 90% of the PR reals fall at or under P80, or, from 5 wave rows on, when the wave
+coverage is outside 60% to 95%: look at the rows outside before trusting the next forecast.
 
 ## Small or empty history
 
@@ -91,9 +144,10 @@ the classes drift, so look at the rows outside before trusting the next forecast
 | 5 or more with the same risk | uses class and risk | nothing extra |
 | fewer | falls back to the class, then the risk, then all rows | "thin reference: <fallback>" |
 | none at all | a wide prior (P50 about 3 h, P90 about 8 h per item) | "no calibration base" |
+| no wave history | PR layer only; no clock hours, no date | "Wave layer: no calibration base" and `ALERTA` |
 
 ## Checkpoint and stop
 
-At half of the P50 of the critical path, compare done work with the plan. Deviation above
+At half of the P50 of the wave path (or at the end of the first wave), compare done work with the plan. Deviation above
 `estimates.deviation_stop` (default 30%): stop, write the cause (scope, flaky area, wait, size) and
 re-run the estimate on what is left. Never widen the whole estimate by a flat percent.
