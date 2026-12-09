@@ -1,0 +1,139 @@
+#!/usr/bin/env python3
+"""Consolidate the usability panel: 3 independent evaluators review the same prototype version.
+
+Each input is one evaluator's JSON:
+{
+  "evaluator": "e1", "role": "mechanical", "model": "<role table entry or family>",
+  "prototype": "proto/checkout-v3.html", "prototype_sha256": "<sha256 of the file reviewed>",
+  "issues": [
+    { "screen": "checkout", "element": "pay button", "state": "loading",
+      "heuristic": "fitts", "severity": 3,
+      "fails": "what the user will fail to do", "why": "the cause in the prototype",
+      "alternative": "the change that removes it" }
+  ]
+}
+heuristic: one of the Nielsen ten (visibility-of-status, match-real-world, user-control,
+consistency, error-prevention, recognition-over-recall, flexibility, minimalist-design,
+error-recovery, help-and-docs), a WCAG 2.2 success criterion as wcag-<n.n.n>, a law of UX (fitts,
+hick, jakob, miller, tesler, doherty, proximity, similarity, common-region, aesthetic-usability), or
+platform (a convention of the target platform; name it in "why").
+severity: 0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task (Nielsen scale).
+
+Grouping key: screen, element and heuristic, lowercased. Per group:
+  agreed     raised by 2 or more evaluators and severities within 1 point
+  divergent  raised by 1 evaluator with severity 3 or more, or severities 2 or more points apart:
+             becomes a question to the owner, with each evaluator's reason
+  minor      raised by 1 evaluator with severity 2 or less: listed, no action required
+
+Usage: panel.py <evaluator.json> ... [--min 3] [--out panel.md]
+Exit 0 when nothing blocks (no agreed issue of severity 3 or 4, no divergent group); 1 when the
+prototype must change or the owner must answer; 2 on usage error (bad file, fewer than --min
+evaluators, different prototype versions, evaluator names repeated).
+"""
+import argparse
+import json
+import re
+import sys
+
+NIELSEN = {"visibility-of-status", "match-real-world", "user-control", "consistency", "error-prevention",
+           "recognition-over-recall", "flexibility", "minimalist-design", "error-recovery", "help-and-docs"}
+LAWS = {"fitts", "hick", "jakob", "miller", "tesler", "doherty", "proximity", "similarity", "common-region",
+        "aesthetic-usability"}
+WCAG = re.compile(r"^wcag-\d\.\d{1,2}\.\d{1,2}$")
+FIELDS = ("screen", "element", "heuristic", "severity", "fails", "why", "alternative")
+
+
+def die(msg):
+    print(f"panel.py: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as e:
+        die(f"cannot read {path}: {e.strerror}")
+    except ValueError as e:
+        die(f"{path}: not JSON ({e})")
+    if not isinstance(data, dict) or not isinstance(data.get("issues"), list):
+        die(f"{path}: expected an object with an 'issues' list")
+    for k in ("evaluator", "prototype_sha256"):
+        if not data.get(k):
+            die(f"{path}: missing '{k}'")
+    for i, it in enumerate(data["issues"], 1):
+        miss = [k for k in FIELDS if it.get(k) in (None, "")]
+        if miss:
+            die(f"{path}: issue {i} misses {', '.join(miss)}")
+        h = str(it["heuristic"]).lower()
+        if h not in NIELSEN and h not in LAWS and h != "platform" and not WCAG.match(h):
+            die(f"{path}: issue {i} heuristic '{h}' is not in the list (see --help)")
+        if not isinstance(it["severity"], int) or not 0 <= it["severity"] <= 4:
+            die(f"{path}: issue {i} severity must be an integer 0 to 4")
+    return data
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("evaluations", nargs="+")
+    ap.add_argument("--min", type=int, default=3, help="minimum number of evaluators (default 3)")
+    ap.add_argument("--out")
+    a = ap.parse_args()
+    evals = [load(p) for p in a.evaluations]
+    if len(evals) < a.min:
+        die(f"{len(evals)} evaluation(s); the panel needs at least {a.min}")
+    names = [e["evaluator"] for e in evals]
+    if len(set(names)) != len(names):
+        die("evaluator names repeat; each evaluator reviews once")
+    shas = {e["prototype_sha256"] for e in evals}
+    if len(shas) != 1:
+        die("evaluators reviewed different prototype versions: " + ", ".join(sorted(shas)))
+
+    groups = {}
+    for e in evals:
+        for it in e["issues"]:
+            if it["severity"] == 0:
+                continue
+            key = (it["screen"].strip().lower(), it["element"].strip().lower(), str(it["heuristic"]).lower())
+            groups.setdefault(key, []).append((e["evaluator"], it))
+
+    agreed, divergent, minor = [], [], []
+    for key, items in sorted(groups.items()):
+        sev = [it["severity"] for _, it in items]
+        who = {w for w, _ in items}
+        if len(who) >= 2 and max(sev) - min(sev) <= 1:
+            agreed.append((key, items))
+        elif (len(who) == 1 and max(sev) >= 3) or max(sev) - min(sev) >= 2:
+            divergent.append((key, items))
+        else:
+            minor.append((key, items))
+
+    blocking = [g for g in agreed if max(it["severity"] for _, it in g[1]) >= 3]
+    lines = [f"Usability panel: {len(evals)} evaluators ({', '.join(names)}), prototype sha256 {shas.pop()[:12]}",
+             "", "## Agreed", "", "| screen | element | heuristic | severity | raised by | will fail | alternative |",
+             "|---|---|---|---|---|---|---|"]
+    for (s, el, h), items in agreed:
+        top = max(items, key=lambda x: x[1]["severity"])[1]
+        lines.append(f"| {s} | {el} | {h} | {max(i['severity'] for _, i in items)} | {len(items)} | "
+                     f"{top['fails']} | {top['alternative']} |")
+    lines += ["", "## Questions for the owner (divergent)", ""]
+    for n, ((s, el, h), items) in enumerate(divergent, 1):
+        lines.append(f"{n}. {s} / {el} / {h}: " + "; ".join(
+            f"{w} says severity {i['severity']}: {i['why']} (alternative: {i['alternative']})" for w, i in items))
+    if not divergent:
+        lines.append("none")
+    lines += ["", "## Minor (one evaluator, severity 2 or less)", ""]
+    lines += [f"- {s} / {el} / {h}: {items[0][1]['fails']}" for (s, el, h), items in minor] or ["none"]
+    verdict = ("CHANGE PROTOTYPE" if blocking else "") + (" ASK OWNER" if divergent else "")
+    lines += ["", f"Verdict: {verdict.strip() or 'OK'} | agreed {len(agreed)} (blocking {len(blocking)}) | "
+                  f"divergent {len(divergent)} | minor {len(minor)}"]
+    text = "\n".join(lines) + "\n"
+    if a.out:
+        with open(a.out, "w", encoding="utf-8") as f:
+            f.write(text)
+    print(text, end="")
+    return 1 if blocking or divergent else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,164 @@
+#!/usr/bin/env python3
+"""Check a time log draft against its evidence before anyone posts it.
+
+Input: a Markdown table (or CSV) with the columns start, end, activity, card, evidence. Times are
+HH:MM (24 h) of one day. The first row with those names is the header; other columns are ignored.
+
+  | start | end   | activity                                     | card    | evidence             |
+  |-------|-------|----------------------------------------------|---------|----------------------|
+  | 09:00 | 10:30 | Fix of the expired-token check in repo api   | TRK-12  | commit 3f2a1c0 10:24 |
+
+Checks (each row is one delivered activity the client can audit):
+  missing-card   no card id (error; --allow-no-card turns it into a warning)
+  no-evidence    no evidence (commit, PR, log, file with a time) (error)
+  bad-time       time is not HH:MM, or end is not after start (error)
+  overlap        two rows share minutes (error)
+  internal       the activity names internal work: our own planning, own tooling, environment
+                 trouble, waiting, an audit of our own work (error; list extended by --forbid FILE)
+  thin           activity under 4 words: it does not say what was delivered and where (warning)
+  gap            minutes between rows at or above --gap-min (default 15): never filled, the owner
+                 decides (warning, printed as "ASK OWNER")
+
+With no error, prints each row in --format (fields {start} {end} {activity} {card} {duration}),
+then the total. Never rounds a duration up.
+
+Usage: time_log.py <file|-> [--format "{activity} ({card}) {duration}"] [--gap-min 15]
+                   [--allow-no-card] [--forbid FILE] [--json]
+Exit: 0 no error; 1 errors; 2 usage error (missing file, no table with the five columns).
+"""
+import argparse
+import csv
+import io
+import json
+import re
+import sys
+
+COLUMNS = ("start", "end", "activity", "card", "evidence")
+INTERNAL = [
+    # English
+    "internal planning", "own planning", "plan for tomorrow", "plan of tomorrow", "our tool", "own tool",
+    "own tooling", "environment setup", "local environment", "waiting", "idle", "disk cleanup",
+    "cleanup of the machine", "self audit", "audit of own work", "token limit",
+    # Portuguese
+    "planejamento interno", "plano de amanhã", "plano do dia seguinte", "nossa ferramenta",
+    "ferramenta interna", "ambiente local", "configuração do ambiente", "espera", "aguardando",
+    "limpeza do disco", "auditoria do próprio trabalho", "levantamento interno",
+]
+TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+
+
+def fail(msg):
+    print(f"time_log: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def minutes(s):
+    m = TIME.match(s.strip())
+    return int(m.group(1)) * 60 + int(m.group(2)) if m else None
+
+
+def hm(n):
+    return f"{n // 60}h{n % 60:02d}" if n % 60 else f"{n // 60}h"
+
+
+def parse(text):
+    rows = []
+    if "|" in text:
+        lines = [l.strip() for l in text.splitlines() if l.strip().startswith("|")]
+        table = [[c.strip() for c in l.strip("|").split("|")] for l in lines]
+        table = [r for r in table if not all(re.fullmatch(r":?-{2,}:?", c or "--") for c in r)]
+    else:
+        table = [[c.strip() for c in r] for r in csv.reader(io.StringIO(text)) if r]
+    for i, r in enumerate(table):
+        low = [c.lower() for c in r]
+        if all(c in low for c in COLUMNS):
+            idx = {c: low.index(c) for c in COLUMNS}
+            for r2 in table[i + 1:]:
+                if len(r2) < len(r):
+                    r2 = r2 + [""] * (len(r) - len(r2))
+                rows.append({c: r2[idx[c]] for c in COLUMNS})
+            return rows
+    fail("no table with the columns start, end, activity, card, evidence")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("file", help="Markdown table or CSV; '-' reads stdin")
+    ap.add_argument("--format", default="{activity} ({card}) {duration}")
+    ap.add_argument("--gap-min", type=int, default=15)
+    ap.add_argument("--allow-no-card", action="store_true")
+    ap.add_argument("--forbid", help="file with one extra forbidden word or phrase per line")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    if a.gap_min < 1:
+        fail("--gap-min must be 1 or more")
+    try:
+        text = sys.stdin.read() if a.file == "-" else open(a.file, encoding="utf-8").read()
+    except OSError as e:
+        fail(f"cannot read {a.file}: {e.strerror}")
+    except UnicodeDecodeError:
+        fail(f"{a.file} is not UTF-8 text")
+    words = list(INTERNAL)
+    if a.forbid:
+        try:
+            words += [w.strip() for w in open(a.forbid, encoding="utf-8") if w.strip() and not w.startswith("#")]
+        except OSError as e:
+            fail(f"cannot read {a.forbid}: {e.strerror}")
+        except UnicodeDecodeError:
+            fail(f"{a.forbid} is not UTF-8 text")
+    try:
+        a.format.format(start="", end="", activity="", card="", duration="")
+    except (KeyError, IndexError, ValueError) as e:
+        fail(f"bad --format: {e}")
+    forbid = re.compile(r"(?<![\w])(" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")(?![\w])", re.I)
+    rows = parse(text)
+    if not rows:
+        fail("the table has no rows")
+    findings = []
+
+    def add(n, sev, rule, msg):
+        findings.append({"row": n, "severity": sev, "rule": rule, "message": msg})
+    spans = []
+    for n, r in enumerate(rows, 1):
+        s, e = minutes(r["start"]), minutes(r["end"])
+        if s is None or e is None or e <= s:
+            add(n, "error", "bad-time", f"'{r['start']}' to '{r['end']}': use HH:MM and end after start")
+        else:
+            spans.append((s, e, n))
+            r["minutes"] = e - s
+        if not r["card"]:
+            add(n, "warn" if a.allow_no_card else "error", "missing-card", "no card id; the client cannot trace this time")
+        if not r["evidence"]:
+            add(n, "error", "no-evidence", "no evidence; name the commit, PR, log or file with its time")
+        m = forbid.search(r["activity"])
+        if m:
+            add(n, "error", "internal", f"'{m.group(1)}' is internal work; describe what the client received, or drop the row")
+        if len(r["activity"].split()) < 4:
+            add(n, "warn", "thin", "say what was delivered and where (change, repository, card)")
+    spans.sort()
+    for (s1, e1, n1), (s2, e2, n2) in zip(spans, spans[1:]):
+        if s2 < e1:
+            add(n2, "error", "overlap", f"overlaps row {n1} by {e1 - s2} min")
+        elif s2 - e1 >= a.gap_min:
+            add(n2, "warn", "gap", f"ASK OWNER: {rows[n1 - 1]['end']} to {rows[n2 - 1]['start']} has no row; never fill it")
+    total = sum(r.get("minutes", 0) for r in rows)
+    errors = sum(1 for f in findings if f["severity"] == "error")
+    lines = []
+    if not errors:
+        for r in rows:
+            lines.append(a.format.format(start=r["start"], end=r["end"], activity=r["activity"], card=r["card"],
+                                         duration=hm(r["minutes"])))
+    if a.json:
+        print(json.dumps({"rows": len(rows), "total_minutes": total, "errors": errors, "findings": findings,
+                          "lines": lines}, ensure_ascii=False, indent=2))
+    else:
+        for f in sorted(findings, key=lambda x: x["row"]):
+            print(f"row {f['row']}: {f['severity']} {f['rule']}: {f['message']}")
+        for line in lines:
+            print(line)
+        print(f"time_log: {len(rows)} rows, total {hm(total)}, {errors} errors, {len(findings) - errors} warnings")
+    return 1 if errors else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

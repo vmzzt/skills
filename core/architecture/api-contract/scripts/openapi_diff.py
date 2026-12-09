@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Breaking-change diff between two OpenAPI 3.x documents in JSON (stdlib only).
+
+Usage: openapi_diff.py BASE.json HEAD.json
+YAML: convert first (the profile tool), or install PyYAML: .yaml/.yml are loaded if PyYAML exists.
+Detects (BREAKING): removed path or operation; removed response status (2xx); new required parameter;
+parameter made required; removed or retyped response property; property newly required in request
+body; removed enum value in request; added enum value in response (unless x-extensible-enum true);
+changed security requirements. Reports additive changes as INFO.
+Resolves local $ref (#/components/...). Exit 1 on any BREAKING, 0 otherwise, 2 on bad input.
+"""
+if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
+    print(__doc__)
+    raise SystemExit(0)
+import json
+import pathlib
+import sys
+
+METHODS = ("get", "put", "post", "delete", "patch", "head", "options", "trace")
+
+
+def load(p):
+    path = pathlib.Path(p)
+    text = path.read_text(encoding="utf-8")
+    if path.suffix in (".yaml", ".yml"):
+        try:
+            import yaml  # type: ignore
+        except ImportError:
+            raise ValueError(f"{p}: YAML needs PyYAML; convert to JSON first")
+        return yaml.safe_load(text)
+    return json.loads(text)
+
+
+class Doc:
+    def __init__(self, d):
+        self.d = d
+
+    def deref(self, node, seen=()):
+        while isinstance(node, dict) and "$ref" in node:
+            ref = node["$ref"]
+            if ref in seen or not ref.startswith("#/"):
+                return {}
+            seen = seen + (ref,)
+            cur = self.d
+            for part in ref[2:].split("/"):
+                cur = cur.get(part.replace("~1", "/").replace("~0", "~"), {})
+            node = cur
+        return node or {}
+
+
+def schema_props(doc, s):
+    s = doc.deref(s)
+    props, req = {}, set(s.get("required", []))
+    for sub in s.get("allOf", []):
+        p2, r2 = schema_props(doc, sub)
+        props.update(p2)
+        req |= r2
+    for k, v in s.get("properties", {}).items():
+        props[k] = doc.deref(v)
+    return props, req
+
+
+def stype(doc, s):
+    s = doc.deref(s)
+    t = s.get("type")
+    return tuple(sorted(t)) if isinstance(t, list) else t
+
+
+def cmp_schema(base, head, bd, hd, where, out, direction, depth=0):
+    if depth > 8:
+        return
+    b, h = bd.deref(base), hd.deref(head)
+    if stype(bd, b) != stype(hd, h) and stype(bd, b) is not None:
+        out.append(("BREAKING", f"{where}: type {stype(bd, b)} -> {stype(hd, h)}"))
+        return
+    be, he = set(map(str, b.get("enum", []))), set(map(str, h.get("enum", [])))
+    if be or he:
+        if direction == "request" and be - he:
+            out.append(("BREAKING", f"{where}: enum values removed {sorted(be - he)}"))
+        if direction == "response" and he - be and not h.get("x-extensible-enum"):
+            out.append(("BREAKING", f"{where}: enum values added in response {sorted(he - be)} (clients may reject unknown values)"))
+    bp, br = schema_props(bd, b)
+    hp, hr = schema_props(hd, h)
+    for k in bp:
+        if k not in hp:
+            sev = "BREAKING" if direction == "response" else "INFO"
+            out.append((sev, f"{where}.{k}: property removed"))
+        else:
+            cmp_schema(bp[k], hp[k], bd, hd, f"{where}.{k}", out, direction, depth + 1)
+    for k in hp:
+        if k not in bp:
+            sev = "BREAKING" if (direction == "request" and k in hr) else "INFO"
+            out.append((sev, f"{where}.{k}: property added{' (required)' if k in hr else ''}"))
+    if direction == "request":
+        for k in hr - br:
+            if k in bp:
+                out.append(("BREAKING", f"{where}.{k}: became required"))
+    if direction == "response":
+        for k in br - hr:
+            if k in hp:
+                out.append(("BREAKING", f"{where}.{k}: no longer guaranteed (removed from required)"))
+    if "items" in b or "items" in h:
+        cmp_schema(b.get("items", {}), h.get("items", {}), bd, hd, f"{where}[]", out, direction, depth + 1)
+
+
+def params(doc, path_item, op):
+    res = {}
+    for p in path_item.get("parameters", []) + op.get("parameters", []):
+        p = doc.deref(p)
+        res[(p.get("in"), p.get("name"))] = p
+    return res
+
+
+def json_schema(doc, content_holder):
+    c = doc.deref(content_holder).get("content", {})
+    for mt in ("application/json", "application/problem+json"):
+        if mt in c:
+            return c[mt].get("schema", {})
+    return next(iter(c.values()), {}).get("schema", {}) if c else {}
+
+
+def main():
+    if len(sys.argv) != 3:
+        print(__doc__)
+        return 2
+    try:
+        b, h = load(sys.argv[1]), load(sys.argv[2])
+    except (OSError, ValueError) as e:
+        print(f"bad input: {e}", file=sys.stderr)
+        return 2
+    if not isinstance(b, dict) or not isinstance(h, dict):
+        print("bad input: both documents must be JSON objects", file=sys.stderr)
+        return 2
+    bd, hd = Doc(b), Doc(h)
+    out = []
+    if b.get("security") != h.get("security"):
+        out.append(("BREAKING", f"global security changed {b.get('security')} -> {h.get('security')}"))
+    bpaths, hpaths = b.get("paths", {}), h.get("paths", {})
+    for path, bitem in bpaths.items():
+        hitem = hpaths.get(path)
+        if hitem is None:
+            out.append(("BREAKING", f"{path}: path removed"))
+            continue
+        for m in METHODS:
+            if m not in bitem:
+                continue
+            w = f"{m.upper()} {path}"
+            if m not in hitem:
+                out.append(("BREAKING", f"{w}: operation removed"))
+                continue
+            bop, hop = bitem[m], hitem[m]
+            if bop.get("security") != hop.get("security"):
+                out.append(("BREAKING", f"{w}: security changed"))
+            bpar, hpar = params(bd, bitem, bop), params(hd, hitem, hop)
+            for key, hp in hpar.items():
+                bp = bpar.get(key)
+                if bp is None and hp.get("required"):
+                    out.append(("BREAKING", f"{w}: new required parameter {key[1]} in {key[0]}"))
+                elif bp is None:
+                    out.append(("INFO", f"{w}: new optional parameter {key[1]}"))
+                elif hp.get("required") and not bp.get("required"):
+                    out.append(("BREAKING", f"{w}: parameter {key[1]} became required"))
+                if bp is not None:
+                    cmp_schema(bp.get("schema", {}), hp.get("schema", {}), bd, hd, f"{w} param {key[1]}", out, "request")
+            for key in bpar:
+                if key not in hpar:
+                    out.append(("INFO", f"{w}: parameter {key[1]} removed (server must ignore it if sent)"))
+            if "requestBody" in bop or "requestBody" in hop:
+                hrb = hd.deref(hop.get("requestBody", {}))
+                if "requestBody" not in bop and hrb.get("required"):
+                    out.append(("BREAKING", f"{w}: request body became required"))
+                cmp_schema(json_schema(bd, bop.get("requestBody", {})), json_schema(hd, hop.get("requestBody", {})), bd, hd, f"{w} body", out, "request")
+            bres, hres = bop.get("responses", {}), hop.get("responses", {})
+            for code, br in bres.items():
+                if code not in hres:
+                    sev = "BREAKING" if str(code).startswith("2") else "INFO"
+                    out.append((sev, f"{w}: response {code} removed"))
+                    continue
+                cmp_schema(json_schema(bd, br), json_schema(hd, hres[code]), bd, hd, f"{w} {code}", out, "response")
+    for path in hpaths:
+        if path not in bpaths:
+            out.append(("INFO", f"{path}: path added"))
+    breaking = [x for x in out if x[0] == "BREAKING"]
+    for sev, msg in sorted(out):
+        print(f"{sev}: {msg}")
+    print(f"openapi_diff: {len(breaking)} breaking, {len(out) - len(breaking)} info")
+    return 1 if breaking else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

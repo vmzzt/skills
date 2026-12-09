@@ -1,0 +1,104 @@
+#!/usr/bin/env python3
+"""Plan the security controls of a change: themes, ASVS 5.0 requirements at the level of the risk,
+OWASP Top 10 (2025 and 2021) and CWE mapping, and the test that is born per theme.
+
+The ASVS level follows the risk of deliver-task: R0 none, R1 level 1, R2 level 2, R3 level 3 (levels are
+cumulative: level 2 includes level 1). Themes come from --themes, from --traits (the slow lane triggers of
+the task), or both.
+
+Usage:
+  control_plan.py --risk R2 [--themes authz,input] [--traits auth,public-api,pii,upload,url-fetch,
+                  parser,html,query,tokens,money,cookie-session,oauth,llm] [--controls controls.json] [--json]
+  control_plan.py --list
+Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait).
+"""
+import argparse
+import json
+import os
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except (OSError, ValueError) as e:
+        raise SystemExit(f"control_plan: cannot read {path}: {e}")
+    if not isinstance(data, dict) or "themes" not in data:
+        raise SystemExit(f"control_plan: {path} has no 'themes'")
+    return data
+
+
+def plan(data, risk, themes, traits):
+    level = data["levels"][risk]
+    chosen = []
+    for t in traits:
+        for th in data["traits"][t]:
+            if th not in chosen:
+                chosen.append(th)
+    for th in themes:
+        if th not in chosen:
+            chosen.append(th)
+    out = []
+    for th in chosen:
+        d = data["themes"][th]
+        req = [r for lv in range(1, level + 1) for r in d["asvs"].get(str(lv), [])]
+        out.append({"theme": th, "title": d["title"], "asvs_level": level, "asvs": req,
+                    "top10_2025": [f"{x}:2025" for x in d["top10_2025"]],
+                    "top10_2021": [f"{x}:2021" for x in d["top10_2021"]],
+                    "cwe": d["cwe"], "test": d["test"], "see": d.get("see", "")})
+    return {"risk": risk, "asvs_level": level, "plan": out}
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--risk")
+    ap.add_argument("--themes", default="")
+    ap.add_argument("--traits", default="")
+    ap.add_argument("--controls", default=os.path.join(HERE, "controls.json"))
+    ap.add_argument("--list", action="store_true")
+    ap.add_argument("--json", action="store_true")
+    a = ap.parse_args(argv)
+    try:
+        data = load(a.controls)
+    except SystemExit as e:
+        print(e, file=sys.stderr)
+        return 2
+    if a.list:
+        print("themes: " + ", ".join(data["themes"]))
+        print("traits: " + ", ".join(f"{k} ({'+'.join(v)})" for k, v in data["traits"].items()))
+        return 0
+    if a.risk not in data["levels"]:
+        print(f"control_plan: --risk must be one of {', '.join(data['levels'])}", file=sys.stderr)
+        return 2
+    themes = [x.strip() for x in a.themes.split(",") if x.strip()]
+    traits = [x.strip() for x in a.traits.split(",") if x.strip()]
+    bad = [t for t in themes if t not in data["themes"]] + [t for t in traits if t not in data["traits"]]
+    if bad:
+        print(f"control_plan: unknown theme or trait: {', '.join(bad)} (see --list)", file=sys.stderr)
+        return 2
+    if not themes and not traits:
+        print("control_plan: pass --themes or --traits (see --list)", file=sys.stderr)
+        return 2
+    r = plan(data, a.risk, themes, traits)
+    if a.json:
+        json.dump(r, sys.stdout, indent=2)
+        print()
+        return 0
+    lv = r["asvs_level"]
+    print(f"# Security controls: risk {r['risk']}, ASVS 5.0 level {lv if lv else 'none (no behavior change)'}")
+    for p in r["plan"]:
+        print(f"\n## {p['title']} ({p['theme']})")
+        print(f"- ASVS: {', '.join(p['asvs']) if p['asvs'] else 'no requirement at this level; apply the controls of the skill anyway'}")
+        print(f"- OWASP Top 10: {', '.join(p['top10_2025'])} (2021: {', '.join(p['top10_2021'])})")
+        print(f"- CWE: {', '.join(p['cwe'])}")
+        print(f"- Test that is born: {p['test']}")
+        if p["see"]:
+            print(f"- Read: {p['see']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

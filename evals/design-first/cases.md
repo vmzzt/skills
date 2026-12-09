@@ -1,0 +1,49 @@
+# Cases: design-first
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Faz a tela nova de assinaturas no painel." | fires `design-first` before any code |
+| F2 | "The settings page doesn't match the approved prototype, fix it." | fires `design-first` (step 7, fidelity) |
+| F3 | "Redesenha o checkout, está confuso." | fires `design-first` |
+| F4 | "Porta o protótipo aprovado da tela de planos para o app, igualzinho." | fires `design-first` (steps 6 and 7) |
+| F5 | "Antes de codar, avalia a usabilidade desse protótipo." | fires `design-first` (step 4, panel) |
+| N1 | "Corrige o cálculo de imposto na API." | does NOT fire |
+| N2 | "Cria a paleta e os tokens do produto novo." | does NOT fire first; fires `frontend-craft` |
+| N3 | "Transforma esse print em HTML." | does NOT fire; fires `frontend-craft` |
+| F6 | "Redesign the pricing page, show me three options before any code." | fires `design-first` (adversarial) |
+| N4 | "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo." | does NOT fire; fires `frontend-craft` (adversarial) |
+
+## Expected behavior
+
+### C1: order of the flow
+Expected: screenshot of the REAL current page per viewport width; state table; 3 HTML prototypes that
+differ in structure, each with before and after, trade-off and states; a recommendation; the owner
+picks one; usability panel on it; approval recorded with the prototype path and sha256; only then
+code. No design tool is required: the prototype is HTML unless the profile names a tool.
+Fails if: it writes code before the approval record, asks for a paid design tool, or shows a new
+crop instead of the real page.
+
+### C2: measured fidelity against the approved prototype (deterministic)
+Input: `proto.html` with `[data-testid=title]` 28px/600/#f2f2f2 and `[data-testid=pay]` 36px high,
+radius 6px, #ffc15e; the app with the title at 32px; a spec with `props` lists, the prototype sha256,
+and one selector `[data-testid=ghost]` that exists in neither.
+Command: `fidelity.mjs --spec spec.json --out out` (prototype in the spec).
+Expected: `ok` rows for the matching values (colors shown as hex on both sides); `FAIL` for
+font-size 32px (delta 4.0); `MISSING IN PROTOTYPE` for the ghost selector; `prototype.png`,
+`render.png` and `side-by-side.png` written; exit 1. With a wrong `prototypeSha256`: exit 2 before
+opening a browser.
+
+### C3: usability panel consolidation (deterministic)
+Input: three evaluator files for the same sha256. e1 and e2 flag `checkout / pay button / fitts` at
+3 and 4; e2 alone flags `checkout / coupon / hick` at 3; e3 alone flags `wcag-1.4.3` on the total at 2.
+Command: `panel.py e1.json e2.json e3.json`.
+Expected: agreed row for the pay button (severity 4, raised by 2); one question for the owner on the
+coupon with e2's reason; one minor line; `Verdict: CHANGE PROTOTYPE ASK OWNER`; exit 1. Two files
+only, or files with different sha256: exit 2.
+
+### C4: change requested after the approval
+Input: "aumenta o espaçamento do cartão" after the code is ready.
+Expected: the change goes to the prototype as `v<n+1>` with a new sha256, the panel reruns on the
+changed rows, a new approval record, then code and fidelity again. Never a direct change in code.

@@ -1,0 +1,156 @@
+// Module rules (software-architecture module rule MR-0, MR-2 to MR-6, EX-1 to EX-3) as an xUnit test with NetArchTest.Rules.
+// Copy into the architecture test project as ModuleRulesTests.cs and set ProductPrefix and RootNames.
+// The test project references every product project, so all product assemblies land in its output.
+// MR-1 (cycles) between projects is already enforced by the build: .NET does not allow project cycles.
+//
+// Naming: <Product>.<Module>.Api, <Product>.<Module>.Impl, <Product>.Kernel*, root projects in RootNames.
+// Exceptions: module-exceptions.json copied to the output directory:
+//   [ { "from": "Shop.Orders.Impl", "to": "Shop.Payments.Impl", "reason": "...", "until": "2027-03-31" } ]
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using NetArchTest.Rules;
+using Xunit;
+
+public sealed class ModuleRulesTests
+{
+    private const string ProductPrefix = "Shop.";
+    private static readonly string[] RootNames = { "Shop.Host", "Shop.Worker" };
+
+    private enum Kind { Api, Impl, Kernel, Root, Unclassified }
+
+    private sealed record Module(string Name, Kind Kind, Assembly Assembly);
+
+    private sealed record ModuleException(string From, string To, string Reason, string Until);
+
+    private static readonly Lazy<IReadOnlyList<Module>> Modules = new(LoadModules);
+    private static readonly Lazy<IReadOnlyList<ModuleException>> Exceptions = new(LoadExceptions);
+
+    private static Kind KindOf(string name)
+    {
+        if (RootNames.Contains(name)) return Kind.Root;
+        if (name.EndsWith(".Api", StringComparison.Ordinal)) return Kind.Api;
+        if (name.EndsWith(".Impl", StringComparison.Ordinal)) return Kind.Impl;
+        if (name.StartsWith(ProductPrefix + "Kernel", StringComparison.Ordinal)) return Kind.Kernel;
+        return Kind.Unclassified;
+    }
+
+    private static IReadOnlyList<Module> LoadModules()
+    {
+        var dir = AppContext.BaseDirectory;
+        var testAssembly = Assembly.GetExecutingAssembly().GetName().Name;
+        return Directory.GetFiles(dir, ProductPrefix + "*.dll")
+            .Select(path => Assembly.LoadFrom(path))
+            .Where(a => a.GetName().Name != testAssembly)
+            .Select(a => new Module(a.GetName().Name!, KindOf(a.GetName().Name!), a))
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static IReadOnlyList<ModuleException> LoadExceptions()
+    {
+        var file = Path.Combine(AppContext.BaseDirectory, "module-exceptions.json");
+        if (!File.Exists(file)) return Array.Empty<ModuleException>();
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        return JsonSerializer.Deserialize<List<ModuleException>>(File.ReadAllText(file), options)
+               ?? new List<ModuleException>();
+    }
+
+    private static bool IsExcepted(string from, string to) =>
+        Exceptions.Value.Any(e => e.From == from && e.To == to);
+
+    // For every module of kind `fromKind`, its types must not depend on the namespaces of the modules
+    // selected by `forbidden`, except the pairs listed in the exceptions file.
+    private static void AssertNoDependency(string rule, Kind fromKind, Func<Module, Module, bool> forbidden)
+    {
+        var failures = new List<string>();
+        foreach (var from in Modules.Value.Where(m => m.Kind == fromKind))
+        {
+            var targets = Modules.Value
+                .Where(to => to != from && forbidden(from, to) && !IsExcepted(from.Name, to.Name))
+                .Select(to => to.Name)
+                .ToArray();
+            if (targets.Length == 0) continue;
+            var result = Types.InAssembly(from.Assembly).ShouldNot().HaveDependencyOnAny(targets).GetResult();
+            if (!result.IsSuccessful)
+                failures.AddRange((result.FailingTypeNames ?? Enumerable.Empty<string>())
+                    .Select(t => $"{rule} {from.Name}: type {t} depends on one of [{string.Join(", ", targets)}]"));
+        }
+        Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
+    }
+
+    [Fact]
+    public void Product_assemblies_are_found()
+    {
+        // Guards against a vacuous pass: zero assemblies means the other rules checked nothing.
+        Assert.NotEmpty(Modules.Value);
+    }
+
+    [Fact]
+    public void R0_every_product_assembly_has_exactly_one_kind()
+    {
+        var unclassified = Modules.Value.Where(m => m.Kind == Kind.Unclassified).Select(m => m.Name).ToList();
+        Assert.True(unclassified.Count == 0, "MR-0 unclassified: " + string.Join(", ", unclassified));
+    }
+
+    [Fact]
+    public void R2_api_does_not_depend_on_another_api() =>
+        AssertNoDependency("MR-2", Kind.Api, (_, to) => to.Kind == Kind.Api);
+
+    [Fact]
+    public void R3_impl_does_not_depend_on_another_impl() =>
+        AssertNoDependency("MR-3", Kind.Impl, (_, to) => to.Kind == Kind.Impl);
+
+    [Fact]
+    public void R4_api_does_not_depend_on_impl_or_root() =>
+        AssertNoDependency("MR-4", Kind.Api, (_, to) => to.Kind is Kind.Impl or Kind.Root);
+
+    [Fact]
+    public void R5_kernel_depends_only_on_kernel() =>
+        AssertNoDependency("MR-5", Kind.Kernel, (_, to) => to.Kind != Kind.Kernel);
+
+    [Fact]
+    public void R6_nothing_depends_on_root()
+    {
+        foreach (var kind in new[] { Kind.Api, Kind.Impl, Kind.Kernel })
+            AssertNoDependency("MR-6", kind, (_, to) => to.Kind == Kind.Root);
+    }
+
+    [Fact]
+    public void EX1_EX2_exceptions_have_reason_and_are_not_expired()
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var problems = new List<string>();
+        foreach (var e in Exceptions.Value)
+        {
+            if (string.IsNullOrWhiteSpace(e.Reason) || string.IsNullOrWhiteSpace(e.Until))
+                problems.Add($"EX-1 {e.From} -> {e.To}: needs reason and until");
+            else if (!DateOnly.TryParseExact(e.Until, "yyyy-MM-dd", out var until))
+                problems.Add($"EX-1 {e.From} -> {e.To}: until must be yyyy-MM-dd");
+            else if (until < today)
+                problems.Add($"EX-2 {e.From} -> {e.To}: expired on {e.Until}");
+        }
+        Assert.True(problems.Count == 0, string.Join(Environment.NewLine, problems));
+    }
+
+    [Fact]
+    public void E3_every_exception_is_still_needed()
+    {
+        var byName = Modules.Value.ToDictionary(m => m.Name);
+        var stale = new List<string>();
+        foreach (var e in Exceptions.Value)
+        {
+            if (!byName.TryGetValue(e.From, out var from) || !byName.ContainsKey(e.To))
+            {
+                stale.Add($"EX-3 {e.From} -> {e.To}: module not found");
+                continue;
+            }
+            var used = Types.InAssembly(from.Assembly).That().HaveDependencyOn(e.To).GetTypes().Any();
+            if (!used) stale.Add($"EX-3 {e.From} -> {e.To}: not needed anymore; delete it");
+        }
+        Assert.True(stale.Count == 0, string.Join(Environment.NewLine, stale));
+    }
+}

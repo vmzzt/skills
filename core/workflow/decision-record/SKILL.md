@@ -1,0 +1,72 @@
+---
+name: decision-record
+description: Writes an architecture decision record (MADR style) for a choice that is irreversible or expensive to undo, with context from real sources, the decision, the alternatives that actually appeared, consequences, the test that guards the new invariant, and how to reopen it; numbers it, indexes it and links it from the rules index. Gatilhos "registra essa decisão", "ADR", "por que decidimos", "decisão de arquitetura", "record this decision", "architecture decision", "why did we choose".
+---
+
+# decision-record
+
+A decision that is not written gets rediscussed. Each decision gets a file (MADR format), a number, a status and a
+place in the index, so whoever reviews, implements or reopens it finds it in seconds.
+
+## When it fits
+
+Fits: schema or index (unique, sparse, composite), natural or idempotency key, contract between repos
+(envelope, header, event), state machine, choice of dependency or external service, concurrency
+strategy (lock, compare-and-set, version), security policy (what is encrypted, masked, kept), what
+stays out of a version, any decision a teammate or the owner closed in conversation or review.
+
+Does not fit: names, style, refactoring without behavior change, a bug fix with no choice between
+alternatives. That goes in the PR. Test before writing one: hard to reverse, surprising without
+context, and a real trade-off; all three, or no record. The project glossary (one canonical term per
+concept, near words it must not be confused with, where it appears in code) is kept by the same
+rules: `references/glossary.md`.
+
+`deliver-task` calls this before G5 when the task has an irreversible choice; `spec-bdd` calls it when
+the chosen approach locks something in.
+
+## Step 0. Load the profile
+
+`records.decisions` (folder of records and its index), `records.rules_index`. No folder in the
+profile: ask once and propose adding it.
+
+## Step 1. Gather before writing
+
+- Where the decision already appears: contract docs, repo docs, code comments, review threads, session
+  notes. Cite each source (file:line or URL).
+- Who decided and when, from the record itself, never from memory.
+- Alternatives that were actually considered, as they appear in the sources. Never invent an
+  alternative to fill the section; a short true section beats a long false one.
+- What the decision locks: repos, collections or tables, env, deploy order.
+
+## Step 2. Create and write
+
+```
+"$SKILLS_DIR/decision-record/scripts/new_record.sh" <records.decisions> "<short title in code vocabulary>" [--supersedes NNN]
+```
+
+It picks the next number, creates `ADR-NNN-<slug>.md` from the template, and appends the line to
+`INDEX.md` of that folder. Fill the file:
+
+the template of `references/template.md` (context, decision, alternatives considered, consequences, how to
+reopen).
+
+## Step 3. Link
+
+1. `INDEX.md` line created by the script; check it reads: number, title, status, date, repos.
+2. One line in `records.rules_index` under the right theme, pointing to the record.
+3. With `--supersedes NNN`: the old record's status becomes `superseded by ADR-<new>` and both link
+   to each other (the script edits the old status line; read the result).
+4. A decision listed inside a contract table: add "see ADR-NNN" next to it.
+
+## Rules
+
+- Status stays `proposed` until the owner or the team closes it; only then `accepted`, with who and
+  when in `decided_by` and `date`.
+- No secret, token, real customer data or personal data in the record; examples are synthetic.
+- No em dash. Code vocabulary, not invented synonyms.
+- Accepted records are not edited to change the decision; a new record supersedes them.
+
+## Go
+
+Record file exists with every section filled from sources, index line present, rules index linked,
+status correct, guard test named or "no guard" sent to `tdd`.

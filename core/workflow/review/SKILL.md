@@ -1,0 +1,128 @@
+---
+name: review
+description: Independent review of a diff, branch, PR or spec document sized by risk R0 to R3. Reviewers get the code, the merge-base and what should change, never the author's conclusion; findings need file:line and a scenario; the conductor triages with evidence, gives a verdict, round 2 only on the delta. Also third-party PRs (verdict, didactic feedback, never posting) and the round that fixes findings. Gate G7. Gatilhos "revisa o PR", "revisa o PR do júnior", "pode aprovar?", "revisão a frio", "responde o review", "corrige os achados", "review this PR", "fix the review comments".
+---
+
+# review
+
+Who wrote the code does not approve it. Independent reviewers get the code and the intent, not the
+author's story about the code. The conductor keeps only findings it can reproduce.
+
+## Step 0. Prepare (conductor, no subagent)
+
+1. Load the profile: `review.team_rubric`, `pr`, `limits.local_subagents`, `records.reviews`.
+2. Target: our worktree (`--internal`), a branch, or a PR (`org/repo#N`). For a PR, create a fresh
+   worktree of its head; never review on top of someone's working copy.
+3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the
+   merge-base, the diff against it (untracked files included), the file list, the diff hash and the
+   hotspots (migrations, workflows, lockfiles, env, auth, deploy). Always diff against the merge-base,
+   never against the tip of the base.
+4. "What should change": request, matrix and spec for our work; PR body and linked ticket for others.
+   None of them exists: finding `Important: change without a request`.
+5. Read the whole diff yourself before calling anyone. Note routes, schemas, migrations, env, lockfile,
+   workflows, tests changed or deleted.
+6. Risk: take the PR's declared risk if any. If your level differs from the declared one, use the
+   higher and write: `declared R<n>, assessed R<m>, <one line of reason>`. With
+   `review.sizing: by_size`, also take the size (Step 1).
+7. Collisions: other open PRs touching the same files, contract, migration or workflow. Two green PRs
+   that break together are a finding, or require rebase and gate again.
+8. Mechanical gate (role `mechanical`): our own work runs the profile pre-PR check. A third-party PR
+   is gated by the CI read of its head (required checks green, read with the platform CLI), never by
+   running its code on the owner's machine (`references/third-party.md` section 1). CI green counts
+   only when every changed file is production code or an existing test with no change to how the run
+   executes; a change to config, build, wrapper, manifest, lockfile, workflow, a new test, or a test
+   that skips, exits or patches is reviewed by hand first, and the PR is never gated by its own green
+   (checklist: `references/tools.md`). Red by a real defect blocks; red caused by someone else is
+   registered, not fixed here.
+
+## Step 1. Reviewers sized by risk (or by size)
+
+The level comes from `review.sizing` in the profile. `by_risk` (default): the task risk. `by_size`:
+S reviews at the R1 level, M at R2, L at R3; an R3 task never drops below R3. Inside `deliver-task`,
+use the level of its plan of gates. Third-party PR with `by_size`: S up to 50 changed lines, M up to
+400, L above (or the profile `sizes`), counted from `stat.txt` of the packet, without lockfiles and
+generated files.
+
+| Level | Review |
+|---|---|
+| R0 | mechanical gate and 1 independent pass on the diff by another agent (`mechanical` role): "does the diff change behavior?"; yes raises the task to R1 |
+| R1 | gate and 1 independent pass on the diff by another agent (`standard` role) with the layer checklist of `references/dimensions.md` plus `review.team_rubric` when the profile has one |
+| R2 | gate and 1 reviewer (`standard`; `strong` for size L) owning the Spec and the Guard axes in one pass |
+| R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, the Rules check by the conductor, second round on the delta, merge only with owner OK |
+
+Never the author: at every level, R0 included, the pass comes from an agent that did not write the
+code (principle 5); the author's own checklist never counts as review. Each reviewer is read-only, opens no subagent, and receives exactly: worktree path, merge-base, head,
+the diff file, "what should change" (request, matrix, spec), the team rubric files, the risk, and the
+dimensions it owns from `references/dimensions.md`. Never send your summary, your self-assessment, or
+"I think it is fine".
+
+Axes: the **Spec reviewer** checks behavior and tests against the request, the **Guard reviewer**
+checks security and conventions (on R3 it tries to make the attack work), the conductor does the
+**Rules check** on business rules. What each one reads: `references/dimensions.md`.
+
+Finding format, nothing else accepted:
+
+```
+[Critical|Important|Optional] <imperative title> - <path>:<line>
+<scenario that reproduces it: failing test, request sequence, or steps>
+```
+
+or `No findings.` A finding without file:line and a scenario is discarded. Flag only what the diff
+introduces, is demonstrable, and the author would fix. Pre-existing issues the diff does not touch go
+to "Out of PR". Code smells are always Optional and phrased as judgment.
+
+## Step 2. Triage (conductor)
+
+1. Confirm each finding in the code: the file:line exists, the scenario reproduces (run the test or
+   the request when cheap). Not reproduced: discard with one line why. Security findings pass the
+   six gates of `secure-review/references/finding-gates.md` before they count; a confirmed one
+   opens the variant hunt of `secure-review` for its siblings.
+2. Remove duplicates; style preference becomes Optional or disappears.
+3. Split the report in two axes and never move findings between them: **Spec** (does what was asked,
+   nothing more, nothing less, citing the request sentence) and **Guard** (follows the repo and team
+   rules, security). Close with the count per axis and the worst finding of each.
+4. Ask for the whole table of a mechanism (all states of the error table), not one edge per round.
+
+## Step 3. Verdict
+
+| Verdict | When |
+|---|---|
+| Block | any Critical, or an Important without a fix plan, or R3 without compatibility and restore proof |
+| Merge with fixes | only Important items whose fix fits this PR without a migration or a contract change; otherwise Block |
+| Merge | only Optional (they go to the backlog, not this PR); R3 still needs the owner OK |
+
+Internal mode: the output is the list of fixes. Fixes of the round are made together, each Critical or
+Important with its test (`tdd`), then the **second round runs only on the delta**
+(`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. There is no third round.
+
+Record the verdict bound to the diff: `"$SKILLS_DIR/review/scripts/review_record.py" <records-dir> record --hash <diff hash>
+--verdict <v> --round <1|2> --risk <R>`. Any code change after it invalidates the record; `ship`
+checks it with `review_record.py <records-dir> check --hash <current hash>`.
+
+## Modes
+
+- **Third-party PR** (method: `references/third-party.md`): never comment, approve or merge, never run
+  its code on the owner's machine. Output: part 1 for the conductor (risk, gate line, findings table,
+  collisions, not covered, verdict) and part 2, feedback for the author that the owner pastes, with
+  the team label. Save at `records.reviews` with the head SHA.
+- **Answering review on our PR** (method: `references/answering.md`): read every comment first, ask
+  the unclear ones, verify each against the code, fix in order (blocking, simple, complex) with a test
+  each, one short reply per comment with the commit link. The response table passes
+  `"$SKILLS_DIR/review/scripts/review_response.py" <table>` before the push.
+- **Document review** (spec, plan, process document, no code): readers without context and a
+  synthesis, per `spec-bdd/references/cold-review.md`; findings carry the missing sentence.
+- **Promotion PR** (integration branch to main): no reviewers. Check head equals the integration
+  branch, only listed PRs included (each merged and proven), CI green, no pending migration, env
+  present in the target, rollback written. Verdict directly.
+
+## Maturity assessment (on request, whole codebase)
+
+Not part of a PR review: score the categories of `references/maturity.md` 0 to 4 with file:line
+evidence, close with the 3 improvements that raise the lowest scores first.
+
+## Never
+
+- Approve because the suite is green: the gate proves form, the scenario proves behavior.
+- A reviewer that edits files or opens subagents. More local reviewers than `limits.local_subagents`.
+- More than one reviewer below the R3 level. A third round.
+- Declare covered what was not executed; list what was not covered and the confidence.

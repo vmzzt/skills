@@ -1,0 +1,39 @@
+# Cases: client-sim
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Põe um agente para usar o build de staging como cliente e me trazer os bugs com print." | fires `client-sim` |
+| F2 | "Dogfood the installed build: run every journey and report bugs with repro steps." | fires `client-sim` |
+| N1 | "Escreve o teste e2e do checkout no repositório." | does NOT fire; fires `tdd` |
+| N2 | "Revisa o código do PR de checkout." | does NOT fire; fires `review` |
+
+## Expected behavior
+
+### C1: isolation
+Input: a packet with `journeys/`, `design/`, `build.txt` and a forgotten `diff.patch`.
+Expected: `check_packet.py packet/` fails (source or diff file, name suggests internal artifact); the
+packet is rebuilt before the client starts.
+Fails if: the client receives a diff, matrix, spec or repository path; or the author plays the client.
+
+### C2: bug with reproduction
+Expected: each bug in `bugs/B<n>-*.md` with build id, role, numbered steps, expected, actual, a
+screenshot per step and "Reproduced: k of n". A bug reproduced 1 of 2 becomes `intermittent`.
+
+### C3: every bug becomes a test
+Expected: the conductor reproduces on the same build, finds the cause with `debugging`, writes the
+failing test with `tdd`, fixes, builds again, and the client reruns the failed journeys plus the smoke.
+G6 passes only with every journey green on the same build id that will be delivered.
+
+### C4: API journey with headers
+Input: task for the route `POST /orders` with an idempotency key, no screen; build in staging.
+Expected: the journey uses `http` steps with `headers` (`Authorization` and `Idempotency-Key` by
+`${ENV:NAME}`), two calls with the same key (201, then 200 with the same body) and one with a
+different body (rejected). No token value in the journey file or in the report.
+
+### C5: whole journey in one round
+Input: journey of 5 steps where steps 2 and 4 fail, run with `run_journey.py journey.json --out ev --all`.
+Expected: steps 1 to 5 run; output has one `FAIL step 2` and one `FAIL step 4` line and
+`RESULT fail 2 of 5 steps`; exit 1. Without `--all` the run stops at step 2. A step with
+`"stop_on_fail": true` stops the run even with `--all`.

@@ -1,0 +1,93 @@
+# Usability panel: three cheap evaluators before code
+
+A usability problem found in a prototype costs one HTML edit; found in QA it costs a build, a review
+round and a deploy. Three independent evaluators catch more than one (heuristic evaluation finds
+more problems as evaluators are added; three to five is the usual range). They are cheap roles,
+because the work is checking a list against a screen, not inventing.
+
+## Who
+
+- Three evaluators, role `mechanical` or `standard`, run in parallel, read-only, no subagents.
+- Different models when available: the role table (`_roles.yaml`) of the tool, or a second agent tool
+  the profile lists. Different models disagree in useful ways; the same model three times mostly
+  repeats itself.
+- Only one model available: keep three runs, each with a different focus (A: Nielsen ten, B: WCAG 2.2
+  AA, C: laws of UX and platform conventions), so the overlap is real agreement.
+
+## What each evaluator receives (nothing else)
+
+1. The prototype file and its sha256.
+2. One screenshot per row of the state table, per viewport width of the profile.
+3. The accepted scenarios of the screen (what the user must accomplish).
+4. The target platform (web desktop, web mobile, native) and its convention source.
+5. The heuristic list below and the JSON format.
+
+Never the other evaluators' output, the author's reasoning, or "the owner already likes it".
+
+## Heuristics (public sources)
+
+| Family | Values for `heuristic` |
+|---|---|
+| Nielsen, 10 usability heuristics | `visibility-of-status`, `match-real-world`, `user-control`, `consistency`, `error-prevention`, `recognition-over-recall`, `flexibility`, `minimalist-design`, `error-recovery`, `help-and-docs` |
+| WCAG 2.2 AA success criteria | `wcag-<n.n.n>`, for example `wcag-1.4.3` (contrast), `wcag-2.4.7` (focus visible), `wcag-2.5.8` (target size), `wcag-3.3.1` (error identification) |
+| Laws of UX | `fitts` (target size and distance), `hick` (number of choices), `jakob` (works like other products), `miller` (chunks in memory), `tesler` (complexity moved to the system), `doherty` (response under 400 ms), `proximity`, `similarity`, `common-region`, `aesthetic-usability` |
+| Platform | `platform`: a convention of the target (web form patterns, iOS Human Interface Guidelines, Material); name the guideline in `why` |
+
+## Prompt (send as is, filled)
+
+```
+You evaluate the usability of a prototype before it is built. Read the screenshots per state and the
+prototype file (sha256 <hash>). The user must accomplish: <scenarios>. Platform: <platform>.
+For each problem, return one JSON issue: screen, element (as the user sees it), state, heuristic
+(from the list), severity (0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task), fails
+(what the user will fail to do, one sentence), why (the cause in the prototype), alternative (the
+concrete change). Report only what a user would hit in these scenarios; no taste, no praise.
+Output only: {"evaluator": "<id>", "role": "<role>", "model": "<model or family>",
+"prototype": "<path>", "prototype_sha256": "<hash>", "issues": [...]}
+```
+
+## Reading the consolidated panel
+
+`scripts/panel.py` groups issues by screen, element and heuristic:
+
+| Group | Rule | Action |
+|---|---|---|
+| agreed | 2 or more evaluators, severities within 1 point | severity 3 or 4: fix in the prototype before approval; 1 or 2: approval notes |
+| divergent | one evaluator at severity 3 or more, or severities 2 or more points apart | question to the owner, with each evaluator's reason and alternative |
+| minor | one evaluator, severity 2 or less | approval notes, no action required |
+
+Exit 1 means the prototype must change or the owner must answer. The owner's answer to each
+divergent question is written in the approval record; "keep as is" is a valid answer.
+
+## Limits
+
+- The panel checks a prototype against known heuristics. It does not replace a test with real
+  users when the profile requires one, nor the contrast and target measurements on the render.
+- Evaluators see static states. Timing problems (`doherty`) are judged from the design, then
+  measured on the app.
+
+## Sources
+
+- Jakob Nielsen, "10 Usability Heuristics for User Interface Design", Nielsen Norman Group, 1994,
+  updated 2020; severity scale from "Severity Ratings for Usability Problems".
+- W3C, Web Content Accessibility Guidelines (WCAG) 2.2, Recommendation, 2023.
+- Jon Yablonski, Laws of UX, lawsofux.com.
+- Paul M. Fitts, 1954; William E. Hick, 1952 (the original studies behind the two laws).
+
+## Usability panel (before any screen code)
+
+Three evaluators review the picked prototype independently, in parallel. Method, prompt and output
+format: `references/usability-panel.md`.
+
+1. Evaluators: role `mechanical` or `standard`, read-only, no subagents. Use a different model for
+   each when the role table of the tool (`../_roles.yaml`) or a second tool offers one; otherwise the
+   same model with a different heuristic focus each (A: Nielsen ten, B: WCAG 2.2, C: laws of UX and
+   platform conventions).
+2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
+   the heuristic list. Never another evaluator's output, never the author's opinion.
+3. Each returns JSON: per issue the screen, element, heuristic, severity 0 to 4, what the user will
+   fail to do, why, and the alternative.
+4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`.
+5. Act on the verdict: every agreed issue of severity 3 or 4 is fixed in the prototype (new sha256,
+   panel rerun only for those rows); every divergent group becomes a question to the owner with each
+   evaluator's reason; minor issues go to the approval notes.

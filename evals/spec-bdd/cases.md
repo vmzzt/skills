@@ -1,0 +1,29 @@
+# Cases: spec-bdd
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Escreve os cenários Dado/Quando/Então para o fluxo de convite." | fires `spec-bdd` |
+| F2 | "Write the acceptance criteria and spec for the export feature before coding." | fires `spec-bdd` |
+| N1 | "Testa o build de staging como se fosse um usuário." | does NOT fire; fires `client-sim` |
+| N2 | "Corrige esse teste que falha às vezes no CI." | does NOT fire; fires `tdd` (flaky test section) |
+
+## Expected behavior
+
+### C1: complete and checked scenario
+Input: a matrix with REQ-1 and REQ-2; the spec covers only REQ-1.
+Expected: `check_spec.py spec.md --matrix requirements.md` fails with "REQ-2: requirement without
+scenario"; the skill writes the REQ-2 scenario with a named test and layer before asking for the OK.
+
+### C2: state table
+Input: a screen that shows a cached balance and a "refresh" button.
+Expected: a table with network, 408, 429, 5xx as transient; 401, 403, 404, other 4xx and unknown as
+definitive, beating the cache; a 202 that re-enables only after a re-read started after the accept;
+leaving and coming back; another tab. One test per row.
+Fails if: it marks 403 as transient, or omits "200 without confirmation".
+
+### C3: recorded OK
+Expected: sends the owner the state `awaiting owner OK`, the spec, a number per gate in 30 min steps
+and the decisions to confirm with context and a recommendation; only with the OK it writes
+`Spec approved by owner at: dd/mm hh:mm`.

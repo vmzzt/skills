@@ -1,0 +1,34 @@
+# Harness
+
+Um hook opcional do Claude Code, `guard.py`. Ele para um deslize óbvio antes de rodar:
+
+| Bloqueia | Exemplo |
+|---|---|
+| `rm` recursivo e forçado na raiz ou na pasta home | `rm -rf /`, `rm -fr ~` |
+| Push forçado em `main` ou `master` | `git push --force origin main`, `git push -f` na main |
+| Leitura de `.env` real, chave SSH privada, `~/.aws/credentials`, `~/.netrc` | `cat .env`, Read de `.env.local` |
+| Impressão de todas as variáveis ou de uma secreta | `printenv`, `env`, `echo $API_KEY` |
+
+Arquivos modelo passam: `.env.example`, `.env.sample`, `.env.template`, `.env.dist`. Carregar o
+`.env` no shell (`set -a; . ./.env`) passa; imprimir não passa.
+
+É um cinto de segurança, não uma sandbox. A proteção real fica no projeto: os hooks de pre-commit
+(`templates/pre-commit-config.yaml`), o CI (`templates/ci/security.yml`), a proteção de branch e as
+permissões do agente.
+
+## Instalação
+
+```bash
+install/install.sh --tool claude-code --hooks --confirm   # liga guard.py em ~/.claude/hooks
+```
+
+Depois junte `harness/settings.example.json` ao `~/.claude/settings.json` à mão (o instalador nunca
+edita settings). Uma chamada bloqueada sai com código 2 e o Claude Code mostra o motivo ao agente.
+
+## Teste
+
+```bash
+python3 -I harness/tests/test_guard.py     # 12 casos que bloqueiam, 10 que passam
+```
+
+Fonte: https://code.claude.com/docs/en/hooks (PreToolUse, código de saída 2), conferida em 2026-12-09.

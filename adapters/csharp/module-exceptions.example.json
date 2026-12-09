@@ -1,0 +1,8 @@
+[
+  {
+    "from": "Shop.Orders.Impl",
+    "to": "Shop.Payments.Impl",
+    "reason": "payments port not extracted to Shop.Payments.Api yet; follow-up task in the tracker",
+    "until": "2027-03-31"
+  }
+]

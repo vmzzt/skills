@@ -1,0 +1,137 @@
+---
+name: work-communication
+description: Drafts the text people read at work in the shape of each artifact (PR body, screen-change PR or card with real before and after screenshots, review comment, card update, diagnosis, decision, time log via scripts/time_log.py, status, e-mail, chat, release announcement to users, bad news, request) or fixes the tone of a draft toward a person, with a human checklist. Gatilhos "escreve a mensagem pro time", "rascunha o e-mail", "monta o PR com antes e depois", "apontamento de horas", "como dou essa má notícia", "anúncio da versão", "draft the message", "before and after screenshots".
+---
+
+# work-communication
+
+Developers lose more time to unclear messages than to slow builds. A PR nobody understands waits a
+day; a card update with no link makes QA ask; a blunt review comment costs a week of trust. This skill
+gives each work artifact a fixed shape and fills it only with facts that have evidence. Then it
+checks the tone toward the person who reads it. Sentences follow `clear-writing`, the last step.
+
+People do not read long text. Write the shortest text a reader acts on with no question back:
+result first, then what they do, then proof they may skip.
+
+Boundaries (each owner calls this skill for the text):
+
+| Owner | Owns |
+|---|---|
+| `ship` | when a PR, a tracker write or a team message goes out; the order of the PR body sections |
+| `review` | findings and the verdict, including the didactic feedback of a third-party PR |
+| `task-intake` | the content of a card description |
+| `deliver-task` | the status line to the owner during a task |
+| `delivery-pipeline` | the changelog of a release |
+
+Called alone, this skill writes a draft and stops. It never sends.
+
+## Step 0. Load the profile
+
+Read these profile keys:
+
+- `communication`: `language` per channel, `team_channel`, `terms`.
+- `tracker`: `card_format`, `comment_opens_with`, `card_states`.
+- `pr`: `title`, `body_sections`.
+- `status`: `states`, `forbidden_words`, `language`.
+- `time_log`: `format`, `block_min`, `forbidden`.
+- `human_ok`, and the "Messages to the team" section. A missing value: ask once, use the default of
+`references/templates.md` meanwhile, and say which default you used.
+
+## Step 1. Pick the artifact
+
+Artifacts and their mold, limit and what each must carry (PR description, screen-change PR, review comment, card update, diagnosis, decision, time log, status, team status, e-mail, chat, release, bad news, request): table in `references/artifacts.md`.
+
+Molds live in `references/templates.md` unless the table names another file.
+
+## Step 2. Apply the shape rules
+
+These rules come from what readers at work answered at once and what made them ask back. Each one
+is a yes or no you can point to in the draft.
+
+Rules 1 to 12 (result first, requests in order of action, one subject, follow-up is the delta, number before and after, full link, self-sufficient PR, decision in 3 parts, diagnosis with effort, cause in one sentence, doubt marked, proof stays in the PR): table in `references/artifacts.md`.
+
+## Step 3. Gather facts and draft
+
+Facts:
+
+- Each claim points to evidence: a full URL (PR, card, build, dashboard), a commit SHA, a command
+  with its exit code, a screenshot. Remove or prove a claim without evidence. A number without an
+  evidence file is never written.
+- "Tested" always says where: "tested on staging, build 812", never "tested".
+- Call a fix done only after you measure again the symptom the reader saw; a nearby symptom does
+  not count.
+- The state word comes from `status.states`. The words of `status.forbidden_words` never appear.
+- Nothing internal leaves the team: own planning, tooling trouble, the agent, review rounds, private
+  notes, costs. The text is in the first person of the author, in the author's tone.
+- Personal data of customers, secrets and internal IPs never go into a message. A secret seen in a
+  received message is never copied.
+
+Draft: fill the mold of Step 1 in the language of the channel (`communication.language`; default:
+the language of the request). The molds have examples in English and Portuguese.
+
+Review comment: the finding and verdict come from `review`; only the depth changes by reader level
+(junior: the why plus a 3 to 8 line example; mid: the pattern; senior: scenario and risk, as a peer;
+`references/human.md`).
+
+Time log: the table `start | end | activity | card | evidence` from real times (`git log`, PR events,
+file times), checked by `python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "<time_log.format>" --forbid <file of time_log.forbidden>`. Each `gap` goes to the owner,
+never spread over rows; a row says what the client received; no duration beyond its evidence.
+
+## Step 4. Human checklist
+
+Every draft to a person passes checks 1 to 10 (name, their interest, specific praise, criticism of the fact, no "but" after praise, own mistake first, save face, ask do not order, answer first, easy next step), each a yes or no you can point to: table and method in `references/human.md`.
+
+Bad news opens with the fact and the impact, with its number (duration, count, value), never with a
+cushion or a greeting ("Pessoal,", "Hi all") before it. A request opens with the ask,
+never with an apology. A short thanks that names the thing ("thanks for the merge of <URL>") may open
+a long message.
+
+## Step 5. Screenshots for a screen change
+
+A change a user can see goes out with real before and after screenshots. Full method, board flow and
+example: `references/front-pr.md`.
+
+Run base and PR builds with the same data and user, capture both themes with `shot.mjs`, prove the pairs with `check_shots.py` (exit 0), build numbered boards with `board.mjs`; each caption has the number or the exact text on screen. Commands: `references/front-pr.md`.
+
+Never attach a built screenshot: any pixel the running app did not render. Examples: an HTML mock,
+an edited image, dev tools data, a simulated terminal, a design shown as "after".
+
+## Step 6. Check the sentences
+
+Run the `clear-writing` check with the limit of the artifact:
+
+`vale draft.md` with the house style (`references/tools.md`), and the line limit of Step 1 counted.
+No error, or every remaining finding has a one-line reason. The style also flags the mechanical marks
+of machine text (`ai-tell`), a bare PR or card number (`bare-ref`) and a comparative with no number
+(`no-measure`); without Vale in the project, check those three by hand. Then `clear-writing` Step 7 items 2 to 4: the first sentence carries the point, cut
+what the reader can lose, read it as the reader.
+
+## Step 7. Hand over
+
+Show the draft with the state `awaiting owner OK` when `human_ok` lists `team_messages` or
+`tracker_write`. The handover lists:
+
+- channel and recipient;
+- the text ready to paste, and its attachments (boards and screenshots with their files);
+- the checks of Step 2 and Step 4 that needed a change.
+
+Inside `ship`, the draft enters the exit package of `ship` Step 2. Never send, post, comment or log
+time without the OK.
+
+## Never
+
+- Send, post or log time on your own.
+- Put an AI mark, an em dash, an internal note or a claim without evidence in a message.
+- Attach a screenshot that `check_shots.py` did not pass, or call a design "after".
+- Write praise you cannot point to, or criticism of a person instead of a fact.
+- Mix two subjects in one message, or repeat in a follow-up what the last message already said.
+- Fill a time gap with invented work, or describe internal work as client work.
+
+## Go
+
+- The draft follows the mold of its artifact and the 12 rules of Step 2.
+- Every claim has evidence and full URLs.
+- The 10 checks of Step 4 hold.
+- A screen change has boards from captures that passed `check_shots.py`.
+- Vale shows no error (or each finding has a reason); for a time log, `time_log.py` exits 0 too.
+- The state is `awaiting owner OK`.

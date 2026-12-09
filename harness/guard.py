@@ -1,0 +1,128 @@
+#!/usr/bin/env python3
+"""Optional Claude Code PreToolUse hook: block an obvious destructive command or a secret read.
+
+Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
+  - rm with recursive and force flags on /, /*, ~, ~/, $HOME or with --no-preserve-root
+  - git push with --force, -f or a +refspec to main or master (also when the current branch is one)
+  - a read of a real .env file (not .example, .sample, .template, .dist), an SSH private key,
+    ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
+  - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
+    variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
+Everything else passes (exit 0). This is a seat belt for slips, not a sandbox: a determined command
+can avoid it. Install: harness/README.md.
+
+Usage: guard.py   (reads the hook JSON on stdin)
+"""
+import json
+import os
+import re
+import shlex
+import subprocess
+import sys
+
+TEMPLATE_ENV = re.compile(r"\.env\.(example|sample|template|dist)$")
+REAL_ENV = re.compile(r"(^|/)\.env(\.[\w.-]+)?$")
+SECRET_FILE = re.compile(r"(^|/)(id_(rsa|dsa|ecdsa|ed25519)|\.aws/credentials|\.netrc)$")
+SECRET_VAR = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL", re.I)
+READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "grep", "rg", "sed", "awk", "strings",
+           "xxd", "od", "hexdump", "base64", "cp", "scp", "curl", "nl", "tac", "sort", "uniq", "diff"}
+DANGER_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", "/home", "/root"}
+
+
+def secret_path(arg):
+    arg = arg.split("=", 1)[-1] if arg.startswith("-") else arg
+    if REAL_ENV.search(arg) and not TEMPLATE_ENV.search(arg):
+        return True
+    return bool(SECRET_FILE.search(arg))
+
+
+def segments(command):
+    for part in re.split(r"\|\||&&|[;|&\n]|\$\(|`|\)", command):
+        try:
+            words = shlex.split(part, comments=True)
+        except ValueError:
+            words = part.split()
+        while words and re.fullmatch(r"\w+=.*", words[0]):  # FOO=bar cmd
+            words = words[1:]
+        while words and words[0] in ("sudo", "command", "exec", "nohup", "time", "xargs"):
+            words = words[1:]
+        if words:
+            yield words
+
+
+def current_branch(cwd):
+    try:
+        r = subprocess.run(["git", "-C", cwd or ".", "symbolic-ref", "--short", "-q", "HEAD"],
+                           capture_output=True, text=True, timeout=3)
+        return r.stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def check_words(w, cwd):
+    name = os.path.basename(w[0])
+    args = w[1:]
+    if name == "rm":
+        flags = "".join(a.lstrip("-") for a in args if a.startswith("-") and not a.startswith("--"))
+        recursive = "r" in flags.lower() or "--recursive" in args
+        force = "f" in flags or "--force" in args
+        if "--no-preserve-root" in args or (recursive and force and any(a.rstrip() in DANGER_RM for a in args)):
+            return "rm -rf on the root or the home folder"
+    if name == "git" and "push" in args:
+        rest = args[args.index("push") + 1:]
+        force = any(a in ("-f", "--force") or a.startswith("--force-with-lease") or
+                    (a.startswith("-") and not a.startswith("--") and "f" in a) for a in rest)
+        refs = [a for a in rest if not a.startswith("-")]
+        plus = [r for r in refs if r.startswith("+")]
+        targets = [r.lstrip("+").split(":")[-1] for r in refs[1:]] if len(refs) > 1 else []
+        protected = {"main", "master", "refs/heads/main", "refs/heads/master"}
+        if plus and any(r.lstrip("+").split(":")[-1] in protected for r in plus):
+            return "force push to main or master"
+        if force and (any(t in protected for t in targets) or (not targets and current_branch(cwd) in ("main", "master"))):
+            return "force push to main or master"
+    if name in READERS and any(secret_path(a) for a in args):
+        return "read of a secret file (.env, private key, credentials)"
+    if name in ("printenv", "env") and not [a for a in args if not a.startswith("-")]:
+        return f"{name} with no argument prints every variable, tokens included"
+    if name in ("printenv", "echo", "printf") and any(
+            SECRET_VAR.search(a if name == "printenv" else " ".join(re.findall(r"\$\{?(\w+)", a))) for a in args):
+        return "print of a secret variable"
+    return ""
+
+
+def verdict(event):
+    tool = event.get("tool_name", "")
+    data = event.get("tool_input") or {}
+    if tool == "Bash":
+        for words in segments(str(data.get("command", ""))):
+            why = check_words(words, event.get("cwd", ""))
+            if why:
+                return why
+    elif tool in ("Read", "Edit", "Write", "Grep", "NotebookEdit"):
+        path = str(data.get("file_path") or data.get("path") or data.get("notebook_path") or "")
+        if tool == "Read" and path and secret_path(path):
+            return "read of a secret file (.env, private key, credentials)"
+    return ""
+
+
+def main():
+    if sys.argv[1:] in (["-h"], ["--help"]):
+        print(__doc__)
+        return 0
+    if sys.argv[1:]:
+        print("usage: guard.py   (reads the hook JSON on stdin)", file=sys.stderr)
+        return 2
+    try:
+        event = json.load(sys.stdin)
+    except ValueError:
+        return 0  # not a hook event: never block on our own parse error
+    why = verdict(event if isinstance(event, dict) else {})
+    if why:
+        print(f"blocked by harness/guard.py: {why}. Ask the owner to run it by hand if it is intended.",
+              file=sys.stderr)
+        return 2
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

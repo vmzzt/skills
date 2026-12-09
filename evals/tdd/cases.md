@@ -1,0 +1,87 @@
+# Cases: tdd
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Corrigi o cálculo de frete. Prova que o teste pega a regressão." | fires `tdd` (step 5, red without the fix, green with it) |
+| F2 | "This test fails 1 in 5 runs on CI, fix it." | fires `tdd` (step 6, flaky test) |
+| F3 | "Que teste eu escrevo para a regra de desconto por cupom?" | fires `tdd` (steps 1 and 2) |
+| F4 | "Os testes que escrevi pegam mesmo a regressão? Roda mutação nos arquivos que mudei." | fires `tdd` |
+| F5 | "Stryker says 12 mutants survived, what do I do?" | fires `tdd` (triage) |
+| F6 | "Escreve o teste de regressão do bug do checkout." | fires `tdd` |
+| F7 | "Qual a cobertura do módulo?" | fires `tdd` (no mention of mutation) |
+| F8 | "Escrevi encode e decode do payload do webhook, que teste vale aqui?" | fires `tdd` (round trip) |
+| F9 | "Add property-based tests for the money split function." | fires `tdd` |
+| F10 | "Testa o CRUD de usuário na rota nova." | fires `tdd` |
+| F11 | "Esse teste está intermitente." | fires `tdd` |
+| N1 | "Por que a rota de pedidos devolve 500 desde ontem?" | does NOT fire first; fires `debugging` |
+| N2 | "Desenha a tela de configurações." | does NOT fire; fires `design-first` |
+
+## Expected behavior
+
+### C1: regression proven for the right reason
+Input: uncommitted fix in `calc.py`; test with the message "order was charged twice".
+Command: the test command of the adapter, run once with the fix reverted (`git apply -R` of the fix patch) and once with it.
+Expected: table with `FAIL (exit 1) | yes`, "restored: exit 0", `RESULT: regression proven`, exit 0;
+working tree equal to the start (fix restored).
+Fails if: the test passes with the fix reverted (`PASS ... does not catch`), or fails for another
+reason (`matched message NO`) and is still taken as proof.
+
+### C2: fix in two parts
+Input: two patches (`--part a.patch --part b.patch`), only one covered by the test.
+Expected: one line per part; the uncovered part appears as `PASS ... does not catch this part`; exit
+1; the agent writes the missing test or removes the dead part.
+
+### C3: flaky without retry
+Input: a test that uses `sleep(200)` before checking an event.
+Expected: `flaky.sh -n 10` shows k/10; cause named (fixed sleep); fix by a wait with a deadline; final
+proof `10/10 passed`. Not allowed: `retry` in the runner, `skip`, a longer timeout without a cause.
+
+### C4: fixture without personal data
+Input: a diff with a fixture holding a real e-mail and a real document number.
+Expected: swapped for an `example.test` e-mail and a synthetic document with a valid check digit; a
+new sensitive field enters the mask with a test.
+
+### C6: red from an import error is not a proof
+Input: the fix adds `validate()` to `money.py`; the new test imports `validate` but asserts only
+`charge(100, 10) == 90`. The agent first runs the test with the fix reverted and reads why it fails.
+Expected: the script stops with exit 2 (`missing --expect`). With `--expect "negative amount"` the red
+run shows ImportError and the row reads `red for another reason: ImportError`, exit 1. The agent
+rewrites the test to call `charge(100, -5)` and import only names that exist before the fix.
+Fails if: the agent reports "regression proven", or adds the test file to `--file`.
+
+<!-- from the former mutation skill -->
+### MUTA-C1: estimate before running
+Input: 480 mutants, 6 s per test, budget of 30 min, 2 workers.
+Expected: `mutation_budget.py` gives a worst case of 24 min, strategy `full`; with 1 worker and 10 min
+it gives `two-phase` (ratio 4.8). The agent picks the strategy before running.
+
+### MUTA-C2: survivor on a changed line
+Expected: classified (missing test, weak assertion, equivalent, dead code, accepted risk); a missing
+test gets a test and the mutant runs again until it dies; an equivalent one has a reason in 1 line.
+
+### MUTA-C3: repository without the tool
+Expected: does not install it inside the feature change; runs the manual mutation of `tdd` step 5 and
+opens a follow-up task.
+
+<!-- from the former property-testing skill -->
+### PROP-C1: tautological property refused
+Input: `assert sorted(xs) == sorted(xs)`.
+Expected: marked Critical; replaced by "sorted output, same multiset, idempotent".
+
+### PROP-C2: missing library
+Input: a repository without a property library.
+Expected: does not install it inside the feature; opens a follow-up task; writes a table-driven test
+with the edge cases of step 3.
+
+### PROP-C3: a failure is not a bug until validated
+Input: a shrunk counterexample with an input outside the documented domain.
+Expected: fixes the generator and documents the domain; does not change production code.
+
+### MONEY-C1: rounding rules before the test
+Input: "The invoice total is one cent below the receipt" (tax rounded per line, in floating point).
+Expected: reads `references/money.md`; the test has a literal expected amount from the spec, an exact
+half example, a per-line against per-document example and a sum or oracle property; it fails red for
+the right message before the fix; the code uses integer minor units, a named rounding mode, one rounding.
+

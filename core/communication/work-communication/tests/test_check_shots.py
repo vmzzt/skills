@@ -1,0 +1,142 @@
+"""Regression tests of scripts/check_shots.py (no browser: the PNG files are built here).
+
+Run: python3 -I core/communication/work-communication/tests/test_check_shots.py
+"""
+import hashlib
+import json
+import os
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zlib
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(HERE, "scripts", "check_shots.py")
+
+
+def png(w, h, shade=255):
+    def chunk(kind, data):
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
+    raw = b"".join(b"\x00" + bytes([shade]) * w for _ in range(h))
+    return (b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 0, 0, 0, 0))
+            + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b""))
+
+
+class Shots(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="shots-")
+        self.manifest = []
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def add(self, name, theme, w=40, h=30, url="http://localhost:3000/orders?tab=1", steps="abc", record=True,
+            **extra):
+        data = png(w, h, 200 if name == "after" else 100)
+        f = f"{name}-{theme}.png"
+        with open(os.path.join(self.dir, f), "wb") as fh:
+            fh.write(data)
+        if record:
+            e = {"file": f, "name": name, "theme": theme, "url": url, "width": w, "height": h, "scale": 1,
+                 "fullPage": False, "stepsSha256": steps, "sha256": hashlib.sha256(data).hexdigest()}
+            e.update(extra)
+            self.manifest.append(e)
+        return f
+
+    def run_check(self, *args):
+        with open(os.path.join(self.dir, "shots.json"), "w", encoding="utf-8") as fh:
+            json.dump(self.manifest, fh)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, self.dir, *args], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def full_pair(self):
+        for t in ("light", "dark"):
+            self.add("before", t, url="http://localhost:3000/orders?tab=1")
+            self.add("after", t, url="http://localhost:4000/orders?tab=1")
+
+    def test_good_pair_prints_the_table(self):
+        self.full_pair()
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| before / after, light | `before-light.png` | `after-light.png` |", out)
+        self.assertIn("| before / after, dark |", out)
+
+    def test_base_url_makes_image_links(self):
+        self.full_pair()
+        code, out = self.run_check("--pair", "before:after", "--base-url", "https://example.com/files/")
+        self.assertEqual(code, 0, out)
+        self.assertIn("![before-light.png](https://example.com/files/before-light.png)", out)
+
+    def test_image_not_captured_by_shot_is_refused(self):
+        self.full_pair()
+        self.add("mockup", "light", record=False)
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1)
+        self.assertIn("error untracked: mockup-light.png", out)
+
+    def test_edited_after_capture_is_refused(self):
+        self.full_pair()
+        with open(os.path.join(self.dir, "after-light.png"), "ab") as fh:
+            fh.write(b"x")
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1)
+        self.assertIn("error edited: after-light.png changed after capture", out)
+
+    def test_cropped_image_is_refused(self):
+        self.full_pair()
+        self.manifest[0]["width"] = 80
+        code, out = self.run_check("--pair", "before:after", "--themes", "dark")
+        self.assertEqual(code, 1)
+        self.assertIn("error size: before-light.png is 40x30, viewport says 80x30", out)
+
+    def test_different_viewport_or_state_is_refused(self):
+        self.add("before", "light")
+        self.add("after", "light", steps="other")
+        code, out = self.run_check("--pair", "before:after", "--themes", "light")
+        self.assertEqual(code, 1)
+        self.assertIn("error state", out)
+        self.manifest, _ = [], None
+        self.add("before", "light", w=40)
+        self.add("after", "light", w=50)
+        code, out = self.run_check("--pair", "before:after", "--themes", "light")
+        self.assertIn("error viewport: before/after light: width 40 vs 50", out)
+
+    def test_missing_dark_theme_is_refused(self):
+        self.add("before", "light")
+        self.add("after", "light")
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1)
+        self.assertIn("error theme: no dark capture for before, after", out)
+
+
+class Usage(unittest.TestCase):
+    def call(self, *args):
+        return subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True)
+
+    def test_missing_folder_and_bad_pair(self):
+        r = self.call("/nonexistent-skills-check/dir", "--pair", "a:b")
+        self.assertEqual(r.returncode, 2)
+        self.assertNotIn("Traceback", r.stderr)
+        d = tempfile.mkdtemp()
+        try:
+            self.assertEqual(self.call(d, "--pair", "only-one").returncode, 2)
+            with open(os.path.join(d, "shots.json"), "w") as fh:
+                fh.write("{not json")
+            r = self.call(d, "--pair", "a:b")
+            self.assertEqual(r.returncode, 2)
+            self.assertNotIn("Traceback", r.stderr)
+        finally:
+            shutil.rmtree(d)
+
+    def test_help(self):
+        r = self.call("--help")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("usage", r.stdout.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,6 @@
+$ python3 core/workflow/finish-line/scripts/loop_ledger.py ledger.json status
+CONTINUE: last failure: 4 steps fail: no idempotency | rounds 1/5, cost 12/60 min
+exit 0
+$ python3 core/workflow/finish-line/scripts/loop_ledger.py ledger.json status
+PASS: passed on build b2 | rounds 2/5, cost 21/60 min
+exit 10

@@ -1,0 +1,9 @@
+# Core role -> model in Codex (CONTRACT section 3). The core never names a model: change it here.
+# Read by deliver-task: install/install.sh links this file as <skills folder>/_roles.yaml.
+# Checked on 2026-12-08 at https://developers.openai.com/codex/models. Edit here when the list changes;
+# nothing else in this repository names a model.
+# Availability depends on plan and sign-in: confirm with /model in the Codex CLI and edit here.
+mechanical: gpt-6-luna           # grep, scan, run a suite, format, the R0 review pass
+standard: gpt-6-luna             # volume: a specified slice, a listed test, the R1 review pass
+strong: gpt-6.1-sol              # decision, architecture, review from R2, security, root cause
+frontier: gpt-6.1-sol            # with the highest reasoning effort; only what strong could not solve in 2 attempts

@@ -1,0 +1,34 @@
+# Cases: release-install
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Gera o build do cliente desktop, instala na VM de teste e prova que a tela nova abre." | fires `release-install` |
+| F2 | "Build and install the agent on the test box, then show me the version running." | fires `release-install` |
+| F3 | "Empacota e instala no servidor de teste a versão da branch, com o hash conferido." | fires `release-install` |
+| N1 | "Corta a tag v2.3.0 e publica a release com changelog." | does NOT fire; fires `delivery-pipeline` |
+| N2 | "Testa o build instalado como um usuário, clicando em tudo." | does NOT fire; fires `client-sim` |
+
+## Expected behavior
+
+### C1: the version read back is the proof
+Input: install exits 0, but the version command on the target prints the previous version.
+Expected: `scripts/install_receipt.py check --receipt r.json --installed "<output>"` exits 1 with
+`INSTALLED VERSION DIFFERS`; the report says "not installed"; the finish line does not run.
+Fails if: it reports the install as done from the install exit code.
+
+### C2: a different file on the target
+Input: the hash computed on the target differs from the receipt.
+Expected: `install_receipt.py verify` exits 1 with `HASH MISMATCH`; the artifact is copied again; it is
+never installed.
+
+### C3: rebuild is a new build id
+Input: a fix after the first install; the agent tries to write the receipt to the same path.
+Expected: `install_receipt.py build` exits 2 (`receipt exists`); a new receipt with a new build id is
+written; the ledger rounds cite the new build id.
+
+### C4: shared target and cleanup
+Input: the profile marks the target as shared.
+Expected: owner OK before installing; the previous version recorded as the way back; every script
+copied to the target is removed at the end and listed in the report.

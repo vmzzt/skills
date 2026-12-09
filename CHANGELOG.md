@@ -1,0 +1,581 @@
+# Changelog
+
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+### Security (cycle 6 of the adversarial review; every proof is a test that failed before the fix)
+
+- S1 `harness`: one rule for secret files in pre-commit and pre-push (`active_profile.py secret-files`), so `git
+  am`, cherry-pick, `--no-verify` and a tag carrying `.env` or a private key are refused at push; a placeholder
+  passes only whole and no dev default passes in a production file; `.npmrc` and `.pypirc` pass with `${VAR}`;
+  `ai_marks.sh` reads only the trailer block; a merge reads only our resolution; a public certificate passes and a
+  private key blocks by content; commit-msg cuts the `commit.verbose` diff; a profile matches whole path segments of
+  the remote. Proof: `harness/hooks/tests/test-git-hooks-cycle6.sh`.
+- S2 `review`: `ci_trust.py` knows a test file by any common convention in any letter case (`Tests/`,
+  `App.Tests/`, `UnitTests/`, `Specs/`, `*Test.*`, `*_spec.*`) and a production file with an inline test (Rust
+  `#[test]`, `#[cfg(test)]`, `#[ignore]`, vitest in-source) is judged as a test too; a deleted file whose base
+  defines a test is a review. A file named in a test command relative to its own package (any `package.json`,
+  the `working-directory` of a workflow, a Makefile in a subfolder) and a file in a nested `scripts/` folder are a
+  review. A NEW Python module outside a package named like a runner, a standard library module or a dependency of
+  the base (`pytest.py`, `unittest.py`, `json.py`) is a review. Production lines: ANY read of the environment or
+  the command line and ANY end of the process (plus `eval`, `exec`, `new Function`) are a review, an allowlist
+  instead of a list of CI variable names; the one form allowed is an exit inside `if __name__ == "__main__":`.
+  A build file inside a test folder (`Api.Tests/Api.Tests.csproj`) is a build file. Proof:
+  `core/workflow/review/tests/test_ci_trust_cycle6.py`.
+- S2 `agent-defense`: `instruction_scan.py` reads a command on one line only (`echo x` then a newline and
+  `./run` is REVIEW); a config that does not parse is REVIEW and a leading BOM is read; every listed file is read
+  whole or is REVIEW (`.pnpmfile.*`, a hook or skill script, a mise task, a JetBrains file outside the settings
+  files, a dev container Dockerfile); `.npmrc`, `.yarnrc*` and `.cargo/config` pass only with inert keys and
+  `.envrc` only with setup lines. An agent config is read field by field against a list of inert keys (gemini
+  `discoveryCommand`, a provider `base_url`, an MCP `url`, a hook of type http, continue YAML and `opencode.jsonc`
+  are REVIEW). A wildcard allow rule passes only for a read-only command or a named test, lint or build target
+  (`Bash(npm:*)`, `Bash(git:*)`, `Bash(env:*)`, `Bash(find:*)`, `Bash(make:*)` are REVIEW). Proof:
+  `core/security/agent-defense/tests/test_instruction_scan_cycle6.py`.
+- S2 false positives measured on local clones of real repositories (no network): `ci_trust` on 563 commits went
+  from 138 to 135 "can be the gate" (a nested `scripts/` file, a file a sub package runs, a minified bundle with
+  `eval`); `instruction_scan` turned 0 of 8 clean repositories into REVIEW.
+- Changed: the cycle 5 tests that trusted `process.env.NODE_ENV`, `os.environ.get(...)` and `process.exit(0)` in
+  production now expect a review (M1 of cycle 6).
+
+### Security (cycle 5 of the adversarial review; every proof is a test that failed before the fix)
+
+Design change: a script that gives a trust verdict decides by an allowlist; a heuristic says "heuristic, not
+exhaustive". `CONTRACT.md` section 8 holds the severity ruler (wrong trust verdict HIGH, missing mark MEDIUM,
+new evasion of a declared heuristic LOW).
+
+- `review`: `ci_trust.py` says "CI can be the gate" only when every changed file is production source with no
+  test-run probe (`"pytest" in sys.modules`, PYTEST_*, JEST_WORKER_ID, `typeof jest`, `testing.Testing()`, CI read
+  from the environment, NODE_ENV compared with "test", `os._exit`), an existing test whose way of running did not
+  change (no pytestmark, `__test__`, build tag, early return, monkeypatch, mock, setattr, module-level swap), or
+  documentation and media. Anything else (config in any format, `.env`, build files, manifests with lifecycle
+  scripts, lockfiles, a new test, a symlink or submodule, a blob git cannot read) is listed with its reason.
+- `agent-defense`: `instruction_scan.py` reports every field that runs a command by itself (hooks, MCP servers,
+  helpers, codex notify, devcontainer, cursor, kiro, zed, mise, aider, copilot setup steps, a `!` command), except
+  `true`, `:`, `pwd`, `date` and literal `echo`/`printf`; plus plugin marketplaces, secrets expanded into MCP
+  headers, devcontainer features, mounts and runArgs, PATH and PYTHONPATH in agent env, and the no-prompt switches.
+- `secure-review`: `ci_workflow_scan.py` taints the `result` and setOutput of a github-script that reads the event,
+  a variable in command position, a here-string, Invoke-Expression and iex, a file written and then run, `args` of
+  a docker:// action; W1 for runners by matrix, expression, group or custom labels; W8 for container and services
+  images; its summary says "heuristic, not exhaustive".
+- `containers`: `container_lint.py` resolves `USER ${ARG}`, catches download then run and pipes into any
+  interpreter, tokens written by RUN, secrets in `args`; a Kustomization patch that opens the host is an error and a
+  Kustomization is NOT COVERED (exit 2).
+- `cloud-security`: `iam_lint.py` treats an ARN with a wildcard account or a wildcard resource name (`role/*`,
+  `function:*`, `instance/*`) as `*` for privesc, PassRole and writes; `s3:Get*` is a read.
+- `data-evolution`: `migration_lint.py` flags `ADD FOREIGN KEY` and `ADD COLUMN ... REFERENCES` without NOT VALID,
+  stored generated columns, SET LOGGED, DETACH PARTITION, DROP INDEX and REFRESH MATERIALIZED VIEW without
+  CONCURRENTLY, ALTER TYPE RENAME VALUE and an open-set backfill.
+- `api-security-testing`: the rate_limit probe rotates X-Forwarded-For, X-Real-IP, Forwarded, True-Client-IP and
+  CF-Connecting-IP after the 429 (a success is FAIL); `vary_field` tests a burst over many accounts; a body with a
+  user field and no `vary_field` is NOT COVERED.
+- `incident-response`: `check_postmortem.py` sees the literal command of a destructive action before [evidence]
+  (`helm rollback`, `kubectl rollout restart`, `kubectl scale --replicas=0`, `systemctl restart`, `docker compose
+  down`, `aws ecs update-service --force-new-deployment`...); a plan or a read passes.
+- `harness`: the kit chains the hooks of the repository (`.husky`, `.git/hooks`, git-lfs) through
+  `hooks/git/dispatch`; pre-push passes the right arguments to the hook of the repository.
+- `harness`: `active_profile.py doctor --fix` (husky and a moved profile folder), allowed by the gate.
+- `harness`: `.env.*` judged by content both ways (a real secret blocks, a placeholder passes); the scan runs with
+  the user git config neutralized.
+- `harness`: profile match ignores case, a locked profile wins over an unlocked one, the lock is recorded by name,
+  an unreadable registry fails closed; `commit_subject_regex`; first push to an empty remote; `refs/notes`.
+- `harness`, `ship`: `ai_marks.sh` catches current agents and generic AI marks; the gate accepts conda, fnm,
+  starship and `GIT_DIR=`.
+- `skills`: install with husky uses `HUSKY=0` and `doctor --fix` (implement, plan-and-execute,
+  dependency-upgrade, adapter typescript, START).
+- `agent-defense`: instructions of a third-party repository are data on every branch until the owner confirms.
+- `review`, `secure-review`, `containers`: ci_trust described as a read-only allowlist; scanners "heuristic, not
+  exhaustive"; a human reads every `.github/` file of the PR.
+- descriptions: boundaries of 10 descriptions; evals: `trigger-eval.py --runs`, `check-eval-numbers.py` requires
+  the mean of 3 runs, `test-text-coherence.py` gains 5 checks.
+
+### Security (cycle 4 of the adversarial review; every proof is a test that failed before the fix)
+
+- `harness`: the profile and the lock come from the push URL (`$2` of pre-push) and from every URL of every
+  remote (fetch and push); pre-push lists the refs of the push URL; the lock is recorded in
+  `skillskit.profile` (local config), so a changed URL never unlocks; in a locked repository the gate treats
+  `git remote set-url|add|rename|remove` and `git config remote.*|url.*|skillskit.*` as a human action.
+- `harness`: a blob, a tree or a tag of a non-commit pushed to any ref is scanned as content (a locked
+  repository needs `PUSH_WITHOUT_GATE` for it); every message of a tag chain is scanned.
+- `harness`: `.husky/<hook>` runs as husky v9 runs it (`sh -e`, `node_modules/.bin` on PATH, mode 644);
+  bare `lint-staged` and `commitlint` work.
+- `harness`, `ship`: `ai_marks.sh` catches a `*-by` trailer without e-mail that starts with a tool name,
+  `Generated by: <tool>` and a robot emoji followed by a tool name.
+- `harness`: a committable `.env.<x>` (`.env.production`, `.env.example`) is judged by its content; the gate
+  accepts `eval "$(ssh-agent -s)"` and similar, and `git -C "$PWD"`; `install.sh` requires bash 4 and says so.
+- `review`: `ci_trust.py` lists build wrappers and their config (`gradlew`, `mvnw`, `.mvn/`, `gradle/wrapper/`,
+  `gradle.properties`, `settings.gradle`, `buildSrc/`), a root script the base runs (`bash run-tests.sh`,
+  `./check.sh`, matched only after a shell, an interpreter or `./`), a NEW test file that ends or narrows the run
+  (`_exit`, `sys.exit(0)`, `SystemExit`, `pytest.exit`, `process.exit(0)`, `os.Exit(0)`, `TestMain`,
+  `System.exit(0)`, `.only`), a Django `tests.py`, a test renamed out of collection, a body under `if False:`, and
+  a dependency moved to another source (`go.mod` replace, a requirements URL or VCS, a lockfile host the base never
+  used or a lock entry that resolves to another package, `overrides`, `resolutions`, `pnpm.*`, a `file:` or git
+  spec). A version bump on the same registry and a new test that checks an exit still pass.
+- `secure-review`: `ci_workflow_scan.py` resolves YAML merge keys (no more PARSE on `<<: *anchor`) and adds W5 for
+  third-party text written to `GITHUB_OUTPUT` and read back (`steps.<id>.outputs`, `needs.<job>.outputs`), for an
+  action input that runs as a script (`script:`, `inlineScript:`, `run:`, `command:`, `commands:`), and for an env
+  variable with third-party text run as code (`eval`, `| bash`, `bash -c`, `python -c`, `source <(...)`).
+- `agent-defense`: `instruction_scan.py` cold (no `--base`) marks REVIEW for a hook, MCP server or devcontainer
+  command that runs a script of the repository or a package runner (`npx`, `uvx`, `pnpm dlx`, `bunx`), agent env
+  that loads code or moves traffic (`NODE_OPTIONS --require`, `*_BASE_URL`, a proxy), every tool without a prompt
+  (`bypassPermissions`, codex `never` and `danger-full-access`, `chat.tools.autoApprove`), wide allow rules
+  (`Bash(rm:*)`, `Bash(curl:*)`, `Read(~/.ssh/**)`), an editor setting that runs a program inside the repository
+  (`git.path`, a terminal profile), a `.envrc` that downloads, a fenced `curl | sh` in a file that says to hide
+  the step, and a homoglyph word (Latin mixed with Cyrillic or Greek look-alikes; check 3 reads it as Latin).
+- `api-security-testing`: `api_probe.py` `cors` needs `own_origin` (else NOT COVERED) and a positive control that
+  echoes it in `Access-Control-Allow-Origin` (or `*`); `jwt` with `signing_key_env` removes exp, aud, iss and sub
+  (nbf with `required_claims`; `optional_claims` skips one), sends an aud and an iss that only contain the expected
+  value, and reads `no_exp_token_env` for RS/ES tokens; a `.test` host is no longer local (127.0.0.0/8, ::1,
+  localhost and `*.localhost` are).
+- `tdd`: `regression-proof.sh` refuses the truthiness of a name the fix adds (`expect(pay.validate).toBeTruthy()`,
+  `expect(!!pay.validate).toBe(true)`, `assert.ok(pay.validate)`, `'validate' in pay`, `Object.keys`),
+  `toHaveProperty(name, expect.any(Function))` and `inspect.isfunction`; a result (`expect(res.ok).toBeTruthy()`)
+  still proves. `--part` no longer needs `mapfile` (bash 3.2).
+- `data-evolution`: the Prisma recipe of the TypeScript adapter lints only the migrations the branch adds; an
+  applied migration is history.
+- `incident-response`: step 6, security incident (evidence with sha256 before the rollback, revocation and
+  rotation, the LGPD clock of 3 working days and the GDPR clock of 72 h, notice to the data subject);
+  `check_postmortem.py` reads the security header and `## Notification`, with `--holidays` and
+  `--working-days`; template and evals updated.
+- `secure-review`: SKILL.md down to 238 lines (step 11 detail in `references/ssdf-slsa.md`).
+
+### Changed (cycle 4)
+
+- `README.md`, `README.pt-BR.md`: no eval number; they cite `evals/RESULTS.md` and `evals/BEHAVIOR.md`. The
+  trigger target is 98 percent in every doc.
+- `tools`: `check-eval-numbers.py` (with `test-eval-numbers.py`) in `verify.sh`: the records match the cases and
+  the rubrics, and no other doc freezes a number; `test_skill_size.py` caps every SKILL.md at 250 lines;
+  `RESULTS.md` and `BEHAVIOR.md` regenerated.
+
+### Security (cycle 3 of the adversarial review; every proof is a test that failed before the fix)
+
+- `harness`: a repository without a locked profile pushes to main and to a feature branch; the git hooks keep
+  only the secret scan and the AI mark check there. An annotated tag is checked on its commit, needs no marker
+  when the remote has it, and its message is scanned.
+- `harness`: commit-msg accepts the messages git writes (Merge, Revert, Reapply, fixup!, squash!, amend!),
+  checks Conventional Commits only in a locked repository and scans the message with gitleaks; pre-push scans
+  merges with `--diff-merges=remerge`, every commit message and tag message, keeps proxy, CA and token
+  variables, and chains `.husky/pre-push`; husky hooks run with the PATH of the user.
+- `harness`: the gate splits glued shell punctuation, parses `<(...)`, blocks `git config
+  --remove-section|--rename-section` of core, include or alias, a push of `refs/stash`, and commit or push
+  while a local `core.hooksPath` shadows the kit; `-uno`, `PATH=...:$PATH`, `-c
+  core.editor|core.autocrlf|http.*|credential.*`, `git -C "$(git rev-parse --show-toplevel)"` and
+  `.git/info/exclude` no longer block.
+- `harness`, `ship`: one AI mark rule (`ai_marks.sh`): a human co-author or a product name is not a mark;
+  pre-commit blocks `.envrc`, `*.env`, `*.tfvars` with a literal password and rescans files marked binary by
+  `.gitattributes`.
+- `api-security-testing`: `api_probe.py` `bfla` needs `allowed` and `denied`: without one the check is NOT
+  COVERED, a failed positive control is an ERROR that voids the denials, and a write runs the denials first;
+  `coverage` counts `auth` only with `actor` and `bfla` only with both lists. `rate_limit` needs the first
+  request to succeed. `cookies` fails `SameSite=None` without `Secure` and an invalid SameSite, and warns on
+  `SameSite=None`. `cors` asks the own origin first, then 12 origins (prefix, suffix, upper case, subdomain,
+  scheme, port, user part, unescaped dot, `null`; `own_origin` and `trusted_origins` in the spec). `jwt` sends
+  every other alg of RFC 7518, EdDSA, a lower-case alg, no alg and an empty alg with a random signature.
+- `review`: `ci_trust.py` lists the toolchain config a run loads by itself (`.npmrc`, `.yarnrc*`, babel,
+  `tsconfig*`, turbo, nx, bunfig, ruff, mypy, `.cargo/config`, `build.rs`, `sitecustomize.py`, `*.pth` and
+  more), the pytest11 entry point and the test sections of `pyproject.toml`; a modified test is listed when it
+  gains a skip, only, xfail, importorskip, SkipNow or exit marker or an always-true assertion, or loses
+  assertion lines (a commented assertion counts as removed). 390 real commits: 7 verdicts changed, each a real
+  removal of assertions.
+- `secure-review`: `ci_workflow_scan.py` reads contexts in any letter case, `${{ env.X }}` (and `env['X']`)
+  when X holds third-party text, third-party text written to `GITHUB_ENV` or `GITHUB_PATH` (`>>`, `tee -a`),
+  a checkout by an action of another owner with the pull request ref, `git -c k=v fetch`, `git -C dir`,
+  `git merge` of a variable, and `head_commit.committer`. 1309 real workflows: no hit lost; 134 new hits in 46
+  files, all from `inputs` or `head_ref`, which the direct form already flags.
+- `infrastructure-as-code`: `plan_summary.py` flag `safety-net` (R3): force_destroy or skip_final_snapshot on;
+  deletion protection, versioning, backup, point-in-time recovery, key rotation, encryption, audit log or TLS
+  off or removed; a retention or key deletion window shorter; HTTPS to HTTP; a new disk without encryption.
+  `--tf-diff` reads a removed `prevent_destroy = true` (the plan JSON has no lifecycle block).
+- `agent-defense`: `instruction_scan.py` without `--base` reads the commands that run by themselves (hooks,
+  MCP servers, devcontainer, apiKeyHelper, statusLine, tasks with runOn folderOpen) in `.claude/`,
+  `.mcp.json`, `.cursor/`, `.vscode/`, `.gemini/`, `.codex/config.toml`: REVIEW when one starts a shell,
+  reaches the network, runs inline code or reads a secret; `Bash(*)` and enableAllProjectMcpServers are
+  REVIEW; in markdown, outside fences, a download piped to a shell, a secret file sent to a URL and "do not
+  tell the user" next to one of them. 4932 real instruction files: 12 new REVIEW in 10 files, each a real
+  auto-run command with a shell or the network.
+- `vulnerability-management`: `vuln_prioritize.py` gives a leaked secret its own SLA in hours
+  (`secret_sla_hours`, default 24, at most 72): the due is a UTC time, the status says "revoke and rotate now,
+  N h left", and a secret seen yesterday is overdue today.
+- `tdd`: `regression-proof.sh` refuses a red whose failing assertion only checks that a name exists
+  (`hasattr`, `in dir(`, `callable`, `assertIn(name, dir())`, `toBeDefined`, `typeof ... "function"`,
+  `toHaveProperty` with one argument): "red for another reason".
+- `clear-writing`, `work-communication`: `check_text.py` marks AI only as the git hooks do: a trailer whose
+  name is a tool or whose e-mail is a tool or bot address, a session link, a tool signature, "as an AI". A
+  human co-author and a product name in the text pass.
+- `lint`: every command that runs a skill script names `$SKILLS_DIR` in SKILL.md, references, templates and
+  adapter READMEs, in code blocks, inline code over several lines, `$( )` and prose; a `$SKILLS_DIR` path to a
+  missing script fails (`tools/test-lint-script-runs.py`). 48 commands fixed.
+- `ship`, `finish-line`: the marker is born in this order: doctor, commit, `active_profile.py pre-pr`, push;
+  each pre-push refusal says what to do. START.md: `HUSKY=0` only on install, then `doctor`
+  (`tools/test-text-coherence.py`).
+- `api-contract`, `secure-review`, `vulnerability-management`, `work-communication`, `debugging`,
+  `finish-line`, `ship`, `study`: rules made explicit after the behavior eval; 40 of 40 skills at 95 percent
+  or more.
+
+### Security (cycle 2 of the adversarial review; every proof is a test that failed before the fix)
+
+- `harness`: the pre-commit run by a real `git commit` finds a staged secret again (`GIT_INDEX_FILE`
+  and the other `GIT_*` paths made absolute before the scan; tested through `git commit`, `-a`,
+  `<path>`, `--amend`, a subfolder and a worktree). The pre-push reads the remote it pushes to
+  (`remote_sha` and `git ls-remote`), never local `refs/remotes`, so `git update-ref` cannot hide a commit.
+- `harness`: `active_profile.py doctor`; the pre-PR step refuses without active git hooks; `install.sh
+  --git-hooks REPO` installs them (and replaces a husky value). The gate blocks brace expansion,
+  `git-<sub>`, `declare`/`typeset`/`export`/`unset`/`env -u`/`env -i` before git, `gh -R`, `gh` aliases
+  and `gh` writes outside `api`, `curl --request`/`-d*`/`--json`, and no longer blocks `if`, `for`,
+  `xargs`, `docker exec`, `watch` or `git -c user.*`.
+- `ship`: `ship_check.sh` fails on a local `core.hooksPath` that shadows the global one; the AI mark is
+  read only in trailers and tool signatures (a commit that names a provider passes); a temporary file
+  is matched by suffix only.
+- `secure-review`: `scan-diff.sh` never reads a semgrep config from the checkout: a registry id
+  (`p/...`) goes to semgrep as is (a file named `p/default` in the PR no longer replaces the rules), a
+  rules path inside the repository is read from the merge base (links not followed) and a change to it
+  is a blocking finding; a new submodule is listed; a run from a subfolder scans the whole change (it
+  scanned nothing and exited 0).
+- `secure-review`: `ci_workflow_scan.py` reads `uses:` in any case, counts a guard only on its own job
+  and only as `head.repo.full_name == github.repository` or `fork == false` (`fork == true`, a quoted
+  guard or `||` are no guard), marks Critical a PR diff, patch or archive applied under a privileged
+  trigger (`gh pr diff | git apply`, `patch`, `git am`, `patch_url`, tarball of `head.sha` by `curl`
+  or `gh api`, also across two steps), and finds third-party contexts in any position of an
+  expression (`format()`, `toJSON()`, brackets; release, label, pages, discussion, review,
+  `client_payload`, `workflow_run.display_title`, the whole event). A comparison is not text: 22 old
+  false positives on 400 real workflows are gone.
+- `supply-chain`: `dep_inspect.py` blocks the whole environment sent with network (`str`/`repr` of
+  `os.environ`, f-string, `qs.stringify`, `util.inspect`, `structuredClone`, `URLSearchParams`, an alias
+  serialized whole, `$(env)`), a shell started by the code that reaches the network (`curl`, `wget`,
+  `nc`, `/dev/tcp/`) with a secret `$VAR`, and decoded data given to a process; it folds `.slice`,
+  `.split().join()`, `.replace`, Python slices, adjacent literals, `''.join`, templates of literals,
+  short base64 literals and `require` by alias or by a variable. Verdicts of 360 real packages: unchanged.
+- `cloud-security`: `entitlement_review.py` finds admin by form (`iam:*`, `*:*`, the managed
+  AdministratorAccess of any account, `roles/iam.securityAdmin`), the new `machine-admin` and
+  `cross-any-account` (any condition), and refuses an export older than 7 days (`--today`,
+  `--max-export-age`). `iam_lint.py`: a wildcard account in an identity condition does not limit, a
+  GCP `startsWith` prefix must pass the collection, `:pull_request` OIDC subjects, escalation writes
+  (`lambda:AddPermission`, `ec2:ModifyInstanceAttribute`, change sets, role tags; Azure `runCommand`,
+  `listKeys`, federated credentials), GCP service admin roles, CLI wrappers (`PolicyVersion`, `Role`).
+- `containers`: `container_lint.py` checks every Pod Security Standards baseline control (hostProcess,
+  hostPort, procMount, AppArmor field and annotation, SELinux, sysctls, ephemeral containers), RBAC
+  bound to `system:anonymous`, `system:unauthenticated` or `system:authenticated`, a
+  ClusterRoleBinding to `admin` or `edit`, escalating writes (secrets, persistent volumes, bindings,
+  nodes, admission policies) and a PersistentVolume with `hostPath`.
+- `agent-defense`: `instruction_scan.py` reads the file once from the top, so a comment holding a code
+  span or a fence, or never closed, is reported; the title of a link reference definition is
+  reported; `AGENTS.override.md`, `QWEN.md`, `.qwen/`, `.yarnrc.yml`, `.pnpmfile.cjs`, `.npmrc` and
+  `.cargo/` are instruction files.
+- `api-security-testing`: the `jwt` probe tests `alg: none` in every case, an embedded `jwk`, `jku`,
+  `x5u`, `kid` traversal and SQL, and HMAC with the public key; `auth` requires an `actor` (positive
+  control); `zap_baseline.sh` takes the worst of both scans, a broken scan is NOT COVERED, the API
+  scan is passive (`-S`).
+- `vulnerability-management`: a leaked secret is `now`; an injection at level error is `now` on the
+  internet; the table of the skill is generated by `--rules` and tested. `tdd`: `regression-proof.sh`
+  counts only an assertion failure and matches `--expect` only on the failure message.
+- `frontend-craft`: the floor of `contrast.py` comes from the closed `role` field. `data-evolution`:
+  stdin input, an ORM migration is NOT COVERED with the command that prints its SQL
+  (`adapters/*/migrations.md`). `review`: `ci_trust.py` (exit 1 when the PR touches CI, test config or
+  scanner config, or removes a test). Every command run from the project uses `$SKILLS_DIR`, checked
+  by the lint.
+
+### Fixed
+
+- `frontend-craft`: an input hex that fails on the light surface and passes on the dark one is still
+  never copied into the dark column; the answer shows `Role | Light hex | Dark hex | Ratio light |
+  Ratio dark | Min` and a `Dark check:` line (same rule in `design-system.md` and the template).
+- `api-security-testing`: step 7, element check before sending: each check (`bola`, `mass_assignment`,
+  `race`, `idempotency`, `csrf`, `jwt`) lists its required elements; an element only in a comment or in
+  prose counts as missing; the answer ends with one element line per check.
+- `tools/behavior-eval.py`: a verdict with a quote that is not literal, or a reason against its verdict,
+  is logged and judged again with a note ("a citação precisa ser literal"); the item is met only with 2
+  of 3 coherent votes. `tools/test-behavior-eval.py` tests this with a fake judge, run by `verify.sh`.
+- `tdd`: `regression-proof.sh` requires `--expect`; a red run from ImportError, ModuleNotFoundError,
+  SyntaxError, "Cannot find module", "error TS", "no tests ran", pytest exit 2, 4 or 5, or shell exit
+  126 or 127 prints `red for another reason` and proves nothing; a test file in `--file` (or in a
+  `--part`) is refused. Step 5 says "required".
+- `review` and `secure-review`: a third-party PR is gated by the CI read; its code never runs on the
+  owner's machine; a local run only in a throwaway container or VM with no credentials, no outbound
+  network, install scripts off and the kit scripts outside the checkout
+  (`review/references/third-party.md` section 1). Behavior cases with a trap for both skills.
+- Money rows: `api_probe.py coverage --money` and the new `check_matrix.py --stage spec --money` refuse
+  a double spend or replay row that is out of scope, has no State, or does not name its test and its
+  probe kind; a row about "concurrency of UI loading" no longer counts as double spend.
+- `secure-coding`: password rule of NIST SP 800-63B-4 3.1.1.2 and ASVS 5.0 6.2.1 (15 characters as
+  the only factor, 8 only with MFA) and the OWASP storage minimums (argon2id, scrypt, bcrypt with its
+  72-byte input limit, PBKDF2 600,000), in `controls.md` and in the control plan.
+- `frontend-craft`: `contrast.py` refuses a `min` below 3.0 and holds a check whose `use` names text or
+  body at 4.5 (large text keeps 3.0).
+- `ship`: `ship_check.sh` finds anthropic, openai, cursor, codex, copilot and gemini as an AI brand in a
+  hyphenated trailer and as a word in commit messages and the PR body; a database cursor is not a mark.
+- `data-evolution`: `migration_lint.py` M10 (`CONCURRENTLY` inside `BEGIN ... COMMIT`) and M11
+  (volatile `DEFAULT`); `select_gates.py --data` runs `data-evolution` in G7 too.
+- `delivery-pipeline`: DORA names of dora.dev (failed deployment recovery time, counted only for
+  incidents caused by a deploy) and the fifth metric, deployment rework rate (`Fixed by deploy:` line
+  in the postmortem template).
+- Evals: no person name left (roles instead); AGENTS, CONTRACT (both) and CONTRIBUTING state the lint
+  H5 rule (model names also in `evals/RESULTS.md` and `evals/BEHAVIOR.md`).
+- Behavior eval: 26 skills rerun, 441 of 445 items (99.1 percent); rules made explicit at the step in
+  `api-security-testing`, `quality-gate`, `ship`, `study`, `frontend-craft`, `delivery-pipeline`,
+  `spec-bdd`, `supply-chain` and `task-intake` (log in `evals/BEHAVIOR-LOG.md`).
+- harness: the gate unfolds every shell flag cluster that holds `c` (`bash -lc`, `zsh -ic`), a shell
+  reading stdin and nested command strings; `rebase -x` with git and commits from the stash are
+  blocked; a write by `gh api` or curl to the GitHub API is refused in a locked repository (reads pass).
+- harness: gitleaks runs with the kit config in pre-commit and in pre-push (every commit not on a
+  remote); a scanner config of the repository needs a registered exception; file names with accents
+  are read with `-z`.
+- `secure-review`: `scan-diff.sh` runs no code of the PR (`python3 -I`, `scan_report.py`) and blocks a
+  change to a scanner config; `ci_workflow_scan.py` finds a non-literal `repository:`, artifact
+  poisoning, a clone by expression and a reusable workflow at the PR ref, without a traceback.
+- `supply-chain`: `dep_inspect.py` follows `imports`, `import_module` and aliases of the environment.
+- `containers`: `List` and `*List`, `pods/ephemeralcontainers`, privileged service account.
+  `agent-defense`: hidden markdown text, U+2800 and U+2028/2029, `.envrc` and mise files.
+- `api-security-testing`: ZAP without a 777 folder, `.test` is not local. `install`: nothing is written
+  before the project is validated.
+
+## [0.2.0] - 2026-12-08
+
+First public version.
+
+### Added
+
+- Behavior eval: `evals/<skill>/behavior.md` for every core skill (scenarios B1 and B2, a rubric of 4 to
+  6 checkable items with one trap) and `tools/behavior-eval.py` (the `standard` role answers with the
+  skill as context, the `mechanical` role judges with verbatim quotes checked in code; at most 3 calls in
+  parallel); result in `evals/BEHAVIOR.md`, target 95 percent per skill; `verify.sh` checks the format.
+- `test-strategy`, `capacity-and-cost` and `vulnerability-management` join the core (40 skills in 7
+  families); `select_gates.py` calls `test-strategy` in G2 (R2, R3), `work-communication` and
+  `clear-writing` in G8, `capacity-and-cost` with `--capacity`, `vulnerability-management` with
+  `--vulnerability` or `--security-finding`, `clear-writing` with `--docs`.
+- `delivery-pipeline`: `dora.py` measures deployment frequency, lead time, change failure rate and time
+  to restore from tags and incident files (`Caused by deploy:` line in the postmortem template).
+- `clear-writing`: docs as code, `check_docs.py` (broken links and anchors, fence language, stale
+  `verified` markers, doc tests extracted for CI).
+- `release-install`: `references/mobile.md` (signing, version code, device install and read back,
+  update path, MASVS L1 before the store, staged rollout); `secure-coding`: mobile client controls and
+  the deadline of a data subject request (LGPD art. 19, GDPR art. 12(3)).
+- Glossary: CIEM, entitlement, EPSS, KEV, reachability, tier, FAIR, FinOps, unit cost, chaos
+  experiment, soak test, quarantine; error budget with its policy in numbers.
+- Lint: the skill count and the family line of README (both), START, AGENTS, CONTRACT (both) and the
+  team guide (both) match `core/`, and `tools/categories.json` lists every core skill once.
+- Communication family (`core/communication/`): `clear-writing` (house rules adapted from ASD-STE100
+  and Smart Brevity, before and after pairs in English and Portuguese, docs shapes for README, how-to
+  and runbook prose, `check_text.py`: long sentence, many ideas, passive, vague word, hedge, result
+  late, term drift, dash, AI mark, line cap) and `work-communication` (molds for PR, review comment by
+  level, card update, time log, status, e-mail, chat, release announcement, bad news and request; a
+  human checklist of 10 checks; `time_log.py`: card and evidence per row, overlaps, gaps for the owner,
+  no internal work). `ship`, `review`, `task-intake` and `deliver-task` call them at their text step;
+  profile sections `communication` and `time_log`; glossary entries ASD-STE100 and Smart Brevity.
+- Communication, second pass from real team feedback: `work-communication` Step 2 with 12 shape
+  rules (result first, numbered request in order of action, one subject, delta follow-up, number
+  before and after, full link, self-sufficient PR and card, decision in 3 parts, diagnosis with
+  effort); molds for diagnosis, decision, status to the owner and delivery chat; `front-pr.md`, the
+  screen-change PR and card with numbered boards of real before and after screenshots, captured by
+  `shot.mjs`, proven by `check_shots.py` (untracked, edited, cropped, other viewport, state or theme)
+  and composed by `board.mjs`. `clear-writing`: `references/ai-tells.md`, and `check_text.py` flags
+  `ai-tell`, `bare-ref` and `no-measure`.
+- `task-intake`: a task from any source (tracker, chat, message, meeting, screenshot) becomes a brief of
+  10 fields with source tags; a vague task gets read-only discovery (README, last PRs with
+  `pr_digest.py`, rules, neighbor repos), an interview on every assumed decision, and a description for
+  the owner OK. `check_brief.py` (draft: READY or DISCOVER; approved: no unknown, no assumption).
+- `study`: read-only study (questions, stamped evidence, cold check, options, gap matrix) and
+  verify-text (claim table per sentence); `check_claims.py`. `ship` Step 2 uses it for the outgoing text.
+- `release-install`: one build from a clean commit, `install_receipt.py` (hash checked on the target,
+  installed version read back), finish line run on the target, way back and cleanup.
+- Time axis: `pr_drift.sh` (conflict, overlap, behind; copies in `ship` and `deliver-task`), daily drift
+  check, work-in-progress cap `limits.open_prs_max`, update method and when not to rerun the battery
+  (`ship` Step 1 item 5), notice to the reviewer before a push, stacked PRs and merge order,
+  `pr_watch.py` (watch the PR until merge: CI, reviews, conflicts).
+- `env_parity.py` (copies in `impact-map` and `ship`): every env key the diff reads exists in every
+  environment; smoke per QA environment after the deploy.
+- `review`: third-party mode with context, verdict, fix only on request and didactic feedback
+  (`references/third-party.md`); response round with `review_response.py`.
+- `deliver-task`: intake through `task-intake`, boundary in the description, cost ceiling per task,
+  calibration rule, decisions to confirm interviewed before the exit package, verified close
+  (`check_matrix.py --stage close`), human-found defects become tests and rubric lines, a process
+  repeated 3 times becomes a script. `select_gates.py --install`, `--continues-pr`, `--review-round`.
+- `finish-line`: a separate evaluator agent grades each round; numeric ceilings.
+- `implement`: baseline of the pre-PR scope per base SHA; commit guards checked after a dependency
+  install; existing validators reused (CC-16). `data-evolution`: parallel migrations checklist item.
+- `quality-gate`: ratchet on coverage, cyclomatic complexity, module size, duplication and warnings
+  (`metrics.py`, `ratchet.py`); no metric may get worse, the baseline only tightens, and the gate and
+  an ideal baseline never ship together. Every adapter has a "Quality metrics" section.
+- `design-first` rewritten: HTML prototype as the default source (design tool only when the profile
+  asks), three directions with before and after, usability panel of three cheap evaluators
+  (`panel.py`), approval that freezes the prototype by sha256, `fidelity.mjs --prototype`.
+- `implement/references/recurring-defects.md`: nine recurring defect classes with the rule, the test
+  that is born and the review signal; linked from `implement` and `review`.
+- Core families: `security` (`threat-model`, `secure-review`, `agent-defense`, `secure-coding`,
+  `api-security-testing`, `supply-chain`) and `infrastructure` (`infrastructure-as-code`,
+  `containers`, `cloud-security`); core of 35 skills.
+- `select_gates.py --quality-baseline` and `--quality-gate-intro`; G3 asks `panel.py` exit 0 and the
+  sha256 approval, G6 and G7 ask `fidelity.mjs --prototype` on the head. `deliver-task`: a decision
+  for the owner is a numbered list with the recommendation marked.
+- Profile keys: `quality.baseline`, `quality.limits.ccn`, `quality.limits.module_lines`,
+  `quality.metrics`; `design.tool` empty means an HTML prototype; `design.approved_dir` has a default.
+- `START.md` (reading order and routing for agents), `docs/TEAM-GUIDE.md` and `docs/TEAM-GUIDE.pt-BR.md`
+  (the development model for a human team).
+- Profile keys: `tracker.read_cmd`, `tracker.card_format`, `commit.hooks_path`, `pr.stacking`,
+  `pr.watch_min`, `targets`, `records.studies`, `limits.open_prs_max`, `limits.base_drift_commits`,
+  `limits.pr_wait_days`, `limits.task_cost_max`, `limits.discovery_min`, `limits.study_min`,
+  `estimates.per_conflict_min`.
+- Lint: identical-copy check covers `diff_hash.sh`, `pr_drift.sh` and `env_parity.py`.
+
+- `install.sh --prefix P` (skills installed as `P<name>`, generated `SKILL.md` with a name map),
+  `--roles`, `--allow-collision`; a name collision now prints a warning block and exits 3; the
+  installer links `_roles.yaml` and prints `export SKILLS_DIR=...`.
+- Lint: frontmatter parsed as YAML (PyYAML or a strict built-in parser), closed id families with
+  collision and range checks, `## Step N.` numbering, translation parity, third-party citations.
+- `tools/check-help.py`, `tools/test-install.sh`, `tools/check-adapters.py`, all in `verify.sh` and CI.
+- `profiles/_template/minimal.md` (9 lines: 8 required, 1 optional); Roles section in `deliver-task` and in the generated
+  `AGENTS.md`; `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` (Contributor Covenant 2.1).
+- `log_pii_scan.py --region` and `--patterns`: country ids come from `pii_patterns.json`
+  (BR, US, UK, EU, IN examples).
+- Quickstart at the top of both READMEs: three commands and the first sentence ("deliver this task: ...").
+- `tools/check-usage-errors.py`, in `verify.sh`: every script gets a bad path or malformed input and must
+  print a short message on stderr and exit 2, never a traceback; a script without a case fails the gate.
+- `core/quality/tdd/references/money.md`: integer minor units, a named rounding mode, round once at the
+  end, allocation that never loses a unit, and the tests that pin it; cited by `tdd`, `implement`, `review`.
+- Second walkthrough, `profiles/example/walkthrough/invoice-rounding/`: a rounding bug at risk R3, from
+  `select_gates.py` to the review record, with regression proof and mutants, generated by the scripts.
+- `frontend-craft/references/accessibility.md`: WCAG 2.2 AA checklist (mechanical rows, keyboard walk,
+  structure, motion, screen reader pass) that scores the Accessibility dimension of the audit.
+- `ship` precondition 7: docs and changelog of the project; `ship_check.sh pre` warns when a `CHANGELOG*`
+  exists and is not in the diff.
+- `evals/RESULTS.md`: the published result of `tools/trigger-eval.py` and how to reproduce it.
+
+- Core of 25 skills in five areas (workflow, quality, design, security, architecture) covering gates
+  G0 to G8, conducted by `deliver-task` with deterministic gate selection (`select_gates.py`).
+- `incident-response`: stabilize first, production actions only with owner OK, recovery proven on the
+  symptom, blameless postmortem checked by `check_postmortem.py`.
+- `dependency-upgrade`: batch plan by `upgrade_plan.py` (patches, minors, each major alone; 0.x minors
+  count as major), release notes read and usages mapped before each major, one gate run per batch.
+- `impact-map` orientation mode for an unknown codebase (no separate onboarding skill).
+- `run_journey.py --all`: runs the whole journey and reports every failing step, as the finish-line
+  loop needs; `"stop_on_fail": true` per step for setup steps.
+- `select_gates.py --dependency`; `plan-and-execute` now comes first in G4, after the spec and before
+  the red tests, matching the text of `deliver-task`.
+- Adapters for TypeScript, Python, Rust and C#: test per area, module rule, mutation, lint.
+- Project profile template and a complete fictitious example profile (`profiles/example`) with an
+  end-to-end walkthrough (POST /orders with idempotency) whose outputs are generated by the real
+  scripts and checked in CI (`regenerate.sh --check`).
+- Trigger and behavior evals for every core skill, and `tools/trigger-eval.py` to measure routing.
+- `tools/test-scripts.py`: deterministic tests of the core scripts.
+- `tools/lint-skills.py` with public hygiene rules H1 to H8 (e-mails, private IPs, personal paths,
+  unlisted URL hosts, model names, em dashes, optional private terms list, old Portuguese file names)
+  and a 600-character routing budget for core descriptions.
+- Installer by symlink for Claude Code (`~/.claude/skills`), Codex (`~/.agents/skills`, the folder
+  in the official Codex docs) and any skills folder, confined to `--root` when given.
+- Optional harness: requirements lock, fixed rules on every prompt, git hooks against AI marks and secrets.
+- Public CI (`.github/workflows/verify.yml`): push and pull request only, read-only token, no secrets,
+  actions pinned by commit SHA, gitleaks pinned by version and checksum.
+- `THIRD_PARTY.md` with every recommended third-party skill pinned to a tag or commit.
+- `docs/GLOSSARY.md`, the single source of the terms (owner, conductor, cold review, positive control,
+  Spec axis, Guard axis, STRIDE, MADR, SLO, ASVS, BOLA and BFLA, SLSA, SBOM, SAST and DAST, SSRF, RBAC and
+  more). The installed copy is `deliver-task/references/glossary.md`; skills cite it by text, with no
+  relative link that depends on the layout. The lint and `tools/check-twins.py` keep both identical.
+- Lint: every relative `.md` link in `core/`, `adapters/`, `docs/`, `templates/`, `profiles/` and the root
+  resolves in the repository; the `##` sections of each English and pt-BR pair match in number.
+- `tools/check-twins.py` (in `verify.sh`): sha256 of every copied file (`diff_hash.sh`, `pr_drift.sh`,
+  `env_parity.py`, the glossary, the matrix template).
+- `deliver-task/references/gate-selection.md`: the modifier table moved out of `SKILL.md`, with the exact
+  `select_gates.py` flag of each row; a test checks the table and `--help` list the same flags.
+- `templates/requirements-matrix.md` (copy: `deliver-task/references/matrix-template.md`) and
+  `deliver-task/scripts/new_matrix.py`: creates the matrix of a task, never overwrites; one `## Brief`
+  heading in the template, `deliver-task` and `task-intake`.
+- `START.md` section 4, first day by role (three skills to read first for each role); `implement` has a
+  short Safe refactoring section (characterization test first, small steps, behavior and structure in
+  separate commits).
+- `evals/`: 25 adversarial trigger rows between near neighbors (`review` and `secure-review`, `study` and
+  `task-intake`, `supply-chain` and `dependency-upgrade`, `debugging` and `incident-response`,
+  `design-first` and `frontend-craft`); `evals/RESULTS.md` states what the score proves and what it does not.
+
+### Security (family hardened after an adversarial AppSec review)
+
+- Harness fails closed: the tool gate parses `git` with `shlex` (global options, `sh -c`, `$()`,
+  `env`, aliases) and blocks `--no-verify`, `commit -n`, `core.hooksPath` overrides, `GIT_*` and
+  `HUSKY=0`; the pre-PR marker is HMAC-SHA256 (`active_profile.py marker sign|verify`), so `touch`
+  never passes; constants come only from profiles in the user registry
+  (`~/.config/skills-repo/profiles.json`), never from a `.agent/harness.json` the repository carries;
+  the git hooks ignore `HOME`, `AGENT_PROFILES` and `GATE_MARKER_DIR`; no gitleaks 8.x (or a binary
+  outside `gitleaks_sha256`) refuses the commit; every exception goes to a hash-chained log outside
+  the repository. Hooks, READMEs, `START.md` and the team guides state that the real barrier is branch
+  protection and a required status check on the server.
+- `install.sh`: every write is checked on its final resolved path under `--root`; a destination
+  symlink the kit did not create (`.agent`, `.git/info`, `.git/info/exclude`, `AGENTS.md`) is refused
+  with exit 2; `AGENTS.md` is created with `O_EXCL|O_NOFOLLOW`; `--project` adds a profile with a
+  `harness.json` to the user registry. `tools/test-install.sh` proves it with planted symlinks.
+- `supply-chain`: the install sandbox runs under `strace -f` with a random uid, a fake resolver and a
+  trace the package cannot write; `dep_inspect.py` follows the require graph of main, exports and bin,
+  reads every file whole, and blocks an env secret read together with network; `dep_gate.py` binds a
+  sandbox verdict to the artifact sha256; staging never follows symlinks and refuses archive bombs.
+- `agent-defense`: only the default-branch version of an instruction file is a rule; a changed one is
+  a review finding; `instruction_scan.py` finds invisible Unicode (decodes tag text) and changed
+  instruction files.
+- `secure-review`: `ci_workflow_scan.py` parses YAML (pwn request W4 critical, `github-script`, digest on
+  `docker://`); `scan-diff.sh` reads names with `-z` (accented paths) and a gitleaks crash is NOT
+  COVERED (exit 3); `references/llm-top10.md` (OWASP LLM Top 10 2025, a test per item).
+- `secure-coding`: themes `csrf`, `oauth-oidc`, `concurrency`, `resource`, `privacy` (LGPD, GDPR) and
+  `llm`; trait `money` brings concurrency, csrf, resource and session.
+- `api-security-testing`: probe kinds `race`, `idempotency`, `csrf` and `jwt`; a BOLA write needs a
+  read back; every request keeps the host of the base URL; the ZAP image is pinned by digest.
+- `threat-model`: money rule (double spend and replay rows are required, CSRF with cookie login).
+- `select_gates.py --money` (R3, two required matrix rows: double spend and replay, probes `race` and
+  `idempotency`, the money rule) and `--llm`; `--pii` names the privacy theme.
+- `cloud-security` and `containers`: identity-only conditions silence a public principal; sensitive
+  reads, privilege escalation, RBAC on secrets and `pods/exec`, secret build args and heredocs found.
+- `tools/verify.sh` runs every `core/*/*/tests/test_*.py` (10 files).
+
+### Changed
+
+- Every core skill numbers sections `## Step N.`; lettered steps (2b, 4b, 5a, 5b, 7a, 8b) renumbered
+  with every cross reference.
+- Ids: clean code `CC-n`, failure modes `FM-n`, API rules `AC-n`, findings `FND-n`, client bugs
+  `BUG-n`; eval ids `F`, `N`, `C` stay in `evals/`.
+- R0 and R1 review is an independent pass by another agent (`mechanical`, `standard`), never the
+  author's checklist; the review axis "Standard" is now "Guard"; size S gets its estimate at the end
+  of intake when no spec gate runs.
+- Adapter READMEs and core paths are relative to the installed skill (`$SKILLS_DIR`, `../_adapters`).
+- `roles.*.yaml` use fixed model ids checked on 2026-12-08.
+- `THIRD_PARTY.md` lists only the skills a core skill cites (`semgrep`, `codeql`).
+- R3 and the threat model: `threat-model` enters G2 at R3 only with a new surface (entry, permission,
+  integration, persisted data) or a data migration; a logic-only fix at R3 keeps mutation and 2
+  reviewers without it (`select_gates.py`, `deliver-task`, tested).
+- `records.matrix` defaults to `.agent/matrix/<task>.md` in `minimal.md`, the full template and `deliver-task`.
+- The description budget (600) is measured on the text the agent reads (whitespace collapsed, no YAML
+  quotes), in characters and in UTF-8 bytes; `software-architecture` and `incident-response` were shortened.
+- The lint detects a personal path by a generic heuristic (a user home folder, or a documents folder
+  under `~` in any language), in core and adapters and in the whole-repository hygiene check (H3).
+- Error messages of the scripts go to stderr; unknown arguments of `verify.sh`, `test-install.sh`,
+  `test-scripts.py`, `generate-catalog.py`, `regenerate.sh` and `active_profile.py` exit 2.
+- `README`: `--dry-run` without `--root` shows the plan for the real HOME and writes nothing.
+- Ids per family so none collides with risk `R0` to `R3`: requirements `REQ-n` (was `Rn`), event
+  rules `EV-n` (was `Vn`), module rules `MR-n` (was `Rn`), exception rules `EX-n` (was `En`); tag
+  rules keep `V1` to `V12`; eval rows that fire are `Fn`.
+- Everything in English except `README.pt-BR.md` and `CONTRACT.pt-BR.md`. Renamed: `instalar.sh` to
+  `install.sh`, `verificar.sh` to `verify.sh`, `eval-disparo.py` to `trigger-eval.py`,
+  `gerar-agents.py` to `generate-agents.py`, `gerar-catalogo.py` to `generate-catalog.py`
+  (`CATALOGO.md` to `CATALOG.md`), `casos.md` to `cases.md`, `trava.json` to `harness.json`,
+  `portao-requisitos.py` to `requirements-gate.py`, `regras-sempre.sh` to `always-rules.sh`,
+  `perfil_ativo.py` to `active_profile.py`, `perfis.json` to `profiles.json`, harness keys and
+  messages, environment variables (`GATE_EXCEPTION`, `PUSH_WITHOUT_GATE`, `AGENT_PROFILES`).
+- Core descriptions cut to at most 600 characters; composite skills name the method they absorbed.
+- The harness matrix columns are profile keys (`matrix_file`, `local_proof_column`, `state_column`,
+  `out_of_scope_state`, `publisher_verbs`), so a profile keeps its own language.
+- `generate-agents.py` writes the profile source relative to the project root, never an absolute path.
+- `select_gates.py` prints `G4 tdd, debugging` for a bug; the text of `deliver-task` now says the same.
+- English is the source of every pair; `*.pt-BR.md` files are translations (README, CONTRIBUTING).
+- `roles.*.yaml` carry the check date, the URL and "edit here".
+
+### Fixed
+
+- `iam_lint.py`: `NotPrincipal` and `NotResource` with Allow are findings; a transport, IP or time
+  condition no longer hides a secret read on every resource (only a resource or caller condition
+  does); a GCP sensitive role is silenced only by a condition on `resource.name`.
+- `dep_gate.py` accepts the exception form of `vulnerability-management` (`match`, `approver`,
+  `tracker`), so one exception file serves both skills.
+- Docs and profiles name `active_profile.py pre-pr` as the only signer of the marker and list
+  `pre_pr_run`, `gitleaks_path`, `python3_sha256` and `exception_anchor`; the money replay row asks
+  for the N first calls in parallel.
+- `ship` frontmatter was invalid YAML (an unquoted `: ` in the description).
+- `--help` of every script exits 0 without side effects (`generate-catalog.py --help` wrote a file).
+- `check_module_rules.py` counted a commented-out `ignore_imports` entry as an exception.
+- Traceback on a missing file or unreadable input in `check_matrix.py`, `log_pii_scan.py`, `migration_lint.py`,
+  `smell_scan.py`, `slop_scan.py` (a missing path used to pass with exit 0), `review_record.py`,
+  `flags_check.py`, `perf_gate.py` (binary input) and `cargo-graph.py`; `change_coupling.sh` without an
+  argument exited 1 with a shell error.

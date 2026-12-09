@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Check file ownership of a parallel round against the changes in a worktree.
+
+owners.txt format, one agent per line (blank lines and # comments ignored):
+    <agent> <glob> [<glob> ...]
+Globs are matched against repo-relative paths with fnmatch ("src/invites/*", "tests/**").
+
+Checks:
+  1. owners.txt itself: the same literal glob owned by two agents.
+  2. Each changed file (diff <base>...HEAD plus uncommitted and untracked) has exactly one owner.
+  3. With --by <agent>=<branch>, files changed on that branch are all owned by that agent.
+
+Usage:
+  ownership.py owners.txt --worktree <path> --base <ref> [--by agent=branch ...] [--json]
+  ownership.py owners.txt --files a.ts b.ts            # check an explicit list
+Exit 0 clean, 1 problems, 2 usage or git error.
+"""
+import argparse
+import fnmatch
+import json
+import subprocess
+import sys
+
+
+def load_owners(path):
+    owners, seen, problems = [], {}, []
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+        line = line.split("#", 1)[0].strip()
+        if not line:
+            continue
+        parts = line.split()
+        if len(parts) < 2:
+            problems.append(f"owners.txt:{n}: expected '<agent> <glob> ...'")
+            continue
+        agent, globs = parts[0], parts[1:]
+        for g in globs:
+            if g in seen and seen[g] != agent:
+                problems.append(f"glob '{g}' owned by both {seen[g]} and {agent}")
+            seen[g] = agent
+        owners.append((agent, globs))
+    return owners, problems
+
+
+def match(path, glob):
+    return fnmatch.fnmatch(path, glob) or (glob.endswith("/**") and path.startswith(glob[:-3] + "/"))
+
+
+def owners_of(path, owners):
+    return sorted({a for a, globs in owners if any(match(path, g) for g in globs)})
+
+
+def git(wt, *args):
+    r = subprocess.run(["git", "-C", wt, *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise RuntimeError(f"git {' '.join(args)}: {r.stderr.strip()}")
+    return [l for l in r.stdout.splitlines() if l.strip()]
+
+
+def changed_files(wt, base, head="HEAD", include_worktree=True):
+    files = set(git(wt, "diff", "--name-only", f"{base}...{head}"))
+    if include_worktree:
+        files |= set(git(wt, "diff", "--name-only", "HEAD"))
+        files |= set(git(wt, "ls-files", "--others", "--exclude-standard"))
+    return sorted(files)
+
+
+def main(argv=None):
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("owners")
+    p.add_argument("--worktree")
+    p.add_argument("--base")
+    p.add_argument("--files", nargs="*")
+    p.add_argument("--by", action="append", default=[], help="agent=branch")
+    p.add_argument("--json", action="store_true")
+    a = p.parse_args(argv)
+    try:
+        owners, problems = load_owners(a.owners)
+    except OSError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    try:
+        if a.files is not None:
+            files = sorted(set(a.files))
+        elif a.worktree and a.base:
+            files = changed_files(a.worktree, a.base)
+        else:
+            print("error: give --files or --worktree with --base", file=sys.stderr)
+            return 2
+        rows = []
+        for f in files:
+            o = owners_of(f, owners)
+            rows.append({"file": f, "owners": o})
+            if not o:
+                problems.append(f"{f}: no owner")
+            elif len(o) > 1:
+                problems.append(f"{f}: several owners {', '.join(o)}")
+        for spec in a.by:
+            if "=" not in spec or not (a.worktree and a.base):
+                print("error: --by needs agent=branch and --worktree/--base", file=sys.stderr)
+                return 2
+            agent, branch = spec.split("=", 1)
+            for f in changed_files(a.worktree, a.base, branch, include_worktree=False):
+                if agent not in owners_of(f, owners):
+                    problems.append(f"{f}: changed on {branch} by {agent}, who does not own it")
+    except RuntimeError as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    if a.json:
+        print(json.dumps({"files": rows, "problems": problems}, indent=2))
+    else:
+        for r in rows:
+            print(f"{r['file']:60s} {', '.join(r['owners']) or '-'}")
+        for pr in problems:
+            print(f"PROBLEM: {pr}")
+        print("OK" if not problems else f"{len(problems)} problem(s)")
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

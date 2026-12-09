@@ -1,0 +1,11 @@
+$ python3 test_invoice.py
+FAIL test_exact_half_rounds_up: AssertionError: expected 1083, got 1082
+FAIL test_free_line_is_allowed: AssertionError: expected 1083, got 1082
+FAIL test_property_grouping_does_not_change_the_total: AssertionError: (772, 5, 9)
+FAIL test_property_matches_exact_fractions_rounded_once: AssertionError: expected 1782551, got 1782550 for [(32300, 0), (35503, 20), (42320, 13), (42942, 9)] at 825 bp
+FAIL test_three_lines_round_once_on_the_document: AssertionError: expected 1081, got 1080
+tests: 2 passed, 5 failed
+exit 1
+$ python3 test_invoice.py
+tests: 7 passed, 0 failed
+exit 0

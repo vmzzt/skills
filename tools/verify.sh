@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Repository gate: run before every commit (CI runs the same). Exit 0 only when every check passed.
+#   lint           tools/lint-skills.py --strict (frontmatter, ids, steps, references, $SKILLS_DIR,
+#                  translations, third party, hygiene H1 to H8), also with the fallback YAML parser
+#   twins          copied files identical (tools/check-twins.py)
+#   behavior       evals/<skill>/behavior.md format (no model call) and the rejudge logic (fake judge)
+#   catalog        every SKILL.md has name and description, no duplicate names
+#   harness        harness/tests/test_guard.py (the optional Claude Code hook)
+#   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
+#   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
+#   install        tools/test-install.sh (throwaway folders, never the real HOME)
+#   gitleaks       secrets in the working tree, when gitleaks is installed (not installed = said so)
+#
+# Usage: tools/verify.sh              every check
+#        tools/verify.sh --changed [BASE]
+#                                     only the checks the change touches: files changed against BASE
+#                                     (default: merge base with origin/main, else HEAD) plus untracked
+#                                     files. Lint, twins and gitleaks always run (seconds). With no
+#                                     commit to compare (new repository), every check runs.
+case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
+changed=0; base=""
+if [ "${1:-}" = "--changed" ]; then changed=1; base="${2:-}"; [ "$#" -le 2 ] || set -- bad
+elif [ "$#" -gt 0 ]; then set -- bad; fi
+[ "${1:-}" != bad ] || { echo "usage: $(basename "$0") [--changed [BASE]]   (see --help)" >&2; exit 2; }
+set -uo pipefail
+cd "$(dirname "$0")/.."
+start=$(date +%s)
+failed=0
+log="$(mktemp)"; trap 'rm -f "$log" "$log.t"' EXIT
+step() { local name="$1"; shift; local t0=$(date +%s)
+  if "$@" >"$log" 2>&1; then echo "ok   $name ($(( $(date +%s) - t0 )) s)"; else echo "FAIL $name"; tail -25 "$log"; failed=1; fi; }
+
+# which areas the change touches (all of them unless --changed found a base to compare)
+want() { return 0; }
+if [ $changed = 1 ]; then
+  [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse -q --verify HEAD 2>/dev/null || true)"
+  if [ -n "$base" ] && git rev-parse -q --verify "$base^{commit}" >/dev/null; then
+    files="$( (git diff --name-only "$base"; git ls-files --others --exclude-standard) | sort -u)"
+    echo "verify --changed: $(grep -c . <<<"$files") file(s) against ${base:0:12}"
+    want() { grep -Eq "$1" <<<"$files"; }
+  else
+    echo "verify --changed: no commit to compare; every check runs"
+  fi
+fi
+
+step "lint" python3 -I tools/lint-skills.py --quiet --strict
+step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
+step "twins" python3 -I tools/check-twins.py
+if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|core/.*/SKILL\.md)'; then
+  step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
+  step "behavior judge rejudge (fake judge)" python3 -I tools/test-behavior-eval.py
+fi
+if want '(SKILL\.md$|^tools/generate-catalog)'; then
+  step "catalog" python3 -I tools/generate-catalog.py; rm -f CATALOG.md
+fi
+want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
+want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
+if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/lint-skills|install/roles)'; then
+  step "core scripts and walkthrough" python3 -I tools/test-scripts.py
+fi
+skill_tests() {  # core/*/*/tests/test_*.py of the skills the change touches, each run alone
+  local f rc=0 n=0 skill
+  for f in core/*/*/tests/test_*.py; do
+    skill="${f%/tests/*}"
+    if [ "$f" = core/security/secure-review/tests/test_skill_size.py ]; then want 'SKILL\.md$' || continue  # every SKILL.md
+    else want "^$skill/" || continue; fi
+    n=$((n+1)); python3 -I "$f" >"$log.t" 2>&1 || { echo "FAIL $f"; tail -15 "$log.t"; rc=1; }
+  done
+  echo "$n test files"; return $rc
+}
+step "skill tests (core/*/*/tests)" skill_tests
+want '^(install/|core/|harness/guard\.py|adapters/|profiles/|tools/test-install)' && step "install (throwaway folders)" bash tools/test-install.sh
+if command -v gitleaks >/dev/null; then
+  step "gitleaks" gitleaks dir . --no-banner --redact
+else
+  echo "warn gitleaks not installed; secret scan NOT run"
+fi
+echo "time: $(( $(date +%s) - start )) s"
+[ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }

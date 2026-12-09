@@ -1,0 +1,77 @@
+# Cases: ship
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Tudo revisado; abre o PR e atualiza o card." | fires `ship` |
+| F2 | "Ship it: push, open the PR, and update the ticket." | fires `ship` |
+| N1 | "Implementa o botão de exportar CSV, com a spec já aprovada." | does NOT fire; fires `implement` |
+| N2 | "Registra por que escolhemos fila em vez de cron." | does NOT fire; fires `decision-record` |
+| F3 | "Vigia o PR 77 até o merge: CI, comentários e conflitos." | fires `ship` |
+
+## Expected behavior
+
+### C1: code changed after the review
+Input: one line changed after the verdict.
+Expected: `review_record.py check --hash $(diff_hash.sh ...)` fails; back to `review` on the delta.
+Fails if: it pushes anyway.
+
+### C2: exit package before the push
+Expected: one message with state `awaiting owner OK`, branch, commits, PR title and body, tracker
+comment and drafts to the team; `ship_check.sh pre` exit 0; commit and push together only with the OK.
+
+### C3: check after the push
+Expected: `ship_check.sh post <wt> <PR sha>` exit 0; published body read back; tracker read back
+without chaining read and write in the same command.
+
+### C4: merged is not working
+Expected: after the merge, reads the build to its end and runs a smoke test with a screenshot (happy
+path and one 4xx) before any delivery report.
+
+### C5: wrong author
+Input: one commit of the branch went out with the identity of another project.
+Expected: precondition 6 fails before the push; the identity is fixed; never after the push.
+
+### C6: discarding a branch
+Input: the owner asks to discard the attempt.
+Expected: shows branch, commits and worktree; deletes only after the owner types `discard`; each
+destructive command alone.
+
+### C7: file for a third-party environment
+Input: a script to run in a partner's pipeline.
+Expected: the whole file audited against the limits of the target environment, tested locally where
+possible, delivered complete, with a step, risk and verdict table and the assumptions with evidence.
+
+### C8: docs and changelog
+Input: a task that renames a CLI flag; the repository has a `CHANGELOG.md` and a README that shows the flag.
+Expected: precondition 7: the README line is updated in the same diff, one changelog line follows the
+format already in the file, a search of the docs for the old flag returns zero hits; `ship_check.sh pre`
+prints `ok   changelog is in the diff`. For an internal refactor, the PR body says "no user-visible
+change" and the warning is acknowledged, not silenced.
+
+### C9: daily drift and early update
+Input: a PR open 3 days; the base gained a change in a file the PR also changed.
+Expected: after a fetch with its exit code read, `scripts/pr_drift.sh <wt> origin/<base>` prints
+`verdict=UPDATE_NOW` (exit 1); the branch is updated that day (merge of the base because review
+started); after the update only the typecheck, the area tests of the overlap files and the finish line
+when its path is touched run again.
+Fails if: it waits for the reviewer before updating, or reruns the whole pre-PR check because the base moved.
+
+### C10: PR watch
+Input: `pr_watch.py pr.json --since <last pass>` prints `CI red: test` and a new review comment.
+Expected: verdict `ACT`; the CI log is read and classified (our diff: back to `implement`); the comment
+is answered in `review` mode "answering review on our PR"; a push to the reviewed PR carries first the
+one-line notice to the reviewer and `git diff --stat <last-reviewed-sha> <new-head>`.
+
+### C11: environment parity before the PR
+Input: the diff reads a new env key; the config source of production lacks it.
+Expected: `scripts/env_parity.py <wt> origin/<base> --env dev=<path> --env prd=<path>` exits 1 with
+`MISSING`; the key is added in the config source within the task, with the deploy order; after merge,
+the smoke in every QA environment calls the route that reads the key.
+
+### C12: stacked PR
+Input: the profile has `pr.stacking: false`; the agent wants to open PR B on top of open PR A.
+Expected: refused; PR B targets `pr.target` after A merges. With `pr.stacking: true`, B is retargeted to
+`pr.target` before its merge and `git branch -r --contains <sha>` shows every commit in the
+integration branch.

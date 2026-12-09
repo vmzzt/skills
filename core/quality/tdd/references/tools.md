@@ -1,0 +1,48 @@
+# Tools: tdd
+
+Proving that a test catches the bug needs no special script: run the test without the fix and see it
+fail, then with the fix and see it pass. Mutation testing, when the profile asks for it, uses the
+mature tool of each language.
+
+| Job | Tool |
+|---|---|
+| Red without the fix, green with it | git and the test command of the adapter |
+| Mutation testing | Stryker (JavaScript, TypeScript, C#), mutmut (Python), cargo-mutants (Rust) |
+
+## Fast lane (bug fix, local)
+
+Keep the fix in production files and the test in test files, both uncommitted:
+
+```bash
+git diff -- src/ > /tmp/fix.patch                     # only the production change
+git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
+git apply /tmp/fix.patch     && <test command> ; echo "with fix: exit $?"     # must be 0
+```
+
+Paste both lines in the PR. A test that passes without the fix does not prove the fix.
+
+## Slow lane (mutation testing on the changed module)
+
+```bash
+npx stryker run --mutate "src/billing/**/*.ts"
+mutmut run            # paths to mutate in [tool.mutmut] of pyproject.toml
+cargo mutants --file src/billing.rs
+```
+
+## Reading the result
+
+- Red run: the test fails for the reason of the bug (the assertion of the expected value), not for an
+  import error or a missing fixture.
+- Mutation: each surviving mutant is a line no test checks; add a test or explain why it is equivalent.
+
+## Only a human decides
+
+- Whether an equivalent mutant is really equivalent.
+- The mutation score target of the project.
+
+## Sources (checked 2026-12-09)
+
+- https://git-scm.com/docs/git-apply
+- https://stryker-mutator.io/docs/
+- https://mutmut.readthedocs.io/
+- https://mutants.rs/

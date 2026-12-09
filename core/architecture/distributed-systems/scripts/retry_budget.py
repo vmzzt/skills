@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Worst-case time of a retry policy versus the caller deadline (deterministic).
+
+Usage:
+  retry_budget.py --attempts 4 --per-try-ms 800 --base-ms 100 --cap-ms 2000 --deadline-ms 5000
+                  [--layers 1] [--sample SEED]
+Worst case assumes every attempt times out and every sleep hits its cap (full jitter upper bound).
+--layers N: nested retrying layers (client, SDK, gateway); calls downstream multiply.
+--sample SEED prints one full-jitter schedule with a seeded RNG (for test fixtures).
+Exit 1 when worst case exceeds the deadline or layers > 1.
+"""
+import argparse
+import random
+import sys
+
+
+def main():
+    p = argparse.ArgumentParser()
+    p.add_argument("--attempts", type=int, required=True, help="total attempts including the first")
+    p.add_argument("--per-try-ms", type=int, required=True)
+    p.add_argument("--base-ms", type=int, required=True)
+    p.add_argument("--cap-ms", type=int, required=True)
+    p.add_argument("--deadline-ms", type=int, required=True)
+    p.add_argument("--layers", type=int, default=1)
+    p.add_argument("--sample", type=int)
+    a = p.parse_args()
+    if a.attempts < 1:
+        print("attempts must be >= 1", file=sys.stderr)
+        return 2
+    sleeps = [min(a.cap_ms, a.base_ms * 2 ** i) for i in range(a.attempts - 1)]
+    worst = a.attempts * a.per_try_ms + sum(sleeps)
+    calls = a.attempts ** a.layers
+    print(f"max sleeps (ms): {sleeps}")
+    print(f"worst case one layer: {worst} ms (deadline {a.deadline_ms} ms)")
+    print(f"downstream calls per request, {a.layers} layer(s): {calls}")
+    if a.sample is not None:
+        rng = random.Random(a.sample)
+        print(f"sample schedule seed={a.sample}: {[round(rng.uniform(0, s)) for s in sleeps]}")
+    ok = True
+    if worst > a.deadline_ms:
+        print("FAIL: retry policy exceeds the caller deadline; lower attempts, per-try timeout or cap")
+        ok = False
+    if a.layers > 1:
+        print("FAIL: retries at more than one layer multiply load; keep retries in one layer")
+        ok = False
+    if ok:
+        print("OK: policy fits the deadline")
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

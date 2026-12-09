@@ -1,0 +1,9 @@
+$ bash core/workflow/review/scripts/diff_hash.sh invoice <merge-base>
+4a13e384b1f8d28e54c080ebd075a49315af64eef71656e353256c5c82fc81f3
+exit 0
+$ python3 core/workflow/review/scripts/review_record.py reviews record --hash 4a13e384b1f8d28e54c080ebd075a49315af64eef71656e353256c5c82fc81f3 --verdict merge --round 1 --risk R3 --reviewers arithmetic,guard --owner-ok 08/12 11:00
+recorded: round 1 merge for 4a13e384b1f8
+exit 0
+$ python3 core/workflow/review/scripts/review_record.py reviews check --hash 4a13e384b1f8d28e54c080ebd075a49315af64eef71656e353256c5c82fc81f3
+review valid: round 1 merge R3 for 4a13e384b1f8
+exit 0

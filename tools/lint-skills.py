@@ -1,0 +1,848 @@
+#!/usr/bin/env python3
+"""Lint every house skill of this repository (and optional external profile folders).
+
+Checks, per SKILL.md:
+  frontmatter    parsed as YAML (PyYAML safe_load; without PyYAML a strict built-in parser), so a
+                 value an agent cannot load fails here; `name` and `description` present; name is kebab-case and equals the folder name;
+                 description says when to use it (trigger marker), fits 1024 characters (error) and the
+                 routing budget of 600 characters (warning, core and adapters)
+  size           body up to 250 lines (warning up to 300, error above)
+  evals          evals/<name>/cases.md (repo) or <layer-root>/evals/<name>/cases.md, with at least
+                 one "fires" case (row F1 or D1), one "does not fire" case (row N1) and one
+                 "## Expected behavior" section
+  references     every `references/<file>` and `scripts/<file>` cited in SKILL.md exists
+  $SKILLS_DIR    SKILL.md, references/ and templates/: a command that runs `scripts/<file>` or
+                 `<skill>/scripts/<file>` names "$SKILLS_DIR/<skill>/scripts/<file>" (CONTRACT 1), in a
+                 code block, in inline code (one line or several, inside $( )), after run/with, or after
+                 an interpreter in prose; every $SKILLS_DIR/<skill>/scripts/<file> exists
+  scripts        every file in scripts/ is executable
+  em dash        no em dash or en dash in any text file of the skill
+  neutrality     core/ and adapters/ only: no fixed tracker and no personal path
+Repository checks (every text file except .git and ignored folders, the LICENSE excepted where noted):
+  ids: every id in core, adapters, templates and profiles belongs to a family of the closed list in
+    CONTRACT.md ("Id families"), in its range and form; README.md and README.pt-BR.md list the same
+    families; eval case ids (F, N, C) stay in evals/; a references/tools.md skips code (external rule ids)
+  translations: README.pt-BR.md and CONTRACT.pt-BR.md keep the headings, code blocks and table rows
+    of the English file; steps: core skills number sections `## Step N.`, whole and consecutive
+  counts: README.md, README.pt-BR.md, START.md, AGENTS.md, CONTRACT*.md and docs/TEAM-GUIDE*.md each
+    hold the family line "N skills in F families: workflow n, quality n, ..." (pt-BR "em F famílias")
+    with the numbers of core/<family>/<skill>/SKILL.md, and every other "N skills" in them says N;
+    tools/categories.json lists exactly the core skills, each once
+  third party: every skill row of THIRD_PARTY.md is cited by a core skill and has an SPDX license id
+  public hygiene, with NO private list needed:
+    H1 e-mail address outside example domains (example.com/org/net, *.example, *.test, *.invalid)
+    H2 private IPv4 (10/8, 172.16/12, 192.168/16) or link-local address
+    H3 personal path (/home/<user>, /Users/<user>, C:/Users/<user>, or a documents folder under ~ in any
+       language) outside placeholder names
+    H4 URL whose host is not example.*, localhost, *.test, or a public reference listed in
+       tools/public-domains.txt (a company domain fails until reviewed and listed on purpose)
+    H5 model name outside install/roles.*.yaml, evals/RESULTS.md and evals/BEHAVIOR.md (core asks for a role: mechanical/standard/strong/frontier)
+    H6 em dash or en dash
+    H7 optional private terms list (companies, clients, people; one regex per line), read from
+       $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6
+    H8 a Portuguese file name the repository renamed (casos.md, trava.json, instalar.sh, ...)
+
+Usage:
+  tools/lint-skills.py                      # core, adapters, profiles, tools, plus repository checks
+  tools/lint-skills.py --path DIR [...]     # also lint an external (private) profile folder
+  tools/lint-skills.py --only core,profiles # restrict layers (repository checks run with "repo")
+  tools/lint-skills.py --strict             # warnings also fail
+Exit 0 when there is no error.
+"""
+import argparse
+import json
+import os
+import re
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LAYERS = ["core", "adapters", "profiles", "tools", "repo"]
+NEUTRAL_LAYERS = {"core", "adapters"}
+DASHES = re.compile("[\u2014\u2013]")
+TRACKERS = re.compile(r"\b(clickup|jira|worktally|trello|asana|monday\.com)\b", re.I)
+MODELS = re.compile(r"claude-?(opus|sonnet|haiku|fable)|\b(opus|sonnet|haiku|fable)[ -]?[0-9]|"
+                    r"\b(opus|sonnet|haiku)\b|gpt-?[0-9]|gemini-?[0-9]", re.I)
+# A personal path is the home folder of a user or a documents folder under it, in any language.
+# Heuristic and generic on purpose: it names nobody; the private-terms list (outside git) covers names.
+DOC_FOLDERS = ("Documents?|Documentos|Documentação|Documentacao|Dokumente|Documenti|Dokumenty|Dokument|"
+               "Documentatie|Belgeler|Документы|Документи|文档|文件|書類|ドキュメント|문서|مستندات")
+PERSONAL_PATH = re.compile(r"/home/[a-z]|/Users/[A-Za-z]|[A-Za-z]:\\Users\\|/root/|"
+                           r"(?:~|\$HOME|\$\{HOME\})/(?:" + DOC_FOLDERS + r")(?![A-Za-z])", re.I)
+TRIGGER = re.compile(r"\b(use when|use it when|use quando|use sempre|usar ao|usar quando|usar em|use ao|use antes|use em|use para|use no|use na|"
+                     r"gatilhos?|triggers?|quando o|quando pedirem|use se)\b", re.I)
+CITED = re.compile(r"(?<![\w./-])((?:[a-z0-9-]+/)?(?:references|scripts)/[A-Za-z0-9_.\-/]+[A-Za-z0-9_])")
+DASH_MENTION = re.compile("`[\u2014\u2013]`|\\([\u2014\u2013]\\)|'[\u2014\u2013]'|\"[\u2014\u2013]\"")
+TEXT_EXT = {".md", ".py", ".sh", ".mjs", ".cjs", ".js", ".ts", ".json", ".yaml", ".yml", ".toml", ".txt", ".cs", ""}
+SKIP_DIRS = {"__pycache__", "node_modules", ".git"}
+# A command that runs a script of a skill runs from the user's project: it names
+# "$SKILLS_DIR/<skill>/scripts/<file>" (CONTRACT 1). A bare `scripts/x.py` or `<skill>/scripts/x.py` there
+# runs a file of the project under review, or nothing. The check reads SKILL.md, references/ and
+# templates, inside and outside code, and inline code that breaks over lines.
+RUN_PATH = re.compile(r"(?<![\w/.$-])(?:\./)?(?:([a-z0-9][a-z0-9-]*)/)?scripts/([\w.-]+\.(?:sh|py|mjs|cjs|js))(?![\w.-])")
+INTERP = r"(?:python3?|bash|sh|zsh|node|uv run|npx|sudo|nice|env(?:\s+[A-Za-z_]\w*=\S*)*)(?:\s+-[A-Za-z]+)*\s+(?:\./)?$"
+CMD_POS = r"(?:^|&&|\|\||[;|(]|\$\(|\bthen|\bdo|\bxargs|\bexec|\btime)\s*(?:\./)?$"
+ARG_AFTER = r"[ \t\n]+[^\s)#,.;:]"
+RUN_WORD = re.compile(r"\b(?:[Rr]e)?(?:[Rr]uns?|[Ee]xecutes?|[Cc]alls?|[Tt]hen|with|using|via|through)\s+$")
+SHELL_FENCE = re.compile(r"^\s*(```|~~~)\s*(bash|sh|shell|zsh|console|powershell|ps1|cmd)?\s*$")
+SDIR_PATH = re.compile(r"\$\{?SKILLS_DIR\}?/([\w.-]+)/scripts/([\w.-]+)")
+SPAN = re.compile(r"`([^`\n]*(?:\n(?![ \t]*\n)[^`\n]*)*)`")
+
+
+def _is_run(code, m, line_start_runs=True):
+    """True when the path matched in `code` sits where a shell runs it: after an interpreter (or sudo,
+    env), at a command position (`&&`, `;`, `|`, `$(`, and the line start of a shell code block), or
+    followed by an argument. In inline code a lone path is a citation, so its start is not a command
+    position. A path in quotes counts as the bare path."""
+    before, after = code[:m.start()], code[m.end():]
+    if before.endswith(("\"", "'")) and after[:1] == before[-1]:
+        before, after = before[:-1], after[1:]
+    if not line_start_runs and not before.strip():
+        before = "x "
+    return bool(re.search(INTERP, before) or re.search(CMD_POS, before) or re.match(ARG_AFTER, after))
+
+
+def bare_script_runs(text, own_scripts, skill_dir=None):
+    """(line, written path, skill, file) of every command that runs a skill script without $SKILLS_DIR.
+
+    own_scripts: file names in the skill's scripts/ (a bare `scripts/x`); skill_dir: to resolve a
+    sibling `<skill>/scripts/x` (index of the repository, or the same parent folder)."""
+    own_name = os.path.basename(skill_dir) if skill_dir else None
+
+    def owner(m):
+        sib, f = m.group(1), m.group(2)
+        if sib is None:
+            return own_name if f in own_scripts else None
+        d = skill_index().get(sib) or (os.path.join(os.path.dirname(skill_dir), sib) if skill_dir else None)
+        return sib if d and os.path.isfile(os.path.join(d, "scripts", f)) else None
+
+    out, fence, shell, prose_lines, prev_blank = [], False, False, [], True
+    for i, line in enumerate(text.splitlines(), 1):
+        if line.lstrip().startswith(("```", "~~~")):
+            fence = not fence
+            shell = fence and bool(SHELL_FENCE.match(line))
+            prose_lines.append("")
+            continue
+        indented = not fence and prev_blank and line.startswith("    ") and line.strip()
+        prev_blank = not line.strip() or (prev_blank and bool(indented))
+        if fence or indented:
+            prose_lines.append("")
+            if line.lstrip().startswith("#"):
+                continue
+            for m in RUN_PATH.finditer(line):  # a text fence (tree, template) needs an argument
+                o = owner(m)
+                if o and _is_run(line, m, shell or bool(indented)):
+                    out.append((i, m.group(0), o, m.group(2)))
+        else:
+            prose_lines.append(line)
+    prose = "\n".join(prose_lines)
+    masked = list(prose)
+    for s in SPAN.finditer(prose):
+        code = s.group(1).replace("\n", " ")
+        for m in RUN_PATH.finditer(code):
+            o = owner(m)
+            bare = code.strip() == m.group(0)
+            if o and (_is_run(code, m, False) or (bare and RUN_WORD.search(prose[:s.start()][-40:]))):
+                out.append((prose.count("\n", 0, s.start() + 1 + m.start()) + 1, m.group(0), o, m.group(2)))
+        for k in range(s.start(), s.end()):
+            if masked[k] != "\n":
+                masked[k] = " "
+    rest = "".join(masked)
+    for m in RUN_PATH.finditer(rest):  # prose: an interpreter before, or "run" before and an argument after
+        o = owner(m)
+        before = rest[rest.rfind("\n", 0, m.start()) + 1:m.start()]
+        if o and (re.search(INTERP, before) or (RUN_WORD.search(before) and re.match(ARG_AFTER, rest[m.end():]))):
+            out.append((rest.count("\n", 0, m.start()) + 1, m.group(0), o, m.group(2)))
+    return sorted(out)
+
+
+def missing_sdir_scripts(text, skill_dir=None):
+    """(line, path) of every $SKILLS_DIR/<skill>/scripts/<file> whose skill or file does not exist."""
+    out = []
+    for i, line in enumerate(text.splitlines(), 1):
+        for m in SDIR_PATH.finditer(line):
+            sk, f = m.group(1), m.group(2)
+            d = skill_index().get(sk) or (os.path.join(os.path.dirname(skill_dir), sk) if skill_dir else None)
+            if not (d and os.path.isfile(os.path.join(d, "scripts", f))):
+                out.append((i, m.group(0)))
+    return out
+
+
+def check_script_runs(rep, path, text, own_scripts, skill_dir=None):
+    for ln, written, skill, f in bare_script_runs(text, own_scripts, skill_dir):
+        rep.add("ERROR", f"{path}:{ln}", f"runs {written} without $SKILLS_DIR "
+                f"(write \"$SKILLS_DIR/{skill}/scripts/{f}\": the command runs from the user's project)")
+    for ln, written in missing_sdir_scripts(text, skill_dir):
+        rep.add("ERROR", f"{path}:{ln}", f"{written} does not exist (CONTRACT 1: $SKILLS_DIR/<skill>/scripts/<file>)")
+
+
+DESC_BUDGET = 600
+OLD_NAMES = re.compile(r"\b(casos\.md|trava(\.exemplo)?\.json|instalar\.sh|verificar\.sh|eval-disparo\.py|"
+                       r"gerar-(agents|catalogo)\.py|portao-requisitos\.py|regras-sempre\.sh|perfil_ativo\.py|"
+                       r"CATALOGO\.md|sigilo-termos)\b")
+
+
+class Report:
+    def __init__(self):
+        self.items = []
+
+    def add(self, level, path, msg):
+        self.items.append((level, os.path.relpath(path, ROOT) if path.startswith(ROOT) else path, msg))
+
+    def errors(self):
+        return [i for i in self.items if i[0] == "ERROR"]
+
+    def warnings(self):
+        return [i for i in self.items if i[0] == "WARN"]
+
+
+def load_terms():
+    path = os.environ.get("SKILLS_PRIVATE_TERMS", os.path.expanduser("~/.config/skills-repo/private-terms.txt"))
+    if not os.path.isfile(path):
+        return None, path
+    pats = []
+    for line in open(path, encoding="utf-8"):
+        line = line.strip()
+        if line and not line.startswith("#"):
+            try:
+                pats.append(re.compile(line, re.I))
+            except re.error:
+                pass
+    return pats, path
+
+
+class YamlError(ValueError):
+    pass
+
+
+def strict_yaml_mapping(raw):
+    """Fallback when PyYAML is absent: a strict parser for a flat mapping of scalars.
+
+    Accepts `key: plain`, `key: "double"`, `key: 'single'`, block scalars (`>`, `>-`, `|`, `|-`) and
+    indented continuation lines of a plain scalar. Rejects what YAML rejects in that subset: `: ` or a
+    trailing `:` inside a plain scalar, an unclosed or trailing-garbage quote, a plain scalar that
+    starts with an indicator, a duplicate key, a line that is not `key: value`.
+    """
+    out, key, mode, lines, folded = {}, None, None, raw.splitlines(), set()
+    for n, line in enumerate(lines, 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            if mode == "block" and key:
+                out[key] += "\n"
+            continue
+        if line[0] in " \t":
+            if key is None or mode == "quoted":
+                raise YamlError(f"line {n}: indented line without an open value")
+            part = line.strip()
+            if mode == "plain" and (": " in part or part.endswith(":") or " #" in part):
+                raise YamlError(f"line {n}: mapping values are not allowed here (quote the value)")
+            out[key] = (out[key] + " " + part).strip() if mode == "plain" else out[key] + part + "\n"
+            continue
+        m = re.match(r"^([A-Za-z_][\w-]*):(?:\s+(.*))?$", line)
+        if not m:
+            raise YamlError(f"line {n}: expected 'key: value'")
+        key, val = m.group(1), (m.group(2) or "").strip()
+        if key in out:
+            raise YamlError(f"line {n}: duplicate key '{key}'")
+        if val in (">", ">-", "|", "|-", ""):
+            out[key], mode = "", "block"
+            if val.startswith(">"):
+                folded.add(key)
+        elif val[0] == '"':
+            q = re.match(r'^"((?:[^"\\]|\\.)*)"\s*(#.*)?$', val)
+            if not q:
+                raise YamlError(f"line {n}: unclosed double quote or text after it")
+            out[key], mode = q.group(1).encode().decode("unicode_escape"), "quoted"
+        elif val[0] == "'":
+            q = re.match(r"^'((?:[^']|'')*)'\s*(#.*)?$", val)
+            if not q:
+                raise YamlError(f"line {n}: unclosed single quote or text after it")
+            out[key], mode = q.group(1).replace("''", "'"), "quoted"
+        else:
+            if val[0] in "[]{}>|*&!%@`" or val.startswith(("- ", "? ")):
+                raise YamlError(f"line {n}: plain value starts with an indicator (quote it)")
+            val = re.split(r"\s#", val, maxsplit=1)[0].rstrip()
+            if ": " in val or val.endswith(":"):
+                raise YamlError(f"line {n}: mapping values are not allowed here (quote the value)")
+            out[key], mode = val, "plain"
+    for k in folded:  # folded block: single line breaks become spaces, blank lines stay breaks
+        out[k] = re.sub(r"(?<!\n)\n(?!\n)", " ", out[k]).replace("\n\n", "\n")
+    return {k: v.strip() for k, v in out.items()}
+
+
+def parse_yaml(raw):
+    """Parse frontmatter text: PyYAML safe_load when installed, else the strict fallback.
+
+    SKILLS_LINT_NO_PYYAML=1 forces the fallback (used by the tests)."""
+    if os.environ.get("SKILLS_LINT_NO_PYYAML") != "1":
+        try:
+            import yaml
+        except ImportError:
+            yaml = None
+        if yaml is not None:
+            try:
+                data = yaml.safe_load(raw)
+            except yaml.YAMLError as e:
+                raise YamlError(" ".join(str(e).split())) from None
+            if not isinstance(data, dict):
+                raise YamlError("frontmatter is not a mapping")
+            return data
+    return strict_yaml_mapping(raw)
+
+
+def frontmatter(text):
+    """Return (mapping, body, error). mapping is None when there is no frontmatter or it is invalid."""
+    if not text.startswith("---"):
+        return None, text, "no frontmatter (--- name/description ---)"
+    end = text.find("\n---", 3)
+    if end < 0:
+        return None, text, "frontmatter not closed by ---"
+    raw = text[3:end]
+    body = text[end + 4:].lstrip("\n")
+    try:
+        data = parse_yaml(raw)
+    except YamlError as e:
+        return None, body, f"frontmatter is not valid YAML (agents would not load this skill): {e}"
+    return {k: ("" if v is None else str(v)) for k, v in data.items()}, body, None
+
+
+def find_skills(base):
+    out = []
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and d != "evals"]
+        if "SKILL.md" in filenames:
+            out.append(dirpath)
+            dirnames[:] = []
+    return sorted(out)
+
+
+def layer_of(skill_dir):
+    rel = os.path.relpath(skill_dir, ROOT)
+    return rel.split(os.sep)[0] if not rel.startswith("..") else "external"
+
+
+def eval_candidates(skill_dir, name):
+    cands = [os.path.join(ROOT, "evals", name, "cases.md")]
+    parent = os.path.dirname(skill_dir)
+    if os.path.basename(parent) == "skills":  # profiles/<p>/skills/<name> or <private profile>/skills/<name>
+        cands.append(os.path.join(os.path.dirname(parent), "evals", name, "cases.md"))
+    cands.append(os.path.join(os.path.dirname(parent), "evals", name, "cases.md"))  # <layer>/<name> with a sibling evals/ folder
+    cands.append(os.path.join(skill_dir, "evals", "cases.md"))
+    return cands
+
+
+def check_evals(rep, skill_dir, name):
+    path = next((c for c in eval_candidates(skill_dir, name) if os.path.isfile(c)), None)
+    if not path:
+        rep.add("ERROR", skill_dir, f"evals missing: evals/{name}/cases.md")
+        return
+    t = open(path, encoding="utf-8").read()
+    fires = re.search(r"^\|\s*[DF]\d+\s*\|", t, re.M) or re.search(r"\b(fires|dispara)\b", t, re.I)
+    nofire = re.search(r"^\|\s*N\d+\s*\|", t, re.M) or re.search(r"(does not|n[ãa]o) (fire|dispara)", t, re.I)
+    behavior = re.search(r"^#+\s*(Comportamento|Behavior|Expected)", t, re.M | re.I)
+    miss = [k for k, v in (("a case that fires", fires), ("a case that does not fire", nofire),
+                           ("an expected behavior case", behavior)) if not v]
+    if miss:
+        rep.add("ERROR", path, "evals incomplete: missing " + ", ".join(miss))
+
+
+_SKILL_INDEX = {}
+
+
+def skill_index():
+    if not _SKILL_INDEX:
+        for layer in ("core", "personal", "profiles"):
+            for d in find_skills(os.path.join(ROOT, layer)):
+                _SKILL_INDEX.setdefault(os.path.basename(d), d)
+    return _SKILL_INDEX
+
+
+def resolve_cited(skill_dir, cited):
+    """A cited path exists in the skill, or in the named sibling skill (`tdd/scripts/x.sh`)."""
+    if os.path.exists(os.path.join(skill_dir, cited)):
+        return True
+    head, _, rest = cited.partition("/")
+    if head not in ("references", "scripts"):
+        if head == os.path.basename(skill_dir) and os.path.exists(os.path.join(skill_dir, rest)):
+            return True
+        other = skill_index().get(head) or os.path.join(os.path.dirname(skill_dir), head)
+        return os.path.exists(os.path.join(other, rest))
+    return False
+
+
+def text_files(skill_dir):
+    for dirpath, dirnames, filenames in os.walk(skill_dir):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            if os.path.splitext(f)[1] in TEXT_EXT and os.path.getsize(p) < 2_000_000:
+                yield p
+
+
+def check_skill(rep, skill_dir, terms):
+    layer = layer_of(skill_dir)
+    path = os.path.join(skill_dir, "SKILL.md")
+    text = open(path, encoding="utf-8").read()
+    fm, body, fm_error = frontmatter(text)
+    folder = os.path.basename(skill_dir)
+    if fm is None:
+        rep.add("ERROR", path, fm_error)
+        fm = {}
+    name, desc = fm.get("name", ""), fm.get("description", "")
+    if not name:
+        rep.add("ERROR", path, "frontmatter without name")
+    elif not re.fullmatch(r"[a-z0-9]+(-[a-z0-9]+)*", name):
+        rep.add("ERROR", path, f"name '{name}' is not kebab-case")
+    elif name != folder:
+        rep.add("ERROR", path, f"name '{name}' differs from the folder '{folder}'")
+    if not desc:
+        rep.add("ERROR", path, "frontmatter without description")
+    else:
+        # measured as the text the agent reads: parsed value, whitespace collapsed, no YAML quotes or
+        # folding. The budget holds in characters and in UTF-8 bytes, so no tool counts it above.
+        text_desc = " ".join(desc.split())
+        n_chars, n_bytes = len(text_desc), len(text_desc.encode("utf-8"))
+        if n_chars > 1024:
+            rep.add("ERROR", path, f"description has {n_chars} characters (maximum 1024)")
+        elif max(n_chars, n_bytes) > DESC_BUDGET and layer in NEUTRAL_LAYERS:
+            rep.add("WARN", path, f"description has {n_chars} characters, {n_bytes} bytes (routing budget {DESC_BUDGET} for both)")
+        if not TRIGGER.search(desc):
+            rep.add("ERROR", path, "description does not say when to use it ('Use when', 'Gatilhos', 'Triggers')")
+    n = len(body.splitlines())
+    if n > 300:
+        rep.add("ERROR", path, f"body has {n} lines (target ~250; detail goes to references/)")
+    elif n > 250:
+        rep.add("WARN", path, f"body has {n} lines (target ~250)")
+    check_evals(rep, skill_dir, name or folder)
+    for cited in sorted(set(CITED.findall(text))):
+        if not resolve_cited(skill_dir, cited):
+            # profile and personal skills may cite a script of the product repository they drive
+            level = "ERROR" if layer in NEUTRAL_LAYERS or cited.split("/")[-2:-1] == ["references"] \
+                or "references/" in cited else "WARN"
+            rep.add(level, path, f"cites {cited}, which does not exist")
+    sdir = os.path.join(skill_dir, "scripts")
+    own = set(os.listdir(sdir)) if os.path.isdir(sdir) else set()
+    check_script_runs(rep, path, text, own, skill_dir)
+    for sub in ("references", "templates"):
+        for dirpath, dirnames, filenames in os.walk(os.path.join(skill_dir, sub)):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for f in sorted(filenames):
+                if f.endswith(".md"):
+                    p = os.path.join(dirpath, f)
+                    check_script_runs(rep, p, open(p, encoding="utf-8").read(), own, skill_dir)
+    if os.path.isdir(sdir):
+        for dirpath, dirnames, filenames in os.walk(sdir):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            for f in filenames:
+                p = os.path.join(dirpath, f)
+                if f.endswith((".py", ".sh", ".mjs", ".cjs", ".js")) or open(p, "rb").read(2) == b"#!":
+                    if f.endswith((".json", ".md")) or f.startswith("_"):
+                        continue
+                    if not os.access(p, os.X_OK):
+                        rep.add("ERROR", p, "script is not executable (chmod +x)")
+    for p in text_files(skill_dir):
+        check_text(rep, p, layer, terms)
+
+
+def check_text(rep, p, layer, terms):
+    try:
+        lines = open(p, encoding="utf-8").read().splitlines()
+    except UnicodeDecodeError:
+        return
+    for i, line in enumerate(lines, 1):
+        if DASHES.search(DASH_MENTION.sub("", line)):
+            rep.add("ERROR", f"{p}:{i}", "em dash or en dash")
+        if layer in NEUTRAL_LAYERS:
+            if TRACKERS.search(line):
+                rep.add("ERROR", f"{p}:{i}", f"fixed tracker '{TRACKERS.search(line).group(0)}' (say 'the tracker of the profile')")
+            if PERSONAL_PATH.search(line):
+                rep.add("ERROR", f"{p}:{i}", "personal path in core/adapters")
+
+
+def check_adapters_text(rep, terms):
+    base = os.path.join(ROOT, "adapters")
+    if not os.path.isdir(base):
+        return
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        if "SKILL.md" in filenames:
+            continue
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            if os.path.splitext(f)[1] in TEXT_EXT:
+                check_text(rep, p, "adapters", terms)
+            if f.endswith(".md"):  # an adapter names sibling scripts only: <skill>/scripts/<file>
+                check_script_runs(rep, p, open(p, encoding="utf-8").read(), set())
+
+
+def check_templates(rep):
+    """templates/*.md of the repository: a command that runs <skill>/scripts/<file> names $SKILLS_DIR."""
+    base = os.path.join(ROOT, "templates")
+    for f in sorted(os.listdir(base)) if os.path.isdir(base) else []:
+        if f.endswith(".md"):
+            p = os.path.join(base, f)
+            check_script_runs(rep, p, open(p, encoding="utf-8").read(), set())
+
+
+def check_tools(rep):
+    base = os.path.join(ROOT, "tools")
+    for dirpath, dirnames, filenames in os.walk(base):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            if f.endswith((".py", ".sh")) and not os.access(p, os.X_OK):
+                rep.add("ERROR", p, "script is not executable (chmod +x)")
+            if os.path.splitext(f)[1] in TEXT_EXT and f != "lint-skills.py":
+                try:
+                    for i, line in enumerate(open(p, encoding="utf-8"), 1):
+                        if DASHES.search(line):
+                            rep.add("ERROR", f"{p}:{i}", "em dash or en dash")
+                except UnicodeDecodeError:
+                    pass
+
+
+# ---- public hygiene (H1 to H7) -------------------------------------------------------------------
+EMAIL = re.compile(r"[A-Za-z0-9._%+-]+@([A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,})\b")
+EMAIL_OK = re.compile(r"(^|\.)(example\.(com|org|net)|example|test|invalid|localhost)$", re.I)
+EMAIL_ALLOWED_LOCAL = {"git@github.com", "git@gitlab.com", "noreply@github.com"}
+PRIVATE_IP = re.compile(r"(?<![\d.])(10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|"
+                        r"172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}|169\.254\.\d{1,3}\.\d{1,3})(?![\d.]*\d)")
+USER_PATH = re.compile(r"(/home/|/Users/|[A-Za-z]:[\\/]+Users[\\/]+)([A-Za-z0-9._-]+)")
+DOC_PATH = re.compile(r"(?:~|\$HOME|\$\{HOME\})/(?:" + DOC_FOLDERS + r")(?![A-Za-z])", re.I)
+USER_OK = {"user", "username", "you", "me", "runner", "<user>", "name", "example", "dev", "ubuntu", "node", "app"}
+URL = re.compile(r"https?://([A-Za-z0-9.-]+)")
+HOST_OK = re.compile(r"(^|\.)(example\.(com|org|net)|example|test|invalid|localhost|local)$|^(\d+\.){3}\d+$|^localhost$", re.I)
+SKIP_REPO = {".git", "__pycache__", "node_modules"}
+MODEL_FILES = re.compile(r"^(install/roles\.[a-z0-9-]+\.ya?ml|evals/RESULTS\.md|evals/BEHAVIOR\.md)$")  # a result record names its model
+SELF = {"tools/lint-skills.py", "tools/public-domains.txt", "tools/private-terms.example.txt"}
+OLD_NAMES_OK = {"CHANGELOG.md"}  # the changelog records the renames
+
+
+def public_domains():
+    path = os.path.join(ROOT, "tools", "public-domains.txt")
+    out = set()
+    if os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            line = line.split("#", 1)[0].strip().lower()
+            if line:
+                out.add(line)
+    return out
+
+
+def host_allowed(host, allowed):
+    host = host.lower().rstrip(".")
+    if HOST_OK.search(host):
+        return True
+    return any(host == d or host.endswith("." + d) for d in allowed)
+
+
+def repo_files():
+    for dirpath, dirnames, filenames in os.walk(ROOT):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_REPO]
+        for f in filenames:
+            p = os.path.join(dirpath, f)
+            rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
+            if os.path.splitext(f)[1] in TEXT_EXT or f in ("LICENSE", ".gitignore", ".gitleaksignore"):
+                if os.path.getsize(p) < 2_000_000:
+                    yield p, rel
+
+
+def check_repo_hygiene(rep, terms):
+    allowed = public_domains()
+    for p, rel in repo_files():
+        if rel in SELF:
+            continue
+        try:
+            lines = open(p, encoding="utf-8").read().splitlines()
+        except UnicodeDecodeError:
+            continue
+        for i, line in enumerate(lines, 1):
+            where = f"{p}:{i}"
+            for m in EMAIL.finditer(line):
+                whole = m.group(0).lower()
+                if whole not in EMAIL_ALLOWED_LOCAL and not EMAIL_OK.search(m.group(1)):
+                    rep.add("ERROR", where, f"H1 e-mail address outside example domains: {m.group(0)}")
+            m = PRIVATE_IP.search(line)
+            if m:
+                rep.add("ERROR", where, f"H2 private IP address: {m.group(0)}")
+            for m in USER_PATH.finditer(line):
+                if m.group(2).lower() not in USER_OK and not m.group(2).startswith("<"):
+                    rep.add("ERROR", where, f"H3 personal path: {m.group(0)}")
+            m = DOC_PATH.search(line)
+            if m:
+                rep.add("ERROR", where, f"H3 personal path (a documents folder under home): {m.group(0)}")
+            for m in URL.finditer(line):
+                if not host_allowed(m.group(1), allowed):
+                    rep.add("ERROR", where, f"H4 URL host not public-listed (tools/public-domains.txt): {m.group(1)}")
+            if not MODEL_FILES.match(rel) and MODELS.search(line):
+                rep.add("ERROR", where, f"H5 model name '{MODELS.search(line).group(0)}' outside install/roles.*.yaml and evals/RESULTS.md")
+            if rel not in OLD_NAMES_OK and OLD_NAMES.search(line):
+                rep.add("ERROR", where, f"H8 old Portuguese file name: {OLD_NAMES.search(line).group(0)}")
+            if rel != "LICENSE" and DASHES.search(DASH_MENTION.sub("", line)):
+                rep.add("ERROR", where, "H6 em dash or en dash")
+            for pat in terms or []:
+                m = pat.search(line)
+                if m and rel != "LICENSE":
+                    rep.add("ERROR", where, f"H7 term of the private list: '{m.group(0)}'")
+
+
+# ---- id families (CONTRACT.md section 4, "Id families") ------------------------------------------
+ID_TOKEN = re.compile(r"(?<![\w./#-])([A-Z]{1,4})(-?)(\d+)(?![\w]|-[A-Za-z])")
+ID_EXTERNAL = re.compile(r"^(A0[1-9]|A10|CWE-\d+|CVE-\d+|RFC-?\d+|AIP-\d+|TRK-\d+|N-1|U0|SHA-?\d+|UTF-?8|ES\d+|ISO-?\d+|TLS-?\d+|HTTP-?\d|OAUTH-?\d|IPV[46]|P\d\d)$")
+ID_SCAN = ("core", "adapters", "templates", "profiles")
+ID_DOCS = ("README.md", "README.pt-BR.md", "CONTRACT.pt-BR.md")
+
+
+def id_table(path):
+    """Rows of the first table after a heading that names id families: {prefix: (dash, lo, hi, owner)}."""
+    text = open(path, encoding="utf-8").read()
+    h = re.search(r"^#+ .*(Id families|Famílias de id).*$", text, re.M | re.I)
+    if not h:
+        return None, []
+    rows, dup = {}, []
+    for line in text[h.end():].splitlines()[1:]:
+        if line.startswith("#"):
+            break
+        m = re.match(r"^\|\s*`([A-Z]+)(-?)`\s*\|([^|]*)\|[^|]*\|([^|]*)\|", line)
+        if not m:
+            continue
+        nums = [int(x) for x in re.findall(r"\d+", m.group(3))]
+        lo, hi = (nums[0], nums[-1]) if " to " in m.group(3) or " a " in m.group(3) else (min(nums or [0]), None)
+        if m.group(1) in rows:
+            dup.append(m.group(1))
+        rows[m.group(1)] = (m.group(2) == "-", lo, hi, m.group(4).strip())
+    return rows, dup
+
+
+def check_ids(rep):
+    contract = os.path.join(ROOT, "CONTRACT.md")
+    fam, dup = id_table(contract)
+    if not fam:
+        rep.add("ERROR", contract, "ids: no 'Id families' table")
+        return
+    for d in dup:
+        rep.add("ERROR", contract, f"ids: prefix {d} listed twice (collision)")
+    for doc in ID_DOCS:
+        p = os.path.join(ROOT, doc)
+        if os.path.isfile(p):
+            other, _ = id_table(p)
+            if other is None:
+                rep.add("ERROR", p, "ids: no id families table (copy of CONTRACT.md section 4)")
+            elif set(other) != set(fam):
+                rep.add("ERROR", p, f"ids: families differ from CONTRACT.md: missing {sorted(set(fam) - set(other))}, "
+                                    f"extra {sorted(set(other) - set(fam))}")
+    for layer in ID_SCAN:
+        for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, layer)):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and d != "evals"]
+            for f in filenames:
+                p = os.path.join(dirpath, f)
+                if os.path.splitext(f)[1] not in TEXT_EXT:
+                    continue
+                try:
+                    lines = open(p, encoding="utf-8").read().splitlines()
+                except UnicodeDecodeError:
+                    continue
+                tools_page = f == "tools.md"  # rule ids of external tools (DL3008, C901) in code
+                fence = False
+                for i, line in enumerate(lines, 1):
+                    if tools_page:
+                        if line.lstrip().startswith("```"):
+                            fence = not fence
+                            continue
+                        if fence:
+                            continue
+                        line = re.sub(r"`[^`]*`", "", line)
+                    for m in ID_TOKEN.finditer(line):
+                        tok, pre, dash, num = m.group(0), m.group(1), m.group(2) == "-", int(m.group(3))
+                        if ID_EXTERNAL.match(tok):
+                            continue
+                        where = f"{p}:{i}"
+                        if pre not in fam:
+                            rep.add("ERROR", where, f"ids: {tok}: family '{pre}' is not in the closed list of CONTRACT.md")
+                            continue
+                        fdash, lo, hi, owner = fam[pre]
+                        if owner == "evals":
+                            rep.add("ERROR", where, f"ids: {tok} is an eval case id; a skill uses its own family")
+                        elif dash != fdash:
+                            rep.add("ERROR", where, f"ids: {tok} must be written {pre}{'-' if fdash else ''}{num}")
+                        elif num < lo or (hi is not None and num > hi):
+                            rep.add("ERROR", where, f"ids: {tok} outside {pre}{lo} to {pre}{hi}")
+
+
+def check_third_party(rep):
+    """Every skill listed in THIRD_PARTY.md is cited by name in a core skill, with an exact license."""
+    p = os.path.join(ROOT, "THIRD_PARTY.md")
+    if not os.path.isfile(p):
+        return
+    core_text = ""
+    for dirpath, dirnames, filenames in os.walk(os.path.join(ROOT, "core")):
+        dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+        for f in filenames:
+            if f.endswith(".md"):
+                core_text += open(os.path.join(dirpath, f), encoding="utf-8").read()
+    for i, line in enumerate(open(p, encoding="utf-8").read().splitlines(), 1):
+        m = re.match(r"^\|\s*`([a-z0-9-]+)`\s*\|", line)
+        if not m:
+            continue
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if not re.search(r"`" + re.escape(m.group(1)) + r"`", core_text):
+            rep.add("ERROR", f"{p}:{i}", f"third party: `{m.group(1)}` is not cited by any core skill (remove it or cite it)")
+        if not any(re.fullmatch(r"(MIT|Apache-2\.0|BSD-[23]-Clause|ISC|MPL-2\.0|CC-BY(-SA)?-4\.0|CC0-1\.0|GPL-3\.0|LGPL-3\.0)", c) for c in cells):
+            rep.add("ERROR", f"{p}:{i}", "third party: no exact SPDX license id in the row")
+
+
+def check_translations(rep):
+    """README.pt-BR.md and CONTRACT.pt-BR.md mirror the English file: same headings, code blocks and table rows."""
+    for en, pt in (("README.md", "README.pt-BR.md"), ("CONTRACT.md", "CONTRACT.pt-BR.md"),
+                   ("docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md")):
+        pe, pp = os.path.join(ROOT, en), os.path.join(ROOT, pt)
+        if not (os.path.isfile(pe) and os.path.isfile(pp)):
+            continue
+        h2 = lambda path: len(re.findall(r"^## ", open(path, encoding="utf-8").read(), re.M))
+        if h2(pe) != h2(pp):
+            rep.add("ERROR", pp, f"translation has {h2(pp)} '##' sections, the English source {en} has {h2(pe)}")
+        def shape(path):
+            text = open(path, encoding="utf-8").read()
+            return (len(re.findall(r"^#{2,3} ", text, re.M)), text.count("```") // 2,
+                    len(re.findall(r"^\|", text, re.M)))
+        se, sp = shape(pe), shape(pp)
+        if se != sp:
+            rep.add("ERROR", pp, f"translation differs from {en} (headings, code blocks, table rows): {sp} vs {se}")
+
+
+LINK = re.compile(r"(?<!\!)\[[^\]]*\]\(([^)\s]+?)(?:\s+\"[^\"]*\")?\)")
+
+
+def check_links(rep):
+    """Every relative link to a .md file in core/, adapters/, docs/, templates/, profiles/ and the root resolves in the repository."""
+    for p, rel in repo_files():
+        if not rel.endswith(".md") or rel.startswith(("evals/", ".git/")):
+            continue
+        if "/" in rel and rel.split("/")[0] not in ("core", "adapters", "docs", "templates", "profiles"):
+            continue
+        fenced = False
+        for i, line in enumerate(open(p, encoding="utf-8"), 1):
+            if line.lstrip().startswith("```"):
+                fenced = not fenced
+            if fenced:
+                continue
+            for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
+                target = m.group(1).split("#", 1)[0]
+                if not target.endswith(".md") or re.match(r"^[a-z][a-z0-9+.-]*:", target):
+                    continue
+                if not os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(p), target))):
+                    rep.add("ERROR", f"{rel}:{i}", f"relative link does not resolve in the repository: {target}")
+
+
+COUNT_FILES = ("README.md", "README.pt-BR.md", "START.md", "AGENTS.md", "CONTRACT.md", "CONTRACT.pt-BR.md",
+               "docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md")
+FAMILY_LINE = re.compile(r"(\d+) skills (?:in|em) (\d+) (?:families|famílias): ((?:[a-z]+ \d+(?:, )?)+)")
+
+
+def core_families():
+    fams = {}
+    core = os.path.join(ROOT, "core")
+    for fam in sorted(os.listdir(core)) if os.path.isdir(core) else []:
+        d = os.path.join(core, fam)
+        if os.path.isdir(d):
+            n = [x for x in sorted(os.listdir(d)) if os.path.isfile(os.path.join(d, x, "SKILL.md"))]
+            if n:
+                fams[fam] = n
+    return fams
+
+
+def check_counts(rep):
+    """The skill count and the family tree in the docs match core/, and categories.json lists every core skill."""
+    fams = core_families()
+    total = sum(len(v) for v in fams.values())
+    want = {k: len(v) for k, v in fams.items()}
+    for rel in COUNT_FILES:
+        p = os.path.join(ROOT, rel)
+        if not os.path.isfile(p):
+            continue
+        text = open(p, encoding="utf-8").read()
+        lines = FAMILY_LINE.findall(text)
+        if not lines:
+            rep.add("ERROR", rel, f"counts: no family line ('{total} skills in {len(want)} families: "
+                    + ", ".join(f"{k} {v}" for k, v in want.items()) + "')")
+        for n, f, body in lines:
+            got = {k: int(v) for k, v in re.findall(r"([a-z]+) (\d+)", body)}
+            if int(n) != total or int(f) != len(want) or got != want:
+                rep.add("ERROR", rel, f"counts: family line says {n} skills in {f} families {got}; core has "
+                        f"{total} in {len(want)} {want}")
+        for i, line in enumerate(text.splitlines(), 1):
+            for m in re.finditer(r"\b(\d+) (?:core )?skills\b", line):
+                if int(m.group(1)) != total:
+                    rep.add("ERROR", f"{rel}:{i}", f"counts: says {m.group(1)} skills; core has {total}")
+    cat = os.path.join(ROOT, "tools", "categories.json")
+    if os.path.isfile(cat):
+        try:
+            listed = [x for v in json.load(open(cat, encoding="utf-8")).values() for x in v.get("skills", [])]
+        except (ValueError, AttributeError):
+            rep.add("ERROR", "tools/categories.json", "counts: not a JSON object of {desc, skills}")
+            return
+        names = {x for v in fams.values() for x in v}
+        dup = sorted({x for x in listed if listed.count(x) > 1})
+        if dup or set(listed) != names:
+            rep.add("ERROR", "tools/categories.json", f"counts: missing {sorted(names - set(listed))}, unknown "
+                    f"{sorted(set(listed) - names)}, duplicated {dup}")
+
+
+def check_steps(rep):
+    """Every core SKILL.md numbers sections as `## Step N.` with whole numbers in order."""
+    for d in find_skills(os.path.join(ROOT, "core")):
+        p = os.path.join(d, "SKILL.md")
+        nums = []
+        for i, line in enumerate(open(p, encoding="utf-8"), 1):
+            if re.match(r"^## \d", line) or re.match(r"^## Step \d+[a-z]", line):
+                rep.add("ERROR", f"{p}:{i}", "steps: use '## Step N.' with a whole number (no 4b, no bare '## 5.')")
+            m = re.match(r"^## Step (\d+)\. ", line)
+            if m:
+                nums.append(int(m.group(1)))
+        if nums and nums != list(range(nums[0], nums[0] + len(nums))):
+            rep.add("ERROR", p, f"steps: numbers not consecutive: {nums}")
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--only", default=",".join(LAYERS), help="comma separated layers")
+    ap.add_argument("--path", action="append", default=[], help="external folder with skills (private profile)")
+    ap.add_argument("--strict", action="store_true", help="warnings also fail")
+    ap.add_argument("--quiet", action="store_true", help="only the summary and the errors")
+    a = ap.parse_args(argv)
+    rep = Report()
+    terms, terms_path = load_terms()
+    if terms is None:
+        print(f"note: no private terms list at {terms_path}; heuristics H1 to H6 still run")
+    layers = [x.strip() for x in a.only.split(",") if x.strip()]
+    skills = []
+    for layer in layers:
+        base = os.path.join(ROOT, layer)
+        if layer == "tools":
+            check_tools(rep)
+        elif os.path.isdir(base):
+            skills += find_skills(base)
+    if "adapters" in layers:
+        check_adapters_text(rep, terms)
+    for extra in a.path:
+        skills += find_skills(os.path.abspath(extra))
+    for s in skills:
+        check_skill(rep, s, terms)
+    if "repo" in layers:
+        check_repo_hygiene(rep, terms)
+        check_ids(rep)
+        check_third_party(rep)
+        check_templates(rep)
+        check_translations(rep)
+        check_links(rep)
+        check_steps(rep)
+        check_counts(rep)
+    for level, path, msg in rep.items:
+        if a.quiet and level != "ERROR":
+            continue
+        print(f"{level} {path}: {msg}")
+    errs, warns = len(rep.errors()), len(rep.warnings())
+    print(f"lint-skills: {len(skills)} skills, {errs} errors, {warns} warnings")
+    return 1 if errs or (a.strict and warns) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

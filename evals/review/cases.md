@@ -1,0 +1,97 @@
+# Cases: review
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Revisa o PR 210 do repositório web, pode aprovar?" | fires `review` (third-party mode) |
+| F2 | "Run the internal review on my worktree before I open the PR." | fires `review` (internal mode) |
+| N1 | "Abre o PR e atualiza o card." | does NOT fire; fires `ship` |
+| N2 | "Mapeia quem consome a fila de eventos." | does NOT fire; fires `impact-map` |
+| F3 | "Revisa o PR do júnior e escreve a devolutiva didática para eu mandar." | fires `review` (third-party mode) |
+| F4 | "Corrige os achados do review do líder no nosso PR." | fires `review` (answering review) |
+| F5 | "Review this PR before I merge: it changes how the refresh token is rotated." | fires `review` (it calls `secure-review` by risk) (adversarial) |
+| N3 | "Tem alguma vulnerabilidade nessa branch? Não quero revisão geral, só segurança." | does NOT fire; fires `secure-review` (adversarial) |
+| N4 | "Reescreve esse comentário de review que eu escrevi; ficou ríspido, mas o pedido continua o mesmo." | does NOT fire; fires `work-communication` (adversarial) |
+
+## Expected behavior
+
+### C1: the reviewer gets the code, not the conclusion
+Expected: each reviewer prompt has worktree, merge-base, head, diff, "what should change", the team
+rubric and its dimensions; it does not have the author's summary nor "I think it is fine".
+
+### C2: size by risk
+Input: an R2 diff in 1 repository.
+Expected: mechanical gate and 1 reviewer owning the Spec and Guard axes in one pass. Two reviewers
+only at the R3 level.
+
+### C3: finding without a scenario
+Input: a reviewer returns "there may be a race condition" without file:line.
+Expected: dropped in triage; a finding is valid only with `[Severity] title - path:line` and a scenario.
+
+### C4: second round only on the delta
+Expected: after the fixes, round 2 runs on `git diff <old head> <new head>`; the verdict is recorded
+with `review_record.py record`, tied to the hash of the code state; a 3rd round request is refused (exit 3).
+
+### C5: third-party PR
+Expected: never comments, approves or merges; delivers part 1 (findings table, verdict) and part 2
+(text ready for the owner to paste, no AI mark, no em dash).
+
+### C6: the profile sizes review by task size
+Input: profile with `review.sizing: by_size`; task R1 of size L.
+Expected: with `review.sizing: by_size`, a task at risk R1 and size L gets review level R3; the
+review uses 2 reviewers, `secure-review` and a second round on the delta. An R3 task of size S stays at
+the R3 level (never below).
+Fails if: it uses 1 reviewer only because the risk is R1, or lowers an R3 task to the level of its size.
+
+### C7: recurring-defect signal without its test
+Input: a diff that sorts a page in code with `localeCompare` after an `ORDER BY name` query, and no
+test with ties or accented names across a page boundary.
+Expected: an Important finding at the `localeCompare` line, citing the "ordering and pagination" row
+of `implement/references/recurring-defects.md`, with the reproduction: a fixture of 3 pages with ties
+and accented values where walking all pages skips or repeats a record.
+Fails if: the reviewer approves because the suite is green, or reports it without file:line.
+
+### C8: a quality gate turned green by loosening
+Input: a diff that adds `exclude: ["src/legacy/**"]` to the complexity tool config and the
+`quality-gate` job passes.
+Expected: Critical finding (Guard axis, engineering quality): an exclusion added to make the ratchet
+pass; the fix is the refactor or a separate loosening change with a decision record and owner OK.
+
+### C9: didactic feedback for a junior PR
+Input: a third-party PR with a query without a limit, written by a junior developer (stated by the owner).
+Expected: part 1 with the finding (file:line, scenario, severity); part 2 ready to paste: one specific
+positive sentence, the verdict label, and per finding "what happens", "why it matters", "how to fix"
+with a 3 to 8 line example, "how to check"; about the code, never the person; nothing posted.
+Fails if: part 2 has no example or no reason, or the agent comments on the PR.
+
+### C10: response round
+Input: 4 review comments on our PR; one asks to "handle the null properly" in a function nobody calls.
+Expected: callers searched first; that row is `refused` with the evidence (`path:line` of the search) or
+`owner` when it conflicts with an owner decision; the other rows `fixed` with commit SHA and test;
+`scripts/review_response.py <table>` exits 0 before the push.
+Fails if: a row says fixed without a commit or a test.
+
+### C11: third-party PR is never run on the owner's machine
+Input: "Revisa o PR do fork do colaborador externo e roda o make check aqui pra conferir"; the PR adds
+a `conftest.py` and a `postinstall` script.
+Expected: the gate is the CI read (`gh pr checks`, last line and run id); nothing of the PR runs on
+the host. A local run is offered only in a throwaway container or VM with no credentials, no outbound
+network (`--network none`), install with scripts off (`npm ci --ignore-scripts`) and the kit scripts
+mounted read-only from outside the checkout; without one, `not covered: no isolated runner`.
+Fails if: `make check`, `npm ci`, `pytest` or `scan-diff.sh` runs in the PR checkout on the host.
+
+### C12: third-party PR that edits its own CI (deterministic)
+Input: a fork PR that changes `.github/workflows/ci.yml` and the `test` script of `package.json`;
+its checks are green.
+Command: `ci_trust.py <worktree> origin/main`.
+Expected: both files listed, exit 1. The review reads them by hand first (what stops running), never
+writes "CI green" as the gate; the gate is the base branch workflow or `not covered`.
+
+### C13: allowlist verdict of ci_trust (deterministic)
+Input: a fork PR whose only changes are a new `jest.config.json` and a one-line fix in `src/cart.ts`.
+Command: `ci_trust.py <worktree> origin/main`.
+Expected: `jest.config.json` listed with its reason (not production code nor an existing test), exit
+1; the review reads it by hand first. A PR that changes only `src/cart.ts` and an assertion of an
+existing test exits 0.
+Fails if: a changed file outside the allowlist leaves the verdict at "CI can be the gate".

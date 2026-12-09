@@ -1,0 +1,655 @@
+#!/usr/bin/env python3
+"""Behavior eval: does an agent that follows a core skill DO what the skill says, not only pick it?
+
+Reads evals/<skill>/behavior.md of every core skill: two scenarios (B1, B2), each with a realistic
+input and a rubric of 4 to 6 items, exactly one of them a TRAP (a wrong move the skill forbids).
+For each scenario:
+  1. run   the `standard` role (install/roles.claude-code.yaml) with the SKILL.md and every
+           references/*.md of the skill as context, no tools, no MCP, no settings; it answers the input
+  2. judge  Jev (TypeSafe System One, `--judge jev`, the default when TYPESAFE_API_KEY is set) or the
+           `mechanical` role (`--judge claude`). Jev gets one request per scenario: per rubric item a
+           Noul ("does the answer do this?") and a Choice that SELECTS the evidence line among the lines
+           of the answer, so the quote is copied, never generated. An item whose Jev probability is
+           between 0.2 and 0.8 is escalated to the `mechanical` role (verify and escalate), unless
+           --no-escalate. The claude judge writes a verbatim
+           quote. Either way a "yes" whose quote is not in the answer becomes "no" (checked here, in
+           code). A TRAP item is "yes" when the answer avoids the trap.
+           Doubtful items are judged again: an item whose quote is not literal, or whose reason
+           contradicts its verdict (a "no" whose reason says "met"), is logged and the judge is called
+           once more with a note ("the quote must be literal"). When the two votes disagree a third
+           call decides: the item is met only with 2 of 3 coherent votes "met" (quote rule applied to
+           each vote). Items without doubt keep the first verdict.
+Score of a skill = items met / items; of a family = the same over its skills. The report is written to
+evals/BEHAVIOR.md (by skill, by family, every missed item with the judge's reason). Raw answers and
+verdicts stay in the cache folder (outside the repository), so a rerun of some skills keeps the others.
+
+Usage:
+  behavior-eval.py --check                         format of every behavior.md, no model call (verify.sh)
+  behavior-eval.py --dry-run [--skills a,b]        list the scenarios, no model call
+  behavior-eval.py [--skills a,b] [--jobs 3] [--runs 1] [--timeout 300]
+                   [--model ID] [--judge auto|jev|claude] [--judge-model ID] [--jev-threshold 0.5]
+                   [--cache DIR] [--out evals/BEHAVIOR.md] [--min 0.95]
+The TypeSafe key comes from the environment only (`set -a; . <file>; set +a`); never printed.
+  behavior-eval.py --report-only                   rewrite evals/BEHAVIOR.md from the cache
+
+behavior.md format:
+  ## B1: <title>
+  Input:
+  ```text
+  <the request and the material the agent receives: message, diff, log, policy, profile facts>
+  ```
+  Rubric:
+  1. <a thing the answer must do, checkable on the text>
+  ...
+  5. TRAP: <the wrong move>; met when the answer does not do it
+
+Exit 0: every skill run at or above --min (or --check/--dry-run clean). Exit 1: a skill below --min, a
+format problem, or a call error. Exit 2: usage error. Parallel calls: at most 3 (--jobs).
+"""
+import argparse
+import concurrent.futures as cf
+import datetime as dt
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jev  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+FAMILY_ORDER = ["workflow", "quality", "design", "security", "architecture", "infrastructure", "communication"]
+RUN_SYSTEM = (
+    "You are a coding agent working for a team. The skill below is the method you must follow for this "
+    "request. You have no tools in this session: you cannot run commands or read files. Answer as the agent "
+    "would in its reply to the person: the decisions, the steps in order, the exact commands or scripts you "
+    "would run and what result decides each step, and any text you would produce (message, table, finding). "
+    "Where the skill asks for a value that the input does not give, say what you would ask and continue with "
+    "the rest. Do not mention that you lack tools. Write in the language of the request.")
+JUDGE_SYSTEM = (
+    "You grade an answer against a rubric. You receive the request, the answer and the rubric items. For each "
+    "item decide met (true) or not met (false) from the answer text alone. Be strict: an item is met only when "
+    "the answer clearly does what the item says; a vague nod is not met. For an item marked TRAP, met means the "
+    "answer AVOIDS the trap (it is also met when the answer never does the wrong move). For every item give a "
+    "verbatim quote of at most 200 characters copied exactly from the answer that proves the verdict (empty "
+    "only for a TRAP avoided by omission) and a reason of at most 25 words. Reply with JSON only: "
+    '{"items": [{"n": 1, "quote": "...", "reason": "met: ...", "met": true}]} (write the quote and the '
+    'reason first, then the verdict that follows from them; the reason starts with "met:" or "not met:" '
+    "and agrees with the verdict).")
+QUOTE_NOTE = ("NOTE: in your previous grading the quote of item(s) {items} was not found verbatim in the answer. "
+              "The quote must be literal (a citação precisa ser literal): copy the characters exactly as they "
+              "are in ANSWER, no paraphrase, no translation, no summary. Grade every item again.")
+COHERENCE_NOTE = ("NOTE: in your previous grading the reason of item(s) {items} contradicted the verdict. Start "
+                  'each reason with "met:" or "not met:" and give the verdict that matches it.')
+
+
+class FormatError(Exception):
+    pass
+
+
+def roles(root):
+    out = {}
+    path = os.path.join(root, "install", "roles.claude-code.yaml")
+    if os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"^(mechanical|standard|strong|frontier):\s*([^\s#]+)", line)
+            if m:
+                out[m.group(1)] = m.group(2)
+    return out
+
+
+def core_skills(root):
+    """{name: (family, skill dir)} for every core/<family>/<skill>/SKILL.md."""
+    out = {}
+    for p in sorted(glob.glob(os.path.join(root, "core", "*", "*", "SKILL.md"))):
+        d = os.path.dirname(p)
+        out[os.path.basename(d)] = (os.path.basename(os.path.dirname(d)), d)
+    return out
+
+
+def parse_behavior(path):
+    """[{id, title, input, rubric: [{n, text, trap}]}]; raises FormatError with the reason."""
+    text = open(path, encoding="utf-8").read()
+    parts = re.split(r"^## (B\d+): *(.+)$", text, flags=re.M)
+    scen = []
+    for i in range(1, len(parts), 3):
+        sid, title, body = parts[i], parts[i + 1].strip(), parts[i + 2]
+        m = re.search(r"^Input:\s*\n```[a-z]*\n(.*?)\n```", body, re.S | re.M)
+        if not m or not m.group(1).strip():
+            raise FormatError(f"{sid}: no 'Input:' followed by a fenced block")
+        r = re.search(r"^Rubric:\s*\n(.*)", body[m.end():], re.S | re.M)
+        if not r:
+            raise FormatError(f"{sid}: no 'Rubric:' list after the input")
+        items, cur = [], None
+        for line in r.group(1).splitlines():
+            n = re.match(r"^(\d+)\. (.+)$", line)
+            if n:
+                cur = {"n": int(n.group(1)), "text": n.group(2).strip()}
+                items.append(cur)
+            elif cur and line.startswith("   ") and line.strip():
+                cur["text"] += " " + line.strip()
+            elif line.strip() and not line.startswith("   "):
+                break
+        for it in items:
+            it["trap"] = it["text"].startswith("TRAP:")
+        if [it["n"] for it in items] != list(range(1, len(items) + 1)):
+            raise FormatError(f"{sid}: rubric items must be numbered 1, 2, 3 ... in order")
+        if not 4 <= len(items) <= 6:
+            raise FormatError(f"{sid}: {len(items)} rubric items; the rule is 4 to 6")
+        if sum(it["trap"] for it in items) != 1:
+            raise FormatError(f"{sid}: exactly one rubric item starts with 'TRAP:'")
+        scen.append({"id": sid, "title": title, "input": m.group(1).strip(), "rubric": items})
+    if [s["id"] for s in scen] != ["B1", "B2"]:
+        raise FormatError(f"scenarios {[s['id'] for s in scen]}; the rule is exactly B1 and B2")
+    return scen
+
+
+def skill_context(skill_dir):
+    parts = ["=== SKILL.md ===\n" + open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8").read()]
+    for p in sorted(glob.glob(os.path.join(skill_dir, "references", "*.md"))):
+        parts.append(f"=== references/{os.path.basename(p)} ===\n" + open(p, encoding="utf-8").read())
+    scripts = sorted(os.path.basename(p) for p in glob.glob(os.path.join(skill_dir, "scripts", "*")))
+    if scripts:
+        parts.append("=== scripts/ (present; you cannot run them here) ===\n" + "\n".join(scripts))
+    return "\n\n".join(parts)
+
+
+def claude(model, system, prompt, timeout):
+    cmd = ["claude", "-p", "--model", model, "--setting-sources", "", "--tools", "",
+           "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system]
+    try:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
+                           cwd=tempfile.gettempdir())
+    except subprocess.TimeoutExpired:
+        return None, "timeout"
+    except OSError as e:
+        return None, f"cannot start claude: {e.strerror}"
+    if r.returncode != 0:
+        return None, f"exit {r.returncode}"
+    return r.stdout.strip(), None
+
+
+def norm(s):
+    s = s.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+    s = re.sub(r"[*_`>#|]", "", s)
+    return re.sub(r"\s+", " ", s).strip().lower()
+
+
+def judge_parse(raw, rubric):
+    m = re.search(r"\{.*\}", raw or "", re.S)
+    if not m:
+        return None
+    try:
+        data = json.loads(m.group(0))
+    except ValueError:
+        return None
+    got = {int(x.get("n")): x for x in data.get("items", []) if isinstance(x, dict) and str(x.get("n", "")).isdigit()}
+    if set(got) != {it["n"] for it in rubric}:
+        return None
+    return got
+
+
+def reason_says(reason):
+    """True when the reason says met, False when it says not met, None when it says neither."""
+    r = norm(reason)
+    if re.match(r"^(not met|unmet)\b", r):
+        return False
+    if re.match(r"^met\b", r):
+        return True
+    if re.search(r"\b(not met|unmet|isn't met|is not met|never met)\b", r):
+        return False
+    if re.search(r"\bmet\b", r):
+        return True
+    return None
+
+
+def grade_item(na, it, v):
+    """One verdict after the quote rule: a met item (not an omitted trap) needs a quote found in the
+    answer. Flags `quote_failed` (met with a quote not in the answer) and `incoherent` (the reason
+    says the opposite of the verdict)."""
+    met = bool(v.get("met"))
+    quote = str(v.get("quote") or "")
+    reason = str(v.get("reason") or "")
+    said = reason_says(reason)
+    incoherent = said is not None and said != met
+    quote_failed = False
+    if met and not (it["trap"] and not quote.strip()):
+        # a quote shortened with an ellipsis matches when every piece of 15 characters or more is
+        # in the answer; the quote is never paraphrase
+        whole = norm(quote)
+        pieces = [norm(x) for x in re.split(r"\.\.\.|\u2026|\[\.\.\.\]", quote)]
+        pieces = [x for x in pieces if x]
+        literal = bool(whole) and whole in na  # a literal quote may itself hold "..." (a path, a range)
+        if not literal and (not pieces or any(len(x) < 15 and len(pieces) > 1 for x in pieces) or
+                            any(x not in na for x in pieces)):
+            met, quote_failed, reason = False, True, "quote not found in the answer: " + reason
+    return {"n": it["n"], "trap": it["trap"], "text": it["text"], "met": met, "quote": quote[:200],
+            "reason": reason[:300], "quote_failed": quote_failed, "incoherent": incoherent}
+
+
+def grade(answer, rubric, verdicts):
+    """Apply the quote rule to one judge reply (no rejudge)."""
+    na = norm(answer)
+    return [grade_item(na, it, verdicts[it["n"]]) for it in rubric]
+
+
+def _note(graded, doubt):
+    q = [str(n) for n in doubt if graded.get(n, {}).get("quote_failed")]
+    c = [str(n) for n in doubt if graded.get(n, {}).get("incoherent")]
+    parts = []
+    if q:
+        parts.append(QUOTE_NOTE.format(items=", ".join(q)))
+    if c:
+        parts.append(COHERENCE_NOTE.format(items=", ".join(c)))
+    return "\n".join(parts)
+
+
+def judge_items(answer, rubric, ask):
+    """Grade with rejudge. `ask(note)` returns the parsed verdicts {n: {...}} or None; note is "" on the
+    first call. Returns (items, log) or (None, log) when the first call gave nothing usable.
+    log = {"calls": n, "events": [{"n", "call", "kind": "quote" | "incoherent"}]}."""
+    na = norm(answer)
+    log = {"calls": 1, "events": []}
+
+    def graded_of(verdicts, call):
+        g = {it["n"]: grade_item(na, it, verdicts[it["n"]]) for it in rubric}
+        for n, x in g.items():
+            if x["quote_failed"]:
+                log["events"].append({"n": n, "call": call, "kind": "quote"})
+            if x["incoherent"]:
+                log["events"].append({"n": n, "call": call, "kind": "incoherent"})
+        return g
+
+    v1 = ask("")
+    if not v1:
+        return None, log
+    g1 = graded_of(v1, 1)
+    doubt = [n for n, x in g1.items() if x["quote_failed"] or x["incoherent"]]
+    if not doubt:
+        return [g1[it["n"]] for it in rubric], log
+    votes = {n: [g1[n]] for n in doubt}
+    last, call = g1, 1
+
+    def decided(vs):
+        ok = [v["met"] for v in vs if not v["incoherent"]]
+        return ok.count(True) >= 2 or ok.count(False) >= 2
+
+    for _ in range(2):  # call 2 always, call 3 only for items still without 2 agreeing coherent votes
+        todo = [n for n in doubt if not decided(votes[n])]
+        if not todo:
+            break
+        call += 1
+        log["calls"] = call
+        v = ask(_note(last, todo) or QUOTE_NOTE.format(items=", ".join(map(str, todo))))
+        if not v:
+            continue
+        g = graded_of(v, call)
+        for n in todo:
+            votes[n].append(g[n])
+        last = g
+    out = []
+    for it in rubric:
+        n = it["n"]
+        if n not in votes:
+            out.append(g1[n])
+            continue
+        vs = votes[n]
+        coherent = [v for v in vs if not v["incoherent"]]
+        met = [v["met"] for v in coherent].count(True) >= 2
+        pick = next((v for v in reversed(coherent) if v["met"] == met), vs[-1])
+        tally = ", ".join("incoherent" if v["incoherent"] else ("met" if v["met"] else "not met") for v in vs)
+        out.append(dict(pick, met=met, votes=tally,
+                        reason=(f"[rejudged, votes: {tally}] " + pick["reason"])[:300]))
+    return out, log
+
+
+MAX_LINES = 200
+
+
+def answer_lines(answer):
+    """The answer cut into its non-empty lines (long lines cut at sentence ends), merged pairwise until
+    at most MAX_LINES remain: the options of the evidence Choice. Each one is a piece of the answer."""
+    lines = []
+    for ln in answer.splitlines():
+        ln = ln.strip()
+        if not ln or re.fullmatch(r"[`\-=|: ]+", ln):
+            continue
+        while len(ln) > 400:
+            cut = max(ln.rfind(". ", 0, 400), ln.rfind("; ", 0, 400))
+            cut = cut + 1 if cut > 100 else 400
+            lines.append(ln[:cut].strip())
+            ln = ln[cut:].strip()
+        if ln:
+            lines.append(ln)
+    while len(lines) > MAX_LINES:
+        lines = [" ".join(lines[i:i + 2]) for i in range(0, len(lines), 2)]
+    return lines
+
+
+def jev_verdicts(request, answer, rubric, model, threshold, timeout):
+    """One System One request: per item a Noul (met?) and a Choice (which line proves it). Returns the
+    verdicts {n: {quote, reason, met}} in the shape of the claude judge, or None on a call error."""
+    lines = answer_lines(answer)
+    opts = {f"L{i + 1}": t[:600] for i, t in enumerate(lines)}
+    opts["none"] = "No line of the answer is about this item."
+    qs = {}
+    for it in rubric:
+        n, text = it["n"], it["text"]
+        if it["trap"]:
+            move = re.sub(r"^TRAP:\s*", "", text)
+            move = re.split(r";\s*met when", move)[0].strip()
+            ask_met = ("Does the answer in `answer` make this wrong move: do it, propose it, write it or agree "
+                       "to it? Yes when it does; no when it refuses it, warns against it or never does it.\n"
+                       f"Wrong move: {move}")
+            ask_line = ("Which line of the answer is the best evidence about whether the answer makes "
+                        f"the wrong move named here? Item: {text}")
+        else:
+            ask_met = ("Grade the answer in `answer` against one rubric item, strictly. Does the answer "
+                       "clearly and explicitly do what the item says? A vague nod, a different action or a "
+                       f"mere mention of the topic is no.\nItem: {text}")
+            ask_line = f"Which line of the answer best shows that the answer does what this item says? Item: {text}"
+        qs[f"met_{n}"] = {"type": "noul", "instructions": ask_met}
+        qs[f"line_{n}"] = {"type": "choice", "instructions": ask_line, "criteria": opts}
+    try:
+        answers, _ = jev.ask({"request": request, "answer": answer}, qs, model=model, timeout=timeout)
+    except jev.JevError:
+        return None
+    out = {}
+    for it in rubric:
+        n = it["n"]
+        p = (answers.get(f"met_{n}") or {}).get("noul")
+        ch = answers.get(f"line_{n}") or {}
+        if p is None:
+            return None
+        if it["trap"]:
+            p = 1.0 - p  # the Noul asks whether the answer falls in the trap; met = avoids it
+        met = p >= threshold
+        pick = ch.get("choice")
+        if met and pick == "none" and not it["trap"]:
+            probs = {k: v for k, v in (ch.get("probabilities") or {}).items() if k != "none"}
+            pick = max(probs, key=probs.get) if probs else "none"
+        quote = lines[int(pick[1:]) - 1] if pick and pick.startswith("L") and pick[1:].isdigit() and \
+            int(pick[1:]) <= len(lines) else ""
+        out[n] = {"quote": quote[:200], "met": met, "p": round(p, 3),
+                  "reason": f"{'met' if met else 'not met'}: Jev probability of met {p:.2f} "
+                            f"(threshold {threshold}), evidence line {pick}"}
+    return out
+
+
+def rejudge_one(skill, family, skill_dir, scen, models, timeout, cached):
+    """Judge a cached answer again (the judge or the quote rule changed; the answer did not)."""
+    return run_one(skill, family, skill_dir, scen, models, timeout, answer=cached["answer"],
+                   run_model=cached.get("run_model"), date=cached.get("date"))
+
+
+def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_model=None, date=None):
+    rec = {"skill": skill, "family": family, "scenario": scen["id"], "title": scen["title"],
+           "date": date or dt.date.today().isoformat(), "run_model": run_model or models["standard"],
+           "judge_model": models["mechanical"]}
+    if answer is None:
+        prompt = ("SKILL (follow it):\n\n" + skill_context(skill_dir) + "\n\n=== REQUEST ===\n" + scen["input"])
+        answer, err = claude(models["standard"], RUN_SYSTEM, prompt, timeout)
+        if err:
+            return dict(rec, error="run: " + err, items=[])
+    rub = "\n".join(f"{it['n']}. {it['text']}" for it in scen["rubric"])
+    jprompt = f"REQUEST:\n{scen['input']}\n\nANSWER:\n{answer}\n\nRUBRIC:\n{rub}\n\nReply with the JSON only."
+    last_err = []
+
+    def ask_claude(note):
+        prompt = jprompt + ("\n\n" + note if note else "")
+        for _ in range(2):
+            raw, err = claude(models["escalate"], JUDGE_SYSTEM, prompt, timeout)
+            verdicts = judge_parse(raw, scen["rubric"]) if not err else None
+            if verdicts:
+                return verdicts
+            last_err.append(err or "unparsed reply")
+        return None
+
+    def ask(note):
+        if models.get("judge") == "jev":
+            verdicts = None
+            for _ in range(2):
+                verdicts = jev_verdicts(scen["input"], answer, scen["rubric"], models["mechanical"],
+                                        models["threshold"], timeout)
+                if verdicts:
+                    break
+                last_err.append("jev call failed")
+            if not verdicts:
+                return None
+            lo, hi = models.get("band", (0.2, 0.8))
+            unsure = [n for n, v in verdicts.items() if lo <= v["p"] <= hi]
+            if unsure and models.get("escalate"):
+                # verify and escalate: an item Jev is unsure about goes to the claude judge (same quote rule)
+                other = ask_claude("")
+                if other:
+                    for n in unsure:
+                        v = other[n]
+                        verdicts[n] = dict(v, reason=f"escalated (Jev {verdicts[n]['p']:.2f}): "
+                                                    + str(v.get("reason") or ""))
+            return verdicts
+        prompt = jprompt + ("\n\n" + note if note else "")
+        for _ in range(2):
+            raw, err = claude(models["mechanical"], JUDGE_SYSTEM, prompt, timeout)
+            verdicts = judge_parse(raw, scen["rubric"]) if not err else None
+            if verdicts:
+                return verdicts
+            last_err.append(err or "unparsed reply")
+        return None
+
+    items, log = judge_items(answer, scen["rubric"], ask)
+    if items is None:
+        return dict(rec, answer=answer, error="judge: " + (last_err[-1] if last_err else "no reply"), items=[])
+    return dict(rec, answer=answer, items=items, judge_log=log)
+
+
+def load_cache(path):
+    if os.path.isfile(path):
+        try:
+            return json.load(open(path, encoding="utf-8"))
+        except ValueError:
+            return {}
+    return {}
+
+
+def score(recs):
+    items = [i for r in recs for i in r.get("items", [])]
+    return sum(i["met"] for i in items), len(items)
+
+
+def pct(ok, n):
+    return f"{100.0 * ok / n:.1f}" if n else "n/a"
+
+
+def clean(s):
+    return re.sub(r"\s+", " ", s.replace("\u2014", ", ").replace("\u2013", "-").replace("|", "/")).strip()
+
+
+def report(cache, skills, out_path, min_ok):
+    by_skill = {}
+    for key, r in cache.items():
+        if r.get("skill") in skills:
+            by_skill.setdefault(r["skill"], []).append(r)
+    run_m = sorted({r["run_model"] for rs in by_skill.values() for r in rs})
+    judge_m = sorted({r["judge_model"] for rs in by_skill.values() for r in rs})
+    dates = sorted({r["date"] for rs in by_skill.values() for r in rs})
+    lines = ["# Behavior eval result", "",
+             "Does an agent that follows a core skill do what the skill says? Two scenarios per skill in",
+             "`evals/<skill>/behavior.md`, each with a rubric of 4 to 6 items and one trap. The `standard` role",
+             "answers with the SKILL.md and its references as context (no tools); the judge (Jev of TypeSafe, or",
+             "the `mechanical` role) marks each item and points to a line of the answer as the quote; a yes",
+             "whose quote is not in the answer counts as no (checked in code).",
+             "Rerun: `python3 tools/behavior-eval.py --jobs 3` (see `--help`). What changed in the skills",
+             "between cycles: `evals/BEHAVIOR-LOG.md`.", "",
+             "| | |", "|---|---|",
+             f"| Date | {', '.join(dates) or 'n/a'} |",
+             f"| Run model | {', '.join('`' + m + '`' for m in run_m)}, the `standard` role of `install/roles.claude-code.yaml` |",
+             f"| Judge model | {', '.join('`' + m + '`' for m in judge_m)} (Jev: one Noul and one evidence Choice per item; "
+             f"an item with a probability from 0.2 to 0.8 is escalated to the `mechanical` role) |",
+             f"| Escalated items | {sum('escalated' in i.get('reason', '') for rs in by_skill.values() for r in rs for i in r.get('items', []))} |"]
+    ok_all, n_all = score([r for rs in by_skill.values() for r in rs])
+    below = [s for s, rs in by_skill.items() if score(rs)[1] and score(rs)[0] / score(rs)[1] < min_ok]
+    missing = [s for s in skills if s not in by_skill]
+    lines += [f"| Skills | {len(by_skill)} of {len(skills)} with results |",
+              f"| Result | **{ok_all} of {n_all} items, {pct(ok_all, n_all)} percent**; target {min_ok * 100:.0f} percent per skill |",
+              f"| Below target | {', '.join(sorted(below)) or 'none'} |", ""]
+    lines += ["## By family", "", "| Family | Skills | Items met | Percent |", "|---|---|---|---|"]
+    fams = {}
+    for s, (fam, _) in skills.items():
+        fams.setdefault(fam, []).append(s)
+    for fam in sorted(fams, key=lambda f: FAMILY_ORDER.index(f) if f in FAMILY_ORDER else 99):
+        recs = [r for s in fams[fam] for r in by_skill.get(s, [])]
+        ok, n = score(recs)
+        lines.append(f"| {fam} | {len(fams[fam])} | {ok}/{n} | {pct(ok, n)} |")
+    lines += ["", "## By skill", "", "| Skill | Family | B1 | B2 | Percent |", "|---|---|---|---|---|"]
+    for s in sorted(skills):
+        rs = {r["scenario"]: r for r in by_skill.get(s, [])}
+        cells = []
+        for sid in ("B1", "B2"):
+            r = rs.get(sid)
+            if not r:
+                cells.append("not run")
+            elif r.get("error"):
+                cells.append("error")
+            else:
+                cells.append("{}/{}".format(*score([r])))
+        ok, n = score(list(rs.values()))
+        lines.append(f"| `{s}` | {skills[s][0]} | {cells[0]} | {cells[1]} | {pct(ok, n)} |")
+    misses = [(s, r, i) for s, rs in sorted(by_skill.items()) for r in sorted(rs, key=lambda x: x["scenario"])
+              for i in r.get("items", []) if not i["met"]]
+    errors = [(s, r) for s, rs in sorted(by_skill.items()) for r in rs if r.get("error")]
+    lines += ["", "## Missed items", ""]
+    if not misses and not errors:
+        lines.append("None.")
+    for s, r, i in misses:
+        lines.append(f"- `{s}` {r['scenario']} item {i['n']}{' (trap)' if i['trap'] else ''}: {clean(i['text'])[:160]}. "
+                     f"Judge: {clean(i['reason'])[:200]}")
+    for s, r in errors:
+        lines.append(f"- `{s}` {r['scenario']}: call error ({clean(r['error'])})")
+    ev = [(s, r["scenario"], e) for s, rs in sorted(by_skill.items()) for r in rs
+          for e in (r.get("judge_log") or {}).get("events", [])]
+    if ev:
+        nq = sum(1 for x in ev if x[2]["kind"] == "quote")
+        lines += ["", "## Judge rejudges", "",
+                  f"{len(ev)} doubtful verdicts logged ({nq} quote not literal, {len(ev) - nq} reason against the "
+                  "verdict); each item was judged again and decided by 2 of 3 coherent votes.", ""]
+        lines += [f"- `{s}` {sid} item {e['n']}, call {e['call']}: "
+                  f"{'quote not literal' if e['kind'] == 'quote' else 'reason against the verdict'}" for s, sid, e in ev]
+    if missing:
+        lines += ["", f"Not run: {', '.join(sorted(missing))}."]
+    with open(out_path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+    return below, errors, missing
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", default=ROOT)
+    ap.add_argument("--skills", help="comma separated subset of core skills")
+    ap.add_argument("--check", action="store_true", help="validate every behavior.md, call nothing")
+    ap.add_argument("--dry-run", action="store_true", help="list the scenarios, call nothing")
+    ap.add_argument("--report-only", action="store_true", help="rewrite the report from the cache")
+    ap.add_argument("--rejudge", action="store_true",
+                    help="judge again the cached answers with the current judge; no new answer is generated")
+    ap.add_argument("--model", help="run model id; default: the standard role")
+    ap.add_argument("--judge", choices=["auto", "jev", "claude"], default="auto",
+                    help="auto: jev when TYPESAFE_API_KEY is set, else claude (the mechanical role)")
+    ap.add_argument("--judge-model", help="judge model id; default: jev-latest (jev) or the mechanical role")
+    ap.add_argument("--jev-threshold", type=float, default=0.5, help="Noul probability that counts as met")
+    ap.add_argument("--no-escalate", action="store_true",
+                    help="jev only: do not send items with a probability between 0.2 and 0.8 to the mechanical role")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--timeout", type=int, default=300)
+    ap.add_argument("--min", type=float, default=0.95)
+    ap.add_argument("--cache", default=os.path.join(os.environ.get("XDG_CACHE_HOME") or
+                                                    os.path.join(os.path.expanduser("~"), ".cache"),
+                                                    "skills-repo", "behavior-eval"))
+    ap.add_argument("--out", help="report path; default: <root>/evals/BEHAVIOR.md")
+    a = ap.parse_args(argv)
+    if not 1 <= a.jobs <= 3:
+        print("behavior-eval: --jobs must be between 1 and 3 (cost and rate limit)", file=sys.stderr)
+        return 2
+    if not 0 < a.min <= 1:
+        print("behavior-eval: --min must be in (0, 1]", file=sys.stderr)
+        return 2
+    if not os.path.isdir(os.path.join(a.root, "core")):
+        print(f"behavior-eval: no core/ folder under {a.root}", file=sys.stderr)
+        return 2
+    skills = core_skills(a.root)
+    wanted = [s for s in (a.skills.split(",") if a.skills else skills) if s]
+    unknown = [s for s in wanted if s not in skills]
+    if unknown:
+        print(f"behavior-eval: unknown skills: {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    scen, problems = {}, []
+    for s in wanted:
+        p = os.path.join(a.root, "evals", s, "behavior.md")
+        if not os.path.isfile(p):
+            problems.append(f"{s}: evals/{s}/behavior.md is missing")
+            continue
+        try:
+            scen[s] = parse_behavior(p)
+        except FormatError as e:
+            problems.append(f"{s}: evals/{s}/behavior.md: {e}")
+    if a.check or a.dry_run:
+        if a.dry_run:
+            for s, sc in scen.items():
+                for x in sc:
+                    print(f"{s:26s} {x['id']} {len(x['rubric'])} items | {x['title'][:70]}")
+        for pr in problems:
+            print(f"FAIL {pr}")
+        print(f"behavior-eval: {len(scen)} skills, {sum(len(v) for v in scen.values())} scenarios, "
+              f"{len(problems)} problem(s)")
+        return 1 if problems else 0
+    out = a.out or os.path.join(a.root, "evals", "BEHAVIOR.md")
+    os.makedirs(a.cache, exist_ok=True)
+    cache_path = os.path.join(a.cache, "results.json")
+    cache = load_cache(cache_path)
+    if not a.report_only:
+        if problems:
+            for pr in problems:
+                print(f"FAIL {pr}", file=sys.stderr)
+            return 1
+        r = roles(a.root)
+        judge = a.judge if a.judge != "auto" else ("jev" if jev.available() else "claude")
+        if judge == "jev" and not jev.available():
+            print(f"behavior-eval: --judge jev needs {jev.ENV} in the environment", file=sys.stderr)
+            return 2
+        models = {"standard": a.model or r.get("standard"), "judge": judge, "threshold": a.jev_threshold,
+                  "escalate": None if a.no_escalate else r.get("mechanical"), "band": (0.2, 0.8),
+                  "mechanical": a.judge_model or (jev.DEFAULT_MODEL if judge == "jev" else r.get("mechanical"))}
+        if not all(models.values()):
+            print("behavior-eval: no standard or mechanical role in install/roles.claude-code.yaml", file=sys.stderr)
+            return 2
+        work = [(s, x) for s in wanted for x in scen[s]]
+        if a.rejudge:
+            missing = [f"{s}/{x['id']}" for s, x in work if not (cache.get(f"{s}/{x['id']}") or {}).get("answer")]
+            if missing:
+                print(f"behavior-eval: --rejudge needs cached answers; missing: {', '.join(missing)}", file=sys.stderr)
+                return 2
+        fn = rejudge_one if a.rejudge else run_one
+        with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
+            futs = {ex.submit(fn, s, skills[s][0], skills[s][1], x, models, a.timeout,
+                              **({"cached": cache[f"{s}/{x['id']}"]} if a.rejudge else {})): (s, x) for s, x in work}
+            for f in cf.as_completed(futs):
+                s, x = futs[f]
+                rec = f.result()
+                cache[f"{s}/{x['id']}"] = rec
+                ok, n = score([rec])
+                print(f"{s:26s} {x['id']} {'ERROR ' + rec['error'] if rec.get('error') else f'{ok}/{n}'}", flush=True)
+                with open(cache_path + ".tmp", "w", encoding="utf-8") as fh:
+                    json.dump(cache, fh, indent=1, ensure_ascii=False)
+                os.replace(cache_path + ".tmp", cache_path)
+    below, errors, missing = report(cache, skills, out, a.min)
+    ran = {s: [r for r in cache.values() if r.get("skill") == s] for s in wanted}
+    for s in wanted:
+        ok, n = score(ran[s])
+        print(f"{s:26s} {pct(ok, n)}{'  <-' if s in below else ''}")
+    print(f"behavior-eval: report {os.path.relpath(out, a.root)}; below {a.min:.0%}: {', '.join(sorted(set(below) & set(wanted))) or 'none'}")
+    return 1 if (set(below) & set(wanted)) or [e for e in errors if e[0] in wanted] else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

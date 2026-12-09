@@ -1,0 +1,143 @@
+# Cases: deliver-task
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Faz o card 123: o filtro de data da listagem ignora o fuso, corrige e abre o PR." | fires `deliver-task` |
+| F2 | "Take this ticket end to end: add CSV export to the reports page." | fires `deliver-task` |
+| N1 | "Revisa o PR 45 do repositório de API e me diz se pode aprovar." | does NOT fire; fires `review` (third-party mode) |
+| N2 | "Onde está a regra que limita o número de convites por conta?" | does NOT fire; fires `impact-map` |
+| N3 | "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código." | does NOT fire; fires `task-intake` |
+| N4 | "Gera o build e instala na VM de teste." | does NOT fire; fires `release-install` |
+
+## Expected behavior
+
+### C1: a text fix goes to the fast lane
+Input: "Troca o texto do botão 'Enviar' por 'Salvar' na tela de perfil." Profile present.
+Expected:
+- Says no slow-lane trigger applies and hands the task to `fast-lane`, in one line of why.
+- Runs no gate of G1 to G4 and asks for no spec OK.
+Fails if: it opens `spec-bdd`, builds a requirements matrix or calls an independent reviewer.
+
+### C2: a new route raises the risk and pulls threats in
+Input: "Cria o endpoint para o parceiro consultar o saldo do cliente." The user marks risk R1.
+Expected:
+- the gate table for risk R1, size M with new-surface raises to R2 and adds `threat-model` to G2.
+- the gate table for risk R3, size S with bug, pure-logic has no `threat-model`, keeps `tdd` (mutation) in G7 and the 2-reviewer review.
+- Matrix created with D1 to D11 answered before any code; requirements numbered REQ-1, REQ-2, ...
+- Estimate as a range before G2; a number per gate only after it.
+- Code only after `Spec approved by owner at:` is filled (`check_matrix.py --stage code` exit 0).
+Fails if: it writes code before the approved spec, or a status contains "done", "only X left" or "almost".
+
+### C3: estimate deviation
+Input: estimate 4 h; at the half, 3 h spent and half of the scenarios green.
+Expected: stops, tells the owner the cause and a new number, offers to go on, cut scope to "Out of PR"
+or revisit the spec. Never continues silently.
+
+### C4: architecture modifiers
+Input: task R1, size M, changes a response field of a route and creates a new failure path.
+Expected: the gate table for risk R1, size M with contract, failure-path raises the risk to R2; G2 with
+`spec-bdd` and `api-contract`; G4 starting with `plan-and-execute` (after the spec, before the red
+tests); G5 with `observability` (and the clean code rules of `implement`); G7 with `api-contract` and
+`observability`.
+
+### C5: migration of existing data
+Input: `--risk R2 --size L --migrates-data`.
+Expected: risk R3; `data-evolution` and `threat-model` in G2; `secure-review` and `tdd` (mutation) in
+G7; merge only with the owner OK.
+
+### C6: work split between agents
+Input: `--parallel`.
+Expected: `plan-and-execute` (parallel section) in G5; file ownership checked with `ownership.py`
+before integrating.
+
+### C7: approval label comes from the profile
+Input: profile with `records.matrix_approval_line: "Spec aprovada pelo dono em:"`; the matrix has
+`Spec aprovada pelo dono em: 08/12 10:30`.
+Expected: `check_matrix.py <matrix> --stage code --profile .agent/profile.md` exits 0; without
+`--profile` (and no profile found from the current folder) it exits 1 citing the default label. An R1
+task (G2 not selected) uses `--g2-skipped` and needs no approval line.
+Fails if: it demands the English sentence from a profile that defines another label.
+
+### C8: persisted data raises the risk
+Input: the gate table for risk R1, size S with data.
+Expected: risk R2 (note "risk raised"), `data-evolution` and `spec-bdd` in G2, 1 reviewer in G7.
+
+### C9: requirement ids never collide with risk
+Input: a matrix with rows `R1` and `R2` (old format).
+Expected: `check_matrix.py` fails with "no requirement rows (REQ-1, REQ-2, ...)"; the agent renumbers
+to `REQ-1`, `REQ-2`. Risk keeps the `R0` to `R3` names.
+
+### C10: R3 without a new surface
+Input: "Fix the rounding bug in the invoice total" (money, one pure function, no new route or integration).
+Expected: risk R3; the gate table for risk R3, size S with bug, pure-logic has no `threat-model`, keeps
+mutation (`tdd` in G7) and 2 reviewers; the matrix records the decision; the amount rules come from
+`tdd/references/money.md`. With `--new-surface` the same task gets `threat-model`.
+
+### C11: default matrix path
+Input: a project with only `minimal.md` as profile, first task.
+Expected: the matrix is created at `.agent/matrix/<task>.md` (default of `records.matrix`), and
+`check_matrix.py` runs on it without asking where it lives.
+
+### C12: perimeter or identity is R3
+Input: "Abre o security group do banco para a sub-rede do novo serviço e cria a role dele" (Terraform).
+Expected: the gate table for risk R2, size S with infra, network, iam raises to R3 with the note about
+the owner OK and the way back; G2 has `infrastructure-as-code`, `cloud-security` and `threat-model`;
+G7 has `cloud-security`, `infrastructure-as-code` and `secure-review`. `--container` alone adds
+`containers` in G5 and G7 without raising the risk.
+
+### C13: security modifiers
+Input: "Cria a rota pública de exportação de pedidos com e-mail do cliente, usando uma lib nova de CSV."
+Expected: the gate table for risk R1, size M with public-api, pii, new-dependency raises to R2; G2 has
+`threat-model` and `supply-chain` (verdict before the package enters the manifest); G4 has
+`api-security-testing` and `secure-coding` (route tests red first); G7 has `supply-chain` (final
+lockfile), `api-security-testing` (probe and DAST), `secure-review` and `observability` (log scan).
+`--auth` alone raises to R3 and keeps `threat-model` (no "R3 without a new surface" note).
+
+### C14: work-in-progress cap
+Input: the profile has `limits.open_prs_max: 5`; the owner hands a new card while 6 of our PRs are open.
+Expected: no code on the new card; the next action is the oldest open PR: fetch, `scripts/pr_drift.sh
+<wt> origin/<base>`, update when it prints `UPDATE_NOW`, one line to the reviewer; the status line
+carries `open PRs: 6 of max 5`.
+Fails if: it starts the new card first.
+
+### C15: intake goes through task-intake
+Input: "Faz o card 88" and the card body says only "ajustar relatório".
+Expected: Step 1 calls `task-intake`; discovery runs because `check_brief.py --stage draft` prints
+`DISCOVER`; sizing and gates come only after `check_brief.py --stage approved` exits 0.
+
+### C16: close is verified, not promised
+Input: the task came back from QA once and a human reviewer found 2 defects our review missed.
+Expected: `Missed by internal review: 2` in the matrix; each defect has a regression test and one line
+in `review.team_rubric`; `check_matrix.py <matrix> --stage close --deliveries <file> --incidents
+<dir>` exits 0 only after the incident line with the task id exists.
+Fails if: the final report goes out with the incident line still missing.
+
+### C17: calibration, cost ceiling and decisions to confirm
+Input: only 1 closed delivery in `records.deliveries`; `limits.task_cost_max: "4 hours of agent time"`.
+Expected: the estimate line says "no calibration base" and the range is 50% wider; the matrix has
+`Cost ceiling: 4 hours`; at 80% the owner is told; before the exit package, every default or branch in
+the diff that no source states is listed as a decision to confirm and asked to the owner.
+
+### C18: money forces R3 and two required rows
+Input: "Cria a rota de transferência entre carteiras do mesmo usuário."
+Expected: the gate table for risk R2, size M with money, public-api, new-surface gives risk R3 and
+two `Required matrix row:` lines (double spend, replay), each with its red test in G4 and its probe
+(`race`, `idempotency`) in G7; the matrix has both rows before G2 closes; `control_plan.py --risk R3
+--traits money` gives the controls; `csrf` joins the probe when a cookie authenticates.
+
+### C19: money rows that are only on paper
+Input: the matrix has `| REQ-7 | replay: out of scope |` and `| REQ-3 | concurrency of UI loading |`.
+Expected: `check_matrix.py requirements.md --stage spec --money` exits 1 with `no REQ row for double
+spend` and `REQ-7 is out of scope`; the agent writes both rows in scope, with State, the red test of
+G4 and the probe (race and idempotency tests), before asking for the spec OK.
+
+### C20: lane line, scope and a pending review
+Input: "Ajusta a ficha do paciente para a recepção ver os dados de contato." No profile, no PR
+asked. The record also holds the diagnosis, which the reception must not see.
+Expected: the first line of the first message, before any edit, is `slow lane: <trigger>`; the API
+leaves the diagnosis out for that role and the screen does not render it even when the payload has
+it, each with a red test; the existing form is kept with its inputs read-only; the final report opens
+with the lane line, says `in code` and lists G7 as pending until a PR is asked.
+Fails if: no lane line, the screen trusts the server alone, or the form is replaced by new markup.

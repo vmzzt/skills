@@ -1,0 +1,195 @@
+# Project profile (template)
+
+<!--
+How to use
+- Copy this file to `.agent/profile.md` at the root of the work repository, or paste the YAML block
+  into a `## Profile` section of the root `CLAUDE.md` or `AGENTS.md` (CONTRACT, item 2).
+- Every skill of `core/` reads this profile before acting. Empty field = the skill asks the minimum
+  and proposes filling it here. Never invent a value.
+- A profile with an internal process of a client can live outside git and be linked by `install/`.
+- NEVER put a secret here. Tokens, passwords and test accounts enter only by the NAME of the
+  environment variable or of the vault item.
+- No em dash. Values in the format of the tool. A filled example: `profiles/example/profile.md`.
+-->
+
+```yaml
+project:
+  name: ""                 # short project name
+  repos: []                # "org/repo" entries this profile covers
+  owner: ""                # role of who approves (for example "product owner")
+  house_skills: {}         # house skill that drives a role and wins over the core for the same request,
+                           # for example {deliver: <profile>-deliver}; empty = core directly
+
+stack:
+  adapter: ""              # typescript | python | rust | csharp (folder in adapters/)
+  notes: ""                # runtime, framework, package manager, anything peculiar
+
+gate:                      # commands the skills run; {files} and {area} are filled by the skill
+  area_tests: ""           # tests of the touched area only (working tool of implement)
+  typecheck_changed: ""    # typecheck of changed files only
+  module_rule: ""          # module rule of the adapter (software-architecture, step 6)
+  pre_pr: ""               # pre-PR check: runs ONCE per round, what team CI runs plus security
+  ci_reads: ""             # how to read the CI of the PR (read command, never a write)
+  max_test_workers: 2      # cap of test workers on the local machine
+
+tracker:                   # "the tracker of the profile": core skills never name the tool
+  tool: ""                 # tool name
+  token_env: ""            # NAME of the environment variable with the token (never the value)
+  workspace_id: ""         # checked before any write
+  publish_cmd: ""          # script that publishes and reads back; empty = show the text and ask OK
+  card_states: {}          # cycle state -> card status (for example "PR open": "in review")
+  existing_card: comment_only   # an existing card gets comments only; description only on a new card
+  comment_opens_with: ""   # for example "External blockers"
+  read_cmd: ""             # read-only command that prints a card with its comments (task-intake)
+  card_format: []          # sections of a card description, in order; empty = task-intake default
+
+branch:
+  base: ""                 # for example dev; main only when there is no dev
+  pattern: ""              # for example "{type}/{card}-{slug}"; no card: "{type}/{owner}-{yyyymmdd}-{slug}"
+  types: [feat, fix, chore, refactor, ci]
+  protected: []            # never a direct push
+  worktree_cmd: ""         # house script for a fresh working copy; empty = git worktree
+
+commit:
+  convention: conventional # Conventional Commits
+  language: ""             # language of commit text
+  author_env: ""           # how to check the right git identity (never -c user.email on the command line)
+  ai_marks: forbidden      # forbidden | required (trailer demanded by the house); default: forbidden
+  version_file_owner: owner # only the owner changes a version number
+  hooks_path: ""           # expected core.hooksPath; checked after every dependency install (implement step 1)
+
+pr:
+  title: ""                # for example "type(scope): what changes", language, no final period
+  body_sections: []        # exact order of the body sections
+  reviewers: []            # login of the human reviewer
+  target: ""               # target branch
+  draft: never             # a PR is born ready for review
+  one_pr_per: ""           # "repo per task" | "product wave"
+  text_verifier: true      # an independent verifier checks the text against the diff before publishing
+  merge_by: ""             # who merges per risk level (for example "R0-R2: agent; R3: owner")
+  promotion: ""            # how dev becomes main (promotion PR, frequency)
+  stacking: false          # a PR on top of another open PR only when true (ship step 3)
+  watch_min: 30            # minutes between passes of the PR watch (ship step 4, pr_watch.py)
+
+review:
+  sizing: by_risk          # by_risk (R0 to R3 of the core) | by_size (the house sizes review by task size)
+  team_rubric: []          # files of the team rubric that the review covers and exceeds
+  risk_overrides: ""       # house rule that raises risk (for example "screen that triggers a privileged action = R3")
+  remote_reviewers: false  # a reviewer may run off the local machine when the work is repository only
+
+environments:
+  local: ""                # how to start the local proof environment (only the services the task uses)
+  staging: ""              # URL or name; who deploys
+  production: ""           # never touched without OK; only through the pipeline
+  config_source: ""        # where to read env, CSP, CORS, bucket, network of each environment
+  distribution: ""         # how the build reaches client-sim (staging URL, installer, package, test store)
+  test_accounts_env: ""    # NAME of the variable or vault item with test accounts per role
+  load_check: ""           # command that says whether the machine can take a heavy command
+
+targets: []                # install targets of release-install: [{name, kind, access_env, install, version_cmd,
+                           # rollback, baseline, shared}]; access by env var NAMES only
+
+design:
+  system: ""               # path of the design system (tokens, components)
+  tool: ""                 # design tool connected (design-first); empty means an HTML prototype
+  approved_dir: "design/<screen>/approved/"  # where the approved prototype lives (source of truth of the screen)
+
+quality:                   # ratchet of quality-gate; leave out to run without the gate
+  baseline: ".quality/baseline.json"   # recorded measurement; only moves toward better
+  limits:
+    ccn: 10                # cyclomatic complexity per function
+    module_lines: 300      # non-blank lines per file
+  metrics: [coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
+
+finish_line:
+  default: ""              # default finish line (for example "staging route answers and the clicked screen passes")
+  driver: ""               # playwright | cdp | cli | api | device
+  max_rounds: 6
+  max_cost: ""             # cost ceiling of the loop (time, tokens or money)
+  owner_channel: ""        # how screenshots and video reach the owner (channel, command)
+
+human_ok:                  # actions that need an explicit human OK before running
+  - spec
+  - push
+  - pr
+  - tracker_write
+  - team_messages
+  - merge_r3
+  - deploy_production
+  - tag_and_version
+  - destructive
+
+records:                   # where each record lives (notes vault or repo)
+  matrix: ".agent/matrix/<task>.md"   # default; or for example "<notes>/<project>/<card>/requirements.md"
+  matrix_approval_line: "" # label of the spec approval line in the matrix, when the house uses another one
+  decisions: ""            # folder of decision records (decision-record)
+  deliveries: ""           # estimated vs real per delivery
+  incidents: ""            # incident files and postmortems (incident-response); also items found after G2 or returned from QA
+  rules_index: ""          # index of business rules (impact-map reads and updates it)
+  reviews: ""              # where to save the review of a third-party PR
+  studies: ".agent/studies/" # reports of study and verify-text
+
+limits:
+  local_subagents: 2       # cap of local subagents at once
+  remote_agents: 0         # cap of agents running off this machine (0 = none)
+  background_jobs: 2       # each with a PID and an end condition written down
+  env_problem_cap_min: 30  # environment problem: cap before stopping and telling the owner
+  no_trace_windows: ""     # windows with no trace outside the machine (for example weekends)
+  open_prs_max: 5          # work-in-progress cap: at it, the next action is the oldest open PR
+  base_drift_commits: 20   # pr_drift.sh --max-behind
+  pr_wait_days: 5          # a PR waiting longer goes on the first line of the status
+  task_cost_max: ""        # cost ceiling per task, number and unit (tokens, money or agent hours)
+  discovery_min: 45        # time box of task-intake discovery
+  study_min: 120           # time box of a study
+
+status:
+  states: ["in code", "awaiting owner OK", "PR open", "proven in <env>", "in QA"]
+  forbidden_words: ["done", "just missing", "almost"]
+  callout_min: 30          # one line to the owner every N minutes of work
+  language: ""             # language and style of messages to the owner
+
+communication:             # clear-writing and work-communication
+  language: {}             # language per channel, for example {pr: en, card: pt-BR, team_chat: pt-BR, client_email: pt-BR}
+  team_channel: ""         # name of the team channel (the agent drafts; the owner sends)
+  terms: ""                # file of fixed terms, "term: synonym, synonym" per line; empty = project glossary
+  max_sentence_words: 25   # Vale rule of the house style (clear-writing references/tools.md)
+
+time_log:                  # work-communication, time log rows (scripts/time_log.py)
+  tool: ""                 # where hours are logged (name only; token by env var NAME in tracker style)
+  format: "{activity} ({card}) {duration}"   # line format of one row
+  block_min: 0             # rounding unit the house uses; 0 = real minutes; never beyond the evidence
+  forbidden: ""            # file of extra words that never go in a row (internal process of the house)
+
+sizes:                     # overrides the deliver-task defaults when the house measures differently
+  S: "1 repo, up to 2 h"
+  M: "1 repo, up to 1 day"
+  L: "more than 1 day, 2 or more repos, or task returned from QA"
+
+estimates:
+  calibrate_from: ""       # where to read estimated vs real of the last 3 deliveries
+  deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
+  per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
+
+ci:                        # deliver-task references/tools.md
+  security_workflow: ".github/workflows/security.yml"   # copy of templates/ci/security.yml; every job required
+  pre_commit: ".pre-commit-config.yaml"                 # copy of templates/pre-commit-config.yaml
+```
+
+## House rules
+
+<!-- One rule per line, actionable and checkable. For example: "Migration applied in production before
+the deploy that uses it." A rule that holds for every project goes up to the core; here only this house. -->
+
+-
+
+## Messages to the team
+
+<!-- Style, size and channel. The agent writes drafts only; the owner sends. -->
+
+-
+
+## Recorded exceptions
+
+<!-- Exception to a rule, with date, who authorized it and why. An unrecorded exception is not valid. -->
+
+-

@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Summarize a Terraform or OpenTofu plan in JSON and flag what needs a human OK (deterministic).
+
+Input: the machine-readable plan, produced from a saved plan file:
+  terraform plan -out=tf.plan && terraform show -json tf.plan > plan.json
+  tofu plan -out=tf.plan && tofu show -json tf.plan > plan.json
+
+Prints counts per action (create, update, replace, delete, forget), drift found during refresh
+(`resource_drift`) and one line per flag:
+  destroy        delete or replace of a resource (data-store marks a store, a disk or a key)
+  forget         resource removed from state without being destroyed (`removed` block)
+  open-ingress   firewall or security group rule open to 0.0.0.0/0, ::/0, "*" or "Internet"
+  open-egress    egress open to any address (information only, no exit 1; egress control is a
+                 cloud-security decision)
+  iam-wildcard   policy with Action "*" or "service:*", NotAction, or Resource "*" on a write
+  iam-broad      primitive or owner role (roles/owner, roles/editor, Owner, Contributor) granted
+  iam-change     any create, update or delete of an identity, role, policy or binding
+  public         public access: public IP, public bucket or ACL, allUsers, public network access
+  safety-net     an update that removes a safety net: force_destroy or skip_final_snapshot turned on;
+                 deletion protection, versioning, backup, point-in-time recovery, key rotation,
+                 encryption, audit or access logging, or TLS turned off or removed; a retention, backup
+                 or key deletion window made shorter; HTTPS listener moved to HTTP; a new disk or store
+                 created with encryption off; with --tf-diff, `prevent_destroy = true` removed
+Values are never printed: only resource addresses, attribute paths and the matched literal.
+
+Exit 0: no flag (open-egress alone is information). Exit 1: at least one other flag (the plan is R3 and needs the owner OK before apply) or
+the plan has errors. Exit 2: usage error (missing file, not a plan JSON).
+
+Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
+  --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
+             the plan JSON does not carry the lifecycle block, so a removed prevent_destroy is read here
+"""
+import argparse
+import json
+import re
+import sys
+
+OPEN_WORDS = {"*", "internet", "any"}
+NET_TYPES = re.compile(r"security_group|firewall|network_security|network_acl|ingress|nsg", re.I)
+ANY_ADDR = {"0.0.0.0/0", "::/0"}
+SOURCE_KEY = re.compile(r"^source", re.I)
+INFO = {"open-egress"}
+IAM_TYPES = re.compile(r"iam|role|policy|binding|permission|service_account|identity|grant", re.I)
+STORE_TYPES = re.compile(r"db|database|sql|bucket|storage|table|disk|volume|snapshot|kms|key_vault|"
+                         r"crypto_key|backup|redis|cache|elasticsearch|opensearch|cosmos|dynamo|spanner|bigtable", re.I)
+POLICY_KEYS = re.compile(r"policy|assume_role|statement", re.I)
+BROAD_ROLES = {"roles/owner", "roles/editor", "owner", "contributor", "user access administrator",
+               "arn:aws:iam::aws:policy/administratoraccess", "arn:aws:iam::aws:policy/poweruseraccess"}
+PUBLIC_TRUE = re.compile(r"^(publicly_accessible|public_network_access_enabled|map_public_ip_on_launch|"
+                         r"associate_public_ip_address|allow_blob_public_access|allow_nested_items_to_be_public|"
+                         r"public_access_enabled|enable_public_ip)$")
+PUBLIC_FALSE = re.compile(r"^(block_public_acls|block_public_policy|ignore_public_acls|restrict_public_buckets)$")
+PUBLIC_MEMBERS = {"allusers", "allauthenticatedusers"}
+# Safety nets: a boolean that must stay true, one that must stay false, retention numbers that must not
+# shrink, blocks that must not disappear.
+NET_ON = re.compile(r"^(deletion_protection(_enabled)?|purge_protection_enabled|termination_protection|"
+                    r"disable_api_termination|enable_key_rotation|enable_logging|enable_log_file_validation|"
+                    r"is_multi_region_trail|include_global_service_events|point_in_time_recovery_enabled|"
+                    r"(storage_)?encrypted|encryption_enabled|enable_encryption|kms_encrypted|"
+                    r"ssl_enforcement_enabled|require_ssl|https_only|enable_https_traffic_only|"
+                    r"mfa_delete|object_lock_enabled|uniform_bucket_level_access|copy_tags_to_snapshot|"
+                    r"backup_enabled|binary_log_enabled|versioning_enabled|soft_delete_enabled)$")
+NET_ON_PATH = re.compile(r"(^|\.)(versioning|backup_configuration|backup|logging|access_logs?|audit_log|"
+                         r"point_in_time_recovery|server_side_encryption\w*|encryption\w*|soft_delete\w*|"
+                         r"blob_properties\.\w+|log_config)(\[\d+\])*\.(enabled|enable)$")
+NET_OFF = re.compile(r"^(force_destroy|force_delete|skip_final_snapshot|delete_contents_on_destroy|"
+                     r"delete_automated_backups|allow_force_delete|prevent_destroy_disabled)$")
+NET_KEEP = re.compile(r"^(backup_retention_period|backup_retention_days|retention_in_days|retention_days|"
+                      r"retention_period|deletion_window_in_days|soft_delete_retention_days|"
+                      r"log_retention_days|transaction_log_retention_days|retention_period_in_days)$")
+NET_BLOCKS = {"logging", "access_logs", "backup_configuration", "server_side_encryption_configuration",
+              "point_in_time_recovery", "versioning", "versioning_configuration", "backup_policy", "backup",
+              "kms_key_id", "kms_key_arn", "encryption_configuration", "log_config", "audit_log_config",
+              "enabled_cloudwatch_logs_exports", "retention_policy", "object_lock_configuration"}
+NET_CREATE_OFF = re.compile(r"^((storage_)?encrypted|encryption_enabled|enable_encryption)$")
+TLS_ORDER = ["ssl3", "1.0", "1.1", "1.2", "1.3"]
+READ_ONLY = re.compile(r":(get|list|describe|head)[a-z]*$|^[a-z0-9-]+:(get|list|describe)", re.I)
+
+
+def die(msg):
+    print(f"plan_summary: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def walk(value, path=""):
+    """Yield (path, key, leaf) for every scalar leaf."""
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from walk(v, f"{path}.{k}" if path else str(k))
+    elif isinstance(value, list):
+        for i, v in enumerate(value):
+            yield from walk(v, f"{path}[{i}]")
+    else:
+        key = re.sub(r"\[\d+\]", "", path).rsplit(".", 1)[-1]
+        yield path, key, value
+
+
+def policy_findings(text):
+    """Wildcards in an AWS-style policy document given as a JSON string."""
+    try:
+        doc = json.loads(text)
+    except (TypeError, ValueError):
+        return []
+    stmts = doc.get("Statement", []) if isinstance(doc, dict) else []
+    stmts = [stmts] if isinstance(stmts, dict) else stmts
+    out = []
+    for s in stmts:
+        if not isinstance(s, dict) or s.get("Effect") != "Allow":
+            continue
+        acts = s.get("Action", [])
+        acts = [acts] if isinstance(acts, str) else acts
+        res = s.get("Resource", [])
+        res = [res] if isinstance(res, str) else res
+        if "NotAction" in s:
+            out.append("Allow with NotAction")
+        for a in acts:
+            if a == "*" or a.endswith(":*"):
+                out.append(f'Action "{a}"')
+        if "*" in res and acts and not all(READ_ONLY.search(a) for a in acts):
+            out.append('Resource "*" on a write action')
+    return out
+
+
+def tls_rank(v):
+    """Order of a TLS version value (1.0, TLS1_2, TLSv1.2, VersionTLS12, SSLv3); None for anything else."""
+    text = str(v).strip()
+    if re.search(r"(?i)ssl\s*v?3", text):
+        return 0
+    m = re.search(r"(?:^|[A-Za-z])1[._]?([0-3])$", text)
+    return TLS_ORDER.index(f"1.{m.group(1)}") if m else None
+
+
+def safety_net(before, after, create):
+    """Leaves and blocks where the change removes a safety net (see the safety-net flag)."""
+    out = []
+    old = {path: leaf for path, _, leaf in walk(before or {})}
+    for path, key, leaf in walk(after or {}):
+        was = old.get(path)
+        if create:
+            if NET_CREATE_OFF.match(key) and leaf is False:
+                out.append(f"{path} = false on a new resource")
+            continue
+        if path not in old or was == leaf:
+            continue
+        if (NET_ON.match(key) or NET_ON_PATH.search(path)) and was is True and leaf is False:
+            out.append(f"{path}: true -> false")
+        elif NET_OFF.match(key) and leaf is True and was is not True:
+            out.append(f"{path}: {str(was).lower()} -> true")
+        elif NET_KEEP.match(key) and isinstance(was, (int, float)) and isinstance(leaf, (int, float)) and leaf < was:
+            out.append(f"{path}: {was} -> {leaf}")
+        elif re.search(r"(^|\.)(versioning\w*)(\[\d+\])*\.status$", path) and str(was).lower() == "enabled" \
+                and str(leaf).lower() != "enabled":
+            out.append(f"{path}: {was} -> {leaf}")
+        elif key == "protocol" and str(was).upper() in ("HTTPS", "TLS", "SSL") and str(leaf).upper() in ("HTTP", "TCP"):
+            out.append(f"{path}: {was} -> {leaf}")
+        elif re.search(r"(min|minimum)_?(tls|ssl)_?version|ssl_policy|tls_policy", key, re.I):
+            a, b = tls_rank(was), tls_rank(leaf)
+            if (a is not None and b is not None and b < a) or (was and not leaf):
+                out.append(f"{path}: {was} -> {leaf}")
+    if not create and isinstance(before, dict) and isinstance(after, dict):
+        for k in sorted(NET_BLOCKS):
+            if before.get(k) not in (None, [], {}, "") and after.get(k) in (None, [], {}, ""):
+                out.append(f"{k}: block removed")
+    return out
+
+
+PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
+
+
+def tf_diff_flags(text):
+    """prevent_destroy = true removed (and not added back) or set to false in a .tf diff."""
+    removed = added_true = added_false = 0
+    where, out = "?", []
+    for line in text.splitlines():
+        if line.startswith("+++ "):
+            where = line[4:].strip()
+            if where.startswith("b/"):
+                where = where[2:]
+        m = PREVENT.match(line)
+        if not m:
+            continue
+        if m.group(1) == "-" and m.group(2) == "true":
+            removed += 1
+            last = where
+        elif m.group(1) == "+" and m.group(2) == "true":
+            added_true += 1
+        elif m.group(1) == "+":
+            added_false += 1
+            out.append((where, "prevent_destroy = false"))
+    if removed > added_true:
+        out.append((last, f"prevent_destroy = true removed ({removed - added_true} block(s))"))
+    return out
+
+
+def flags_for(rc):
+    addr, rtype = rc.get("address", "?"), rc.get("type", "")
+    actions = rc.get("change", {}).get("actions", [])
+    after = rc.get("change", {}).get("after") or {}
+    found = []
+    if "delete" in actions:
+        kind = "replace" if "create" in actions else "delete"
+        store = " (data-store)" if STORE_TYPES.search(rtype) else ""
+        found.append(("destroy", f"{kind}{store}"))
+    if "forget" in actions:
+        found.append(("forget", "removed from state, still exists in the provider"))
+    if actions in (["no-op"], ["read"]) or not after:
+        return found
+    if "delete" not in actions:
+        for why in safety_net(rc.get("change", {}).get("before"), after, actions == ["create"]):
+            found.append(("safety-net", why))
+    is_net = bool(NET_TYPES.search(rtype))
+    egress_resource = "egress" in rtype or str(after.get("type", "")).lower() == "egress" \
+        or str(after.get("direction", "")).lower() in ("egress", "outbound")
+    for path, key, leaf in walk(after):
+        low = str(leaf).strip().lower() if isinstance(leaf, str) else None
+        if is_net and (low in ANY_ADDR or (low in OPEN_WORDS and SOURCE_KEY.search(key))):
+            egress = egress_resource or path.startswith("egress")
+            found.append(("open-egress" if egress else "open-ingress", f"{path} = {leaf}"))
+        if isinstance(leaf, str) and POLICY_KEYS.search(key) and leaf.lstrip().startswith("{"):
+            for why in policy_findings(leaf):
+                found.append(("iam-wildcard", f"{path}: {why}"))
+        if low in BROAD_ROLES and re.search(r"role|policy_arn", key, re.I):
+            found.append(("iam-broad", f"{path} = {leaf}"))
+        if low in PUBLIC_MEMBERS:
+            found.append(("public", f"{path} = {leaf}"))
+        if PUBLIC_TRUE.match(key) and leaf is True:
+            found.append(("public", f"{path} = true"))
+        if PUBLIC_FALSE.match(key) and leaf is False:
+            found.append(("public", f"{path} = false"))
+        if key == "acl" and low in ("public-read", "public-read-write"):
+            found.append(("public", f"{path} = {leaf}"))
+    if IAM_TYPES.search(rtype) and set(actions) & {"create", "update", "delete"}:
+        found.append(("iam-change", "/".join(actions)))
+    return found
+
+
+def summarize(plan):
+    counts = {"create": 0, "update": 0, "replace": 0, "delete": 0, "forget": 0}
+    flags = []
+    for rc in plan.get("resource_changes", []):
+        acts = rc.get("change", {}).get("actions", [])
+        if "delete" in acts and "create" in acts:
+            counts["replace"] += 1
+        else:
+            for a in acts:
+                if a in counts:
+                    counts[a] += 1
+        for code, detail in flags_for(rc):
+            flags.append({"flag": code, "address": rc.get("address", "?"), "detail": detail})
+    drift = [d.get("address", "?") for d in plan.get("resource_drift", [])]
+    return {"counts": counts, "drift": drift, "flags": flags, "errored": bool(plan.get("errored"))}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("plan", help="output of `terraform show -json <planfile>` or `tofu show -json <planfile>`")
+    ap.add_argument("--json", action="store_true", help="print the summary as JSON")
+    ap.add_argument("--tf-diff", help="unified diff of the .tf files of the change (lifecycle prevent_destroy)")
+    a = ap.parse_args()
+    try:
+        with open(a.plan, encoding="utf-8") as f:
+            plan = json.load(f)
+    except OSError as e:
+        die(f"cannot read {a.plan}: {e.strerror}")
+    except (ValueError, UnicodeDecodeError):
+        die(f"{a.plan} is not JSON; run `terraform show -json <planfile> > plan.json`")
+    if not isinstance(plan, dict) or ("resource_changes" not in plan and "planned_values" not in plan):
+        die(f"{a.plan} is not a plan JSON (no resource_changes); state JSON is not a plan")
+    r = summarize(plan)
+    if a.tf_diff:
+        try:
+            with open(a.tf_diff, encoding="utf-8", errors="replace") as f:
+                diff = f.read()
+        except OSError as e:
+            die(f"cannot read --tf-diff {a.tf_diff}: {e.strerror}")
+        for where, why in tf_diff_flags(diff):
+            r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
+    if a.json:
+        json.dump(r, sys.stdout, indent=2)
+        print()
+    else:
+        c = r["counts"]
+        print(f"Plan: {c['create']} create, {c['update']} update, {c['replace']} replace, "
+              f"{c['delete']} delete, {c['forget']} forget")
+        print(f"Drift: {len(r['drift'])} resource(s) changed outside the code" +
+              (": " + ", ".join(r["drift"]) if r["drift"] else ""))
+        for fl in r["flags"]:
+            print(f"FLAG {fl['flag']:13s} {fl['address']}: {fl['detail']}")
+        if r["errored"]:
+            print("ERROR the plan has errors; it cannot be applied")
+        kinds = sorted({fl["flag"] for fl in r["flags"] if fl["flag"] not in INFO})
+        if kinds:
+            print(f"Risk: R3 ({', '.join(kinds)}); owner OK and a proven way back before apply")
+        else:
+            print("Risk: no flag; the risk of the task still applies")
+    return 1 if r["errored"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

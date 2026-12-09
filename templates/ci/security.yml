@@ -1,0 +1,212 @@
+# Security and quality gate for a project. Copy to .github/workflows/security.yml and make every job a
+# required check. Each job runs only when its paths change (job `changes`); a skipped job counts as
+# passed for branch protection. Detection is done by mature tools, never by in-house scanners.
+#
+# Pinning: the only action (actions/checkout) is pinned by commit SHA with the tag in a comment; every
+# binary is pinned by version and checked by sha256; Python tools by exact version. Versions and
+# checksums read from the official releases on 2026-12-09. Update them together (Dependabot or Renovate
+# for the action, by hand for the binaries).
+#
+# Token: permissions are empty at the top and `contents: read` per job. No secret is used.
+name: security
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: changed paths
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      base: ${{ steps.paths.outputs.base }}
+      deps: ${{ steps.paths.outputs.deps }}
+      code: ${{ steps.paths.outputs.code }}
+      workflows: ${{ steps.paths.outputs.workflows }}
+      docker: ${{ steps.paths.outputs.docker }}
+      iac: ${{ steps.paths.outputs.iac }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: paths
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] \
+             && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            files="$(git diff --name-only "$BASE_SHA" HEAD)"; base="$BASE_SHA"
+          else
+            files="$(git ls-files)"; base=""
+          fi
+          has() { if grep -Eq "$1" <<<"$files"; then echo true; else echo false; fi; }
+          {
+            echo "base=$base"
+            echo "deps=$(has '(^|/)(package(-lock)?\.json|pnpm-lock\.yaml|yarn\.lock|requirements[^/]*\.txt|pyproject\.toml|poetry\.lock|uv\.lock|Pipfile\.lock|go\.(mod|sum)|Cargo\.(toml|lock)|[^/]*\.csproj|packages\.lock\.json|Directory\.Packages\.props|Gemfile\.lock|composer\.lock|pom\.xml|build\.gradle(\.kts)?|gradle\.lockfile)$')"
+            echo "code=$(has '\.(py|js|jsx|mjs|cjs|ts|tsx|go|java|kt|cs|rb|php|rs|scala|swift|c|cc|cpp|h|hpp|sh)$')"
+            echo "workflows=$(has '^\.github/(workflows|actions)/')"
+            echo "docker=$(has '(^|/)([^/]*\.)?(Dockerfile|Containerfile)(\.[^/]*)?$')"
+            echo "iac=$(has '\.(tf|tfvars|hcl|bicep)$|(^|/)(k8s|kubernetes|helm|charts|manifests|deploy)/|(^|/)(docker-)?compose[^/]*\.ya?ml$|(^|/)(Dockerfile|Containerfile)')"
+          } >> "$GITHUB_OUTPUT"
+          echo "$files" | head -50
+
+  secrets:
+    name: secrets (gitleaks)
+    # Every change: gitleaks over the commits of the change (the whole history on the first run).
+    needs: changes
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install gitleaks 8.30.1 (sha256 checked)
+        run: |
+          set -euo pipefail
+          f=gitleaks_8.30.1_linux_x64.tar.gz
+          curl -fsSLo "$RUNNER_TEMP/$f" "https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/$f"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
+      - name: gitleaks
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          if [ -n "$BASE" ]; then range="$BASE..HEAD"; else range="HEAD"; fi
+          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="$range" .
+
+  deps:
+    name: dependencies (osv-scanner)
+    # A manifest or lockfile changed: known vulnerabilities and known malicious packages (OSV).
+    needs: changes
+    if: needs.changes.outputs.deps == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install OSV-Scanner 2.7.1 (sha256 checked)
+        run: |
+          set -euo pipefail
+          curl -fsSLo "$RUNNER_TEMP/osv-scanner" "https://github.com/google/osv-scanner/releases/download/v2.7.1/osv-scanner_linux_amd64"
+          echo "fb7dab19a8bd9bbe5c3189f09d4b7ee1820c9553a23bac202648a56efd2f6ee8  $RUNNER_TEMP/osv-scanner" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/osv-scanner"
+      - name: osv-scanner
+        run: '"$RUNNER_TEMP/osv-scanner" scan source -r .'
+
+  sast:
+    name: code (semgrep)
+    # Source code changed: Semgrep Community Edition; on a pull request only the findings it adds.
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install Semgrep 1.188.0
+        run: pipx install semgrep==1.188.0
+      - name: semgrep
+        env:
+          BASE: ${{ needs.changes.outputs.base }}
+        run: |
+          if [ -n "$BASE" ]; then baseline=(--baseline-commit "$BASE"); else baseline=(); fi
+          semgrep scan --config p/default --error --metrics=off "${baseline[@]}"
+
+  actions:
+    name: workflows (zizmor, actionlint)
+    # A workflow or local action changed: zizmor (security) and actionlint (correctness).
+    needs: changes
+    if: needs.changes.outputs.workflows == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install zizmor 1.33.1 and actionlint 1.7.12 (sha256 checked)
+        run: |
+          set -euo pipefail
+          pipx install zizmor==1.33.1
+          f=actionlint_1.7.12_linux_amd64.tar.gz
+          curl -fsSLo "$RUNNER_TEMP/$f" "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$f"
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" actionlint
+      - name: zizmor
+        run: zizmor --offline .github/workflows
+      - name: actionlint
+        run: '"$RUNNER_TEMP/actionlint"'
+
+  docker:
+    name: Dockerfile (hadolint)
+    # A Dockerfile or Containerfile changed: hadolint.
+    needs: changes
+    if: needs.changes.outputs.docker == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install hadolint 2.16.1 (sha256 checked)
+        run: |
+          set -euo pipefail
+          curl -fsSLo "$RUNNER_TEMP/hadolint" "https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64"
+          echo "a61d39d96e6567f80066a978f37374116392ebae7024f1e09130eb1c96402244  $RUNNER_TEMP/hadolint" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/hadolint"
+      - name: hadolint
+        run: |
+          set -euo pipefail
+          git ls-files -z -- '*Dockerfile*' '*Containerfile*' | xargs -0 -r "$RUNNER_TEMP/hadolint"
+
+  iac:
+    name: infrastructure (trivy config, checkov)
+    # Infrastructure as code, Kubernetes, Compose or a Dockerfile changed: Trivy config and Checkov.
+    needs: changes
+    if: needs.changes.outputs.iac == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Trivy 0.77.0 (sha256 checked) and Checkov 3.4.14
+        # Trivy release binary, not trivy-action: its tags were hijacked in March 2026 (GHSA-69fq-xp46-6x23).
+        run: |
+          set -euo pipefail
+          f=trivy_0.77.0_Linux-64bit.tar.gz
+          curl -fsSLo "$RUNNER_TEMP/$f" "https://github.com/aquasecurity/trivy/releases/download/v0.77.0/$f"
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  $RUNNER_TEMP/$f" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" trivy
+          pipx install checkov==3.4.14
+      - name: trivy config
+        run: '"$RUNNER_TEMP/trivy" config --exit-code 1 --severity HIGH,CRITICAL .'
+      - name: checkov
+        run: checkov -d . --quiet --compact

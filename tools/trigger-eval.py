@@ -1,0 +1,245 @@
+#!/usr/bin/env python3
+"""Trigger eval for skill descriptions: does a cheap judge pick the right skill from the description?
+
+For each evals/<skill>/cases.md of the chosen layer, reads the "Trigger" table:
+  | F1 | "<request>" | fires `skill` |                          -> expected: this skill
+  | N1 | "<request>" | does NOT fire; fires `other` |           -> expected: `other` (if it is in the layer)
+  | N2 | "<request>" | does NOT fire |                          -> expected: anything except this skill
+(Rows named D1 are read as F1, for private profiles written before the rename.)
+Each case becomes one call to the model with the list of names and descriptions of the layer, asking
+which single skill to use (or "none"). Prints accuracy per skill and the misses.
+
+Usage:
+  trigger-eval.py [--root <repo>] [--layer core] [--skills a,b] [--judge auto|jev|claude] [--model <id>]
+                  [--jobs 3] [--timeout 120] [--runs 3] [--json out.json] [--dry-run]
+--judge jev (default when TYPESAFE_API_KEY is set: `auto`): one TypeSafe System One request per case,
+  a Choice question whose options are the skill names with their descriptions, plus `none`. Jev is
+  priced per input token and answers a typed choice, so it is the cheapest judge. Key from the
+  environment only (load it with `set -a; . <file>; set +a`); never printed.
+--judge claude: the `mechanical` role of install/roles.claude-code.yaml through `claude -p` (fallback
+  when there is no TypeSafe key, or to compare). --model overrides the model id of either judge.
+--runs N calls every case N times (default 1). The record in evals/RESULTS.md is the AVERAGE of 3 runs
+or more on the same state, never the best run: the per-skill hits are summed over the runs, and the
+per-run totals are printed and kept in the JSON.
+Exit 0 when the average accuracy is >= --min (default 0.9), 1 otherwise, 2 on usage error.
+
+Cost: one call per case, at most --jobs in parallel. The model runs with no tools, no MCP, no
+settings hooks and a classifier system prompt, from a neutral working directory.
+"""
+import argparse
+import concurrent.futures as cf
+import glob
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import jev  # noqa: E402
+
+ROW = re.compile(r'^\|\s*([DFN])(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$')
+SYSTEM = ("You route requests to skills. You receive a catalog of skills (name and description) and one "
+          "request. Answer with exactly one skill name from the catalog, or the word none if no skill "
+          "in the catalog fits. No other text.")
+
+
+def frontmatter(path):
+    text = open(path, encoding="utf-8").read()
+    m = re.match(r"^---\n(.*?)\n---", text, re.S)
+    if not m:
+        return None, None
+    fm = m.group(1)
+    name = re.search(r"^name:\s*(\S+)", fm, re.M)
+    desc = re.search(r"^description:\s*(>-?\s*\n((?:[ \t]+.*\n?)+)|(.+))", fm, re.M)
+    if not name or not desc:
+        return None, None
+    if desc.group(2):
+        d = " ".join(line.strip() for line in desc.group(2).splitlines())
+    else:
+        d = desc.group(3).strip()
+    return name.group(1), d
+
+
+def catalog(root, layer):
+    skills = {}
+    for p in sorted(glob.glob(os.path.join(root, layer, "**", "SKILL.md"), recursive=True)):
+        n, d = frontmatter(p)
+        if n:
+            skills[n] = d
+    return skills
+
+
+def cases(root, skill, names):
+    path = os.path.join(root, "evals", skill, "cases.md")
+    if not os.path.isfile(path):
+        return None
+    out = []
+    for line in open(path, encoding="utf-8"):
+        m = ROW.match(line.rstrip("\n"))
+        if not m:
+            continue
+        kind, num, request, expected = m.groups()
+        request = request.strip()
+        if request.startswith('"'):
+            q = re.match(r'"(.*)"(.*)$', request)
+            request = (q.group(1) + q.group(2)).strip() if q else request.strip('"')
+        if kind in "DF":
+            out.append({"id": f"F{num}", "request": request, "expect": skill, "mode": "exact"})
+        else:
+            alts = [a for a in re.findall(r"`([a-z0-9-]+)`", expected) if a in names and a != skill]
+            if alts:
+                out.append({"id": f"N{num}", "request": request, "expect": alts[0], "alts": alts,
+                            "not": skill, "mode": "alt"})
+            else:
+                out.append({"id": f"N{num}", "request": request, "expect": f"not {skill}", "not": skill,
+                            "mode": "not"})
+    return out
+
+
+def ask(model, cat, request, timeout):
+    lines = [f"- {n}: {d}" for n, d in cat.items()]
+    prompt = ("Catalog:\n" + "\n".join(lines) + "\n\nRequest:\n" + request +
+              "\n\nWhich single skill should handle this request? Answer with the name only, or none.")
+    cmd = ["claude", "-p", "--model", model, "--setting-sources", "", "--tools", "",
+           "--strict-mcp-config", "--no-session-persistence", "--system-prompt", SYSTEM]
+    try:
+        r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
+                           cwd=tempfile.gettempdir())
+    except subprocess.TimeoutExpired:
+        return "ERROR:timeout"
+    if r.returncode != 0:
+        return f"ERROR:exit {r.returncode}"
+    words = re.findall(r"[a-z0-9][a-z0-9-]*", r.stdout.strip().lower())
+    for w in words:
+        if w in cat or w == "none":
+            return w
+    return "UNPARSED:" + r.stdout.strip()[:60]
+
+
+def ask_jev(model, cat, request, timeout):
+    criteria = dict(cat)
+    criteria["none"] = "No skill in this list fits the request: it is out of scope of every skill above."
+    q = {"skill": {"type": "choice", "criteria": criteria, "instructions": (
+        "A person sent the request in `request` to a coding agent. Which single skill from the options "
+        "should the agent use for this request? Pick the option whose description and trigger phrases "
+        "fit the request best; pick none only when no option fits.")}}
+    try:
+        answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout)
+    except jev.JevError as e:
+        return "ERROR:" + str(e)[:80]
+    got = (answers.get("skill") or {}).get("choice")
+    return got if got in criteria else "UNPARSED:" + str(got)[:60]
+
+
+def judge(case, got):
+    if case["mode"] == "exact":
+        return got == case["expect"]
+    if case["mode"] == "alt":
+        return got in case["alts"]
+    # an answer outside the catalog names no skill: for "does not trigger" it counts as none
+    return got != case["not"] and not got.startswith("ERROR")
+
+
+def mechanical_model(root):
+    """The `mechanical` role of install/roles.claude-code.yaml: the model this eval runs on."""
+    path = os.path.join(root, "install", "roles.claude-code.yaml")
+    if os.path.isfile(path):
+        for line in open(path, encoding="utf-8"):
+            m = re.match(r"^mechanical:\s*([^\s#]+)", line)
+            if m:
+                return m.group(1)
+    return None
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    ap.add_argument("--layer", default="core")
+    ap.add_argument("--skills", help="comma separated subset")
+    ap.add_argument("--judge", choices=["auto", "jev", "claude"], default="auto",
+                    help="auto: jev when TYPESAFE_API_KEY is set, else claude")
+    ap.add_argument("--model", help="model id; default: jev-latest (jev) or the mechanical role (claude)")
+    ap.add_argument("--jobs", type=int, default=3)
+    ap.add_argument("--timeout", type=int, default=120)
+    ap.add_argument("--min", type=float, default=0.9)
+    ap.add_argument("--runs", type=int, default=1, help="call every case N times; the result is the average")
+    ap.add_argument("--json")
+    ap.add_argument("--dry-run", action="store_true", help="list the cases, call nothing")
+    a = ap.parse_args(argv)
+    if a.judge == "auto":
+        a.judge = "jev" if jev.available() else "claude"
+    if a.judge == "jev" and not jev.available():
+        print(f"--judge jev needs {jev.ENV} in the environment", file=sys.stderr)
+        return 2
+    a.model = a.model or (jev.DEFAULT_MODEL if a.judge == "jev" else mechanical_model(a.root))
+    if not a.model:
+        print("no --model and no mechanical role in install/roles.claude-code.yaml", file=sys.stderr)
+        return 2
+    if a.runs < 1 or a.runs > 5:
+        print("--runs must be between 1 and 5", file=sys.stderr)
+        return 2
+    if a.jobs < 1 or a.jobs > (8 if a.judge == "jev" else 3):
+        print("--jobs must be between 1 and 3 for claude, 1 and 8 for jev (cost and rate limit)", file=sys.stderr)
+        return 2
+    cat = catalog(a.root, a.layer)
+    if not cat:
+        print(f"no skills under {a.root}/{a.layer}", file=sys.stderr)
+        return 2
+    wanted = [s for s in (a.skills.split(",") if a.skills else cat) if s]
+    unknown = [s for s in wanted if s not in cat]
+    if unknown:
+        print(f"unknown skills: {', '.join(unknown)}", file=sys.stderr)
+        return 2
+    work, missing = [], []
+    for s in wanted:
+        cs = cases(a.root, s, set(cat))
+        if cs is None or not any(c["id"].startswith("F") for c in cs) or not any(c["id"].startswith("N") for c in cs):
+            missing.append(s)
+            continue
+        work += [(s, c) for c in cs]
+    if a.dry_run:
+        for s, c in work:
+            print(f"{s:24s} {c['id']:4s} expect {c['expect']:22s} | {c['request'][:70]}")
+        print(f"{len(work)} cases; skills without F and N cases: {', '.join(missing) or 'none'}")
+        return 0
+    results = []
+    with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
+        fn = ask_jev if a.judge == "jev" else ask
+        futs = {ex.submit(fn, a.model, cat, c["request"], a.timeout): (s, c, run)
+                for run in range(1, a.runs + 1) for s, c in work}
+        for f in cf.as_completed(futs):
+            s, c, run = futs[f]
+            got = f.result()
+            results.append({"skill": s, **c, "run": run, "got": got, "ok": judge(c, got)})
+    per = {}
+    for r in results:
+        p = per.setdefault(r["skill"], [0, 0])
+        p[0] += r["ok"]
+        p[1] += 1
+    print(f"{'skill':24s} acc")
+    for s in wanted:
+        if s in per:
+            ok, n = per[s]
+            print(f"{s:24s} {ok}/{n} {'' if ok == n else '<-'}")
+    misses = sorted((r for r in results if not r["ok"]), key=lambda r: (r["skill"], r["id"]))
+    if misses:
+        print("\nMisses:")
+        for r in misses:
+            print(f"  {r['skill']} {r['id']} run {r['run']}: expected {r['expect']}, got {r['got']} | {r['request'][:90]}")
+    total_ok = sum(r["ok"] for r in results)
+    acc = total_ok / len(results) if results else 0.0
+    errors = sum(r["got"].startswith("ERROR") for r in results)
+    per_run = [sum(r["ok"] for r in results if r["run"] == k) for k in range(1, a.runs + 1)]
+    print(f"\nTOTAL {total_ok}/{len(results)} = {acc:.1%} over {a.runs} run(s) (per run: "
+          f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
+          f" | skills without cases: {', '.join(missing) or 'none'}")
+    if a.json:
+        json.dump({"judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
+                   "results": results}, open(a.json, "w"), indent=2, ensure_ascii=False)
+    return 0 if acc >= a.min and not errors else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

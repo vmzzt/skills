@@ -1,0 +1,30 @@
+# Time, status and cost: the full rules
+
+Read at `deliver-task` Step 4.
+
+- Midpoint check at half the estimate. Deviation above `estimates.deviation_stop` (default 30%): stop,
+  tell the owner the cause and the new number. The owner chooses: continue, cut scope to "Out of PR",
+  or revise the spec.
+- Estimate details: a base change in a function the diff calls is a semantic conflict, estimated as
+  code. The number comes after G2; M and L estimate per gate in 30 min steps.
+- Environment problem: at most `limits.env_problem_cap_min` (default 30 min), then stop and report.
+- Work in progress: before starting code on a new task, count your open PRs in `project.repos`. At
+  `limits.open_prs_max` (default 5) or more, the next action is the oldest open PR, not a new task:
+  fetch, run `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`, update when it prints `UPDATE_NOW` (`ship`
+  Step 1 item 5), and send the reviewer one line. The status line carries `open PRs: N of max M`.
+- Cost: spend against the `Cost ceiling` of the matrix is in every status line. At 80%, tell the owner
+  with the remaining gates; at 100%, stop like a finish-line `CEILING` and ask continue or cut.
+- Status line every `status.callout_min` minutes: state, gate, done, missing, expected time.
+  Text to anyone other than the owner (team status, card update, e-mail, chat, time log) is drafted
+  with `work-communication`; every text, the owner's included, follows `clear-writing`.
+- External blocker goes on the first line of the status.
+- Subagents: by role. Fan-out follows `plan-and-execute` Step 5: independent domains only, one owner
+  per file and per branch, worktree per writing front, two-stage review per task. At most
+  `limits.local_subagents` local at once; every background job has a PID and an end condition written
+  down, and is stopped when done.
+- Every subagent prompt ends each step in an exhaustive, checkable done criterion ("every row of the
+  error table has a test"), never "write tests". Verify a subagent's claim by its diff, never its report.
+- Close: a task returned from QA or an item found after G2 also writes one line at
+  `records.incidents` (cause, gate that failed, rule it suggests). Note "script candidate: <steps>" in
+  `records.deliveries` at the second repeat of a manual sequence. Remove the worktree when the task is
+  in QA with no review pending.

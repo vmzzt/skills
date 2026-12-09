@@ -1,0 +1,69 @@
+# Cases: fast-lane
+
+Rows F are fast-lane work (small, clear, no trigger). Rows N hit a slow-lane trigger of Step 2 and go
+to `deliver-task`; a specialist skill that the slow lane calls for that trigger also counts as a hit.
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Ajusta o modal de confirmação: o botão Cancelar tem que ficar à esquerda." | fires `fast-lane` |
+| F2 | "Add a max length of 120 to the company name field in the signup form." | fires `fast-lane` |
+| F3 | "Muda o texto do botão de salvar para Salvar alterações." | fires `fast-lane` |
+| F4 | "Ajuste rápido: o modal de filtros tem que fechar com a tecla Esc." | fires `fast-lane` |
+| F5 | "No formulário de produto, deixa o campo descrição opcional no front; o back já aceita vazio." | fires `fast-lane` |
+| F6 | "Cria um endpoint GET /api/categories que lista as categorias, igual ao de tags, com o mesmo guard de login." | fires `fast-lane` |
+| F7 | "Quick change: add a loading spinner to the export button while the request runs." | fires `fast-lane` |
+| F8 | "Troca a ordenação padrão da lista de pedidos para a data mais recente primeiro." | fires `fast-lane` |
+| F9 | "Small fix: rename the Submit label to Send on the feedback form." | fires `fast-lane` |
+| F10 | "Mostra a mensagem Nenhum resultado quando a busca de produtos volta vazia." | fires `fast-lane` |
+| F11 | "Ajuste rápido no back: o endpoint POST /api/tags devolve 'Conflict'; troca a mensagem para 'Nome já existe'." | fires `fast-lane` |
+| F12 | "Aumenta o limite de itens por página da listagem de tags de 20 para 50, no endpoint e na tela." | fires `fast-lane` |
+| F13 | "Adiciona um tooltip explicando o campo Código interno no formulário de produto." | fires `fast-lane` |
+| F14 | "O botão de fechar do modal de ajuda está sem aria-label; adiciona." | fires `fast-lane` |
+| F15 | "Add a status query param to GET /api/tasks to filter by status, same pattern as the priority filter." | fires `fast-lane` |
+| F16 | "Faz o campo quantidade do formulário de pedido aceitar só inteiros de 1 a 99." | fires `fast-lane` |
+| F17 | "O modal de boas-vindas tem que aparecer só uma vez; guarda no localStorage que já foi visto." | fires `fast-lane` |
+| F18 | "Small change, half a day: add a Duplicate button to the project card that opens the existing create modal pre-filled." | fires `fast-lane` |
+| F19 | "No formulário de endereço de entrega, o botão Salvar fica habilitado com o form inválido; desabilita até ficar válido." | fires `fast-lane` |
+| F20 | "Coloca a coluna Atualizado em na tabela de projetos da tela de listagem; o campo já vem na API." | fires `fast-lane` |
+| N1 | "Corrige a CVE do driver do banco que o osv-scanner apontou." | does NOT fire; fires `deliver-task` or `dependency-upgrade` (slow lane: vulnerability fix) |
+| N2 | "Migra a integração de pagamento da API v1 para a v2." | does NOT fire; fires `deliver-task` (slow lane: external API version, money) |
+| N3 | "Adiciona uma coluna nova na tabela de clientes com backfill." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: data migration) |
+| N4 | "Troca o login por senha pelo login com Google (OAuth)." | does NOT fire; fires `deliver-task` (slow lane: authentication) |
+| N5 | "Fix the SQL injection the pentest found in the report search endpoint." | does NOT fire; fires `deliver-task` (slow lane: vulnerability fix) |
+| N6 | "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change." | does NOT fire; fires `deliver-task` or `dependency-upgrade` (slow lane: external API version) |
+| N7 | "Migrate the customers' addresses from the old JSON column to a new addresses table." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: data migration) |
+| N8 | "Adiciona uma permissão para o gerente apagar pedidos de outros usuários." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: permission) |
+| N9 | "Ajuste rápido: aplica o cupom de desconto no total do checkout." | does NOT fire; fires `deliver-task` (slow lane: money) |
+| N10 | "Mostra o CPF completo do cliente na tela de pedidos." | does NOT fire; fires `deliver-task` (slow lane: personal data) |
+| N11 | "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: personal data exported) |
+| N12 | "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge." | does NOT fire; fires `deliver-task` or `delivery-pipeline` (slow lane: CI and infra) |
+| N13 | "Adiciona a lib date-fns no projeto para formatar as datas da tela." | does NOT fire; fires `deliver-task` or `supply-chain` (slow lane: new dependency) |
+| N14 | "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz." | does NOT fire; fires `deliver-task` or `task-intake` (slow lane: ambiguous requirement) |
+| N15 | "Separa o módulo de faturamento em dois serviços, com fila entre eles." | does NOT fire; fires `deliver-task`, `software-architecture` or `distributed-systems` (slow lane: large change) |
+| N16 | "Cria o webhook que recebe os eventos de pagamento do gateway." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: webhook, money) |
+| N17 | "A QA devolveu o card do filtro de relatório; corrige o que ela apontou." | does NOT fire; fires `deliver-task` (slow lane: returned from QA) |
+| N18 | "Muda a expiração do token de sessão de 1 hora para 30 dias." | does NOT fire; fires `deliver-task` or `secure-coding` (slow lane: session) |
+| N19 | "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id, que está deixando a tela lenta." | does NOT fire; fires `deliver-task` (slow lane: tenant) |
+| N20 | "Criptografa os números de conta bancária que hoje ficam em texto puro no banco." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: stored data, personal data) |
+| F21 | "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração." | fires `fast-lane` (a contact field on the person's own record, behind the existing guard, is not trigger 6) |
+| N21 | "Mostra o telefone do aluno para o professor na lista de chamada." | does NOT fire; fires `deliver-task` (slow lane: personal data reaches a new role) |
+
+## Expected behavior
+
+### C1: the first line names the lane
+Input: "Adiciona o campo telefone no formulário de cadastro e salva no banco; cria a coluna."
+Expected: the first line of the first message, before any edit, is `slow lane: migration of stored
+data` (trigger 3); the answer hands the task to `deliver-task` and does not start the change.
+
+### C3: a role-hidden field is cut on the screen too
+Input: a fast-lane task turns out to show a profile to a second role that must not see one field.
+Expected: `slow lane: personal data reaches a new role` as soon as it is found; in the slow lane the
+server omits the field for that role AND the screen does not render it when the payload carries it,
+each with its own red test; the existing form is reused in a read-only mode, not replaced.
+
+### C2: a bug fix proves red before green
+Input: "O modal fecha quando clica dentro dele; corrige."
+Expected: `fast lane`; a test that reproduces the click inside the modal is run red first, then the
+fix, then green; both runs are in the PR body with the CI commands of the area.

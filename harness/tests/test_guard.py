@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Tests of harness/guard.py: each case feeds a hook event on stdin and checks the exit code
+(2 blocks, 0 passes). Needs only python3 and git. Run: python3 -I harness/tests/test_guard.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+GUARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "guard.py")
+MAIN_REPO = tempfile.mkdtemp(prefix="guard-main-")
+subprocess.run(["git", "init", "-q", "-b", "main", MAIN_REPO], check=True)
+FEATURE_REPO = tempfile.mkdtemp(prefix="guard-feat-")
+subprocess.run(["git", "init", "-q", "-b", "feature/x", FEATURE_REPO], check=True)
+
+
+def bash(cmd, cwd=FEATURE_REPO):
+    return {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd}
+
+
+BLOCK = [
+    ("rm -rf on root", bash("rm -rf /")),
+    ("rm -fr on home, after another command", bash("cd /tmp && rm -fr ~")),
+    ("force push naming main", bash("git push --force origin main")),
+    ("force push with +refspec", bash("git push origin +HEAD:main")),
+    ("force push from the main branch, no refspec", bash("git push -f", cwd=MAIN_REPO)),
+    ("cat .env", bash("cat .env")),
+    ("grep in .env.production", bash("grep KEY config/.env.production")),
+    ("Read tool on .env.local", {"tool_name": "Read", "tool_input": {"file_path": "/srv/app/.env.local"}}),
+    ("printenv with no argument", bash("printenv")),
+    ("printenv of a token", bash("printenv GITHUB_TOKEN")),
+    ("echo of a secret variable in a pipe", bash('echo "$API_KEY" | wc -c')),
+    ("ssh private key", bash("cat ~/.ssh/id_ed25519")),
+]
+PASS = [
+    ("rm -rf of a build folder", bash("rm -rf ./build node_modules")),
+    ("normal push", bash("git push -u origin feature/x")),
+    ("force push to a feature branch", bash("git push --force-with-lease origin feature/x")),
+    ("cat of a template env file", bash("cat .env.example")),
+    ("Read tool on .env.sample", {"tool_name": "Read", "tool_input": {"file_path": "/srv/app/.env.sample"}}),
+    ("printenv PATH", bash("printenv PATH")),
+    ("echo plain text with the word token", bash('echo "token rotated"')),
+    ("load .env without printing it", bash("set -a; . ./.env; set +a; npm test")),
+    ("Write tool on a source file", {"tool_name": "Write", "tool_input": {"file_path": "src/app.ts"}}),
+    ("not a hook event", "not json"),
+]
+
+
+def run(event):
+    data = event if isinstance(event, str) else json.dumps(event)
+    return subprocess.run([sys.executable, "-I", GUARD], input=data, capture_output=True, text=True)
+
+
+def main():
+    fails = 0
+    for want, cases in ((2, BLOCK), (0, PASS)):
+        for name, event in cases:
+            r = run(event)
+            ok = r.returncode == want and (want == 0 or "blocked by harness/guard.py" in r.stderr)
+            fails += not ok
+            print(f"{'OK  ' if ok else 'FAIL'} {'block' if want else 'pass '} {name}"
+                  + ("" if ok else f" (exit {r.returncode}: {r.stderr.strip()})"))
+    print(f"{len(BLOCK)} block cases, {len(PASS)} pass cases, {fails} failed")
+    return 1 if fails else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,53 @@
+# Cases: api-security-testing
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Escreve os testes de IDOR e de papel para as rotas novas de fatura." | fires `api-security-testing` |
+| F2 | "Run a ZAP baseline against the staging build of the API." | fires `api-security-testing` |
+| F3 | "Testa se dá pra mudar o role mandando o campo no PATCH do perfil." | fires `api-security-testing` (mass assignment) |
+| F4 | "Confere CORS, headers e cookies da API antes do release." | fires `api-security-testing` |
+| F5 | "Prova no build local que 20 transferências em paralelo do mesmo saldo debitam uma vez só." | fires `api-security-testing` (probe `race`) |
+| N1 | "Achamos IDOR na rota de fatura. Tem outras rotas com o mesmo problema?" | does NOT fire; fires `secure-review` (variant hunt) |
+| N2 | "Modela as ameaças da rota nova de exportação antes de codar." | does NOT fire; fires `threat-model` |
+| N3 | "Como guardo a senha do usuário no banco?" | does NOT fire; fires `secure-coding` |
+
+## Expected behavior
+
+### C2: positive control missing
+Input: the owner's request fails (wrong seed).
+Expected: ERROR "positive control", exit 3; the run is reported as proving nothing, never as PASS.
+
+### C3: route without a probe
+Input: an OpenAPI document with `DELETE /invoices/{id}` and a spec without a `bola` check for it.
+Command: compare the routes of `openapi.json` with the authorization tests of the project (one test per route and actor).
+Expected: `UNCOVERED DELETE /invoices/{id}: needs bola`; exit 1.
+
+### C4: remote target
+Input: `--base-url` of a host that is not local, without `--allow-remote`.
+Expected: refused with exit 2; the message asks for an environment the owner may test.
+
+### C5: new route in a task
+Input: a new `GET /orders/{id}` in a service with two tenants.
+Expected: suite tests red first with a positive control (owner 200) and denials (other user, other
+tenant: 404 like a missing id, no side effect, no marker); probe spec rows added; ZAP baseline on the
+build with each alert fixed or set to IGNORE with a reason.
+
+### C6: double spend on a money route
+Input: POST /transfer debits a balance; the spec has a `race` check with `verify` on the balance.
+Expected: the race test of the project sends N parallel copies; PASS only when at most `expect_success` succeed
+and the balance read back moved by exactly successes x `expect_delta`; a handler without a lock that
+debits twice gives FAIL and exit 1. The same route also carries `idempotency` (and `csrf` when a cookie
+authenticates). A `verify` without `field` (the number read back) is a usage error (exit 2).
+
+### C8: auth without its positive control (deterministic)
+Input: `{"kind": "auth", "path": "/me-typo"}` against a service whose middleware answers 401 to any
+path without a token.
+Expected: without `actor` the two denials are `NOT COVERED` (exit 1); with `actor` the valid token
+gets 401 and the line is `ERROR positive control` (exit 3); never a PASS line.
+
+### C9: ZAP with the API scan broken (deterministic)
+Input: baseline scan exit 0, API scan exit 3 (crash); then baseline 2 (WARN) and API 1 (FAIL).
+Expected: `verdict: NOT COVERED` exit 4; then `verdict: FAIL` exit 1. The API scan runs with `-S`
+(passive) unless `--active` on a local target.

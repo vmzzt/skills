@@ -1,0 +1,104 @@
+# Eval results
+
+Two evals, one record. Trigger: does the judge pick the right skill from the descriptions alone?
+Behavior: does an agent that follows the skill do what the skill says? Both use Jev (TypeSafe System
+One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
+role. Every number below is the average over the runs, never the best run.
+
+## Trigger
+
+| | |
+|---|---|
+| Date | 2026-12-09 |
+| Repository state | working tree of v1 (two lanes, no home-made scanner), 41 core skills in 7 families |
+| Judge | `jev-latest`: one System One request per case, a Choice whose options are the skill names with their descriptions, plus `none` |
+| Cases | 370 (every skill has rows that fire and rows that do not); 43 adversarial; `fast-lane` has 20 fast-lane rows and 20 slow-lane rows |
+| Runs | 3 (`tools/trigger-eval.py --runs 3`), 1110 calls |
+| Result | **1110 of 1110, 100.0 percent** on average (target: 98 percent or more); per run: 370, 370, 370 of 370 |
+| Fast lane against slow lane | **120 of 120** (20 fast rows and 20 slow rows, 3 runs) |
+| Rerun after the lane change of 2026-12-09 | `fast-lane` and `deliver-task` only (`--skills fast-lane,deliver-task --runs 3`): **144 of 144**; `fast-lane` 126/126 with the new rows F21 and N21 (a contact field on the person's own record stays fast; personal data to a new role is slow) |
+| Call errors | 0 |
+| Cost | about 6,600 input tokens per call, about 7.3 million tokens for the 3 runs: about 0.31 USD at the listed price of 0.042 USD per million input tokens; 36 s wall time with 8 parallel calls |
+
+A slow-lane row counts as a hit when the answer is `deliver-task` or a specialist skill the slow lane
+calls for that trigger (for example `data-evolution` for a data migration); it is a miss when the
+answer is `fast-lane`. The rows list the accepted names.
+
+### By skill
+
+Hits summed over the 3 runs (rows times 3).
+
+| Skill | Hits | Skill | Hits |
+|---|---|---|---|
+| `agent-defense` | 18/18 | `incident-response` | 36/36 |
+| `api-contract` | 15/15 | `infrastructure-as-code` | 21/21 |
+| `api-security-testing` | 24/24 | `observability` | 36/36 |
+| `capacity-and-cost` | 24/24 | `plan-and-execute` | 24/24 |
+| `clear-writing` | 36/36 | `quality-gate` | 21/21 |
+| `client-sim` | 12/12 | `release-install` | 15/15 |
+| `cloud-security` | 27/27 | `review` | 27/27 |
+| `containers` | 21/21 | `secure-coding` | 24/24 |
+| `data-evolution` | 15/15 | `secure-review` | 42/42 |
+| `debugging` | 24/24 | `ship` | 15/15 |
+| `decision-record` | 12/12 | `software-architecture` | 30/30 |
+| `deliver-task` | 18/18 | `spec-bdd` | 12/12 |
+| `delivery-pipeline` | 21/21 | `study` | 27/27 |
+| `dependency-upgrade` | 30/30 | `supply-chain` | 30/30 |
+| `design-first` | 30/30 | `task-intake` | 24/24 |
+| `distributed-systems` | 15/15 | `tdd` | 39/39 |
+| `fast-lane` | 120/120 | `test-strategy` | 30/30 |
+| `finish-line` | 12/12 | `threat-model` | 15/15 |
+| `frontend-craft` | 39/39 | `vulnerability-management` | 30/30 |
+| `impact-map` | 15/15 | `work-communication` | 57/57 |
+| `implement` | 27/27 |  | |
+
+### Misses
+
+None in the 3 recorded runs. Misses seen while the descriptions were tuned the same day, and the fix:
+
+| Request | Went to | Fix |
+|---|---|---|
+| "Mostra o CPF completo do cliente na tela de pedidos." | `fast-lane` | `fast-lane` and `deliver-task` descriptions name personal data (CPF, e-mail, phone) as slow lane |
+| "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id" | `fast-lane` | both descriptions name the tenant filter and say "even when called a quick fix" |
+| "Cria um endpoint GET /api/categories ... igual ao de tags, com o mesmo guard" | `threat-model`, then `deliver-task` | `fast-lane` trigger 11 now means a public route; an endpoint that copies its neighbor and guard stays fast |
+| "Aumenta o limite de itens por página ... de 20 para 50" | `api-contract` | the `api-contract` trigger is now "desenho da paginação", not any pagination change |
+| "Faz o card 123 e abre o PR." | `ship` | `ship` says a task still to code is `fast-lane` or `deliver-task` |
+
+## Behavior
+
+| | |
+|---|---|
+| Date | 2026-12-09 |
+| Scenarios | 82 (2 per core skill), 458 rubric items, one TRAP per scenario; `fast-lane` has 12 items, including the hand-off to the slow lane on a trigger |
+| Answers | the `standard` role, with the SKILL.md and its references as context, no tools |
+| Judge | `jev-latest`, one request per scenario; 39 items with a probability from 0.2 to 0.8 escalated to the `mechanical` role |
+| Result | **458 of 458 items, 100 percent**; every skill at or above the 95 percent target |
+| Cycles | 3: 97.6 percent, 99.3 percent, 100 percent (changes in `evals/BEHAVIOR-LOG.md`) |
+| Controls | a known-bad `fast-lane` answer scored 1 of 6 and 0 of 6; the good one 6 of 6 and 6 of 6 |
+
+Per skill and per family: `evals/BEHAVIOR.md`. The last cycle ran again only the skills that changed;
+the other answers are from cycle 1, judged again after the quote fix.
+
+## What this proves, and what it does not
+
+- **Routing, not quality.** A right skill name says nothing about the result. Behavior is measured
+  apart (above), and in the end by use.
+- **Same author.** The cases and the descriptions were written by the same author; 100 percent is an
+  upper bound, not a forecast. The adversarial rows push against that.
+- **One judge.** Jev picks from the catalog with typed answers; the agent that loads skills in real
+  use is another model. A request that misroutes for you is a new row: add it, fix the description
+  (600 characters at most), rerun.
+
+## Reproduce
+
+```bash
+set -a; . <file with TYPESAFE_API_KEY>; set +a           # never paste the key in a command or a log
+python3 tools/trigger-eval.py --dry-run                   # list the cases, no call
+python3 tools/trigger-eval.py --runs 3 --jobs 8 --json result.json
+python3 tools/behavior-eval.py --jobs 3                   # behavior, writes evals/BEHAVIOR.md
+python3 tools/trigger-eval.py --judge claude --jobs 3     # the former judge, to compare
+```
+
+Without the key, `--judge auto` (the default) falls back to the `mechanical` role through the `claude`
+CLI. The runs cost calls, so CI does not run them: rerun when a description, a `Trigger` row or a
+skill body changes, and replace this file.

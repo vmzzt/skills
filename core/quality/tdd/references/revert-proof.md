@@ -1,0 +1,79 @@
+# Regression proof
+
+Goal: show that the new test catches the bug. The fix is reverted, the test must go red for the
+reason of the rule, then the fix is restored and the test goes green again.
+
+## Single-part fix (fix not committed yet)
+
+```bash
+<test command> ; echo "with fix: exit $?"                         # must be 0
+git diff -- src/orders/charge.ts > /tmp/fix.patch                  # fix files only, never the test
+git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
+git apply /tmp/fix.patch && <test command> ; echo "with fix again: exit $?"   # must be 0
+```
+
+The red run must fail by an assertion whose message is the rule ("charged twice"); a test file in
+the patch proves nothing about the fix.
+
+## Fix with several parts
+
+Revert each part alone. Make one patch per part (`git diff -U0 -- <file>`, then keep only the hunk),
+reverse-apply it, run the test, re-apply it, and fill the table:
+
+```
+| reverted part | result without it | matched message |
+|---|---|---|
+| part-lock.patch | FAIL (exit 1) by assertion | yes |
+| part-mark.patch | PASS (exit 0): test does not catch this part | n/a |
+```
+
+A part that stays green when reverted is either dead code or uncovered. Add a test that catches it, or
+remove the part from the fix.
+
+## Fix already committed
+
+Use a throwaway worktree on the fix commit and revert there; never rewrite shared history:
+
+```bash
+git worktree add ../proof <fix-commit>
+cd ../proof && git revert --no-commit <fix-commit> -- <paths> && <test cmd>   # must fail
+```
+
+Remove the worktree in a separate command after checking the path.
+
+## Right reason
+
+Only an assertion failure is a red for the right reason: `AssertionError` (Python, Node `assert`,
+chai and vitest), pytest `E   assert`, `Failed: DID NOT RAISE`, jest and vitest `expect(...)` with
+`Expected` and `Received`, Go `x_test.go:N:` lines (t.Errorf, testify), xUnit `Assert.X() Failure`,
+NUnit `But was:`, JUnit `AssertionFailedError`, Rust `assertion failed`, PHPUnit `Failed asserting`.
+Anything else is `red for another reason` and exits 1: any other exception (`AttributeError`,
+`NameError`, `TypeError`, `KeyError`, `ReferenceError`, `NullPointerException`, a Go `panic`), a build
+or collection error (`SyntaxError`, `ImportError`, "Cannot find module", "error TS", `undefined:`,
+`[build failed]`, fixture not found, "no tests ran"), pytest exit 2, 4 or 5, shell exit 126 or 127, or
+no assertion line at all.
+
+`--expect` is matched against the failure message only: the assertion lines and the lines under them
+up to a blank line, with test names and file paths removed. A regex that matches only the test name
+(`negative` for `test_rejects_negative_amount`) or a path does not count. Refused before any run
+(exit 2): a generic word (`Error`, `FAIL`, `assert`, `AssertionError`, `Expected`, `failed`) or a regex
+that also matches the green run.
+
+When the bug IS a crash (the buggy code raises `KeyError` and the test expects the right value), name
+it: `--expect-exception KeyError --expect "'currency'"`. Any other exception still fails.
+
+A test that imports a name the fix creates goes red by `ImportError` or `AttributeError`: import only
+what exists before the fix. A home-made runner that catches the assertion must print its type
+(`FAIL <name>: AssertionError: <message>`), or the script sees no assertion. A fix that adds a new
+file: list it in `--file` too; it is removed for the red run and restored after.
+
+## What goes in the change description
+
+```
+How it was tested
+| reverted part | how it fails |
+|---|---|
+| lock around charge | "order was charged twice" (1 failed, 12 passed) |
+| idempotency key mark | "replay created a second payment" |
+Flaky check: 10/10 green ("$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10)
+```

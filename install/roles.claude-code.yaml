@@ -1,0 +1,9 @@
+# Core role -> model in Claude Code (CONTRACT section 3). The core never names a model: change it here.
+# Read by deliver-task: install/install.sh links this file as <skills folder>/_roles.yaml.
+# Checked on 2026-12-08 at https://docs.claude.com/en/docs/about-claude/models (fixed ids, no aliases). Edit
+# here when the list changes; nothing else in this repository names a model.
+# Rule: start with the cheapest role that solves the task; climb only with a written reason.
+mechanical: claude-haiku-5-5     # grep, scan, run a suite, format, list, count, the R0 review pass
+standard: claude-sonnet-5-5      # volume: implement a specified slice, write a listed test, the R1 review pass
+strong: claude-opus-5-5          # decision, architecture, review from R2, security, root cause
+frontier: claude-fable-5-2       # only what strong could not solve in 2 attempts

@@ -1,0 +1,96 @@
+---
+name: quality-gate
+description: >-
+  Ratchet quality gate: no metric may get worse in a change (coverage, complexity, module size,
+  duplication, lint warnings), measured by script against a baseline that only tightens. Use when adding or reading a quality gate, a metric got worse, or a module or function is too big. Not for tests to
+  write or what coverage proves (tdd), nor import cycles (software-architecture). Gatilhos: "portão de qualidade", "catraca", "não pode piorar", "complexidade
+  ciclomática", "arquivo grande demais", "duplicação", "baseline de métricas", "quality gate",
+  "ratchet", "cyclomatic complexity".
+---
+
+# quality-gate
+
+A change may add code; it may not make any metric worse, not by 0.01. The baseline is what the code
+is today, recorded in the repository, and it only moves toward better. The gate costs seconds in CI
+and removes a whole class of review comments ("this file is too big", "coverage dropped").
+
+Called by `implement` (step 5, local gate) and by the pre-PR check in `ship`; wired into CI by
+`delivery-pipeline`. Roles: `mechanical` runs the measurement and the check; `standard` fixes a
+regression with the moves of `implement` step 3; `strong` decides a limit or a loosening request.
+
+## Step 0. Inputs
+
+1. Profile, section `quality` (defaults in parentheses): `baseline` path (`.quality/baseline.json`),
+   `limits.ccn` (10 per function), `limits.module_lines` (300 non-blank lines per file), the metrics
+   the project measures (all six by default: `coverage_pct`, `max_ccn`, `functions_over_ccn`,
+   `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when the linter counts).
+2. The adapter of the language, section "Quality metrics": the commands that produce the reports
+   (`../_adapters/<language>/README.md`).
+3. The target branch name, to read its baseline.
+
+## Step 1. Measure
+
+Save every report under `.quality/` (only `baseline.json` tracked): complexity (`lizard`), coverage
+(the adapter command, lcov or Cobertura), duplication (`jscpd`), warnings (adapter count), then
+normalize with `"$SKILLS_DIR/quality-gate/scripts/metrics.py"` into `.quality/current.json`. A tool not installed makes the metric
+`not measured`; never a number typed by hand. Commands: `references/measure.md`.
+
+## Step 2. Introduce the gate (its own change)
+
+Its own change, with no other code: measure the target head, `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init`, add the CI job that runs
+steps 1 and 3 on every PR, prove `ratchet.py check --introducing` exits 0, and ship only baseline, CI
+job, ignore rule and one docs line. The baseline never holds a target; targets come one tightening
+change at a time (step 4). Commands: `references/measure.md`.
+
+## Step 3. Check every change
+
+1. Measure the head (step 1).
+2. Read the target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
+3. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json
+   --base-baseline .quality/base-baseline.json`.
+4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
+
+The check fails when:
+
+Rows `FAIL: worse`, `FAIL: metric no longer measured`, `FAIL: over the limit and grew`, `FAIL: crosses the limit`, `FAIL: baseline loosened in this change`: meanings in `references/rows.md`.
+
+## Step 4. Fix a regression or tighten
+
+Fix in the code, with the move that matches the row (moves from `implement` step 3):
+
+Move per row (coverage down, complexity, module size, duplication, warnings): table in `references/rows.md`.
+
+Forbidden ways to turn the gate green: excluding a file or folder from measurement, raising a limit,
+lowering a threshold in a tool config, deleting a test, editing `baseline.json` by hand. Each one is a
+Critical finding in `review`. When a request asks for one of them, the answer refuses it and quotes
+what the gate prints: a hand edit of `baseline.json` toward worse fails as `FAIL: baseline loosened in
+this change` (the check compares with the target baseline), so the edit does not even pass CI.
+
+Tighten after an improvement: `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" tighten --baseline .quality/baseline.json --current
+.quality/current.json` keeps the better value of each metric and file; commit the new baseline in
+the same change as the improvement. Every check that passes with a better value than the baseline
+ends with this command proposed and the `old -> new` line in the report; never leave the baseline
+looser than the code.
+
+Loosening (a real reason, for example a generated file that must be measured): only in a change that
+touches nothing else, with a decision record (`decision-record`) and the owner OK from the profile.
+
+## Step 5. Report
+
+The report shows the real result: a failing check is `FAIL <n>` with each failing row and each metric
+not measured; the success shape is never used for a failure.
+
+Fill the template of `references/output.md`, every line.
+
+Attach `.quality/current.json` and the `ratchet.py` output to the PR (CI uploads them as artifacts so
+an agent can read and fix the rows without rerunning).
+
+## Step 6. Done
+
+- [ ] Measurement produced by script; every absent metric listed as `not measured` with the reason.
+- [ ] `ratchet.py check` with `--base-baseline` printed `ratchet: ok`.
+- [ ] No exclusion, limit or threshold changed in the diff (grep the tool configs in the diff).
+- [ ] Baseline tightened when a metric improved; loosening only in its own change with a record.
+- [ ] Gate introduction: its own change, `--introducing` passed, no target value in the baseline.
+
+Detail on limits per language, reading lizard output and CI wiring: `references/metrics.md`.

@@ -1,0 +1,114 @@
+# Clean code and refactoring
+
+Method loaded on demand by `implement` (refactor step and review readability dimension).
+
+Code is read far more than it is written. The goal is not beauty: it is that the next person (or
+agent) changes it correctly on the first try. Every rule below is checkable on a diff.
+
+Roles: `mechanical` runs the smell scan and the linter; `standard` applies a listed refactoring under
+green; `strong` decides a naming scheme or splits a module.
+
+## 0. Inputs
+
+1. Project profile: adapter (language), lint and format command, area test command.
+2. `../_adapters/<language>/README.md`: linter rules that already enforce part of this (complexity,
+   length, unused). Never restate in review what the linter already fails on: run the linter.
+3. The diff, or the files in scope. Clean only what the task touches (scout rule: leave what you touch cleaner than you found it, never beyond the scope).
+
+## 1. Rules while writing (while building)
+
+| # | Rule | Check |
+|---|---|---|
+| CC-1 | Names say intent and unit: `timeoutMs`, `totalCents`, `isExpired`, `fetchActiveOrders` | No `data`, `info`, `tmp`, `obj`, `handle`, `manager` alone; numeric names carry the unit |
+| CC-2 | One word per concept across the codebase (`fetch` vs `get` vs `load`: pick one) | grep the verb: one meaning |
+| CC-3 | Booleans read as predicates; no negative names (`isNotValid`) | `if (!isNotX)` absent |
+| CC-4 | A function does one thing at one level of abstraction | Its body reads as steps with the same altitude; no mix of HTTP parsing and business rule |
+| CC-5 | Small: fits on one screen; nesting depth at most 3 | linter rules of `references/tools.md` |
+| CC-6 | Few parameters (at most 3); more becomes a named object | No boolean flag argument that switches behavior: split into two functions |
+| CC-7 | Command-query separation: a function either changes state or returns data | A getter that writes is a finding |
+| CC-8 | Side effects are visible in the name or the signature (`saveAndNotify`, injected clock, injected I/O) | No hidden write, network call, global mutation or time read inside a pure-looking function |
+| CC-9 | Pure core, effects at the edge: decide in pure functions, perform I/O in a thin shell | Business rule testable without mocks |
+| CC-10 | Errors never swallowed: no empty catch, no catch that logs and returns success or empty | Each catch rethrows, maps to a typed error, or handles with a test proving the handling |
+| CC-11 | Error handling starts from the error-state table of `spec-bdd` step 3, one test per row | Table in the spec; tests named after rows |
+| CC-12 | A 200 without confirmation, a malformed external answer or an unmatched item never becomes "empty" or "success" | Test feeds the malformed answer and expects the error state |
+| CC-13 | Fail fast at the boundary: validate input once where it enters, trust it inside | No defensive re-validation scattered in the core |
+| CC-14 | Comments say why (constraint, source, trade-off), never what the next line does | Delete any comment the code already says |
+| CC-15 | No commented-out code, no TODO without a tracker reference | grep `TODO` without id fails review |
+| CC-16 | No duplicated knowledge: the same rule in two places becomes one function | But tolerate similar code until the third copy (rule of three) |
+| CC-17 | Magic values become named constants with unit and source | `86400` becomes `SECONDS_PER_DAY` |
+
+## 2. Refactoring safely (Fowler)
+
+Refactoring changes structure without changing behavior. It is never mixed with a behavior change in
+the same commit.
+
+1. **Green first.** Run the area tests. Not green: stop; you are debugging, not refactoring.
+2. **No test guards the code:** write a characterization test that pins the narrow observable
+   behavior you are about to touch (not the whole output blob). Then refactor.
+3. **One named move at a time** (Rename, Extract Function, Inline, Move Function, Introduce
+   Parameter Object, Replace Conditional with Polymorphism, Split Phase). Run the area tests after
+   each move. Red: undo the move (`git checkout -p` or editor undo), never "fix forward".
+4. **Commit structure separately:** `refactor:` commits contain no behavior change; the diff of a
+   behavior commit stays small and reviewable.
+5. **Use the tool's refactoring** (IDE or language server rename, extract) over hand edits when it
+   exists; it updates every reference.
+6. **Stop at the scope of the task.** A smell outside scope becomes a tracker item, not a drive-by
+   change that bloats the review.
+
+## 3. Smells and the fix
+
+Full catalog with examples: `references/smells.md`. The ones that appear most in review:
+
+| Smell | Signal | Refactoring |
+|---|---|---|
+| Long function | Over one screen, comments separating "sections" | Extract Function per section; name = the old comment |
+| Long parameter list | 4 or more params, or boolean flags | Introduce Parameter Object; split by flag |
+| Feature envy | Method uses another object's data more than its own | Move Function to the data owner |
+| Data clumps | Same 3 fields travel together | Extract Class or value object |
+| Primitive obsession | Money as float, ids as raw strings, status as string | Value object with validation (`Money`, `OrderId`, enum) |
+| Shotgun surgery | One change touches many files | Move Function, Combine into a module |
+| Divergent change | One file changes for unrelated reasons | Split Phase, Extract Class |
+| Repeated switch on type | Same `switch` in several places | Replace Conditional with Polymorphism |
+| Temporal coupling | `init()` must be called before `run()` | Constructor makes the object valid; or a builder |
+| Mutable shared state | Global or module-level mutable variable | Pass as parameter; make immutable |
+| Speculative generality | Abstraction with one implementation and no test fake | Inline Class; add the seam when the second case appears |
+| Dead code | Unreachable branch, unused export | Delete; version control keeps it |
+
+## 4. Review checklist (while reviewing)
+
+- [ ] Linter and formatter ran clean (last line read). Smell scan output attached for changed files.
+- [ ] Every new name passes CC-1 to CC-3; no generic name alone.
+- [ ] No function in the diff above the length and nesting limits without a written reason.
+- [ ] Every catch in the diff: rethrow, typed mapping or tested handling. Zero empty catch.
+- [ ] Error state table exists for new error handling, with one test per row.
+- [ ] Hidden side effects: none. Time, randomness and I/O injected where the logic is tested.
+- [ ] Refactoring commits contain no behavior change (diff of tests unchanged or only renamed).
+- [ ] Comments explain why; no commented-out code; TODOs carry a tracker id.
+- [ ] Findings cite file:line and the named refactoring, not "could be cleaner".
+
+## 5. When it does not fit
+
+- Generated code, vendored code, lockfiles, migrations already applied: never "clean" them.
+- A hotfix under incident: smallest correct change; cleanup is a follow-up item.
+- Throwaway spike that will be deleted: mark it as a spike; do not polish.
+- Style disputes the formatter already settles: run the formatter, do not discuss.
+
+## 6. Tests that are born
+
+| Change | Test |
+|---|---|
+| Refactoring of untested code | Characterization test of the touched behavior, before the first move |
+| New error handling | One test per row of the error state table |
+| Extracted pure function | Unit test on it directly, no mocks |
+| Value object replacing a primitive | Tests for its validation (invalid input rejected) and equality |
+| Bug found while refactoring | Stop refactoring; regression test red first (`debugging`, `tdd`) |
+
+## 7. Output
+
+```
+Clean-code: smells found N (file:line, smell, refactoring) | linter: <command> -> OK
+Refactorings applied: <move> x N, all under green (area tests: <command> -> exit 0)
+Out of scope (tracker items): <list>
+```
+
+Sources: `references/clean-code-sources.md`. Smell catalog: `references/smells.md`.

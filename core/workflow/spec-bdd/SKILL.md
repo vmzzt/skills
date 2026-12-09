@@ -1,0 +1,101 @@
+---
+name: spec-bdd
+description: Turns the requirements matrix and impact map into a short spec with Given/When/Then scenarios, each mapped to a test name, a test layer and a finish line, plus the full error-state table, contract, env, deploy order, rollback, out of scope and decisions to confirm; cold-reviews its own draft and records the owner OK before the first commit. Gate G2. A request to review an existing spec goes to review. Gatilhos "escreve a spec", "cenários", "BDD", "critério de aceite", "Dado Quando Então", "write the spec", "acceptance criteria", "given when then".
+---
+
+# spec-bdd
+
+Requirement becomes scenario; scenario becomes test before code. The spec is short, complete and
+approved. Code written before the approved spec is rework the owner pays for.
+
+## Step 0. Inputs
+
+Profile (`human_ok`, `records.matrix`, `review.team_rubric`), the requirements matrix (deliver-task),
+the impact map (G1) and the finish line (G0). If the task creates a route, persisted data,
+integration, permission, job or webhook, call `threat-model` now; its abuse cases become scenarios too.
+
+## Step 1. Approaches (only when there is a real design choice)
+
+Propose 2 or 3 approaches, each with its cost, risk and what it locks in, and lead with your
+recommendation and why. Drop features nobody asked for (YAGNI). If a question blocks the choice, ask
+one question at a time, multiple choice when possible, with a recommended default; search the code,
+the tracker and past records before asking. Domain words: use the project glossary; a fuzzy or
+overloaded term (one word, two meanings) is resolved now and written there
+(`decision-record/references/glossary.md`). A module interface in question: sketch 2 or 3 radically
+different interfaces before choosing (`software-architecture/references/deep-modules.md`). An irreversible choice (schema, index,
+idempotency key, cross-repo contract, state machine, external dependency) goes to `decision-record`.
+
+## Step 2. Scenarios
+
+Write `spec.md` next to the matrix from `references/spec-template.md`. For each requirement row:
+
+```
+### S3: rejects expired invitation (REQ-2)
+Given an invitation created 8 days ago for role "editor"
+When the invitee opens the link
+Then the page shows "Invitation expired" and no membership is created
+Test: tests/invites/accept.spec.ts::"rejects expired invitation" (layer: integration)
+Finish line: FL1 step 4
+```
+
+Rules:
+
+- One behavior per scenario. Concrete values, not "a valid user". Vocabulary of the code.
+- Functional and non-functional (time limit, size limit, rate, accessibility, i18n) both get scenarios.
+- Every requirement has at least one scenario; every scenario names its test and the lowest layer
+  that proves it (unit, integration with a real dependency, end to end). Concurrency, indexes and
+  uniqueness are not proven with mocks.
+- Every consumer from the impact map that can break has a scenario or is listed as `not covered: reason`.
+- Abuse cases from `threat-model` are scenarios with the expected refusal.
+- A bug fix starts with the scenario that reproduces the reported symptom exactly.
+
+## Step 3. Error-state table (any error handling or stateful flow)
+
+Before any error handling exists, the table is complete and each row has a test:
+
+| State | Input | Expected | Test |
+|---|---|---|---|
+
+Mandatory rows (missing data, malformed response, transient vs definitive errors, 202 accepted, concurrency, replay, order, tabs, leaving mid-flow): `references/error-states.md`. Transient is only network failure, 408, 429 and 5xx.
+
+## Step 4. The rest of the spec
+
+Sections, all present (write "None" when empty, with one line why):
+
+1. Changes per file (from the impact map "After").
+2. Tests that are born (scenario id, test path, layer), including "no guard" rules from G1.
+3. Contract changes, field by field, and who consumes each.
+4. Env and config per environment.
+5. Migration and data: backfill idempotent (re-runnable without duplicating), deploy order.
+6. Rollout and rollback written now: revert, feature flag off, or reversible migration. Risky or
+   partial change ships behind a flag that turns on only after proof in the QA environment.
+7. Observability: each new failure path has a structured log plus a metric or alert.
+8. Out of scope, with where each item goes.
+9. Decisions to confirm: context, options, recommendation. Never "decision 3?" alone.
+
+## Step 5. Cold review sized to the task
+
+A cold review is a read by an agent or person with no context of the task: no chat, no author summary,
+only the files. It finds what the author fills in from memory.
+
+S: none. M: one `strong` reviewer with no prior context reads only matrix and spec and lists gaps,
+contradictions, untestable sentences. L: full cold review (structure, comprehension, implementation
+readiness) of matrix and spec.
+
+The reviewer receives the files, never your summary of them. Readers, personas, finding format and
+synthesis: `references/cold-review.md`. Fix the gaps; a blocking question with no answer stops
+approval.
+
+## Step 6. Owner OK
+
+Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix>`; it must exit 0. Send the owner: state
+`awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message
+(`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the decisions to confirm. With the OK, write
+`Spec approved by owner at: dd/mm hh:mm` in the matrix. No OK: register and take the next task.
+Size M and L continue in `plan-and-execute` (tasks, fronts, agent hours) before G4.
+
+## Never
+
+- Scenario without a named test, or test named "works correctly".
+- "Transient" for anything other than network, 408, 429, 5xx.
+- Change the spec after approval without a new OK; the delta goes back through this skill.

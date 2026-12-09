@@ -1,0 +1,76 @@
+# Entitlement review (CIEM) per provider
+
+Read on demand from `cloud-security` step 7. The review reads one normalized inventory per
+provider; this file says where each field comes from.
+Exports are read-only calls; run them with a read-only audit identity, never with an admin session.
+Never put a key secret, a token or a password in the inventory: key ids and dates only.
+
+## Field mapping
+
+| Field | AWS | Google Cloud | Azure and Entra ID |
+|---|---|---|---|
+| identities (human) | IAM Identity Center users and groups; IAM users | Cloud Identity or Workspace users and groups bound in IAM | Entra users and groups with role assignments |
+| identities (machine) | IAM roles, IAM users used by software | service accounts | service principals, managed identities, app registrations |
+| `last_activity` | IAM credential report (`password_last_used`, key `last_used_date`), role `RoleLastUsed` | Activity Analyzer (service account last authentication) | sign-in logs (interactive and non-interactive, service principal sign-ins) |
+| `grants[].last_used` | last accessed information per service and action (`generate-service-last-accessed-details`), IAM Access Analyzer unused access findings | IAM Recommender role recommendations (permissions not used in 90 days) | Entra permissions and access reviews; activity logs per resource provider |
+| `keys` | credential report: access key age and last use | service account keys: `valid_after_time`, key usage from Activity Analyzer | app registration secrets and certificates with expiry; storage account keys |
+| `trusted_principals` | role trust policies with a principal from another account; IAM Access Analyzer external access findings | IAM bindings with members from another organization or project; workload identity pool providers | guest users, cross-tenant access settings, multi-tenant apps with consent |
+| `mfa`, `federated` | Identity Center with MFA; IAM users with MFA device | Cloud Identity 2-step verification enforced | Conditional Access requiring MFA, federated or cloud-only |
+| `just_in_time` | elevation through a break-glass role or a temporary elevation tool | Privileged Access Manager grants | Privileged Identity Management eligible assignments |
+| `last_reviewed` | record of the access review of the owner (tracker or review tool) | same | Entra access reviews history |
+
+The exact commands per provider live in `../_adapters/cloud/<provider>.md`, row `identity`.
+
+## Window and evidence
+
+- The usage window must cover the longest business cycle of the identity (monthly close, quarterly
+  report, yearly renewal job). A permission used once a year shows as unused in 90 days: keep it
+  with a written reason or move the yearly job to its own identity.
+- Activity data has gaps (some services or data events are not tracked by the analyzer): before
+  removing a permission the analyzer cannot see, check the audit log of that service.
+- Record the export date as `as_of`; the review is valid for that date only.
+
+## Remediation order
+
+1. Identities without owner: find the owner or disable.
+2. Human keys and standing human admin: remove, move to federation and just-in-time elevation.
+3. Cross-account trust without condition: add the condition or remove the trust.
+4. Unused identities: disable, wait one cycle with an alert on denied calls, delete.
+5. Unused permissions: trim the policy from the analyzer proposal, one identity per change.
+6. Old machine keys: move to workload identity or federation; rotate with a date until then.
+
+## Proof
+
+```
+<analyzer or Prowler> on inventory-<date> with allowed accounts <list> -> <findings>
+Before: <n> identities, <u> unused grants, <k> keys older than limit
+After:  <n'> identities, <u'> unused grants, <k'> keys | denied-call alerts during the wait: <count>
+Review record: <owner, date, decisions>
+```
+
+## Full steps (moved from SKILL.md Step 10)
+
+1. **Inventory every identity, human and machine**: users, groups, roles, service accounts, managed
+   identities, CI federations, keys, and the accounts that trust them. Export from the provider and
+   normalize the fields per provider (mapping and export commands above).
+2. **Run the review** with the provider analyzer and Prowler (`references/tools.md`); defaults 90 days
+   for unused access, key age and review cadence. Handle `no-owner`, `unused-identity`, `unused-permission`, `admin-standing`, `machine-admin`,
+   `human-no-mfa`, `human-key`, `old-key`, `unused-key`, `cross-account`, `cross-any-account`,
+   `cross-unconditioned`, `review-overdue`. An export older than 7 days is exported again; every age is
+   counted from its `as_of`.
+3. **Least privilege by real use**: the provider analyzer (unused access and policy generation from
+   activity, the role recommender, sign-in and activity logs) proposes the trimmed policy; the
+   change goes through the policy scan and `infrastructure-as-code`, one identity at a time, with the
+   way back of step 1. An activity window shorter than the longest business cycle (month close,
+   yearly job) is not evidence of "unused": write the window in the PR.
+4. **Remove in two moves**: disable or detach first, wait one cycle with an alert on denied calls,
+   then delete. Never delete an identity and its trust in one change.
+5. **Keys**: a machine key older than the limit moves to federation (step 3) or rotates with an
+   owner and a date; a human key is removed; an unused key is deactivated the same day.
+6. **Cross-account trust**: every trusted account is in the allowed list of the profile, and every
+   external trust has a condition (external id, organization, source identity). Third-party access
+   has an owner, a purpose and an end date.
+7. **Periodic access review**: each owner confirms or removes the access of their identities every
+   quarter (monthly for admin and production data); the confirmation is recorded with date and
+   reviewer. An identity without an owner is disabled after one warning.
+

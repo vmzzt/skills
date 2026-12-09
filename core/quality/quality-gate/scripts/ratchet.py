@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+"""Ratchet gate: no quality metric may get worse than the recorded baseline, not even by 0.01.
+
+Input files are the JSON written by metrics.py. Direction per metric: coverage_pct is better when
+higher; every other metric (max_ccn, functions_over_ccn, max_module_lines, modules_over_lines,
+duplication_pct, warnings) is better when lower.
+
+Commands:
+  check --baseline B --current C [--base-baseline OLD] [--introducing]
+      Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
+      that stops is a regression), when a module already over a limit in B grows, or when a module
+      under the limit (or new) goes over it. --base-baseline: the baseline file of the target branch;
+      fails when B loosened any metric against it. --introducing: the change that adds the gate;
+      fails unless B equals the measurement C (the baseline is what the code is today, never a target).
+  init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
+  tighten --baseline B --current C
+      Rewrite B keeping, per metric and per module, the better of B and C. Never loosens.
+
+Exit 0 when the gate holds (or the file was written), 1 on any regression, 2 on usage error.
+"""
+import argparse
+import json
+import os
+import sys
+
+HIGHER_IS_BETTER = {"coverage_pct"}
+
+
+def die(msg):
+    print(f"ratchet.py: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+def load(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+    except OSError as e:
+        die(f"cannot read {path}: {e.strerror}")
+    except ValueError as e:
+        die(f"{path}: not JSON ({e})")
+    if not isinstance(data, dict) or not isinstance(data.get("metrics"), dict):
+        die(f"{path}: no 'metrics' object (write it with metrics.py)")
+    data.setdefault("modules", {})
+    data.setdefault("limits", {})
+    return data
+
+
+def worse(name, base, cur):
+    return cur < base if name in HIGHER_IS_BETTER else cur > base
+
+
+def better(name, a, b):
+    return max(a, b) if name in HIGHER_IS_BETTER else min(a, b)
+
+
+def compare(base, cur):
+    rows, fails = [], 0
+    for name in sorted(base["metrics"]):
+        b = base["metrics"][name]
+        if name not in cur["metrics"]:
+            rows.append((name, b, "absent", "FAIL: metric no longer measured"))
+            fails += 1
+            continue
+        c = cur["metrics"][name]
+        bad = worse(name, b, c)
+        fails += bad
+        rows.append((name, b, c, "FAIL: worse" if bad else ("better" if c != b else "same")))
+    limits = {"lines": base["limits"].get("module_lines"), "max_ccn": base["limits"].get("ccn")}
+    for path in sorted(cur["modules"]):
+        for key, limit in limits.items():
+            c = cur["modules"][path].get(key)
+            if c is None or limit is None:
+                continue
+            b = base["modules"].get(path, {}).get(key)
+            if b is not None and b > limit:
+                if c > b:
+                    rows.append((f"{path} {key}", b, c, f"FAIL: over the limit {limit} and grew"))
+                    fails += 1
+            elif c > limit:
+                rows.append((f"{path} {key}", b if b is not None else "new", c, f"FAIL: crosses the limit {limit}"))
+                fails += 1
+    return rows, fails
+
+
+def print_rows(rows):
+    print("| metric | baseline | current | result |\n|---|---|---|---|")
+    for r in rows:
+        print("| " + " | ".join(str(x) for x in r) + " |")
+
+
+def check(a):
+    base, cur = load(a.baseline), load(a.current)
+    rows, fails = compare(base, cur)
+    if a.base_baseline:
+        old = load(a.base_baseline)
+        for name in sorted(old["metrics"]):
+            o, n = old["metrics"][name], base["metrics"].get(name)
+            if n is None or worse(name, o, n):
+                rows.append((f"baseline {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
+                fails += 1
+    if a.introducing and base["metrics"] != cur["metrics"]:
+        diff = sorted(k for k in set(base["metrics"]) | set(cur["metrics"])
+                      if base["metrics"].get(k) != cur["metrics"].get(k))
+        rows.append(("baseline at introduction", "-", ", ".join(diff),
+                     "FAIL: the first baseline must equal the measurement; targets come in later changes"))
+        fails += 1
+    print_rows(rows)
+    print(f"ratchet: {'FAIL ' + str(fails) + ' regression(s)' if fails else 'ok, no metric got worse'}")
+    return 1 if fails else 0
+
+
+def init(a):
+    if os.path.exists(a.out):
+        die(f"{a.out} exists; use `tighten` to move it, never `init` over it")
+    cur = load(a.current)
+    write(a.out, cur)
+    print(f"baseline written: {a.out} (" + " ".join(f"{k}={v}" for k, v in sorted(cur["metrics"].items())) + ")")
+    return 0
+
+
+def tighten(a):
+    base, cur = load(a.baseline), load(a.current)
+    rows, fails = compare(base, cur)
+    if fails:
+        print_rows([r for r in rows if r[3].startswith("FAIL")])
+        print("ratchet: not tightened; the current measurement is worse than the baseline")
+        return 1
+    new = {"schema": 1, "limits": base["limits"], "metrics": {}, "modules": {}}
+    for name, b in base["metrics"].items():
+        new["metrics"][name] = better(name, b, cur["metrics"][name])
+    for path, vals in cur["modules"].items():
+        old = base["modules"].get(path)
+        new["modules"][path] = {k: (min(v, old[k]) if old and k in old else v) for k, v in vals.items()}
+    changed = [f"{k}: {base['metrics'][k]} -> {v}" for k, v in sorted(new["metrics"].items()) if v != base["metrics"][k]]
+    write(a.baseline, new)
+    print("tightened: " + ("; ".join(changed) if changed else "no metric moved (modules refreshed)"))
+    return 0
+
+
+def write(path, data):
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2, sort_keys=True)
+        f.write("\n")
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd")
+    c = sub.add_parser("check")
+    c.add_argument("--baseline", required=True)
+    c.add_argument("--current", required=True)
+    c.add_argument("--base-baseline")
+    c.add_argument("--introducing", action="store_true")
+    i = sub.add_parser("init")
+    i.add_argument("--current", required=True)
+    i.add_argument("--out", required=True)
+    t = sub.add_parser("tighten")
+    t.add_argument("--baseline", required=True)
+    t.add_argument("--current", required=True)
+    a = ap.parse_args()
+    if not a.cmd:
+        die("a command is required: check, init or tighten (see --help)")
+    return {"check": check, "init": init, "tighten": tighten}[a.cmd](a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,0 +1,50 @@
+# import-linter contracts for the core module rules (software-architecture module rule MR-2 to MR-6).
+# Paste into pyproject.toml and replace `shop` with the root package.
+# Layout: shop/modules/<name>/api, shop/modules/<name>/impl, shop/kernel, shop/main (composition root).
+# Gate:
+#   lint-imports --no-cache
+#   python3 "$SKILLS_DIR/_adapters/python/check_module_rules.py" --pyproject pyproject.toml --package-dir src/shop --root-modules main
+# MR-1 (cycles between modules) follows from MR-2 to MR-6: api imports only kernel, impl imports apis and
+# kernel, kernel imports kernel, nobody imports main. There is no path back, so no module cycle.
+
+[tool.importlinter]
+root_package = "shop"
+# EX-3: an ignore_imports entry that matches nothing fails the run. The list only shrinks.
+unmatched_ignore_imports_alerting = "error"
+
+[[tool.importlinter.contracts]]
+id = "MR-2"
+name = "MR-2 api modules do not import each other"
+type = "independence"
+modules = ["shop.modules.*.api"]
+
+[[tool.importlinter.contracts]]
+id = "MR-3"
+name = "MR-3 impl modules do not import each other (go through the api)"
+type = "independence"
+modules = ["shop.modules.*.impl"]
+# Exceptions: one per line, trailing comment required (EX-1), date checked (EX-2).
+ignore_imports = [
+    # "shop.modules.orders.impl.billing -> shop.modules.payments.impl.client",  # reason: payments port not extracted yet; until: 2027-03-31
+]
+
+[[tool.importlinter.contracts]]
+id = "MR-4"
+name = "MR-4 api never imports an implementation or the root"
+type = "forbidden"
+source_modules = ["shop.modules.*.api"]
+forbidden_modules = ["shop.modules.*.impl", "shop.main"]
+
+[[tool.importlinter.contracts]]
+id = "MR-5"
+name = "MR-5 kernel imports only kernel"
+type = "forbidden"
+source_modules = ["shop.kernel"]
+forbidden_modules = ["shop.modules", "shop.main"]
+
+[[tool.importlinter.contracts]]
+id = "MR-6"
+name = "MR-6 nothing imports the composition root"
+type = "forbidden"
+source_modules = ["shop.modules", "shop.kernel"]
+forbidden_modules = ["shop.main"]

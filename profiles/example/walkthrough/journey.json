@@ -1,0 +1,21 @@
+{
+  "name": "partner creates an order once, even when it retries",
+  "role": "partner integration (API client)",
+  "steps": [
+    {"do": "http", "method": "POST", "url": "${ENV:DEMO_API_URL}/orders",
+     "headers": {"Authorization": "Bearer ${ENV:DEMO_TOKEN}", "Idempotency-Key": "${ENV:DEMO_IDEM_KEY}"},
+     "json": {"sku": "sku-1", "qty": 2}, "status": 201, "body_contains": "ord_0001", "stop_on_fail": true},
+    {"do": "http", "method": "POST", "url": "${ENV:DEMO_API_URL}/orders",
+     "headers": {"Authorization": "Bearer ${ENV:DEMO_TOKEN}", "Idempotency-Key": "${ENV:DEMO_IDEM_KEY}"},
+     "json": {"sku": "sku-1", "qty": 2}, "status": 200, "body_contains": "ord_0001"},
+    {"do": "http", "method": "POST", "url": "${ENV:DEMO_API_URL}/orders",
+     "headers": {"Authorization": "Bearer ${ENV:DEMO_TOKEN}", "Idempotency-Key": "${ENV:DEMO_IDEM_KEY}"},
+     "json": {"sku": "sku-1", "qty": 5}, "status": 422, "body_contains": "idempotency_key_reused"},
+    {"do": "http", "method": "POST", "url": "${ENV:DEMO_API_URL}/orders",
+     "headers": {"Authorization": "Bearer ${ENV:DEMO_TOKEN}"},
+     "json": {"sku": "sku-1", "qty": 2}, "status": 400, "body_contains": "idempotency_key_missing"},
+    {"do": "http", "method": "GET", "url": "${ENV:DEMO_API_URL}/orders/count",
+     "headers": {"Authorization": "Bearer ${ENV:DEMO_TOKEN}"},
+     "status": 200, "body_contains": "\"count\": 1"}
+  ]
+}

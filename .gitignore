@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+node_modules/
+CATALOG.md
+.agent/
+.env
+.env.*
+!.env.example

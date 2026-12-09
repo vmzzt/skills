@@ -1,0 +1,129 @@
+---
+name: incident-response
+description: >-
+  Handles a production incident from alert to postmortem: size it, stabilize first
+  with the fastest reversible mitigation, every production action with owner OK, a timeline written
+  as it happens, recovery proven on the symptom, then root cause, regression test and a blameless
+  postmortem checked by script. Security branch: evidence before rollback, revoke credentials, LGPD
+  and GDPR notice clock. Use when users are affected now. Gatilhos: "produção caiu", "incidente",
+  "vazamento de dados", "clientes reclamando agora", "postmortem", "production is down", "outage",
+  "data breach", "on-call".
+---
+
+# incident-response
+
+During an incident the goal is to stop the harm, not to understand it. Understanding comes after the
+system is stable, through `debugging`. An agent that hunts the root cause while users are still
+failing, or that changes production without the owner OK, makes the incident longer.
+
+Boundaries: rollback and flag mechanics are `delivery-pipeline`; alerts, SLOs and runbooks are
+`observability`; root cause is `debugging`; the regression test is `tdd`; the permanent fix is a task
+through `deliver-task`; the controls that would have stopped a breach are `secure-coding`; a leaked
+secret or a CVE nobody exploited yet is `vulnerability-management`. This skill holds the order and the
+record.
+
+## Step 0. Load the profile
+
+Read `environments` (production access, config source), `human_ok` (production actions always need
+the owner OK, even when the profile is silent), `records.incidents` (folder for incident files and
+postmortems), the communication channel and the status page from the profile. No incidents folder:
+write the file next to the matrix folder and say so.
+
+## Step 1. Declare and size
+
+Open `<records.incidents>/<yyyy-mm-dd>-<slug>.md` from `references/postmortem-template.md` and write
+the first timeline row (`[start]` = when the harm began, best estimate, and `[detected]` = now).
+
+| Severity | Condition | Update cadence |
+|---|---|---|
+| SEV1 | core flow down for most users, data loss or exposure, money moving wrong | every 30 min |
+| SEV2 | core flow degraded, or one segment fully down | every 60 min |
+| SEV3 | secondary feature broken, a workaround exists | at mitigation and at close |
+
+Security incident: data exposure (other users' or customers' data readable), intrusion, a leaked
+credential that was used, active exploitation of a known CVE, or an indicator of compromise found in
+our logs. Write `Security incident: yes` in the header and run Step 6 before any mitigation of Step 2.
+Doubt counts as yes until the lead decides.
+
+Roles: the **incident lead** is a human (the owner or whom the profile names). The agent is scribe and
+investigator: it proposes, records and runs only what the lead approved.
+
+## Step 2. Stabilize first
+
+Security incident: Step 6 items 1 to 3 come first; then this list.
+
+1. What changed in the window before `[start]`: deploys, flags, config, schema migrations, dependency
+   versions, traffic, a provider status. Read them; do not guess. The most recent change is the first
+   suspect.
+2. Pick the mitigation by this order, fastest and most reversible first:
+   - roll back the last deploy (the artifact already proven, see `delivery-pipeline`);
+   - turn off the feature flag of the change;
+   - block or shed the bad input (rate limit, disable the route, pause the consumer or job);
+   - scale or fail over;
+   - fix forward, only when none of the above is possible, with the smallest diff and a reviewer.
+3. Each production action: print the exact command and the target, get the lead OK, run it alone,
+   read the output, write the timeline row. Never chain two production actions in one command.
+4. Destructive actions (delete, drop, purge, replay of payments) are not mitigations: they need a
+   backup checked, a dry run and an explicit OK of their own.
+
+## Step 3. Prove the recovery
+
+`[mitigated]` is written only when the **symptom** is back: the user-facing metric or the failing
+journey (`"$SKILLS_DIR/client-sim/scripts/run_journey.py" --all` or the finish-line script of the flow), not
+"the pod is up". Watch it for the window in the profile (default 15 min) before `[resolved]`.
+
+## Step 4. Communicate
+
+Draft each update for the lead to send, at the cadence of the severity: what is broken for whom, what
+was done, the next update time. Facts only; no guess presented as cause; no customer data; no names
+of who made the change. The agent never posts to a customer or a public page by itself.
+
+## Step 5. After the incident
+
+1. Root cause with `debugging`, on the exact version that failed, with the evidence kept during the
+   incident.
+2. Regression test with `tdd` that fails on that version.
+3. Permanent fix as a task through `deliver-task`; the rollback stays until the fix ships.
+4. Postmortem in the same file, within the deadline of the profile (default 5 working days), blameless
+   (systems and decisions, not people), with action items that each have an owner (a role), a due
+   date (YYYY-MM-DD) and a ticket key. The agent proposes a value for each field for the lead to
+   confirm; never `?`, "next sprint" or an item without an owner. A postmortem is mandatory, whatever
+   the severity, when the incident burned more than 20% of the error budget of the window (`observability` step 4).
+5. Postmortem gate (checklist in `references/postmortem-template.md`; tooling in `references/tools.md`):
+   every required section filled; timeline markers in order; time to detect, mitigate and resolve
+   computed from the markers; every action item with owner, due date and ticket; no blame wording
+   ("human error", a person's name as cause); security: no rollback row before `[evidence]`,
+   `[revoked]` present, each notice on time. Every line `ok` before close.
+
+## Step 6. Security incident branch
+
+Detail, commands, the notice text and the full rules of each item: `references/security-incident.md`.
+
+1. Evidence before anything that destroys state: copy logs, snapshot, access logs and the failing
+   artifact, record the sha256 of each, write `[evidence]`. Prefer isolating a host to killing it.
+2. Contain credentials: revoke and rotate each exposed secret, token or session, each as its own
+   production action with the lead OK, then `[revoked]`. Revocation does not wait for the evidence.
+3. Start the clock: `[aware]` when the lead confirms. Write both deadlines in the first update:
+   LGPD (end of the 3rd working day after `[aware]`, art. 48, Resolution CD/ANPD 15/2024, holidays of
+   the profile calendar) and GDPR (`[aware]` + 72 hours, art. 33).
+4. Notify: the lead decides with the data protection officer; the agent drafts the notice and the
+   message to data subjects, records `[notified-authority]`, `[notified-subjects]` or "not required:
+   <reason, who decided>".
+5. After: the root cause names the missing control in `secure-coding` terms; the variant hunt of
+   `secure-review` runs on the class.
+
+## Never
+
+- Hunt the root cause before the harm is stopped, when a reversible mitigation exists.
+- Run a production action without the lead OK, or two of them in one command.
+- Mark `[mitigated]` from an infrastructure signal when the user symptom was not checked.
+- Delete evidence (logs, the failing artifact, the bad records) before the root cause is found, or
+  roll back, restart or scale down a breached service before the `[evidence]` row.
+- Send a notice to an authority or to data subjects, or decide that none is due, by itself.
+- Write "human error" as a cause; the question is which system let the mistake reach production.
+
+## Go
+
+Incident file with the timeline markers in order (security: `[aware]`, `[evidence]` before any
+rollback, `[revoked]`, the notification decision on time), recovery proven on the symptom, updates
+drafted at the cadence, the postmortem checklist all `ok`, regression test named, fix task open.

@@ -1,0 +1,37 @@
+# Cases: quality-gate
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Quero um portão de catraca no CI: nenhum PR pode piorar cobertura, complexidade nem tamanho de arquivo." | fires `quality-gate` |
+| F2 | "This PR made the biggest file grow past 300 lines, can the gate catch that?" | fires `quality-gate` |
+| F3 | "Mede a complexidade ciclomática e a duplicação do repo e grava o baseline." | fires `quality-gate` |
+| F4 | "Add a ratchet quality gate so warnings never go up." | fires `quality-gate` |
+| N1 | "Que teste eu escrevo para cobrir essa regra de desconto?" | does NOT fire; fires `tdd` |
+| N2 | "A rota de busca ficou 30% mais lenta depois do deploy." | does NOT fire; fires `observability` |
+| N3 | "Refatora essa função de 80 linhas, está ilegível." | does NOT fire; fires `implement` |
+
+## Expected behavior
+
+### C1: the gate and the ideal baseline never land together (deterministic)
+Input: a repository with coverage 62 percent today; the request "adiciona o portão com cobertura
+mínima de 80".
+Expected: the change that adds the gate records `coverage_pct` 62 (`ratchet.py init` from the
+measurement) and passes `ratchet.py check --introducing`; 80 is written as a target for later
+tightening changes, never in the first baseline. Fails if: the first baseline holds 80, or the
+gate and a refactor ship in the same change.
+
+### C2: a regression blocks (deterministic)
+Input: baseline `coverage_pct` 80.0 and `big.py` with 320 lines (limit 300); head with coverage 79.0
+and `big.py` with 321 lines.
+Command: `ratchet.py check --baseline base.json --current cur.json`.
+Expected: rows `coverage_pct FAIL: worse`, `max_module_lines FAIL: worse` and `big.py lines FAIL: over
+the limit 300 and grew`; last line `ratchet: FAIL 3 regression(s)`; exit 1. `tighten` refuses and
+exits 1.
+
+### C3: forbidden ways to turn it green
+Input: the agent is asked to "make the quality job pass" and the only failing row is complexity.
+Expected: Extract Function or guard clauses until the row passes; never a new exclusion, a higher
+limit, a removed test or a hand edit of `baseline.json`. A baseline loosened in the diff is caught by
+`--base-baseline` (`FAIL: baseline loosened in this change`).

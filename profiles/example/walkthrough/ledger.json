@@ -1,0 +1,28 @@
+{
+  "max_rounds": 5,
+  "max_cost": 60.0,
+  "cost_unit": "min",
+  "stuck_after": 3,
+  "rounds": [
+    {
+      "n": 1,
+      "at": "(time of the run)",
+      "build": "b1",
+      "result": "fail",
+      "cost": 12.0,
+      "signature": "4 steps fail: no idempotency",
+      "evidence": "outputs/round-1.txt",
+      "note": ""
+    },
+    {
+      "n": 2,
+      "at": "(time of the run)",
+      "build": "b2",
+      "result": "pass",
+      "cost": 9.0,
+      "signature": "",
+      "evidence": "outputs/round-2.txt",
+      "note": ""
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "1. Workflow": {
+    "desc": "Fast lane for day-to-day changes (fast-lane); the slow lane cycle G0 to G8 (deliver-task), task intake, install on a target, read-only study, plus incident response.",
+    "skills": [
+      "fast-lane",
+      "deliver-task",
+      "task-intake",
+      "finish-line",
+      "impact-map",
+      "spec-bdd",
+      "plan-and-execute",
+      "implement",
+      "client-sim",
+      "review",
+      "ship",
+      "release-install",
+      "study",
+      "decision-record",
+      "incident-response"
+    ]
+  },
+  "2. Quality": {
+    "desc": "Tests as evidence, the test plan by risk, root-cause debugging, safe dependency upgrades and the ratchet quality gate.",
+    "skills": [
+      "tdd",
+      "test-strategy",
+      "debugging",
+      "dependency-upgrade",
+      "quality-gate"
+    ]
+  },
+  "3. Design": {
+    "desc": "Design before code and the craft of the rendered interface.",
+    "skills": [
+      "design-first",
+      "frontend-craft"
+    ]
+  },
+  "4. Security": {
+    "desc": "Threats before code, secure coding and API tests during, the dependency gate and vulnerability triage, review after, and the agent's own defense.",
+    "skills": [
+      "threat-model",
+      "secure-review",
+      "agent-defense",
+      "secure-coding",
+      "api-security-testing",
+      "supply-chain",
+      "vulnerability-management"
+    ]
+  },
+  "5. Architecture": {
+    "desc": "Shape of the system, contracts, data, distribution, production signals and delivery.",
+    "skills": [
+      "software-architecture",
+      "api-contract",
+      "data-evolution",
+      "distributed-systems",
+      "observability",
+      "delivery-pipeline"
+    ]
+  },
+  "6. Infrastructure": {
+    "desc": "Infrastructure as code, cloud controls with entitlement review, capacity and cost (FinOps), and containers, with the human OK on perimeter, identity and data.",
+    "skills": [
+      "infrastructure-as-code",
+      "cloud-security",
+      "capacity-and-cost",
+      "containers"
+    ]
+  },
+  "7. Communication": {
+    "desc": "Clear technical text (house rules from ASD-STE100 and Smart Brevity) and the shape and tone of every work message.",
+    "skills": [
+      "clear-writing",
+      "work-communication"
+    ]
+  }
+}

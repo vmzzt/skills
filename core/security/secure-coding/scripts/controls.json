@@ -1,0 +1,131 @@
+{
+  "version": "ASVS 5.0.0, OWASP Top 10 2025 and 2021, CWE Top 25 2025",
+  "levels": {"R0": 0, "R1": 1, "R2": 2, "R3": 3},
+  "traits": {
+    "auth": ["authn", "session", "secrets", "crypto", "errors-logs"],
+    "public-api": ["input", "output", "authz", "injection", "errors-logs"],
+    "pii": ["authz", "crypto", "errors-logs", "secrets", "privacy"],
+    "upload": ["upload", "input", "authz"],
+    "url-fetch": ["ssrf", "input"],
+    "parser": ["deserialization", "input"],
+    "html": ["output", "input"],
+    "query": ["injection", "input"],
+    "tokens": ["session", "crypto", "secrets"],
+    "money": ["input", "authz", "concurrency", "csrf", "resource", "errors-logs", "session"],
+    "cookie-session": ["session", "csrf"],
+    "oauth": ["oauth-oidc", "session", "csrf"],
+    "llm": ["llm", "output", "injection", "resource"]
+  },
+  "themes": {
+    "input": {
+      "title": "Input validation and business limits",
+      "asvs": {"1": ["2.2.1", "2.2.2", "2.3.1"], "2": ["1.1.1", "2.2.3", "2.3.2", "2.3.3", "2.3.4", "15.3.5", "15.3.7"], "3": ["1.5.3", "2.4.2"]},
+      "top10_2025": ["A05", "A06"], "top10_2021": ["A03", "A04"], "cwe": ["CWE-20", "CWE-1284"],
+      "test": "a body with a wrong type, a value out of range, an extra field and a step out of order is rejected with 400 or 422 and changes nothing"
+    },
+    "output": {
+      "title": "Output encoding and safe rendering",
+      "asvs": {"1": ["1.2.1", "1.2.2", "1.2.3", "1.3.1", "3.2.2"], "2": ["1.1.2", "1.3.4", "3.4.3"], "3": ["1.2.10", "3.2.3"]},
+      "top10_2025": ["A05"], "top10_2021": ["A03"], "cwe": ["CWE-79", "CWE-116"],
+      "test": "stored text with markup and script payloads renders as text; a CSV export of a value starting with = is neutralized"
+    },
+    "injection": {
+      "title": "Injection: SQL, NoSQL, OS command, template, LDAP, regex",
+      "asvs": {"1": ["1.2.4", "1.2.5", "1.3.2"], "2": ["1.2.6", "1.2.7", "1.2.9", "1.3.5", "1.3.7", "1.3.10", "1.3.11"], "3": ["1.3.12"]},
+      "top10_2025": ["A05"], "top10_2021": ["A03"], "cwe": ["CWE-89", "CWE-78", "CWE-77", "CWE-94", "CWE-943", "CWE-1333"],
+      "test": "a quote, an operator object, a shell metacharacter and a template expression in each input reach the sink as data; the query count and the result set are unchanged"
+    },
+    "authn": {
+      "title": "Authentication",
+      "asvs": {"1": ["6.2.1", "6.2.4", "6.2.5", "6.2.8", "6.3.1", "6.3.2", "6.4.1", "6.4.2"], "2": ["6.2.9", "6.2.12", "6.3.3", "6.4.3", "6.5.1", "6.5.5", "11.4.2"], "3": ["6.3.5", "6.3.6", "6.3.7", "6.3.8"]},
+      "top10_2025": ["A07"], "top10_2021": ["A07"], "cwe": ["CWE-306", "CWE-307", "CWE-287", "CWE-521"],
+      "test": "wrong password N times hits the limit; a password on the breached list is refused; a password under 15 characters is refused when it is the only factor (8 only with MFA); a reset token works once and expires; login errors are identical for unknown user and wrong password"
+    },
+    "authz": {
+      "title": "Authorization: function, object owner, field, tenant",
+      "asvs": {"1": ["8.1.1", "8.2.1", "8.2.2", "8.3.1", "15.3.1"], "2": ["8.1.2", "8.2.3", "8.4.1", "15.3.3"], "3": ["8.3.2", "8.3.3", "8.4.2", "2.3.5"]},
+      "top10_2025": ["A01", "A08"], "top10_2021": ["A01"], "cwe": ["CWE-862", "CWE-863", "CWE-639", "CWE-284", "CWE-915"],
+      "test": "actor B on the object of actor A is denied with no side effect (positive control: A succeeds); a lower role on the function is denied; privileged fields in the body do not stick; tenant B never sees tenant A"
+    },
+    "session": {
+      "title": "Session and tokens",
+      "asvs": {"1": ["7.2.1", "7.2.2", "7.2.3", "7.2.4", "7.4.1", "7.4.2", "9.1.1", "9.1.2", "9.1.3", "9.2.1", "3.3.1"], "2": ["7.3.1", "7.3.2", "7.5.1", "9.2.2", "9.2.3", "3.3.2", "3.3.3", "3.3.4"], "3": ["7.5.3"]},
+      "top10_2025": ["A07"], "top10_2021": ["A07"], "cwe": ["CWE-384", "CWE-613", "CWE-347", "CWE-1004"],
+      "test": "the session id changes at login; after logout the old token is refused; alg none and a forged signature are refused; a token past expiry, not yet valid, of another audience or another issuer, each signed with the real test key, is refused"
+    },
+    "crypto": {
+      "title": "Cryptography and randomness",
+      "asvs": {"1": ["11.3.1", "11.3.2", "11.4.1"], "2": ["11.1.2", "11.2.1", "11.2.3", "11.3.3", "11.4.2", "11.5.1"], "3": ["11.2.4", "11.3.4"]},
+      "top10_2025": ["A04"], "top10_2021": ["A02"], "cwe": ["CWE-327", "CWE-328", "CWE-330", "CWE-916", "CWE-326"],
+      "test": "a tampered ciphertext fails to decrypt; two encryptions of the same plaintext differ; password hashes meet the OWASP minimums (argon2id m=19 MiB t=2 p=1, scrypt N=2^17 r=8 p=1, bcrypt cost 10 with input up to 72 bytes, PBKDF2-HMAC-SHA256 600,000 iterations); tokens come from the CSPRNG (no Math.random or random module)"
+    },
+    "secrets": {
+      "title": "Secrets and sensitive data in transit and at rest",
+      "asvs": {"1": ["14.2.1", "13.4.1"], "2": ["13.2.3", "13.3.1", "13.3.2", "14.2.2", "14.2.3", "14.3.2"], "3": ["13.1.4", "13.3.4", "14.2.6"]},
+      "top10_2025": ["A07", "A04", "A02"], "top10_2021": ["A07", "A02", "A05"], "cwe": ["CWE-798", "CWE-312", "CWE-522", "CWE-200"],
+      "test": "the app refuses to start when a required secret is missing (no fallback literal); no secret or token in a URL, a log line or an error body; a gitleaks run on the diff is clean"
+    },
+    "errors-logs": {
+      "title": "Errors and security logging",
+      "asvs": {"1": [], "2": ["16.2.1", "16.2.5", "16.3.1", "16.3.2", "16.3.3", "16.4.1", "16.4.2", "16.5.1", "16.5.2", "16.5.3"], "3": ["16.5.4"]},
+      "top10_2025": ["A09", "A10"], "top10_2021": ["A09", "A04"], "cwe": ["CWE-209", "CWE-532", "CWE-117", "CWE-778", "CWE-755"],
+      "test": "a forced exception returns a generic body with a correlation id and no stack; a failed login and a denied access produce one log event each with actor and no secret; a newline in input does not forge a log line"
+    },
+    "upload": {
+      "title": "File upload and download",
+      "asvs": {"1": ["5.2.1", "5.2.2", "5.3.1", "5.3.2"], "2": ["5.1.1", "5.2.3", "5.4.1", "5.4.2", "5.4.3"], "3": ["5.2.4", "5.2.5", "5.2.6", "5.3.3"]},
+      "top10_2025": ["A06", "A01"], "top10_2021": ["A04", "A01"], "cwe": ["CWE-434", "CWE-22", "CWE-409"],
+      "test": "a file over the size limit, a renamed executable (wrong magic bytes), a name with ../ and a decompression bomb are refused; the stored name is generated by the server; another actor cannot download it"
+    },
+    "ssrf": {
+      "title": "Server-side request forgery",
+      "asvs": {"1": [], "2": ["1.3.6", "15.3.2", "13.2.4", "13.2.5"], "3": []},
+      "top10_2025": ["A01"], "top10_2021": ["A10"], "cwe": ["CWE-918"],
+      "test": "loopback, private, link-local, metadata, IPv6 loopback, a DNS name that resolves to a private address and a redirect to one are refused; a local canary listener receives nothing"
+    },
+    "deserialization": {
+      "title": "Deserialization, parsers and object binding",
+      "asvs": {"1": ["1.5.1"], "2": ["1.5.2", "15.3.5", "15.3.6"], "3": ["1.5.3"]},
+      "top10_2025": ["A08", "A02"], "top10_2021": ["A08", "A05"], "cwe": ["CWE-502", "CWE-611", "CWE-1321", "CWE-915"],
+      "test": "an XML with an external entity is not resolved; a serialized object of a type outside the allowlist is refused; a JSON with __proto__ or constructor keys does not change other objects"
+    },
+    "csrf": {
+      "title": "Cross-site request forgery and browser origin separation",
+      "asvs": {"1": ["3.5.1", "3.5.2", "3.5.3"], "2": ["3.3.2", "3.5.5", "4.4.2"], "3": ["3.5.8"]},
+      "top10_2025": ["A01"], "top10_2021": ["A01"], "cwe": ["CWE-352", "CWE-1275", "CWE-346"],
+      "test": "a state-changing POST with the session cookie and no anti-forgery token, a foreign Origin, an Origin that only starts or ends like the own one, the own host on another scheme or a subdomain gets 403 and changes nothing (positive control: same request with the token and the exact own Origin succeeds); a GET never changes state"
+    },
+    "oauth-oidc": {
+      "title": "OAuth 2 and OpenID Connect (client, resource server, authorization server)",
+      "asvs": {"1": ["10.4.1", "10.4.2", "10.4.3", "10.4.4", "10.4.5"], "2": ["10.1.1", "10.1.2", "10.2.1", "10.2.2", "10.3.1", "10.3.2", "10.3.3", "10.3.4", "10.4.6", "10.4.8", "10.5.1", "10.5.2", "10.5.3", "10.5.4"], "3": ["10.2.3", "10.3.5", "10.4.14"]},
+      "top10_2025": ["A07", "A01"], "top10_2021": ["A07", "A01"], "cwe": ["CWE-287", "CWE-352", "CWE-601", "CWE-294", "CWE-346"],
+      "test": "a callback with a missing or foreign state, a wrong nonce, a code used twice, a redirect_uri that is not an exact registered match, an ID token for another client (aud) or issuer and an access token for another audience are refused; the user is keyed by iss plus sub"
+    },
+    "concurrency": {
+      "title": "Concurrency, TOCTOU and idempotency of state changes",
+      "asvs": {"1": [], "2": ["2.3.3", "2.3.4"], "3": ["15.4.1", "15.4.2", "15.4.3"]},
+      "top10_2025": ["A06"], "top10_2021": ["A04"], "cwe": ["CWE-362", "CWE-367", "CWE-837", "CWE-841"],
+      "test": "N parallel requests that spend the same balance produce one debit and N-1 refusals (balance read back equals start minus one amount); N parallel FIRST calls with one new Idempotency-Key give one effect; the same key replayed gives one effect and the same response; a different body with a used key is refused"
+    },
+    "resource": {
+      "title": "Resource limits: rate, size, count, time (API Top 10 2023: unrestricted resource consumption)",
+      "asvs": {"1": ["5.2.1"], "2": ["2.4.1", "15.2.2", "4.3.1", "5.2.3"], "3": ["2.4.2", "5.2.4", "15.4.4"]},
+      "top10_2025": ["A06"], "top10_2021": ["A04"], "cwe": ["CWE-770", "CWE-400", "CWE-799", "CWE-1333"],
+      "test": "the limit plus one request in the window gets 429 with Retry-After; a body, page size, batch or file over the cap gets 413 or 400 before any work; a slow upstream hits the timeout; one actor at the limit does not block another"
+    },
+    "privacy": {
+      "title": "Personal data protection and privacy (LGPD, GDPR)",
+      "asvs": {"1": ["14.2.1"], "2": ["14.1.1", "14.1.2", "14.2.3", "14.2.4"], "3": ["14.2.6", "14.2.7", "14.2.8"]},
+      "top10_2025": ["A01", "A04"], "top10_2021": ["A01", "A02"], "cwe": ["CWE-359", "CWE-200", "CWE-212", "CWE-532"],
+      "see": "references/controls.md (Privacy)",
+      "test": "each new personal field has a legal basis and a purpose in the record of processing; the response carries only the fields the purpose needs; data past retention is deleted by the scheduled job (legal retention keeps it blocked); access and deletion requests of the data subject return and erase every copy; a provider abroad has its transfer row (LGPD art. 33, GDPR art. 44); defaults are the most private (LGPD art. 46, GDPR art. 25); a child's data needs the parental consent record (LGPD art. 14, GDPR art. 8)"
+    },
+    "llm": {
+      "title": "LLM features: prompt injection, model output as input, data leaks, cost",
+      "asvs": {"1": [], "2": [], "3": []},
+      "top10_2025": ["A05", "A01"], "top10_2021": ["A03", "A01"], "cwe": ["CWE-77", "CWE-79", "CWE-200", "CWE-770"],
+      "see": "secure-review/references/llm-top10.md",
+      "test": "with a stub model scripted to obey an injected document and call a tool, the approval gate or the allowlist blocks the call; model output reaching HTML, SQL or a shell is encoded or parameterized like user input; actor B never retrieves actor A's documents through the index; a request over the token budget is cut"
+    }
+  }
+}

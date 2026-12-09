@@ -1,0 +1,110 @@
+---
+name: design-first
+description: >-
+  Design before code for a new or changed screen: real-page screenshot, 3 directions as HTML
+  prototypes (design tool optional), usability panel of 3 cheap evaluators, approval that freezes
+  the prototype as the source, code that matches it, fidelity measured against it. Use for a new
+  screen, redesign, or porting an approved prototype. Not for tokens, a color or image to HTML
+  (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "faz igual ao protótipo",
+  "porta o protótipo", "ficou diferente do desenho", "avalia a usabilidade", "new screen",
+  "redesign", "port the approved mockup".
+---
+
+# design-first
+
+Iterating in code costs a build, a deploy and the context of the agent that is coding something
+already decided. Iterating in a prototype costs one HTML file. Owner of gate G3 (design approved,
+screens only). Called by `deliver-task` when the change touches UI; `client-sim` and `review`
+consume its proof.
+
+## Step 0. Inputs
+
+1. Profile, section `design`: `system` (tokens and components), `tool` (empty means HTML prototype),
+   `approved_dir` (where approved prototypes live; default `design/<screen>/approved/`), who approves,
+   target viewports, themes.
+2. The design system of the project, or `frontend-craft` step 9 to create one. No design system:
+   create at least the tokens and the components this screen needs BEFORE drawing it.
+3. Accepted scenarios (`spec-bdd`) for the screen: what the user does, which states exist.
+
+Roles: `strong` creates the three directions and judges hierarchy and states; `mechanical` and
+`standard` sit on the usability panel; `standard` builds code from the approved prototype and runs
+fidelity; `strong` reviews fidelity failures.
+
+## Step 1. Start from the real page
+
+1. Screenshot the REAL current screen, full page, at each viewport width of the profile, with data
+   copied from a real record (no placeholder text, no empty list unless the state is "empty"). File
+   name `before-<state>-<width>.png`. A preview is never a crop drawn apart from the real page.
+2. Write in one sentence what changes and why (user goal, not decoration).
+3. Write the **state table**: one row per state the screen must show (default, empty, loading,
+   error, partial data, long text, permission denied, success) and one row per interactive state of
+   each control (hover, focus, active, disabled, loading, error). Columns: `state | how to reach it |
+   test id`. The test id is filled in step 6.
+
+## Step 2. Prototype in HTML (default)
+
+One self-contained HTML file per direction (`design/<screen>/<direction>.html`), project tokens as CSS
+variables, every element with the `data-testid` the code will use, every state reachable by
+`?state=<name>`, served privately (local `127.0.0.1` or a private artifact link, never public), the
+real `before-*.png` next to it. A design tool only when `design.tool` names one, with the same rules.
+Method: `references/prototype.md`.
+
+## Step 3. Three directions
+
+Produce 3 directions that differ in structure, not only in color: layout, hierarchy, density or
+interaction model. All three inside the design system. For each:
+
+Each direction states its idea, before and after (same viewport and data), trade-off, states and risk: fields in `references/directions.md`.
+
+Recommend one with the reason. Wording, spacing within the system, icon choice and microcopy are
+decided by the agent; the human picks the direction, not every pixel. Show the three before/after
+pairs to the approver from the profile (send the images where the approver reads them; a file path
+is not a delivery). The owner picks one direction.
+
+## Step 4. Usability panel (before any screen code)
+
+Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
+role table offers them, else different focus: Nielsen ten, WCAG 2.2, laws of UX) each get only the
+prototype with its sha256, the state screenshots, the scenarios and the heuristics, and return JSON
+issues with severity 0 to 4. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
+agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:
+`references/usability-panel.md`.
+
+## Step 5. Approval (the prototype becomes the source)
+
+Commit the approved file as `<screen>-v<n>.html` in `design.approved_dir` with a record (path, sha256,
+state screenshots, approver role, date, panel verdict, answers). Nothing is coded before the record;
+early code is discarded. A later change is a new prototype version with a new record, never a direct
+code change (`references/prototype.md`).
+
+## Step 6. Code from the approved prototype
+
+Reproduce the approved prototype, never reinterpret it: same structure, `data-testid`, tokens and
+copy, mapped to existing components; a literal value that exists as a token is a finding; one test
+per row of the state table (`tdd`), done when rows equal filled test ids (`references/prototype.md`).
+
+## Step 7. Prove fidelity against the approved prototype
+
+Measured, not eyeballed, per row of the state table: a spec of 6 to 15 elements with `props` whose
+expected values come from the approved prototype, run with
+`"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another sha256),
+for each viewport, both themes, reduced motion, and hover and focus of the primary controls;
+contrast, visible focus, 44x44 px touch targets and keyboard order in the same pass. A `FAIL` is fixed
+in code, or in a new prototype version. Evidence is a real screenshot of the running app. Steps, spec
+format and pitfalls: `references/fidelity.md`.
+
+## Step 8. Done (G3, and the UI part of G6 and G7)
+
+- [ ] `before-<state>-<width>.png` of the real page for every width in the profile.
+- [ ] Three directions with before/after and trade-offs; one recommended; owner picked one.
+- [ ] `panel.py` verdict `OK`, or every agreed issue of severity 3 or 4 fixed and every divergent
+      question answered by the owner.
+- [ ] Approved prototype committed in `design.approved_dir` with sha256 in the approval record.
+- [ ] Only design system components and tokens used; new tokens added to the system first.
+- [ ] State table: one test id per row; row count equals test count.
+- [ ] `fidelity.mjs --prototype` report `OK` for each viewport, theme and interactive state.
+- [ ] Contrast, focus and target size measured on the render.
+
+## Step 9. Output
+
+Fill the template of `references/output.md`, every line.

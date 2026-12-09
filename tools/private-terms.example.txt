@@ -1,0 +1,8 @@
+# Optional private terms list for tools/lint-skills.py (rule H7). Copy to
+# ~/.config/skills-repo/private-terms.txt (or point $SKILLS_PRIVATE_TERMS at it) and complete.
+# One extended regex per line, case-insensitive. The real file stays OUTSIDE git: it names the
+# companies, clients and people that must never appear in this repository.
+# Without it the lint still runs H1 to H6 (e-mail, private IP, personal path, unlisted URL host,
+# model name, em dash).
+\bacme-real-client\b
+\bjane doe\b

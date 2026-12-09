@@ -1,0 +1,40 @@
+# Install in a throwaway box
+
+Read at `supply-chain` Step 4. The box is a guard for trying a package, never the verdict.
+
+## What the container gets
+
+| Control | Setting | Why |
+|---|---|---|
+| Network | `--network none` | an install-time download or exfiltration fails |
+| User | a common uid, never the host uid; `--security-opt no-new-privileges`, `--cap-drop ALL` | the package cannot escalate |
+| Resources | `--pids-limit 256 --memory 1g --cpus 1`, host `timeout` | a fork bomb, a disk bomb or a miner stops |
+| Mounts | the downloaded artifact read-only; nothing from HOME, no docker socket, no SSH agent | nothing to steal |
+| Environment | a clean environment (PATH, HOME, LANG); no token, no cloud credential | nothing to steal |
+| Lifetime | `--rm`; a fresh container per run | nothing persists |
+
+Any outbound attempt in the install log, a write outside the install folder, or a process still
+running at the timeout rejects the package until a person reads the code.
+
+## Limits (say them in the report)
+
+- A quiet box never clears a Step 3 signal by itself. A package can detect the container or a tracer
+  and stay quiet; it can wait longer than the run, or act only when `CI` is set. A person reading the
+  code clears it.
+- With `--network none` nothing leaves, whatever a trace misses.
+- No network removes the package's own dependencies; each of them needs its own run when it is new.
+- An sdist needs a build backend offline: the default Python image ships `setuptools`; other backends
+  need a custom image built once with network and pinned by digest.
+- The container shares the host kernel. A kernel exploit is out of scope: run the sandbox on a
+  machine without production access.
+
+## Pinned images and tools in a container
+
+```bash
+docker pull node:22-bookworm-slim && docker inspect --format '{{index .RepoDigests 0}}' node:22-bookworm-slim
+docker run --rm -v "$PWD:/src:ro" ghcr.io/google/osv-scanner:v2.7.1 scan source -r /src --format json > osv.json
+docker run --rm --network none -v "$PWD:/src:ro" -v "$PWD:/out" docker.io/anchore/syft:v1.57.2 scan dir:/src -o cyclonedx-json=/out/sbom.cdx.json
+```
+
+Write the digest into the profile and pass `--image <name>@sha256:<digest>` in CI. The versions above
+were current when this skill was written (see `sources.md`); bump them through `dependency-upgrade`.

@@ -1,0 +1,13 @@
+<!-- skills-repo:lanes begin (written by install.sh --entry; edit install/lane-entry.md in the skills repository) -->
+## Lanes: every task that changes code, config or tests
+
+1. Before the first edit, choose the lane. The FIRST line of your first message is `fast lane` or
+   `slow lane: <trigger>`, and the final report opens with the same line.
+2. Then load the lane skill with the Skill tool: `fast-lane`, or `deliver-task` for the slow lane.
+3. Slow lane when any is true: a role or audience sees data it did not see before, auth or permission,
+   money, vulnerability, external API version, data migration, infra or CI, new dependency, webhook or
+   job, ambiguous rule, more than one day. Unsure: slow lane. Otherwise: fast lane.
+4. Proportional: read a reference only at the step that cites it; run each test command with a time
+   bound (`timeout 300 <cmd>`), never in watch mode.
+5. A question that changes nothing needs no lane.
+<!-- skills-repo:lanes end -->

@@ -1,0 +1,6 @@
+$ python3 core/workflow/deliver-task/scripts/check_matrix.py requirements.md --stage code
+matrix ready for stage 'code': 4 requirements, 11 discovery rows answered
+exit 0
+$ python3 core/workflow/deliver-task/scripts/check_matrix.py requirements.md --stage ship
+matrix ready for stage 'ship': 4 requirements, 11 discovery rows answered
+exit 0

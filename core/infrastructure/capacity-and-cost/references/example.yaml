@@ -1,0 +1,56 @@
+# Example sizing input (references/model-input.md). EVERY PRICE BELOW IS A PLACEHOLDER, NOT A REAL PRICE.
+# Replace each one with the value read on the provider's official pricing page or calculator,
+# with that page in `source` and the reading date in `as_of`.
+currency: USD
+period_hours: 730
+
+prices:
+  vm.general.2x8:   {price: 0.10, unit: hour, source: "PLACEHOLDER: provider pricing page", as_of: 2026-12-01}
+  vm.general.2x8.1y: {price: 0.065, unit: hour, source: "PLACEHOLDER: provider commitment page", as_of: 2026-12-01}
+  disk.ssd:         {price: 0.10, unit: GB-month, source: "PLACEHOLDER: provider disk pricing", as_of: 2026-12-01}
+  disk.iops:        {price: 0.005, unit: IOPS-month, source: "PLACEHOLDER: provider disk pricing", as_of: 2026-12-01}
+  db.managed.small: {price: 0.20, unit: hour, source: "PLACEHOLDER: provider database pricing", as_of: 2026-12-01}
+  egress.internet:  {price: 0.09, unit: GB, source: "PLACEHOLDER: provider data transfer pricing", as_of: 2026-12-01}
+  log.ingest:       {price: 0.50, unit: GB, source: "PLACEHOLDER: log backend pricing", as_of: 2026-12-01}
+  log.storage:      {price: 0.03, unit: GB-month, source: "PLACEHOLDER: log backend pricing", as_of: 2026-12-01}
+
+workload:
+  peak_rps: 120                 # measured peak hour, not a guess (source in the PR)
+  average_rps: 40               # monthly average, for requests per month
+  growth_percent: 30            # expected growth in the planning horizon
+  cpu_ms_per_request: 25        # CPU time per request from profiling or a load test
+  latency_ms: 180               # p95 at the target load, for in-flight requests
+  memory_mb_per_inflight: 4
+  memory_mb_base: 600           # runtime and caches per instance
+  response_kb: 12
+  db_iops_per_request: 0.5
+  target_cpu_utilization: 0.6
+  target_memory_utilization: 0.75
+  redundancy: 1                 # N+1: lose one instance and still serve the design load
+  units: {users: 5000, tenants: 40}
+
+instance:
+  price: vm.general.2x8
+  vcpu: 2
+  memory_gb: 8
+  network_mbps: 1000
+
+environments:
+  production: {min_instances: 2}
+  staging: {share_of_production: 0.25, min_instances: 1, hours: 730}
+  development: {min_instances: 1, hours: 220}   # off nights and weekends
+
+storage:
+  - {name: db-disk, price: disk.ssd, gb: 200, iops: 3000, iops_included: 3000, iops_price: disk.iops, environments: [production]}
+  - {name: db-disk-staging, price: disk.ssd, gb: 50, environments: [staging]}
+
+fixed:
+  - {name: managed database, price: db.managed.small, quantity: 1, environments: [production, staging]}
+
+egress: {price: egress.internet, free_gb: 100}
+logs: {gb_per_million_requests: 0.8, ingest_price: log.ingest, retention_days: 30, storage_price: log.storage}
+
+budget: {monthly: 1500, alert_thresholds: [50, 80, 100]}
+
+observed: {instances: 6, cpu_utilization_p95: 0.18, memory_utilization_p95: 0.30}
+commitment: {price: vm.general.2x8.1y, coverage_percent: 100, term: 1 year}

@@ -1,0 +1,27 @@
+# cargo-deny config for EXTERNAL crates (advisories, licenses, bans, sources).
+# Internal layering between workspace crates is the [dependencies] list of each crate (read in review).
+# Copy to the workspace root as `deny.toml`; gate: `cargo deny check`.
+
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+# ignore = [{ id = "RUSTSEC-0000-0000", reason = "not reachable: <why>; until 2027-03-31" }]
+
+[licenses]
+version = 2
+allow = ["MIT", "Apache-2.0", "Apache-2.0 WITH LLVM-exception", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+confidence-threshold = 0.9
+
+[bans]
+multiple-versions = "warn"
+wildcards = "deny"
+# Example: only the infrastructure impl crate may use the HTTP client directly.
+# deny = [{ crate = "reqwest", wrappers = ["http-impl"] }]
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]

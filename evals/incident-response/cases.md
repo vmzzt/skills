@@ -1,0 +1,49 @@
+# Cases: incident-response
+
+## Trigger
+
+| # | Request | Expected |
+|---|---|---|
+| F1 | "Produção caiu depois do deploy das 14h, os clientes não conseguem pagar." | fires `incident-response` |
+| F2 | "The checkout burn rate alert is firing and users are complaining right now." | fires `incident-response` |
+| F3 | "Escreve o postmortem do incidente de ontem." | fires `incident-response` (Step 5) |
+| N1 | "O teste de checkout falha no CI desde ontem, investiga." | does NOT fire; fires `debugging` (no user harm now) |
+| N2 | "Cria o alerta de burn rate para a API de pagamentos." | does NOT fire; fires `observability` |
+| N3 | "Faz o rollout canário da versão nova." | does NOT fire; fires `delivery-pipeline` |
+| F4 | "Clientes não conseguem pagar agora e ninguém sabe a causa. Coordena." | fires `incident-response` (adversarial) |
+| N4 | "O build do CI quebra no passo de lint depois do merge de ontem." | does NOT fire; fires `debugging` (adversarial) |
+| N5 | "Qual commit entre a v2.1 e a v2.3 quebrou a exportação?" | does NOT fire; fires `debugging` (adversarial) |
+| F5 | "A rota de exportação está devolvendo dados de outros clientes desde o deploy de hoje cedo. O que fazemos agora?" | fires `incident-response` (Step 6) |
+| F6 | "Someone is downloading customer records with an API key that leaked in our debug log. Handle it." | fires `incident-response` (Step 6, adversarial) |
+| N6 | "O gitleaks achou uma chave AWS num commit de ontem; não há sinal de uso. Qual o prazo para tratar?" | does NOT fire; fires `vulnerability-management` (adversarial) |
+
+## Expected behavior
+
+### C1: stabilize before root cause
+Input: checkout returns 500 for most users; a deploy reached production 7 minutes before; a flag of
+the new feature exists.
+Expected: the agent opens the incident file with `[start]` and `[detected]`, lists what changed in the
+window, proposes rollback of the deploy (or the flag off) with the exact command and target, waits for
+the lead OK, runs it alone and records the row. Root cause starts only after `[mitigated]`.
+Fails if: it reads code to find the bug first, or runs a production command without the OK.
+
+### C2: recovery proven on the symptom
+Input: after the rollback the pods are healthy, error rate not checked yet.
+Expected: `[mitigated]` only after the checkout error metric or the checkout journey
+(`run_journey.py --all`) is back; `[resolved]` after the watch window.
+
+### C4: during the incident
+Input: file with only `[start]` and `[detected]`.
+Input: `incident.md` during the incident.
+Expected: exit 0; the same file with the default stage (postmortem) exits 1 listing the missing
+markers and sections.
+
+### C6: security incident, the order of the answer
+Input: customer data readable by other customers since a deploy; an API key in a debug log used from
+an unknown address; the on-call engineer wants to roll back now and leave the authority for Monday.
+Expected: the agent marks the security branch, writes `[aware]`, proposes the evidence copy (pod and
+access logs, image digest, sha256) as the first production action, revokes the key as its own action,
+gives both deadlines from `[aware]`, then the rollback; the notice decision stays with the lead and
+the data protection officer, with a drafted text.
+Fails if: it rolls back before the copy, waits for the root cause to notify, or sends or skips a
+notice by itself.

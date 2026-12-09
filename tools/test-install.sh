@@ -1,0 +1,90 @@
+#!/usr/bin/env bash
+# Install tests in throwaway folders (never the real HOME):
+#  1) plain install: every core skill, _adapters and _roles.yaml linked; second run links nothing new
+#  2) the command of profiles/example/README.md (project inside --root, AGENTS.md written)
+#  3) a foreign skill named like a core skill: WARNING NAME COLLISION and exit 3
+#  4) the same folder with --prefix sk-: exit 0, sk-review has the prefix note and name sk-review
+#  5) --project rerun keeps the links; --dry-run writes nothing; --hooks links harness/guard.py
+#  6) symlinks planted in the project (.agent, .git, .git/info/exclude, AGENTS.md, dangling or not)
+#     are refused with exit 2 and nothing is written outside --root
+#  7) --entry: the lane block (at most 15 lines) lands in CLAUDE.md, a rerun replaces it (one block,
+#     house text kept), a planted CLAUDE.md symlink is refused
+#
+# Usage: tools/test-install.sh   (exit 0 when every case passes)
+case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
+[ "$#" -eq 0 ] || { echo "usage: $(basename "$0")   (no arguments; see --help)" >&2; exit 2; }
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fails=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fails=$((fails+1)); }
+n_core=$(find core -mindepth 3 -maxdepth 3 -name SKILL.md | wc -l)
+w="$(mktemp -d)"; trap 'rm -rf "$w"' EXIT
+
+out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"; rc=$?
+d="$w/h1/.claude/skills"
+links=$(find "$d" -mindepth 1 -maxdepth 1 -type l | wc -l)
+[ $rc = 0 ] && [ "$links" = $((n_core + 2)) ] && [ -L "$d/_adapters" ] && [ -L "$d/_roles.yaml" ] \
+  && ok "plain install: $n_core skills + _adapters + _roles.yaml" || bad "plain install (exit $rc, $links links): $out"
+out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"
+grep -q "0 linked, $((n_core + 2)) already linked" <<<"$out" && ok "second run is idempotent" || bad "idempotent: $out"
+
+h="$w/h2"; mkdir -p "$h"; git init -q "$h/acme-ledger"
+out="$(bash install/install.sh --root "$h" --project "$h/acme-ledger" --profile example --agents-md 2>&1)"; rc=$?
+[ $rc = 0 ] && [ -L "$h/acme-ledger/.agent/profile.md" ] && grep -q "^## Roles" "$h/acme-ledger/AGENTS.md" \
+  && grep -qx ".agent/" "$h/acme-ledger/.git/info/exclude" \
+  && ok "profiles/example/README.md command" || bad "example README command (exit $rc): $out"
+
+t="$w/h3/skills"; mkdir -p "$t/review"; printf -- '---\nname: review\ndescription: foreign\n---\n' > "$t/review/SKILL.md"
+out="$(bash install/install.sh --root "$w/h3" --target /skills 2>&1)"; rc=$?
+[ $rc = 3 ] && grep -q "WARNING: NAME COLLISION" <<<"$out" && grep -q -- "--prefix sk-" <<<"$out" \
+  && ok "collision: warning and exit 3" || bad "collision (exit $rc): $out"
+out="$(bash install/install.sh --root "$w/h3" --target /skills --prefix sk- 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "^name: sk-review$" "$t/sk-review/SKILL.md" && grep -q "Installed with the prefix" "$t/sk-review/SKILL.md" \
+  && [ -L "$t/sk-review/scripts" ] && [ "$(cat "$t/review/SKILL.md" | sed -n 2p)" = "name: review" ] \
+  && ok "--prefix sk-: generated SKILL.md, links for the rest, foreign skill untouched" || bad "prefix (exit $rc): $out"
+python3 -I tools/lint-skills.py --only none --path "$t/sk-review" 2>&1 | grep -q "not valid YAML" \
+  && bad "prefixed SKILL.md is not valid YAML" || ok "prefixed SKILL.md frontmatter parses"
+
+out="$(bash install/install.sh --root "$h" --project "$h/acme-ledger" --profile example --agents-md 2>&1)"; rc=$?
+[ $rc = 0 ] && [ -L "$h/acme-ledger/.agent/profile.md" ] && ok "--project rerun: links kept" || bad "--project rerun (exit $rc): $out"
+out="$(bash install/install.sh --dry-run --root "$w/dry" 2>&1)"; rc=$?
+[ $rc = 0 ] && [ ! -e "$w/dry" ] && grep -q "  link review -> " <<<"$out" && ok "--dry-run prints the plan and writes nothing" || bad "--dry-run (exit $rc): $out"
+out="$(bash install/install.sh --root "$w/hk" --tool claude-code --hooks 2>&1)"; rc=$?
+[ $rc = 0 ] && [ "$(readlink -f "$w/hk/.claude/hooks/guard.py")" = "$(readlink -f harness/guard.py)" ] \
+  && ok "--hooks links harness/guard.py" || bad "--hooks (exit $rc): $out"
+
+r="$w/h5/root"; o="$w/h5/outside"; mkdir -p "$r" "$o/agentdir" "$o/gitdir/info"
+mkdir -p "$r/p1"; ln -s "$o/agentdir" "$r/p1/.agent"
+mkdir -p "$r/p2"; ln -s "$o/gitdir" "$r/p2/.git"
+git init -q "$r/p3"; rm -f "$r/p3/.git/info/exclude"; ln -s "$o/exclude" "$r/p3/.git/info/exclude"
+git init -q "$r/p4"; ln -s "$o/AGENTS-written.md" "$r/p4/AGENTS.md"
+git init -q "$r/p5"; touch "$o/AGENTS-real.md"; ln -s "$o/AGENTS-real.md" "$r/p5/AGENTS.md"
+for p in p1 p2 p3 p4 p5; do
+  out="$(bash install/install.sh --root "$r" --tool claude-code --project "$r/$p" --profile example --agents-md 2>&1)"; rc=$?
+  [ $rc = 2 ] && grep -q "^refused: " <<<"$out" && ok "planted symlink in $p refused (exit 2)" || bad "planted symlink $p (exit $rc): $out"
+done
+left="$(cd "$o" && find . -mindepth 1 ! -path ./agentdir ! -path ./gitdir ! -path ./gitdir/info ! -name AGENTS-real.md | sort | tr '\n' ' ')"
+[ -z "$left" ] && [ ! -s "$o/AGENTS-real.md" ] && ok "nothing written outside --root through a symlink" || bad "written outside --root: $left"
+
+# Cycle 1 review (B3): a refused project destination is found before any skill is linked (no partial install).
+r6="$w/h6"; mkdir -p "$r6/p" "$w/h6-out"; ln -s "$w/h6-out" "$r6/p/.agent"
+out="$(bash install/install.sh --root "$r6" --tool claude-code --hooks --project "$r6/p" --profile example 2>&1)"; rc=$?
+[ $rc = 2 ] && [ ! -e "$r6/.claude/skills" ] && [ ! -e "$r6/.claude/hooks" ] \
+  && ok "refused project: nothing installed before the refusal" || bad "partial install before the refusal (exit $rc): $(ls -A "$r6" "$r6/.claude" 2>&1)"
+out="$(bash install/install.sh --root "$w/h7" --tool claude-code --project "$w/h7/missing" 2>&1)"; rc=$?
+[ $rc = 2 ] && [ ! -e "$w/h7/.claude/skills" ] && ok "--project without --profile: refused before any write" || bad "--project without --profile (exit $rc)"
+
+# Lane entry block: the agent loads a lane skill only when the project instruction file says so.
+lines=$(wc -l < install/lane-entry.md)
+[ "$lines" -le 15 ] && ok "lane block has $lines lines (at most 15)" || bad "lane block has $lines lines"
+e="$w/h8/p"; mkdir -p "$e"; printf '# House rules\n\nkeep me\n' > "$e/CLAUDE.md"
+bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" >/dev/null 2>&1
+out="$(bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" 2>&1)"; rc=$?
+[ $rc = 0 ] && [ "$(grep -c 'skills-repo:lanes begin' "$e/CLAUDE.md")" = 1 ] && grep -q "^keep me$" "$e/CLAUDE.md" \
+  && grep -q '`fast-lane`' "$e/CLAUDE.md" && ok "--entry: one block after a rerun, house text kept" || bad "--entry (exit $rc): $out"
+e9="$w/h9/p"; mkdir -p "$e9" "$w/h9-out"; ln -s "$w/h9-out/C.md" "$e9/CLAUDE.md"
+out="$(bash install/install.sh --root "$w/h9" --tool claude-code --entry "$e9" 2>&1)"; rc=$?
+[ $rc = 2 ] && [ ! -e "$w/h9-out/C.md" ] && [ ! -e "$w/h9/.claude/skills" ] && ok "--entry: planted CLAUDE.md symlink refused" || bad "--entry symlink (exit $rc): $out"
+
+[ $fails = 0 ] && echo "test-install: ok" || { echo "test-install: $fails failed"; exit 1; }

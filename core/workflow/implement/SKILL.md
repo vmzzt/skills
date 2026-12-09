@@ -1,0 +1,123 @@
+---
+name: implement
+description: >-
+  Implements an approved spec with the minimal code that turns red tests green, and owns clean code
+  and refactoring: clear names, small functions, errors never swallowed (judging a catch
+  that returns empty on failure is a code question here, not a bug hunt), refactoring only under green
+  in small named moves, local gate once. Gate G5. Use when the spec and red tests
+  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa a spec", "refatora", "código limpo",
+  "cheiro de código", "esse catch que devolve vazio está certo?", "make the tests pass",
+  "refactor".
+---
+
+# implement
+
+Minimal implementation against tests that already exist and fail. The spec says what; the red tests
+say when it is done; the finish line says whether the world agrees.
+
+## Preconditions (refuse to start without them)
+
+- Spec approved by the owner when G2 applies: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage code
+  --profile .agent/profile.md` exits 0 (add `--g2-skipped` when G2 was not selected).
+- Red tests from `tdd` (G4) exist for the scenarios of this slice, and they fail for the right reason.
+- Module rule green (`software-architecture` step 6) when the boundary moves.
+- Decision records written for every irreversible choice.
+- Bug: root cause found by `debugging` and written in one line. No fix from a theory.
+
+## Step 1. Worktree and baseline
+
+1. New worktree from the updated base (`branch.worktree_cmd` or `git worktree add`), branch named by
+   `branch.pattern`. Never work on top of someone else's working copy.
+2. Confirm the fetch succeeded (read the exit code). A stale base makes every later proof false.
+3. Baseline: run the pre-PR scope (not only the area) once per base SHA and store the failing test
+   names keyed by that SHA in `records`; every task on the same SHA reuses it. A red found there enters
+   the matrix as `pre-existing on <sha>` at minute zero, with the owner decision (separate fix task or
+   a documented exception); never "fixed" inside this PR. When the local gate covers what the team CI
+   does not (end-to-end, script tests), tell the owner once, with the list, as a CI finding.
+4. Build output per worktree (no shared build dir with another agent): a shared one lets another
+   agent's build replace your binary between build and test, and the proof becomes false.
+5. Load check (`environments.load_check`) before anything heavy; start only the services the task uses.
+6. Dependency install in a worktree: in a project with husky, `HUSKY=0` goes on the install only
+   (`HUSKY=0 npm ci`), never on a commit or a push. After any install, reinstall the hooks of the
+   project (`pre-commit install` or its setup command) and check `git config core.hooksPath` still
+   points where the project expects; moved: restore it with the project setup, then audit every commit
+   made since the install (author, AI marks, gitleaks) before any push.
+
+## Step 2. Scenario loop
+
+For each scenario of the slice, in the order of the spec:
+
+1. Run its red test. Confirm the failure message is the behavior, not an import or type error.
+2. Write the code that makes it green. Before moving on, list each new function, branch and
+   parameter with the test that exercises it; delete any with no test.
+3. Run the test of the area and the typecheck of changed files only (`gate.area_tests`,
+   `gate.typecheck_changed`). Read the last line of the runner. Never the full suite here.
+4. Refactor only under green, one move at a time, inside the scope of the task (Step 3).
+5. Mark the matrix row `in code` with the test name.
+
+New behavior found mid-way that no scenario covers: stop, add the scenario through `spec-bdd`
+(delta OK from the owner if it changes scope), then continue. Never implement it silently.
+
+## Step 3. Clean code and refactoring (method: `references/clean-code.md`)
+
+Every rule is checkable on the diff; the linter of the adapter enforces what it can (run it, do not
+restate it in review).
+
+Rules CC-1 to CC-17 (names with intent and unit, small functions, visible side effects, no swallowed catch, no fake success, comments say why, one rule in one place): table in `references/refactoring.md`, method in `references/clean-code.md`.
+
+Recurring defects (`references/recurring-defects.md`): check then act, partial failure residue,
+validation against the documented contract, UI state, ordering and pagination, platform assumptions,
+stale proof, duplicate helper, count instead of existence. Each row that applies to the diff has its
+test, named in the matrix row.
+
+Safe refactoring (green first, one named move per step, behavior and structure in separate commits, smell outside scope becomes a tracker item; smells by the linter rules of `references/tools.md`): `references/refactoring.md`.
+
+## Step 4. Triggers that add work
+
+External call with money or availability (timeout, transient-only retry, idempotency key), risky behavior (flag off by default), schema change (additive, idempotent backfill), new failure path (log plus metric), screen (the approved design), external input (data), destructive command (alone, target checked): what each requires is in `references/refactoring.md`.
+
+## Step 5. Local gate (once per code state)
+
+When every scenario of the slice is green:
+
+```
+"$SKILLS_DIR/implement/scripts/run_gate.sh" <logdir> area -- <gate.area_tests with all touched areas>
+"$SKILLS_DIR/implement/scripts/run_gate.sh" <logdir> types -- <gate.typecheck_changed>
+"$SKILLS_DIR/implement/scripts/run_gate.sh" <logdir> modules -- <gate.module_rule>
+```
+
+`run_gate.sh` saves the full log, prints `exit=N` and the last lines, and returns the real exit code.
+Read `exit=0` before going on. Never pipe a gate into `grep` or `tail` and chain a commit with `&&`
+after it: the commit then follows the exit code of the filter, not of the gate.
+
+Quality ratchet, when the profile has `quality.baseline`: `quality-gate` steps 1 and 3; the last line
+reads `ratchet: ok`.
+
+The full suite, project lint, quality server and dependency audit run once, in the pre-PR check
+(`gate.pre_pr`) during `ship`, not here. A correction round (review, client-sim, QA) collects all
+fixes first and reruns the gate once for the round.
+
+## Step 6. Commits
+
+- Conventional Commits, language and accent from `commit.language`, one subject per commit, body says why.
+- Identity from the profile; never pass an author on the command line to work around it.
+- AI marks per `commit.ai_marks` (default forbidden: no co-author trailer, no session trailer).
+- Read `git diff --name-only` before each commit: no temporary files, dumps, backups, evidence.
+- Never touch the version number (`commit.version_file_owner`) or a lockfile without a reason in the PR.
+- Refactoring a big file never goes in the same PR as a fix.
+- Push follows the profile: commit and push travel together in `ship`.
+
+## Step 7. Subagents
+
+- Implementation in volume goes to `standard`; decisions and root cause stay with `strong`.
+- Each subagent gets: the worktree path, the scenarios it owns, the red tests, the files it may touch,
+  and a done criterion that is exhaustive and checkable.
+- Parallel subagents never share a worktree, never use `git stash` (the stash is shared across all
+  worktrees of a clone), never share a build output directory.
+- Their claims are verified by the diff and by running the tests, never by their report.
+
+## Go (G5)
+
+Every scenario of the slice green, area gate `exit=0`, typecheck `exit=0`, module rule `exit=0`,
+clean code rules hold on the diff (smell scan or linter clean), each applicable recurring-defect row
+has its test, `ratchet: ok` when the profile has a baseline, matrix rows updated, midpoint estimate checked (deviation above 30%: stop and tell the owner).

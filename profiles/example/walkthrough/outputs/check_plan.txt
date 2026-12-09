@@ -1,0 +1,4 @@
+$ python3 core/workflow/plan-and-execute/scripts/check_plan.py plan.md --spec spec.md
+tasks: 4
+OK
+exit 0

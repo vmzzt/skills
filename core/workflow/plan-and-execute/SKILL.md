@@ -1,0 +1,121 @@
+---
+name: plan-and-execute
+description: >-
+  Turns an approved spec into a plan of small tasks (files, test first, command, done criterion, agent
+  hours), builds roadmaps and estimates, executes in checkpointed batches, and owns parallel agents:
+  independent domains only, one writer per file, a worktree per front, two-stage review, every claim
+  verified by the diff. Use after the spec, for an estimate or roadmap, or to split work across
+  subagents. Gatilhos: "planeja", "quebra em tarefas", "estima em horas", "roadmap", "paraleliza",
+  "abre subagentes", "worktree", "implementation plan", "dispatch subagents".
+---
+
+# plan-and-execute
+
+A plan is good when an agent with zero context could execute it without asking, and when each step
+ends in a check that a machine can run. Owner of the step between G2 (spec approved) and G4 (red
+tests). Called by `deliver-task` for size M and L, and by itself for a roadmap.
+
+## Step 0. Inputs
+
+1. Project profile: adapter (test command by area), `limits.local_subagents`, `estimates`,
+   `records.matrix`, how the owner reads status.
+2. The approved spec (`spec-bdd`), the impact map (`impact-map`) and the finish line (`finish-line`).
+   No approved spec where G2 applies: stop, that comes first.
+3. Underspecified request (goal, scope, done or constraint unclear and not answerable from the code,
+   the tracker or the repo rules): ask at most 3 must-have questions in one message, each multiple
+   choice with a recommended default. Search before asking (repo, tracker, past sessions); never ask
+   what is within reach.
+
+Roles: `strong` writes the plan and orders the tasks; `standard` executes tasks already written;
+`mechanical` runs the checks.
+
+## Step 1. Write the plan
+
+File `plan.md` next to the matrix, from `references/plan-template.md`. Header: goal in one sentence,
+approach in 2 or 3 sentences, stack, link to spec and finish line.
+
+Fields of each task (id, scenario ids, files, steps, command with expected output, done when, hours, waits on, depends on, owner) and their rules: `references/task-fields.md`.
+
+Rules:
+
+- Code in the plan when the shape matters (signature, schema, test body); prose like "add
+  validation" is not a step.
+- Every task is a vertical slice: test and code together. Never "all tests first, all code later".
+- YAGNI: a task that no scenario needs is cut and listed in "Out of scope".
+- A task bigger than 1 day of agent hours is split. Size L: one slice per day, each slice ends in a
+  review on its delta (`review`).
+- Run `"$SKILLS_DIR/plan-and-execute/scripts/check_plan.py" plan.md [--spec spec.md]`. It must exit 0: every task has files,
+  command, done criterion, hours and owner; every scenario of the spec is served by a task; no
+  calendar day words; no cycle in `Depends on`.
+
+## Step 2. Estimate with fronts, not with a queue
+
+1. Draw the fronts before the number: what is sequential by nature, what runs in parallel (at most
+   `limits.local_subagents` writers plus the conductor), where the review of task N runs while task
+   N+1 is built.
+2. The estimate is the critical path of agent hours across fronts, plus the waits on others listed
+   apart. Review, gate and fixes are inside the hours, not added later.
+3. Calibrate against estimated vs real of the last 3 deliveries (`records.deliveries`).
+4. Deliver the number with the clock time it lands, in the owner's time zone.
+
+## Step 3. Roadmap (several tasks or a version)
+
+A roadmap is an ordered list of tasks by dependency with agent hours, never "day 1, day 2"; rules for versions and for two tasks on the same files: `references/task-fields.md`.
+
+## Step 4. Execute in batches with checkpoints
+
+1. Read the whole plan critically before the first task. Gaps, contradictions or a step you do not
+   understand: raise them to the owner now, in one message, with a recommendation each.
+2. Work in an isolated workspace (Step 5, worktrees), never on the default branch.
+3. A batch is at most 3 tasks, or one slice of size L. For each task: run each command of its steps,
+   compare the output with the expected output written in the plan, and mark the task done only
+   when the "Done when" command printed the expected line; copy that line into the checkpoint.
+4. End of batch: show what changed (diff stat), the command outputs (summary lines with exit code)
+   and the matrix rows updated. Then continue, unless the owner's OK is a listed checkpoint.
+5. A task with several independent subtasks can fan out to subagents (Step 5).
+
+## Step 5. Parallel agents (method: `references/parallel-agents.md`)
+
+Method: `references/parallel-agents.md`. The rules that never bend:
+
+1. Fan out only independent domains (different files or subsystems, different causes, read-only
+   questions); never parts that may share a cause, a file, a database, a port, a build dir or a
+   lockfile, or whose contract is not written.
+2. One writer per file, per branch and per worktree, listed in `owners.txt`; after each round
+   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` passes.
+3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, area tests
+   once as baseline; removal only after merge or a typed discard.
+4. The brief carries the full task text, owned and read-only paths, an exhaustive done criterion; the
+   cheapest role; no nested subagents; at most `limits.local_subagents` writers.
+5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
+   the diff and one command, an edit outside the task sent back; integrate in dependency order with
+   one gate run and every background job stopped.
+
+## Step 6. Stop rules
+
+Stop the batch at once, write the state and ask, when:
+
+- a command output differs from the expected one and the cause is not obvious in 1 look
+  (`debugging` before any fix);
+- the plan has a gap that blocks the next step, or an instruction is ambiguous;
+- the same check fails twice after a fix;
+- a step needs an action the profile lists under `human_ok`;
+- the deviation passes `estimates.deviation_stop` (default 30%) of the task hours.
+
+Never force through a blocker, never invent the missing piece. A time box given by the owner ends
+in a closed delivery: near its end, open no new front, converge, and stop what cannot finish.
+
+## Step 7. Close
+
+1. Re-read the plan against the result: each task done with its evidence, or moved to "Out of scope"
+   with the reason.
+2. Report the pending list as a delta: what closed (one evidence line each), what entered new, what
+   stays open by severity, and the counts.
+3. Record estimated vs real hours per task at `records.deliveries`.
+
+## Never
+
+- Code before the plan passes `check_plan.py` when the size is M or L.
+- Estimate as one person in a queue, or in calendar days.
+- Mark a task done from a subagent report without reading its diff and command output.
+- Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.

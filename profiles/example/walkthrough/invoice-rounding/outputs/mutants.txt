@@ -1,0 +1,9 @@
+worst case: 0.1 min for 5 mutants (1.0 s each, 1 worker(s)); budget 30.0 min; ratio 0.0
+strategy: full: run every mutant in scope
+timeout per mutant: 6.0 s
+---
+mutant half-down: killed
+mutant floor: killed
+mutant wrong-scale: killed
+mutant no-tax: killed
+mutant zero-price-refused: killed

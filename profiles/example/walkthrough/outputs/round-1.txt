@@ -1,0 +1,7 @@
+$ python3 core/workflow/client-sim/scripts/run_journey.py journey.json --out evidence/b1 --all
+FAIL step 2 (http): status 201 != 200
+FAIL step 3 (http): status 201 != 422
+FAIL step 4 (http): status 201 != 400
+FAIL step 5 (http): body does not contain '"count": 1'
+RESULT fail 4 of 5 steps
+exit 1

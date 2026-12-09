@@ -1,0 +1,93 @@
+# Public reference hosts allowed in URLs (lint rule H4). One host per line; subdomains are included.
+# Example domains (example.com, *.example, *.test, localhost) are always allowed and are not listed.
+# Adding a host is a reviewed decision: never list a company, client or internal domain here.
+alistair.cockburn.us
+amazon.com
+apache.org
+acm.org
+asyncapi.com
+brendangregg.com
+claude.ai
+cognitect.com
+conventionalcommits.org
+dora.dev
+github.com
+google.aip.dev
+grafana.com
+ietf.org
+keepachangelog.com
+martinfowler.com
+microservices.io
+mysql.com
+openapis.org
+opentelemetry.io
+owasp.org
+planalto.gov.br
+postgresql.org
+pact.io
+reactive-streams.org
+refactoring.com
+rfc-editor.org
+semver.org
+slsa.dev
+sre.google
+w3.org
+web.dev
+code.claude.com          # official Claude Code docs (where skills and AGENTS.md are read)
+developers.openai.com    # official Codex docs (where skills and AGENTS.md are read)
+contributor-covenant.org # Code of Conduct source (CODE_OF_CONDUCT.md)
+checkov.io               # Checkov docs (infrastructure-as-code sources)
+cisecurity.org           # CIS Benchmarks public description (infrastructure sources)
+defense.gov              # NSA/CISA Kubernetes Hardening Guidance PDF (containers sources)
+docker.com               # Docker build best practices (containers sources)
+githubusercontent.com    # GitHub Actions OIDC issuer host (cloud adapters)
+google.com               # Google Cloud docs (cloud-security sources)
+hashicorp.com            # Terraform docs (infrastructure-as-code sources)
+kubernetes.io            # Kubernetes docs (containers sources)
+microsoft.com            # Azure and Entra docs (cloud-security sources)
+nist.gov                 # NIST SP 800-190 (containers sources)
+openpolicyagent.org      # OPA docs (infrastructure-as-code sources)
+opentofu.org             # OpenTofu docs (infrastructure-as-code sources)
+sigstore.dev             # cosign docs (containers sources)
+trivy.dev                # Trivy docs (containers and infrastructure-as-code sources)
+mitre.org                # CWE and CWE Top 25 (secure-coding, api-security-testing, supply-chain sources)
+zaproxy.org              # ZAP baseline and API scan docs (api-security-testing sources)
+openssf.org              # OpenSSF guides (supply-chain sources)
+google.github.io         # OSV-Scanner docs (supply-chain sources)
+osv.dev                  # OSV vulnerability database (supply-chain sources)
+cyclonedx.org            # CycloneDX SBOM specification (supply-chain sources)
+spdx.dev                 # SPDX specification (supply-chain sources)
+npmjs.org                # npm registry API (supply-chain signals)
+pypi.org                 # PyPI JSON API (supply-chain signals)
+docs.claude.com        # model list cited in install/roles.claude-code.yaml
+eur-lex.europa.eu        # GDPR, Regulation (EU) 2016/679 (secure-coding privacy sources)
+first.org                # CVSS 4.0 and EPSS (vulnerability-management sources)
+cisa.gov                 # KEV catalog and SSVC (vulnerability-management sources)
+finops.org               # FinOps Framework (capacity-and-cost sources)
+fairinstitute.org        # FAIR model (vulnerability-management sources)
+testcontainers.com       # real dependencies in integration tests (test-strategy sources)
+locust.io                # load test tool (test-strategy sources)
+principlesofchaos.org    # chaos engineering principles (test-strategy sources)
+istqb.org                # test levels and types (test-strategy sources)
+iso.org                  # ISO/IEC 25010 quality model (test-strategy sources)
+asd-ste100.org           # ASD-STE100 Simplified Technical English (clear-writing sources)
+semgrep.dev              # Semgrep CLI reference (references/tools.md)
+zizmor.sh                # zizmor docs (references/tools.md)
+anchore.com              # Grype docs (vulnerability-management tools)
+squawkhq.com             # Squawk rules (data-evolution tools)
+prowler.com              # Prowler docs (cloud-security tools)
+microsoft.github.io      # Presidio docs (observability tools)
+embarkstudios.github.io  # cargo-deny docs (software-architecture tools)
+rust-lang.github.io      # Clippy lints (implement tools)
+import-linter.readthedocs.io  # Import Linter docs (software-architecture tools)
+mutmut.readthedocs.io    # mutmut docs (tdd tools)
+vale.sh                  # Vale docs (clear-writing tools)
+infracost.io             # Infracost docs (capacity-and-cost tools)
+eslint.org               # ESLint rules (implement tools)
+astral.sh                # Ruff rules (implement tools)
+git-scm.com              # git docs (tdd tools)
+stryker-mutator.io       # Stryker docs (tdd tools)
+mutants.rs               # cargo-mutants docs (tdd tools)
+pre-commit.com           # pre-commit docs (templates)
+docs.typesafe.ai         # TypeSafe docs (eval judge)
+api.typesafe.ai          # TypeSafe API (eval judge)

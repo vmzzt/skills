@@ -1,0 +1,102 @@
+"""Regression tests of scripts/time_log.py.
+
+Run: python3 -I core/communication/work-communication/tests/test_time_log.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPT = os.path.join(HERE, "scripts", "time_log.py")
+HEAD = "| start | end | activity | card | evidence |\n|---|---|---|---|---|\n"
+GOOD = HEAD + ("| 09:00 | 10:30 | Fix of the expired-token check in repo api | TRK-12 | commit 3f2a1c0 10:24 |\n"
+               "| 10:30 | 11:00 | Review of PR 41 in repo web | TRK-15 | PR 41 review 10:58 |\n")
+
+
+def run(text, *args):
+    r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", *args], input=text,
+                       capture_output=True, text=True)
+    return r.returncode, (json.loads(r.stdout) if r.returncode in (0, 1) else None), r.stderr
+
+
+def rules(text, *args):
+    return [f["rule"] for f in run(text, *args)[1]["findings"]]
+
+
+class Checks(unittest.TestCase):
+    def test_good_log_renders_lines_and_exact_total(self):
+        code, data, _ = run(GOOD)
+        self.assertEqual(code, 0)
+        self.assertEqual(data["total_minutes"], 120)
+        self.assertEqual(data["lines"][0], "Fix of the expired-token check in repo api (TRK-12) 1h30")
+
+    def test_missing_card_and_evidence_are_errors(self):
+        code, data, _ = run(HEAD + "| 09:00 | 10:00 | Fix of the login redirect in repo web | | |\n")
+        self.assertEqual(code, 1)
+        self.assertEqual(sorted(f["rule"] for f in data["findings"]), ["missing-card", "no-evidence"])
+        self.assertEqual(data["lines"], [])
+
+    def test_allow_no_card_is_a_warning(self):
+        code, data, _ = run(HEAD + "| 09:00 | 10:00 | Pairing session on the payment flow with QA | | call log 10:00 |\n",
+                            "--allow-no-card")
+        self.assertEqual(code, 0)
+        self.assertEqual([f["severity"] for f in data["findings"]], ["warn"])
+
+    def test_internal_work_is_refused_in_both_languages(self):
+        self.assertIn("internal", rules(HEAD + "| 09:00 | 09:30 | Plan for tomorrow and own tooling | TRK-1 | note 09:30 |\n"))
+        self.assertIn("internal", rules(HEAD + "| 09:00 | 09:30 | Limpeza do disco e ambiente local | TRK-1 | nota 09:30 |\n"))
+
+    def test_client_planning_meeting_is_allowed(self):
+        self.assertNotIn("internal", rules(HEAD + "| 09:00 | 10:00 | Sprint planning meeting with the client team | TRK-3 | invite 09:00 |\n"))
+
+    def test_overlap_is_an_error_and_gap_asks_the_owner(self):
+        text = HEAD + ("| 09:00 | 10:00 | Fix of the export job in repo api | TRK-1 | commit a1 09:55 |\n"
+                       "| 09:45 | 10:15 | Review of PR 7 in repo web here | TRK-2 | review 10:10 |\n"
+                       "| 11:00 | 11:30 | Answer to the review of PR 7 in repo web | TRK-2 | commit b2 11:25 |\n")
+        code, data, _ = run(text)
+        self.assertEqual(code, 1)
+        r = {f["rule"]: f for f in data["findings"]}
+        self.assertIn("overlap", r)
+        self.assertIn("ASK OWNER", r["gap"]["message"])
+
+    def test_bad_time_and_thin(self):
+        self.assertIn("bad-time", rules(HEAD + "| 10:00 | 09:00 | Fix of the export job in repo api | TRK-1 | c 1 |\n"))
+        self.assertIn("thin", rules(HEAD + "| 09:00 | 10:00 | Bug fix | TRK-1 | commit c1 09:58 |\n"))
+
+    def test_csv_input(self):
+        csv_text = ("start,end,activity,card,evidence\n"
+                    "09:00,09:30,Fix of the export job in repo api,TRK-1,commit c1 09:28\n")
+        self.assertEqual(run(csv_text)[0], 0)
+
+    def test_extra_forbidden_words(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False, encoding="utf-8") as t:
+            t.write("# house words\nretro do agente\n")
+        try:
+            self.assertIn("internal", rules(HEAD + "| 09:00 | 09:30 | Retro do agente sobre o card | TRK-1 | nota 09:30 |\n",
+                                            "--forbid", t.name))
+        finally:
+            os.unlink(t.name)
+
+
+class Usage(unittest.TestCase):
+    def call(self, *args, stdin=""):
+        return subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True, input=stdin)
+
+    def test_errors_exit_2_without_traceback(self):
+        for args, stdin in ((["/nonexistent-skills-check/file"], ""), (["-"], "no table here"),
+                            (["-", "--gap-min", "0"], GOOD), (["-", "--format", "{nope}"], GOOD), (["-"], HEAD)):
+            r = self.call(*args, stdin=stdin)
+            self.assertEqual(r.returncode, 2, args)
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_help(self):
+        r = self.call("--help")
+        self.assertEqual(r.returncode, 0)
+        self.assertIn("usage", r.stdout.lower())
+
+
+if __name__ == "__main__":
+    unittest.main()
