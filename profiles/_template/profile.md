@@ -169,6 +169,17 @@ estimates:
   calibrate_from: ""       # where to read estimated vs real of the last 3 deliveries
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
   per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
+  unit: agent_hours        # unit of every estimate (item by item; the range exists only on the total)
+  step: 0.5                # rounding step of an item, in the unit
+  risk_margin: {R0: 0, R1: 0.15, R2: 0.30, R3: 0.50}   # margin added per item by its risk class
+
+delivery:
+  pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave
+
+output:
+  projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from agent hours and work_hours
+  time_zone: ""            # IANA zone of that line, for example "America/Sao_Paulo"
+  work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"
 
 ci:                        # deliver-task references/tools.md
   security_workflow: ".github/workflows/security.yml"   # copy of templates/ci/security.yml; every job required

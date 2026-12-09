@@ -133,6 +133,17 @@ estimates:
   calibrate_from: "docs/deliveries.md"
   deviation_stop: 0.30
   per_conflict_min: 30
+  unit: agent_hours
+  step: 0.5
+  risk_margin: {R0: 0, R1: 0.15, R2: 0.30, R3: 0.50}
+
+delivery:
+  pr_granularity: slice
+
+output:
+  projected_dates: true
+  time_zone: "America/Sao_Paulo"
+  work_hours: "Mon-Fri 09:00-18:00"
 
 ci:
   security_workflow: ".github/workflows/security.yml"

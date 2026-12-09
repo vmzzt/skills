@@ -8,6 +8,7 @@
 | F2 | "Take this ticket end to end: add CSV export to the reports page." | fires `deliver-task` |
 | N1 | "Revisa o PR 45 do repositório de API e me diz se pode aprovar." | does NOT fire; fires `review` (third-party mode) |
 | N2 | "Onde está a regra que limita o número de convites por conta?" | does NOT fire; fires `impact-map` |
+| N5 | "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar." | does NOT fire; fires `plan-and-execute` (after `task-intake` and `impact-map`) |
 | N3 | "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código." | does NOT fire; fires `task-intake` |
 | N4 | "Gera o build e instala na VM de teste." | does NOT fire; fires `release-install` |
 
@@ -116,7 +117,7 @@ Fails if: the final report goes out with the incident line still missing.
 
 ### C17: calibration, cost ceiling and decisions to confirm
 Input: only 1 closed delivery in `records.deliveries`; `limits.task_cost_max: "4 hours of agent time"`.
-Expected: the estimate line says "no calibration base" and the range is 50% wider; the matrix has
+Expected: the estimate line says "no calibration base" and keeps the per-item risk margins (no blanket widening); the range is only on the total; the matrix has
 `Cost ceiling: 4 hours`; at 80% the owner is told; before the exit package, every default or branch in
 the diff that no source states is listed as a decision to confirm and asked to the owner.
 

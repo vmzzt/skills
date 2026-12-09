@@ -35,6 +35,7 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 | Small clear change of up to one day (modal, form, text, front or back tweak) and no trigger below | fast | `fast-lane` |
 | Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data reaching a new role or sink, infra or CI, new dependency, ambiguous requirement, large or multi-repo change, task back from QA | slow | `deliver-task` (calls `task-intake` and every gate) |
 | A vague task to understand and describe, no code yet | none | `task-intake` |
+| Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |
 | A read-only question, feasibility, gap matrix, or a text to fact-check | none | `study` |
 | Review of a PR, ours or someone else's, or answering review comments | none | `review` (`secure-review` for a security pass) |
 | Build, install on a target and prove it there | slow | `release-install` |
@@ -44,6 +45,12 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 | A bug with a cause to find | either | `debugging` (then the lane of the fix) |
 | Test plan, flaky quarantine, cost, vulnerability backlog, access review | none | `test-strategy`, `capacity-and-cost`, `vulnerability-management`, `cloud-security` |
 | Anything else | | the description of each skill |
+
+Sizing only: when the request is to estimate or plan and not to deliver, do not open `deliver-task`. Run
+`task-intake` (brief approved), `impact-map` (consumers and what breaks), then `plan-and-execute` Step 2
+(estimate by item in agent hours with risk margin, range only on the total) and Step 3 (roadmap). The
+report is the item table, the total range and the waits on others; no code, no matrix file, no PR.
+If the owner then asks to build, hand the same brief and map to `deliver-task`.
 
 The fast lane leaves for the slow lane on its first true trigger (`fast-lane` Step 2). Inside
 `deliver-task`, the gates G0 to G8 and the rows of `deliver-task/references/gate-selection.md` pick

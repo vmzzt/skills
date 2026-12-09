@@ -1,16 +1,18 @@
 ---
 name: deliver-task
 description: >-
-  Entry of the SLOW LANE, end to end through gates G0 to G8, even when the request says quick fix:
-  vulnerability fix (a pentest injection), external API version change, data migration, auth,
-  permission, tenant filter, session token, money (payment, coupon, price), personal data shown to a
-  new role or exported (CPF), webhook, infra, new dependency, ambiguous requirement, large change,
-  task returned from QA. Keeps the matrix and owner OK points. Gatilhos
+  Entry of the SLOW LANE, gates G0 to G8, even when called quick fix: vulnerability fix, external
+  API version change, data migration, auth, permission, tenant filter, session token, money, personal
+  data shown to a new role or exported (CPF), webhook, infra, new dependency, ambiguous requirement,
+  large change, task back from QA. Not for sizing only (`plan-and-execute`). Gatilhos
   "pista lenta", "faz o card e abre o PR", "migra para a v2", "corrige a vulnerabilidade", "corrige o
   bug da QA", "deliver this task".
 ---
 
 # deliver-task
+
+To only ESTIMATE or size (no code, no PR): do not use this skill. Use `task-intake`, then `impact-map`,
+then `plan-and-execute` Steps 2 and 3. No matrix, no gates G0 to G8.
 
 The slow lane. `fast-lane` sends a task here when one of its triggers is true; a task that arrives
 here first and has no trigger goes back to `fast-lane`.
@@ -60,9 +62,12 @@ model for every role and say so in the first status line.
    `<row>: <the fact that decided>` in the matrix.
 5. Plan of gates: the base gates of the risk (table below) plus every row of
    `references/gate-selection.md` that applies. Paste the plan in the matrix.
-6. Estimate: a range now, the number after G2 (no G2: at the end of intake). Calibrate against the last
-   3 deliveries (`estimates.calibrate_from`); fewer than 3: write "no calibration base" and widen the
-   range by 50%. Each conflict file from item 3 adds `estimates.per_conflict_min` (default 30 min).
+6. Estimate: by item in agent hours (`estimates.unit`, steps of `estimates.step`, default 0.5 h), each
+   item with its risk margin by R (`estimates.risk_margin`); the range exists only on the total. The
+   number comes after G2 (no G2: at the end of intake). Calibrate against the last 3 deliveries
+   (`estimates.calibrate_from`); fewer than 3: write "no calibration base" and keep the item margins,
+   never a blanket widening. Each conflict file from item 3 adds `estimates.per_conflict_min`
+   (default 30 min). Method: `plan-and-execute` Step 2.
    Write `Cost ceiling: <number> <unit>` from `limits.task_cost_max`, or ask the owner before G0.
 7. Create the matrix with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --profile .agent/profile.md`
    (template `references/matrix-template.md`; it never overwrites). One row per sentence of the
@@ -103,7 +108,7 @@ Rules of the table (full text: `references/gate-selection.md`): `threat-model` e
 when an entry, permission, integration or persisted data is added or widened, or data migrates; a path
 that moves money is R3 with two required matrix rows, double spend and replay, each with its test and
 black-box check; `review.sizing: by_size` maps S, M, L to the R1, R2, R3 review, and R3 risk always
-keeps the R3 review; size L works in slices of at most 1 day. Special paths (investigation only,
+keeps the R3 review; size L works in slices of at most 1 day (PR per slice or per wave: `delivery.pr_granularity`, `ship` section Never). Special paths (investigation only,
 change without PR, infra only, someone else's PR, answer to review, multi-repo):
 `references/special-paths.md`.
 
@@ -151,7 +156,7 @@ Detail and limits: `references/status-and-cost.md`. The short form:
    code, screenshot, URL) is removed or proven.
 2. List every value or branch in the diff that no source states as "Decisions to confirm" and ask the
    owner in the format of `task-intake` Step 4 before the exit package.
-3. Record estimated vs real per gate at `records.deliveries`; write `Missed by internal review: <N>`;
+3. Record estimated vs real per gate and per phase at `records.deliveries`; write `Missed by internal review: <N>`;
    `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --deliveries <records.deliveries> --incidents <records.incidents>`
    exits 0.
 4. Each defect a human or QA found that our review missed becomes a regression test (`tdd`) and one

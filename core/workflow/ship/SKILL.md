@@ -152,5 +152,7 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 
 - Commit without push, or push without the exit package OK when the profile requires it.
 - A PR per attempt or per item; one PR per repo per task, or per product wave if the profile says so.
+  With `delivery.pr_granularity: wave`, slices of up to 1 day get a review on the delta each, but one
+  PR per wave; default `slice` keeps one PR per slice.
 - Publish text with AI marks, em dash, or a claim the diff does not support.
 - Report "done" from a merged PR without the post-merge smoke.

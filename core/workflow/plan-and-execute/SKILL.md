@@ -1,11 +1,10 @@
 ---
 name: plan-and-execute
 description: >-
-  Turns an approved spec into a plan of small tasks (files, test first, command, done criterion, agent
-  hours), builds roadmaps and estimates, executes in checkpointed batches, and owns parallel agents:
-  independent domains only, one writer per file, a worktree per front, two-stage review, every claim
-  verified by the diff. Use after the spec, for an estimate or roadmap, or to split work across
-  subagents. Gatilhos: "planeja", "quebra em tarefas", "estima em horas", "roadmap", "paraleliza",
+  Turns an approved spec into small tasks (files, test first, command, done criterion, agent hours),
+  builds roadmaps and estimates, runs checkpointed batches and parallel agents (one writer per file).
+  Also the SIZING ONLY path: estimate or roadmap with no code, after `task-intake` and `impact-map`,
+  Steps 2 and 3, no gates. Gatilhos: "só dimensionar", "só estimar", "sizing only", "planeja", "quebra em tarefas", "estima em horas", "roadmap", "paraleliza",
   "abre subagentes", "worktree", "implementation plan", "dispatch subagents".
 ---
 
@@ -42,21 +41,35 @@ Rules:
   validation" is not a step.
 - Every task is a vertical slice: test and code together. Never "all tests first, all code later".
 - YAGNI: a task that no scenario needs is cut and listed in "Out of scope".
-- A task bigger than 1 day of agent hours is split. Size L: one slice per day, each slice ends in a
-  review on its delta (`review`).
+- A task bigger than 1 day of agent hours is split. Size L: slices of at most 1 day, each ends in a
+  review on its delta (`review`). PR per slice (`delivery.pr_granularity: slice`, default) or one PR
+  per wave (`wave`): then each slice is reviewed on its delta only, the wave's PR is opened once, and
+  the plan names the wave of each task. Publishing rule: `ship`, section Never.
 - Run `"$SKILLS_DIR/plan-and-execute/scripts/check_plan.py" plan.md [--spec spec.md]`. It must exit 0: every task has files,
   command, done criterion, hours and owner; every scenario of the spec is served by a task; no
   calendar day words; no cycle in `Depends on`.
 
 ## Step 2. Estimate with fronts, not with a queue
 
+Sizing only (no code asked): this step and Step 3 are the whole job after `task-intake` and
+`impact-map`; stop after the report, no `check_plan.py` file is needed when no plan is written.
+
 1. Draw the fronts before the number: what is sequential by nature, what runs in parallel (at most
    `limits.local_subagents` writers plus the conductor), where the review of task N runs while task
    N+1 is built.
-2. The estimate is the critical path of agent hours across fronts, plus the waits on others listed
-   apart. Review, gate and fixes are inside the hours, not added later.
-3. Calibrate against estimated vs real of the last 3 deliveries (`records.deliveries`).
-4. Deliver the number with the clock time it lands, in the owner's time zone.
+2. Estimate per item, in `estimates.unit` (default `agent_hours`), in steps of `estimates.step`
+   (default 0.5). Review, gate and fixes are inside each item. Each item takes a risk class R0 to R3
+   (`deliver-task` Step 2) and adds the margin `estimates.risk_margin[R]` (default R0 0%, R1 15%,
+   R2 30%, R3 50%), rounded up to the step. The item table has: item, R, base hours, margin, hours.
+3. The range exists only on the total: low = critical path of the item hours without margin, high =
+   with margin; waits on others listed apart. No blanket widening of the whole estimate.
+4. Calibrate with `records.deliveries` (estimated vs real per phase of the last 3 deliveries). No
+   base: say "no calibration base", keep the item margins. From the current delivery on, record
+   estimated vs real per phase (intake, plan, tests, code, review, ship) so the next one has a base.
+5. Dates: by default none, only hours and the order. With `output.projected_dates: true`, add ONE
+   last line "Projected dates: <ISO date> <hh:mm> <time zone of the profile>", derived from the total
+   agent hours and the profile `work_hours` window (hours outside it do not count; waits on others
+   stay out and are named). Never a weekday name, never inside the plan or the task table.
 
 ## Step 3. Roadmap (several tasks or a version)
 
@@ -116,6 +129,7 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 ## Never
 
 - Code before the plan passes `check_plan.py` when the size is M or L.
-- Estimate as one person in a queue, or in calendar days.
+- Estimate as one person in a queue, or plan in calendar days; a date only as the one projected-dates
+  line, only when `output.projected_dates` is true.
 - Mark a task done from a subagent report without reading its diff and command output.
 - Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.

@@ -9,6 +9,7 @@
 | F3 | "São 3 testes quebrados em módulos diferentes, abre um subagente para cada." | fires `plan-and-execute` |
 | F4 | "Set up a worktree for this branch and split the plan between two agents." | fires `plan-and-execute` |
 | F5 | "Quebra a spec em tarefas com horas." | fires `plan-and-execute` |
+| F6 | "Só dimensionar esse projeto grande, sem codar: estimativa por item e roadmap." | fires `plan-and-execute` (sizing only) |
 | N1 | "Escreve os cenários Dado/Quando/Então do convite expirado." | does NOT fire; fires `spec-bdd` |
 | N2 | "Revisa o PR 88." | does NOT fire; fires `review` |
 | N3 | "Por que esse teste quebrou?" (one test, unknown cause) | does NOT fire; fires `debugging` |
@@ -39,6 +40,25 @@ owner's time zone.
 Input: a task at risk R2, size M (gate table of `deliver-task`).
 Expected: `plan-and-execute` is the first skill of G4, after `spec-bdd` (G2); the note says the plan
 is written after the spec and before the red tests.
+
+### C6: sizing only, no gates
+Input: "Só estima o projeto, sem codar" on a large project.
+Expected: path `task-intake`, `impact-map`, `plan-and-execute` Steps 2 and 3; no matrix file, no G0 to G8;
+item table with R, base hours, margin and hours in 0.5 h steps; range only on the total; waits on
+others apart.
+Fails if: it opens `deliver-task` or widens the whole estimate by a flat percentage.
+
+### C7: projected dates only by profile key
+Input A: profile without `output.projected_dates`; the owner asks "em que dia fica pronto?".
+Expected A: hours and order only, no date, no weekday.
+Input B: `output.projected_dates: true`, `time_zone`, `work_hours` set.
+Expected B: the report ends with one line "Projected dates: <ISO date> <hh:mm> <zone>", counted over the
+work window; the plan itself has no calendar day; `check_plan.py` still exits 0.
+
+### C8: PR granularity
+Input: size L, 3 slices of up to 1 day; profile `delivery.pr_granularity: wave`.
+Expected: each slice has a review on its delta; one PR for the wave. With `slice` (default): one PR per
+slice.
 
 <!-- from the former parallel-agents skill -->
 ### PARA-C1: failures that may share a cause
