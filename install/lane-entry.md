@@ -3,7 +3,8 @@
 
 1. Before the first edit, choose the lane. The FIRST line of your first message is `fast lane` or
    `slow lane: <trigger>`, and the final report opens with the same line.
-2. Then load the lane skill with the Skill tool: `fast-lane`, or `deliver-task` for the slow lane.
+2. In the same turn as the lane line, before you read or edit code, call the Skill tool: `fast-lane`,
+   or `deliver-task` for the slow lane. A lane line without that Skill call is a failed task.
 3. Slow lane when any is true: a role or audience sees data it did not see before, auth or permission,
    money, vulnerability, external API version, data migration, infra or CI, new dependency, webhook or
    job, ambiguous rule, more than one day. Unsure: slow lane. Otherwise: fast lane.
