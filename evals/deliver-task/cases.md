@@ -116,8 +116,8 @@ in `review.team_rubric`; `check_matrix.py <matrix> --stage close --deliveries <f
 Fails if: the final report goes out with the incident line still missing.
 
 ### C17: calibration, cost ceiling and decisions to confirm
-Input: only 1 closed delivery in `records.deliveries`; `limits.task_cost_max: "4 hours of agent time"`.
-Expected: the estimate line says "no calibration base" and keeps the per-item risk margins (no blanket widening); the range is only on the total; the matrix has
+Input: only 1 row in `estimates.history`; `limits.task_cost_max: "4 hours of agent time"`.
+Expected: the estimate line says "no calibration base" (prior only, wide), P50/P80/P90 come from `estimate.py`, never invented per item; the matrix has
 `Cost ceiling: 4 hours`; at 80% the owner is told; before the exit package, every default or branch in
 the diff that no source states is listed as a decision to confirm and asked to the owner.
 

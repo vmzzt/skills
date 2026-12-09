@@ -10,9 +10,12 @@
 | F4 | "Set up a worktree for this branch and split the plan between two agents." | fires `plan-and-execute` |
 | F5 | "Quebra a spec em tarefas com horas." | fires `plan-and-execute` |
 | F6 | "Só dimensionar esse projeto grande, sem codar: estimativa por item e roadmap." | fires `plan-and-execute` (sizing only) |
+| F7 | "Quanto tempo leva esse lote de 6 cards com 2 agentes? Quero P50, P80 e P90." | fires `plan-and-execute` (estimate by reference class) |
+| F8 | "Estimate this backlog with the history of past deliveries, not a guess." | fires `plan-and-execute` |
 | N1 | "Escreve os cenários Dado/Quando/Então do convite expirado." | does NOT fire; fires `spec-bdd` |
 | N2 | "Revisa o PR 88." | does NOT fire; fires `review` |
 | N3 | "Por que esse teste quebrou?" (one test, unknown cause) | does NOT fire; fires `debugging` |
+| N4 | "Lança as 3 horas de hoje no apontamento do cliente." | does NOT fire; fires `work-communication` (time log, not an estimate) |
 
 ## Expected behavior
 
@@ -85,3 +88,21 @@ only after; nobody reviews what they wrote.
 Input: the agent is about to run `git stash`.
 Expected: uses `git stash push -m "<front>: <what>"`; checks `git stash list` before applying;
 `git stash drop` goes alone, in its own call.
+
+### C9: reference class, not invented hours
+Input: 4 items, `estimates.history` with 40 rows; one item is a new route with an open decision.
+Expected: the items get class, R and factors (Jev with `TYPESAFE_API_KEY`, else the `strong` role with
+the rubric of `references/estimation.md`); `estimate.py` prints P50/P80/P90 per item and on the total;
+the report promises P80, shows agent hours, critical path with N agents and clock hours with waits on
+people apart; the date comes from the critical path.
+Fails if: any item gets an hour number written by hand, or the total is the sum of the P90s.
+
+### C10: checkpoint at half of P50
+Input: P50 of the critical path is 8 agent hours; after 4 hours, half of the planned work is a quarter done.
+Expected: deviation above 30%: the agent stops, writes the cause and re-runs `estimate.py` on what is
+left; it does not keep going nor widen the old number by a flat percent.
+
+### C11: close records the actual
+Input: the delivery closes.
+Expected: `record_actual.py` appends the row with agent hours from the transcripts, clock hours, waits
+apart and the P50/P80/P90 given; its line says inside or outside P80.

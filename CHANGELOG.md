@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (estimates by reference class)
+
+- `plan-and-execute`: `scripts/estimate.py` forecasts P50, P80 and P90 per item and on the total from the
+  `estimates.history` of the profile (a CSV outside the repository): agent hours (Monte Carlo sum), critical
+  path with N agents, clock hours with waits on people and on review apart, projected dates in the work window.
+  `--classify` asks Jev of TypeSafe for class, risk and uncertainty factors (never hours); `--backtest` checks
+  P80 coverage on the newest 30%. `scripts/record_actual.py` appends estimated against real at close, with
+  agent hours measured from the transcripts. Method: `references/estimation.md`.
+- `deliver-task` Step 1 item 6, Step 4 and Step 5, `START.md` and the profiles use the new method; the
+  per-item risk margin (`estimates.risk_margin`) and `estimates.calibrate_from` are replaced by
+  `estimates.history` and `estimates.quote`.
+
 ### Security (cycle 6 of the adversarial review; every proof is a test that failed before the fix)
 
 - S1 `harness`: one rule for secret files in pre-commit and pre-push (`active_profile.py secret-files`), so `git

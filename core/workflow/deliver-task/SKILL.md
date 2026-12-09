@@ -62,12 +62,13 @@ model for every role and say so in the first status line.
    `<row>: <the fact that decided>` in the matrix.
 5. Plan of gates: the base gates of the risk (table below) plus every row of
    `references/gate-selection.md` that applies. Paste the plan in the matrix.
-6. Estimate: by item in agent hours (`estimates.unit`, steps of `estimates.step`, default 0.5 h), each
-   item with its risk margin by R (`estimates.risk_margin`); the range exists only on the total. The
-   number comes after G2 (no G2: at the end of intake). Calibrate against the last 3 deliveries
-   (`estimates.calibrate_from`); fewer than 3: write "no calibration base" and keep the item margins,
-   never a blanket widening. Each conflict file from item 3 adds `estimates.per_conflict_min`
-   (default 30 min). Method: `plan-and-execute` Step 2.
+6. Estimate by reference class, never by invented hours: each item gets a class, R0 to R3 and its
+   uncertainty factors; `plan-and-execute` Step 2 runs `estimate.py` on `estimates.history` and gives
+   P50, P80 and P90 in agent hours, the clock hours with waits on people and on review apart, and the
+   date from the critical path. Before G2 give P50 to P90; after G2 promise P80. History empty or the
+   class thin: write "no calibration base" or "thin reference". Each conflict file from item 3 adds
+   `estimates.per_conflict_min` (default 30 min) to its item. Half of P50 spent: compare; deviation
+   above `estimates.deviation_stop`: stop and re-estimate (Step 4).
    Write `Cost ceiling: <number> <unit>` from `limits.task_cost_max`, or ask the owner before G0.
 7. Create the matrix with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --profile .agent/profile.md`
    (template `references/matrix-template.md`; it never overwrites). One row per sentence of the
@@ -142,7 +143,7 @@ row, check the gate's "Go" line. No Go, no next gate.
 
 Detail and limits: `references/status-and-cost.md`. The short form:
 
-- Midpoint check at half the estimate; deviation above `estimates.deviation_stop` (default 30%):
+- Midpoint check at half of the P50 (agent hours on the critical path); deviation above `estimates.deviation_stop` (default 30%):
   stop and give the owner the cause and the new number.
 - Environment problem: at most `limits.env_problem_cap_min` (default 30 min), then report.
 - At `limits.open_prs_max` open PRs (default 5), the next action is the oldest open PR.
@@ -156,7 +157,8 @@ Detail and limits: `references/status-and-cost.md`. The short form:
    code, screenshot, URL) is removed or proven.
 2. List every value or branch in the diff that no source states as "Decisions to confirm" and ask the
    owner in the format of `task-intake` Step 4 before the exit package.
-3. Record estimated vs real per gate and per phase at `records.deliveries`; write `Missed by internal review: <N>`;
+3. Record estimated vs real at `records.deliveries` and in `estimates.history` with
+   `plan-and-execute` `record_actual.py` (agent hours from the transcripts, P50/P80/P90 given); write `Missed by internal review: <N>`;
    `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --deliveries <records.deliveries> --incidents <records.incidents>`
    exits 0.
 4. Each defect a human or QA found that our review missed becomes a regression test (`tdd`) and one

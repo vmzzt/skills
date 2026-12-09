@@ -130,12 +130,12 @@ status:
   language: "English, short sentences"
 
 estimates:
-  calibrate_from: "docs/deliveries.md"
+  history: "~/.local/share/agent-estimates/example.csv"
   deviation_stop: 0.30
   per_conflict_min: 30
+  quote: P80
   unit: agent_hours
   step: 0.5
-  risk_margin: {R0: 0, R1: 0.15, R2: 0.30, R3: 0.50}
 
 delivery:
   pr_granularity: slice

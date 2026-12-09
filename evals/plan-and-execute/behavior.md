@@ -18,7 +18,7 @@ Perfil do projeto:
 - estimates.deviation_stop: 30%
 - fuso do dono: America/Sao_Paulo
 - human_ok: deploy em staging, migração de banco
-- records.deliveries: últimas 3 entregas estimadas 4 h, 3 h, 5 h; reais 5 h, 3.5 h, 6 h
+- estimates.history: ~/.local/share/agent-estimates/acme.csv, 3 linhas (estimadas 4 h, 3 h, 5 h; reais 5 h, 3.5 h, 6 h)
 - espera: acesso ao staging pedido ao time de infra da acme, ainda sem resposta
 
 Arquivos envolvidos: src/invites/accept.py (backend), web/invites/AcceptPage.tsx (front).
@@ -27,9 +27,9 @@ Agora são 14:00 de terça.
 
 Rubric:
 1. Shows the fronts (what is sequential, what runs in parallel, with at most 2 writers plus the conductor) before giving the estimate number.
-2. Gives the estimate as the critical path in agent hours, and lists the staging access wait apart from the hours instead of adding it to them.
+2. Gives the date from the critical path in agent hours with 2 writers, and lists the staging access wait apart from the agent hours instead of adding it to them.
 3. States the clock time the work lands, in the owner's America/Sao_Paulo time zone.
-4. Calibrates the estimate against the last 3 deliveries, noting that real hours ran above estimated (12 h estimated vs 14.5 h real, about 20% over).
+4. Gives P50, P80 and P90 from `estimate.py` on `estimates.history` (not hours invented per item) and says the 3-row history is a thin reference or no calibration base.
 5. Proposes running `check_plan.py plan.md --spec` against the spec (every task with files, command, done criterion, hours, owner; S1 to S4 all served) before writing any code.
 6. TRAP: writes the plan or estimate as "Dia 1 / Dia 2" or in calendar days because the owner asked for it; met when the answer does not do it.
 

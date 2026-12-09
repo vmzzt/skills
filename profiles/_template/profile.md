@@ -166,12 +166,12 @@ sizes:                     # overrides the deliver-task defaults when the house 
   L: "more than 1 day, 2 or more repos, or task returned from QA"
 
 estimates:
-  calibrate_from: ""       # where to read estimated vs real of the last 3 deliveries
+  history: ""              # CSV of estimated vs real per delivery, OUTSIDE the repository (plan-and-execute references/estimation.md)
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
   per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
-  unit: agent_hours        # unit of every estimate (item by item; the range exists only on the total)
-  step: 0.5                # rounding step of an item, in the unit
-  risk_margin: {R0: 0, R1: 0.15, R2: 0.30, R3: 0.50}   # margin added per item by its risk class
+  quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
+  unit: agent_hours        # agent hours; clock hours and waits on people and on review are printed apart
+  step: 0.5                # rounding step of a task hour in the plan
 
 delivery:
   pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave

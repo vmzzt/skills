@@ -10,7 +10,7 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | Steps | 2 to 6 steps of a few minutes each: write failing test, run it red, minimal code, run green, refactor, commit |
 | Command | the exact command per check, with the expected output (`1 failed: "invitation expired"`, then `1 passed`) |
 | Done when | an exhaustive, checkable criterion ("each row of the error table has a test and passes"), never "implement X" |
-| Hours | agent execution hours, 0.5 h steps |
+| Hours | P50 agent hours of the task from `estimate.py` (its reference class), 0.5 h steps; P80 in the estimate table |
 | Waits on | approval, access, machine, other person; written apart from the hours |
 | Depends on | task ids that must finish first |
 | Owner | which agent or front writes it, and the files it owns (Step 5) |
