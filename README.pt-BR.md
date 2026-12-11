@@ -152,6 +152,10 @@ Data 2026-12-09. O juiz é o Jev da TypeSafe (respostas tipadas Choice e Noul, c
 entrada); as respostas de comportamento vêm do papel `standard`. Detalhe e cada erro:
 `evals/RESULTS.md` e `evals/BEHAVIOR.md`.
 
+O juiz Jev é opcional e usa a sua própria chave: defina `TYPESAFE_API_KEY` no seu ambiente. Este
+repositório não traz chave. Sem ela, os evals usam o papel `mechanical` do seu agente como juiz, e o
+`estimate.py --classify` não roda.
+
 | Eval | Resultado | Meta |
 |---|---|---|
 | Gatilho: a skill certa para o pedido (370 casos, 3 rodadas) | 100% (1110 de 1110) | 98% ou mais na média |

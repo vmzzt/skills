@@ -149,6 +149,10 @@ Date 2026-12-09. The judge is Jev of TypeSafe (typed Choice and Noul answers, pr
 the behavior answers come from the `standard` role. Details and every miss: `evals/RESULTS.md` and
 `evals/BEHAVIOR.md`.
 
+The Jev judge is optional and uses your own key: set `TYPESAFE_API_KEY` in your environment. This
+repository ships no key. Without it, the evals use your agent's `mechanical` role as the judge, and
+`estimate.py --classify` is skipped.
+
 | Eval | Result | Target |
 |---|---|---|
 | Trigger: the right skill for a request (370 cases, 3 runs) | 100 percent (1110 of 1110) | 98% or more on average |
