@@ -77,6 +77,15 @@ grouped with the PR instead of with its commit.
 
 No answer from the owner: register `awaiting owner OK` and take the next task. Never proceed.
 
+### Access changes in the PR body
+
+When the change touches access (see `test-strategy`, full authorization matrix), the PR body has a
+section "Permissions tested" with the matrix result: one line per actor and path, allowed or denied,
+the code returned, and the test that proves it with a real database. State the behaviour as fact
+("in every integration test against the database, the routes behaved like this"); no FAQ, no
+"questions the reviewer may have". A reviewer question that the table would have answered is a
+defect of the PR text.
+
 ## Step 3. Publish
 
 1. Commit and push in the same step, each exit code read before the next:

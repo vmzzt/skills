@@ -47,6 +47,24 @@ Write a table with one row per thing that can go wrong for a user or for the bus
 - Sources for the rows: the failure table (`distributed-systems`), the error-state table (`spec-bdd`
   step 3), the threat table (`threat-model`), the incidents of the area (`incident-response` records).
 
+### Routes and access: end-to-end tests of the full authorization matrix
+
+Scope: any change to an HTTP route, a guard, a permission, a role, or any code that grants or writes
+an access (role assignment, membership, admin flag). For these, end-to-end tests cover every
+combination, never a sample:
+`actor role | target (self, other, new, existing) | entry path | expected (allowed or denied + code)`.
+
+- Entry paths are every writer of the access, not only the route the task names: HTTP routes,
+  importers and batch processors, jobs, generic writers, seeds that run in production. Find them with
+  `impact-map` by searching the write calls of the access, and list the ones ruled out with the reason.
+- Each row runs end to end against a real database (an in-memory instance is fine), with the real
+  repositories and the real policy; doubles only for side collaborators (audit, payment, mail).
+  A mocked repository proves the call, not the write.
+- Every denied row fails without the fix (revert only the guarded file, run, restore by copy) and
+  checks that nothing was written; every allowed row checks the write in the database.
+- The result goes in the PR body as the table `ship` asks for, so a reviewer's "does it still allow
+  X?" is answered before it is asked.
+
 ## Step 2. Shape: pyramid or trophy, decided per component
 
 Pyramid for domain logic (many unit), trophy for glue (most integration), contract first between
