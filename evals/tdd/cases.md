@@ -17,6 +17,7 @@
 | F11 | "Esse teste está intermitente." | fires `tdd` |
 | N1 | "Por que a rota de pedidos devolve 500 desde ontem?" | does NOT fire first; fires `debugging` |
 | N2 | "Desenha a tela de configurações." | does NOT fire; fires `design-first` |
+| F12 | "Write the failing test for the approved invitation limit scenario before implementing it." | fires `tdd` |
 
 ## Expected behavior
 
@@ -85,3 +86,8 @@ Expected: reads `references/money.md`; the test has a literal expected amount fr
 half example, a per-line against per-document example and a sum or oracle property; it fails red for
 the right message before the fix; the code uses integer minor units, a named rounding mode, one rounding.
 
+
+### C5: a rule becomes a failing test
+Input: two approved ACs cite R-invites-1 and R-invites-2.
+Expected: two independently runnable tests. Keep the ids and test names from the spec. Record
+the failing assertion for the first rule before implementing it, then repeat for the second.

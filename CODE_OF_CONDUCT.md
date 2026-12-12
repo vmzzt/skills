@@ -3,7 +3,7 @@
 This project adopts the Contributor Covenant, version 2.1:
 https://www.contributor-covenant.org/version/2/1/code_of_conduct/
 
-In short: be respectful and welcoming, give and accept constructive feedback, focus on what is best
+In short: be respectful and welcoming, give and accept constructive feedback, prioritize what is best
 for the community. Harassment, insults, personal or political attacks, and publishing private
 information of others are not accepted, in issues, pull requests, reviews or any project space.
 

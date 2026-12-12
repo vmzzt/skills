@@ -13,7 +13,7 @@ skills reads `START.md` (reading order and routing). The model explained to a hu
 
 ## Layers and what each may contain
 
-Core: 41 skills in 7 families: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2.
+Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2.
 
 | Folder | Contents | May name a company, person, tracker or model? |
 |---|---|---|

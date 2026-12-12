@@ -11,7 +11,7 @@ because the work is checking a list against a screen, not inventing.
 - Different models when available: the role table (`_roles.yaml`) of the tool, or a second agent tool
   the profile lists. Different models disagree in useful ways; the same model three times mostly
   repeats itself.
-- Only one model available: keep three runs, each with a different focus (A: Nielsen ten, B: WCAG 2.2
+- Only one model available: keep three runs, each with a different set of criteria (A: Nielsen ten, B: WCAG 2.2
   AA, C: laws of UX and platform conventions), so the overlap is real agreement.
 
 ## What each evaluator receives (nothing else)
@@ -81,7 +81,7 @@ format: `references/usability-panel.md`.
 
 1. Evaluators: role `mechanical` or `standard`, read-only, no subagents. Use a different model for
    each when the role table of the tool (`../_roles.yaml`) or a second tool offers one; otherwise the
-   same model with a different heuristic focus each (A: Nielsen ten, B: WCAG 2.2, C: laws of UX and
+   same model with a different set of heuristics each (A: Nielsen ten, B: WCAG 2.2, C: laws of UX and
    platform conventions).
 2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
    the heuristic list. Never another evaluator's output, never the author's opinion.

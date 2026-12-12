@@ -100,6 +100,11 @@ finish_line:
 
 human_ok: [spec, push, pr, tracker_write, team_messages, merge_r3, deploy_production, tag_and_version, destructive]
 
+knowledge:                 # optional business rulebook (domain-knowledge)
+  root: "docs/rulebook"  # Markdown folder, absolute or relative to the project root. Empty disables it.
+  layout: "<org>/<product>/<module>/<feature>"
+  write: ask               # ask (default) | auto. Human approval rules still apply.
+
 records:
   matrix: "docs/tasks/{card}/requirements.md"
   matrix_approval_line: "Spec approved by owner at"

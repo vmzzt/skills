@@ -64,7 +64,7 @@ is not a delivery). The owner picks one direction.
 ## Step 4. Usability panel (before any screen code)
 
 Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
-role table offers them, else different focus: Nielsen ten, WCAG 2.2, laws of UX) each get only the
+role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
 prototype with its sha256, the state screenshots, the scenarios and the heuristics, and return JSON
 issues with severity 0 to 4. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
 agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:

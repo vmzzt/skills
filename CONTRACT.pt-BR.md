@@ -5,7 +5,7 @@ Versão em inglês (a que vale em caso de dúvida): `CONTRACT.md`.
 
 ## 1. Camadas
 
-Núcleo: 41 skills em 7 famílias: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
+Núcleo: 42 skills em 7 famílias: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
 
 | Pasta | O que mora | Pode citar empresa, pessoa ou cliente? | Idioma |
 |---|---|---|---|
@@ -47,6 +47,12 @@ Toda skill do core começa lendo o **perfil do projeto**, nesta ordem:
 3. sem perfil: perguntar o mínimo (tracker, comando do gate, padrão de PR) e propor criar o `.agent/profile.md`.
 
 O perfil segue `profiles/_template/profile.md`. `profiles/example/` é um perfil fictício completo.
+
+Para ativar o livro de regras, aponte `knowledge.root` para uma pasta de Markdown.
+O padrão de `knowledge.layout` é `<org>/<product>/<module>/<feature>`. Com `knowledge.write: ask`
+(padrão), mostre as mudanças e espere a aprovação. Com `auto`, grave as regras confirmadas
+respeitando as aprovações do perfil. Sem pasta, mantenha as regras com fonte na matriz.
+O [exemplo](profiles/example/walkthrough/README.md) liga duas regras aos respectivos testes.
 
 ## 3. Papéis de modelo, nunca nome de modelo
 
@@ -94,6 +100,7 @@ subir só com motivo escrito.
 |---|---|---|---|
 | `G` | G0 a G8 | portões do ciclo | deliver-task |
 | `R` | R0 a R3 | risco de uma mudança | deliver-task |
+| `R-<module>-` | R-invites-1, R-invites-2, ... | regras de negócio por módulo | domain-knowledge |
 | `REQ-` | REQ-1, REQ-2, ... | requisitos da matriz | deliver-task |
 | `D` | D1 a D11 | perguntas de descoberta na entrada | deliver-task |
 | `FL` | FL1, FL2, ... | passos do script da linha de chegada | finish-line |

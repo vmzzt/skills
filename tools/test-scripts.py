@@ -71,6 +71,42 @@ cut = spec[:spec.index("### S5")] + spec[spec.index("## Error states"):]
 case("check_spec finds a requirement without scenario", CS + [write("spec/spec.md", cut), "--matrix",
      os.path.join(WALK, "requirements.md")], 1, "REQ-5: requirement without scenario")
 
+matrix = os.path.join(WALK, "requirements.md")
+
+
+def spec_case(name, edited, message):
+    case("check_spec " + name, CS + [write("spec/spec.md", edited), "--matrix", matrix], 1, message)
+
+
+spec_case("missing AC", re.sub(r"^AC: R-orders-1.*\n", "", spec, flags=re.M), "R-orders-1: missing AC")
+spec_case("duplicate AC", spec.replace("R-orders-2", "R-orders-1"), "R-orders-1: duplicate AC")
+spec_case("two rules in one AC", spec.replace("R-orders-1", "R-orders-1 R-orders-2"), "one rule")
+spec_case("invalid id", spec.replace("R-orders-1", "R-orders-0"), "one rule")
+spec_case("wrong requirement", spec.replace("(REQ-2)", "(REQ-1)"), "R-orders-1: expected REQ-2")
+spec_case("no story", re.sub(r"^Story: .*\n", "", spec, flags=re.M), "missing Story")
+spec_case("shared test", spec.replace("rejects key reused with another body",
+                                      "replays stored answer for same key"), "test already used")
+spec_case("no test", re.sub(r"^Test: .*::replays .*\n", "", spec, flags=re.M), "S2: missing 'Test:'")
+spec_case("unnamed test", spec.replace("::replays stored answer for same key", ""), "path::name")
+spec_case("two tests", spec.replace("Finish line: FL1 steps 2", "Test: a::b (layer: unit)\nFinish line: FL1 steps 2"),
+          "exactly one test")
+spec_case("two tests on one line", spec.replace("::replays stored", "::first, b.py::replays stored"),
+          "exactly one test")
+spec_case("two AC lines", spec.replace("AC: R-orders-1", "AC: R-orders-3 Extra rule\nAC: R-orders-1"),
+          "exactly one AC")
+
+spec_case("unknown rule", spec.replace("R-orders-2", "R-orders-99"), "absent from the matrix")
+spec_case("orphan AC", spec + "\nAC: R-orders-4 An orphan.\n", "AC without scenario")
+spec_case("duplicate scenario", spec.replace("### S2:", "### S1:"), "duplicate scenario")
+two_rules = "| REQ-2 | quote | R-orders-1 and R-orders-2 | S2, S3 |"
+case("check_spec two rules on one requirement",
+     CS + [write("spec/two.md", spec.replace("(REQ-3)", "(REQ-2)")), "--matrix",
+           write("spec/two-req.md", two_rules)], 0, "5 scenarios")
+shared_rule = two_rules + "\n| REQ-3 | quote | R-orders-2 | S3 |"
+case("check_spec one rule shared by two requirements",
+     CS + [write("spec/shared.md", spec.replace("(REQ-3)", "(REQ-2, REQ-3)")), "--matrix",
+           write("spec/shared-req.md", shared_rule)], 0, "5 scenarios")
+
 # plan-and-execute
 CP = [PY, script("workflow/plan-and-execute/scripts/check_plan.py")]
 case("check_plan walkthrough", CP + ["plan.md", "--spec", "spec.md"], 0, "OK", cwd=WALK)

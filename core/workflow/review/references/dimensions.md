@@ -86,6 +86,16 @@ mean risk levels, never reviewer names.)
   logs, tests, commits or CI output, audit trail, deploy order, rollback, dependency added. On R3, write
   the attack the PR should stop and try to make it work in the code; each finding carries the
   exploitation steps or "not exploitable because <control at file:line>".
-- **Rules check** (business rules, done by the conductor): rules index for the touched theme; invariant broken; behavior
-  changed without being in the request becomes "decision to confirm", not a finding.
+- **Rules check** (conductor, all levels): start from changed branches in the diff, including
+  deleted rules. Trace each through the rules index, requirement, scenario, AC and named test.
+  Compare the assertion to the actual outcome. A missing, skipped, shared or vacuous test for an
+  AC is Critical. Cite the scenario or changed line and a concrete input that would slip through.
+  In a spec-only review check the test mapping. In a code review inspect the implemented test.
+- With a configured book, verify the same rule id, proposed wording, source and card event in
+  `REGRAS.md` and `HISTORICO.md`. A pending revision recorded during intake counts before merge.
+  A promised edit or a history entry alone fails. For a private book verify the scoped records
+  separately and report only safe ids and status. If inaccessible, mark unverified and Block
+  until checked. With no configured book, use the sourced matrix and rules index.
+- Ask the owner about unstated intent. Keep proven gaps in tests and book updates as findings
+  while the decision is open.
 
