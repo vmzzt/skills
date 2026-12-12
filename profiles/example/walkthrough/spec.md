@@ -16,6 +16,8 @@ Test: tests/orders/create.spec.ts::creates order and returns 201 (layer: integra
 Finish line: FL1 step 1
 
 ### S2: replays the stored answer on the same key and body (REQ-2)
+Story: As a partner I want to retry an order safely so that I never place it twice.
+AC: R-orders-1 Replay the stored order for the same key and body.
 Given order "ord_0001" created with key "k-001" and body {"sku": "sku-1", "qty": 2}
 When the partner sends the same request again
 Then the answer is 200 with order_id "ord_0001" and the order count stays 1
@@ -23,6 +25,8 @@ Test: tests/orders/idempotency.spec.ts::replays stored answer for same key (laye
 Finish line: FL1 steps 2 and 5
 
 ### S3: rejects a key reused with another body (REQ-3)
+Story: As a partner I want to retry an order safely so that I never place it twice.
+AC: R-orders-2 Reject a changed body under the same key with 422.
 Given order "ord_0001" created with key "k-001" and body {"sku": "sku-1", "qty": 2}
 When the partner sends key "k-001" with body {"sku": "sku-1", "qty": 5}
 Then the answer is 422 with code "idempotency_key_reused" and no order is created

@@ -18,7 +18,7 @@ Portuguese: `TEAM-GUIDE.pt-BR.md`. Agents read `../START.md` instead.
 
 ## 2. The path of a task
 
-Core: 41 skills in 7 families: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. The gates pick them; nobody needs to know all of them on day one.
+Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. The gates pick them; nobody needs to know all of them on day one.
 
 Two lanes. Small daily work (a modal, a form, a tweak of up to one day) goes through `fast-lane`:
 short impact map, minimal change, the CI commands on the area, a 10-item checklist, a small PR. Any

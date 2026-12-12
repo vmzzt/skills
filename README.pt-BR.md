@@ -1,7 +1,7 @@
 # skills
 
 Skills que fazem um agente de código entregar o trabalho pequeno rápido e o trabalho arriscado certo.
-Um núcleo agnóstico (41 skills em 7 famílias: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adaptadores por
+Um núcleo agnóstico (42 skills em 7 famílias: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adaptadores por
 linguagem e um perfil curto do projeto. Funciona com Claude Code, Codex e qualquer agente que leia
 pastas com `SKILL.md`.
 
@@ -71,7 +71,7 @@ nomes: `--prefix sk-`. Só Codex: `--tool codex`. Qualquer pasta: `--target DIR`
 ## Estrutura
 
 ```text
-core/          41 skills em 7 famílias, cada SKILL.md com references/ e scripts/
+core/          42 skills em 7 famílias, cada SKILL.md com references/ e scripts/
 adapters/      typescript, python, rust, csharp: teste por área, regra de módulo, mutação, lint
 profiles/      _template (minimal.md, profile.md) e example (empresa fictícia, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças, matriz de requisitos
@@ -87,7 +87,8 @@ install/       install.sh e as tabelas de papel para modelo (roles.*.yaml)
 |---|---|
 | `fast-lane` | Mudança pequena do dia: mapa de impacto curto, mudança mínima, comandos do CI, checklist de 10 itens, PR pequeno. |
 | `deliver-task` | Entrada da pista lenta: mede o risco, escolhe os portões G0 a G8, mantém a matriz de requisitos e os pontos de OK do dono. |
-| `task-intake` | Transforma card, chat ou nota de reunião num brief de 10 campos; entrevista quando está vago. |
+| `task-intake` | Transforma card, chat ou nota de reunião num brief de 10 campos; pesquisa antes de perguntar. |
+| `domain-knowledge` | Lê, atualiza e audita regras de negócio com fonte numa pasta de Markdown definida pelo perfil. |
 | `finish-line` | O objetivo como script executável fora do código, escrito antes do primeiro commit. |
 | `impact-map` | Hoje, cada consumidor com arquivo:linha, e depois; também orientação em código desconhecido. |
 | `spec-bdd` | Cenários Given/When/Then e tabela de erros, aprovados antes do código. |
@@ -176,6 +177,7 @@ Regras para escrever skills: [CONTRACT.pt-BR.md](CONTRACT.pt-BR.md). Princípios
 |---|---|---|---|
 | `G` | G0 a G8 | portões do ciclo | deliver-task |
 | `R` | R0 a R3 | risco de uma mudança | deliver-task |
+| `R-<module>-` | R-invites-1, R-invites-2, ... | regras de negócio por módulo | domain-knowledge |
 | `REQ-` | REQ-1, REQ-2, ... | requisitos da matriz | deliver-task |
 | `D` | D1 a D11 | perguntas de descoberta na entrada | deliver-task |
 | `FL` | FL1, FL2, ... | passos do script da linha de chegada | finish-line |

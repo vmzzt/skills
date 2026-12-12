@@ -1,7 +1,7 @@
 # skills
 
 Skills that make a coding agent deliver small work fast and risky work right. One agnostic core
-(41 skills in 7 families: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adapters per language, and a short
+(42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adapters per language, and a short
 project profile. Works with Claude Code, Codex and any agent that reads folders with a `SKILL.md`.
 
 Português: [README.pt-BR.md](README.pt-BR.md). Agents start at [START.md](START.md); teams read
@@ -68,7 +68,7 @@ Trial without touching your folders: `bash install/install.sh --root "$(mktemp -
 ## Layout
 
 ```text
-core/          41 skills in 7 families, each SKILL.md with references/ and scripts/
+core/          42 skills in 7 families, each SKILL.md with references/ and scripts/
 adapters/      typescript, python, rust, csharp: test per area, module rule, mutation, lint
 profiles/      _template (minimal.md, profile.md) and example (fictitious company, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, threat model, requirements matrix
@@ -84,7 +84,8 @@ install/       install.sh and the role-to-model tables (roles.*.yaml)
 |---|---|
 | `fast-lane` | Daily small change: short impact map, minimal change, CI commands, 10-item checklist, small PR. |
 | `deliver-task` | Slow lane entry: sizes risk, picks gates G0 to G8, keeps the requirements matrix and owner OK points. |
-| `task-intake` | Turns a card, chat or meeting note into a 10-field brief; interviews when vague. |
+| `task-intake` | Turns a card, chat or meeting note into a 10-field brief; searches before asking. |
+| `domain-knowledge` | Reads, updates and audits sourced business rules in a Markdown folder set by the profile. |
 | `finish-line` | The goal as an executable script outside the code, written before the first commit. |
 | `impact-map` | Today, every consumer with file:line, and after; also orientation in an unknown codebase. |
 | `spec-bdd` | Given/When/Then scenarios and an error table, approved before code. |
@@ -173,6 +174,7 @@ Rules for writing skills: [CONTRACT.md](CONTRACT.md). Principles and sources:
 |---|---|---|---|
 | `G` | G0 to G8 | gates of the cycle | deliver-task |
 | `R` | R0 to R3 | risk of a change | deliver-task |
+| `R-<module>-` | R-invites-1, R-invites-2, ... | business rules by module | domain-knowledge |
 | `REQ-` | REQ-1, REQ-2, ... | requirements of the matrix | deliver-task |
 | `D` | D1 to D11 | discovery questions at intake | deliver-task |
 | `FL` | FL1, FL2, ... | steps of the finish-line script | finish-line |

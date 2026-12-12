@@ -41,13 +41,14 @@ Brief approved by owner at: <dd/mm hh:mm>
 
 | # | Decision assumed | Options | Recommendation and why | Answer |
 |---|---|---|---|---|
-| 1 | <the branch or value no source states> | a) ... b) ... | a), because <source or reason> | |
+| 1 | <citations, what is missing or conflicts, question> | a) ... b) ... | a), because <reason> | <answer, role, date, rule id if applicable> |
 ```
 
 ## Rules of a value
 
 - `Source` holds one or more tags: `[src N]`, `[repo path:line]`, `[PR #N]`, `[owner dd/mm]`,
   `[assumption]`. `unknown` in the Value column means nobody knows yet.
+- A book source uses `[src N]`. Put the rule id and node in the source row. Keep private paths out of the tracker.
 - "Not applicable" is a value only with its reason: `not applicable: read-only screen, no data written`.
 - One sentence per item; a list is separated by `;`.
 - No customer data, secret or credential: name the record or the variable, never its value.

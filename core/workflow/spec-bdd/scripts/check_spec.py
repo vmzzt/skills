@@ -3,7 +3,7 @@
 
 Checks: every scenario has Given/When/Then/Test with a layer; every requirement of the matrix
 (REQ-1, REQ-2, ...) is covered by at least one scenario; required sections exist; the error-state table
-only calls network/408/429/5xx transient; no em dash.
+only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 otherwise.
@@ -16,6 +16,72 @@ SECTIONS = ["Scenarios", "Error states", "Changes per file", "Tests that are bor
             "Env per environment", "Migration and data", "Rollout and rollback", "Observability",
             "Out of scope", "Decisions to confirm"]
 TRANSIENT_OK = re.compile(r"\b(network|timeout de rede|408|429|5\d\d|5xx)\b", re.I)
+RULE = re.compile(r"R-[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[1-9][0-9]*")
+RULE_REF = re.compile(r"(?<![\w-])R-[\w-]+")
+NAMED_TEST = re.compile(r'([^\s<>]+?)::(.+?)\s+\(layer:\s*(unit|integration|e2e)\)')
+
+
+def matrix_rules(matrix, errors):
+    """Read only the Requirement cell. A quote or evidence can mention other rules."""
+    rules = {}
+    for row in matrix.splitlines():
+        cells = re.split(r"(?<!\\)\|", row.strip().strip("|"))
+        if len(cells) < 3 or not re.fullmatch(r"REQ-\d+", cells[0].strip()):
+            continue
+        req = cells[0].strip()
+        for rule in RULE_REF.findall(cells[2]):
+            if not RULE.fullmatch(rule):
+                errors.append(f"{req}: invalid rule id {rule}")
+            rules.setdefault(rule, set()).add(req)
+    return rules
+
+
+def check_ac(sid, ac, reqs, rules, seen, errors):
+    if len(ac) != 1:
+        errors.append(f"{sid}: expected exactly one AC")
+        return
+    parts = ac[0].split(maxsplit=1)
+    if (len(parts) != 2 or not RULE.fullmatch(parts[0])
+            or RULE_REF.search(parts[1]) or parts[1].startswith("<")):
+        errors.append(f"{sid}: AC needs one rule id and its outcome")
+        return
+    rule = parts[0]
+    if rule in seen:
+        errors.append(f"{rule}: duplicate AC")
+    seen.add(rule)
+    if rules is not None:
+        if rule not in rules:
+            errors.append(f"{rule}: absent from the matrix")
+        elif rules[rule] != set(reqs):
+            errors.append(f"{rule}: expected {', '.join(sorted(rules[rule]))}")
+
+
+def check_tests(sid, body, has_ac, used_tests, errors):
+    tests = re.findall(r"^[ \t]*Test:[ \t]*(.*)$", body, re.M)
+    if not tests or not tests[0].strip() or tests[0].strip().startswith("<"):
+        errors.append(f"{sid}: missing 'Test:' with path and name")
+        return
+    if has_ac and len(tests) != 1:
+        errors.append(f"{sid}: AC needs exactly one test")
+        return
+    test = tests[0].strip()
+    if not re.search(r"layer:\s*(unit|integration|e2e)", test):
+        errors.append(f"{sid}: test without layer (unit | integration | e2e)")
+    if re.search(r"works correctly|should work", test, re.I):
+        errors.append(f"{sid}: test name does not state the behavior")
+    if not has_ac:
+        return
+    named = NAMED_TEST.fullmatch(test)
+    if not named or not named[2].strip(" '\"") or named[2].startswith("<"):
+        errors.append(f"{sid}: AC needs path::name (layer: unit | integration | e2e)")
+        return
+    if re.search(r"[,;]\s*[^\s]+::|\(layer:", named[2]):
+        errors.append(f"{sid}: AC needs exactly one test")
+        return
+    key = (named[1], named[2].strip(" '\""))
+    if key in used_tests:
+        errors.append(f"{sid}: test already used by {used_tests[key]}")
+    used_tests[key] = sid
 
 
 def main(argv=None):
@@ -27,7 +93,7 @@ def main(argv=None):
     try:
         text = open(a.spec, encoding="utf-8").read()
         mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
-    except OSError as e:
+    except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
     errors = []
@@ -41,26 +107,30 @@ def main(argv=None):
         if s not in heads:
             errors.append(f"section missing: ## {s}")
 
-    blocks = re.split(r"^###\s+", text, flags=re.M)[1:]
+    rules = matrix_rules(mt, errors) if mt is not None else None
+    seen_rules = set()
+    used_tests = {}
     scen = {}
-    for b in blocks:
-        title = b.splitlines()[0]
-        m = re.match(r"(S\d+)\b.*?\(([^)]*)\)\s*$", title)
+    for body in re.split(r"(?=^#{2,3}[ \t]+)", text, flags=re.M):
+        title = body.partition("\n")[0]
+        ac = re.findall(r"^[ \t]*AC:[ \t]*(.*)$", body, re.M)
+        m = re.match(r"^###[ \t]+(S\d+)\b.*?\(([^)]*)\)\s*$", title)
         if not m:
+            if ac:
+                errors.append(f"{title}: AC without scenario and requirement")
             continue
         sid, reqs = m.group(1), re.findall(r"REQ-\d+", m.group(2))
+        if sid in scen:
+            errors.append(f"{sid}: duplicate scenario")
         scen[sid] = reqs
-        body = b
         for kw in ("Given", "When", "Then"):
             if not re.search(rf"^\s*{kw}\s+[^<\s]", body, re.M):
                 errors.append(f"{sid}: missing '{kw}'")
-        t = re.search(r"^\s*Test:\s*(.+)$", body, re.M)
-        if not t or re.fullmatch(r"<[^>]*>.*", t.group(1).strip()):
-            errors.append(f"{sid}: missing 'Test:' with path and name")
-        elif not re.search(r"layer:\s*(unit|integration|e2e)", t.group(1)):
-            errors.append(f"{sid}: test without layer (unit | integration | e2e)")
-        elif re.search(r"works correctly|should work", t.group(1), re.I):
-            errors.append(f"{sid}: test name does not state the behavior")
+        if ac:
+            check_ac(sid, ac, reqs, rules, seen_rules, errors)
+            if not re.search(r"^[ \t]*Story:[ \t]*[^<\s]", body, re.M):
+                errors.append(f"{sid}: missing Story")
+        check_tests(sid, body, bool(ac), used_tests, errors)
         if not reqs:
             errors.append(f"{sid}: no requirement id in the title, e.g. (REQ-1)")
     if not scen:
@@ -82,6 +152,8 @@ def main(argv=None):
             errors.append(f"line {n}: a 4xx other than 408 or 429 called transient: {line.strip()[:80]}")
 
     if mt is not None:
+        for rule in sorted(rules.keys() - seen_rules):
+            errors.append(f"{rule}: missing AC")
         req_ids = sorted(set(re.findall(r"^\|\s*(REQ-\d+)\s*\|", mt, re.M)), key=lambda x: int(x[4:]))
         covered = {r for rs in scen.values() for r in rs}
         for r in req_ids:
