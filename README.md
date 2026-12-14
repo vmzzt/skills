@@ -151,7 +151,8 @@ the behavior answers come from the `standard` role. Details and every miss: `eva
 `evals/BEHAVIOR.md`.
 
 The Jev judge is optional and uses your own key: set `TYPESAFE_API_KEY` in your environment. This
-repository ships no key. Without it, the evals use your agent's `mechanical` role as the judge, and
+repository ships no key. Set `SKILLS_EXTERNAL_JUDGE=off` to never call the outside service, even with a key
+(`auto` falls back to the local judge; an explicit `--judge jev` exits 2; `estimate.py --classify` is skipped). Without it, the evals use your agent's `mechanical` role as the judge, and
 `estimate.py --classify` is skipped.
 
 | Eval | Result | Target |

@@ -10,7 +10,7 @@ Thank you for helping. A change here changes how agents work, so every change ca
    more on average) and, for a changed skill body, `python3 tools/behavior-eval.py --skills <name>`
    (target 95% per skill); then update `evals/RESULTS.md`. Both use Jev of TypeSafe as the judge when
    `TYPESAFE_API_KEY` is in the environment (load it with `set -a; . <file>; set +a`, never paste it),
-   else the `mechanical` role.
+   else the `mechanical` role. `SKILLS_EXTERNAL_JUDGE=off` forces the `mechanical` role even with a key.
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:` ...), with no AI marks
    (`Co-Authored-By` of a tool, "Generated with"), no em dash, no company or person name, no model
    name outside `install/roles.*.yaml`, `evals/RESULTS.md` and `evals/BEHAVIOR.md` (lint H5), no secret. The lint catches e-mails, private IPs, personal

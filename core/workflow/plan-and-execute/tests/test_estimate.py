@@ -340,6 +340,14 @@ class Estimate(unittest.TestCase):
         neg = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "owner_ok": "-1"}])
         self.assertEqual(run(EST, neg, "--history", h)[0], 2)
 
+    def test_external_judge_off_skips_classification_with_a_key(self):
+        it = items(self.d, [{"id": "A", "title": "fix the login timeout"}])
+        rc, out, err = run(EST, "--classify", it, env={"TYPESAFE_API_KEY": "k", "SKILLS_EXTERNAL_JUDGE": "off"})
+        self.assertEqual(rc, 0)
+        self.assertIn("SKILLS_EXTERNAL_JUDGE=off", err)
+        self.assertIn("skipped", err)
+        self.assertIn("fix the login timeout", out)
+
     def test_classify_without_key_exits_2_and_never_calls_out(self):
         it = items(self.d, [{"id": "A", "title": "fix the login timeout"}])
         rc, out, err = run(EST, "--classify", it)

@@ -644,7 +644,13 @@ def run_backtest(a):
 JEV_URL = "https://api.typesafe.ai/v1/systemone"
 
 
+def external_off():
+    return os.environ.get("SKILLS_EXTERNAL_JUDGE", "").strip().lower() == "off"
+
+
 def jev(state, questions, timeout=90):
+    if external_off():
+        die("SKILLS_EXTERNAL_JUDGE=off: the outside service is never called")
     key = os.environ.get("TYPESAFE_API_KEY")
     if not key:
         die("TYPESAFE_API_KEY is not set: classify with the rubric of references/estimation.md instead")
@@ -699,6 +705,18 @@ def classify_one(it):
 
 
 def run_classify(a):
+    if external_off():
+        print("SKILLS_EXTERNAL_JUDGE=off: outside classification skipped, items printed unchanged; classify"
+              " with the rubric of references/estimation.md", file=sys.stderr)
+        items = read_csv(a.items)
+        if not items:
+            die("no items in the items file")
+        cols = [c for c in items[0].keys() if not c.startswith("_")]
+        w = csv.DictWriter(sys.stdout, fieldnames=cols, extrasaction="ignore")
+        w.writeheader()
+        for it in items:
+            w.writerow(it)
+        return 0
     if not os.environ.get("TYPESAFE_API_KEY"):
         die("TYPESAFE_API_KEY is not set: classify with the rubric of references/estimation.md instead")
     items = read_csv(a.items)

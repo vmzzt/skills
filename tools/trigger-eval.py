@@ -16,6 +16,7 @@ Usage:
   a Choice question whose options are the skill names with their descriptions, plus `none`. Jev is
   priced per input token and answers a typed choice, so it is the cheapest judge. Key from the
   environment only (load it with `set -a; . <file>; set +a`); never printed.
+  `SKILLS_EXTERNAL_JUDGE=off` never calls the outside service: `auto` uses claude, `--judge jev` exits 2.
 --judge claude: the `mechanical` role of install/roles.claude-code.yaml through `claude -p` (fallback
   when there is no TypeSafe key, or to compare). --model overrides the model id of either judge.
 --runs N calls every case N times (default 1). The record in evals/RESULTS.md is the AVERAGE of 3 runs
@@ -170,6 +171,9 @@ def main(argv=None):
     a = ap.parse_args(argv)
     if a.judge == "auto":
         a.judge = "jev" if jev.available() else "claude"
+    if a.judge == "jev" and jev.disabled():
+        print(f"--judge jev is off: {jev.OPT_OUT}=off forbids the outside service", file=sys.stderr)
+        return 2
     if a.judge == "jev" and not jev.available():
         print(f"--judge jev needs {jev.ENV} in the environment", file=sys.stderr)
         return 2

@@ -154,7 +154,8 @@ entrada); as respostas de comportamento vêm do papel `standard`. Detalhe e cada
 `evals/RESULTS.md` e `evals/BEHAVIOR.md`.
 
 O juiz Jev é opcional e usa a sua própria chave: defina `TYPESAFE_API_KEY` no seu ambiente. Este
-repositório não traz chave. Sem ela, os evals usam o papel `mechanical` do seu agente como juiz, e o
+repositório não traz chave. Defina `SKILLS_EXTERNAL_JUDGE=off` para nunca chamar o serviço externo, mesmo com chave
+(`auto` volta ao juiz local; `--judge jev` explícito sai com 2; `estimate.py --classify` é pulado). Sem ela, os evals usam o papel `mechanical` do seu agente como juiz, e o
 `estimate.py --classify` não roda.
 
 | Eval | Resultado | Meta |

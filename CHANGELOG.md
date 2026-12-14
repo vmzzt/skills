@@ -4,6 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (deterministic risk scan for the fast lane)
+
+- `fast-lane`: `scripts/risk_scan.py --base origin/<base>` reads the diff and prints verified signals, hints and
+  a minimum level R0 to R3. Paths come from defaults and from `.agent/risk-paths.json`, read from the base ref, so
+  a branch cannot change the rules that judge it; a broken config, manifest or diff fails closed (exit 2), and
+  uncommitted work exits 3. Format and default globs: `references/risk-paths.md`. Tests: `tests/test_risk_scan.py`.
+- `fast-lane` Step 2: trigger 13 (hard to reverse) and trigger 14 (a test or check gets weaker); trigger 8 reads
+  "new runtime dependency, or a major upgrade". `deliver-task` R3 adds the hard-to-reverse data operation; `START.md`
+  follows; `evals/fast-lane` has a case for trigger 14.
+
+### Added (opt-out of the outside judge)
+
+- `SKILLS_EXTERNAL_JUDGE=off` never calls the TypeSafe service, even with `TYPESAFE_API_KEY` set: `trigger-eval.py`
+  and `behavior-eval.py` use the local judge on `auto` and exit 2 on an explicit `--judge jev`; `estimate.py
+  --classify` prints the items unchanged and says it skipped. Tests in `tools/test-behavior-eval.py` and
+  `test_estimate.py`.
+
 ### Fixed (estimates: the date comes from wave clock time, not from active agent time)
 
 - `plan-and-execute` `estimate.py` prints two layers: the PR layer (agent hours per PR-size item, the size

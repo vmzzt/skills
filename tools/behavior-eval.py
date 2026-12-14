@@ -6,7 +6,8 @@ input and a rubric of 4 to 6 items, exactly one of them a TRAP (a wrong move the
 For each scenario:
   1. run   the `standard` role (install/roles.claude-code.yaml) with the SKILL.md and every
            references/*.md of the skill as context, no tools, no MCP, no settings; it answers the input
-  2. judge  Jev (TypeSafe System One, `--judge jev`, the default when TYPESAFE_API_KEY is set) or the
+  2. judge  Jev (TypeSafe System One, `--judge jev`, the default when TYPESAFE_API_KEY is set;
+           `SKILLS_EXTERNAL_JUDGE=off` never calls it: auto uses the mechanical role, `--judge jev` exits 2) or the
            `mechanical` role (`--judge claude`). Jev gets one request per scenario: per rubric item a
            Noul ("does the answer do this?") and a Choice that SELECTS the evidence line among the lines
            of the answer, so the quote is copied, never generated. An item whose Jev probability is
@@ -614,6 +615,10 @@ def main(argv=None):
             return 1
         r = roles(a.root)
         judge = a.judge if a.judge != "auto" else ("jev" if jev.available() else "claude")
+        if judge == "jev" and jev.disabled():
+            print(f"behavior-eval: --judge jev is off: {jev.OPT_OUT}=off forbids the outside service",
+                  file=sys.stderr)
+            return 2
         if judge == "jev" and not jev.available():
             print(f"behavior-eval: --judge jev needs {jev.ENV} in the environment", file=sys.stderr)
             return 2

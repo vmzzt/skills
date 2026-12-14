@@ -38,11 +38,19 @@ touches.
 | 5 | Money: payment, balance, refund, credit, coupon, price | the area holds a money amount or a payment client |
 | 6 | Personal data reaches a new audience or sink | a role, user or system that did not see it before gets it (another role, export, report, log, analytics, third party), or a government id, health, financial or precise location field enters. A contact field the person edits on their own record, behind the existing guard, is not this trigger (Step 6 lines 2 and 4 still apply) |
 | 7 | Infrastructure, CI workflow, container, network or identity | a change under IaC, `Dockerfile`, manifests, pipeline files or cloud roles |
-| 8 | New dependency, or a major upgrade | the manifest or lockfile gains a package or a major version |
+| 8 | New runtime dependency, or a major upgrade | the manifest gains a package or a package changes its major version |
 | 9 | Ambiguous requirement | two readings of the task give different behavior, or a business value no source states |
 | 10 | Large change | more than 1 day, more than 1 repository, a public contract change, or about 300 changed lines |
 | 11 | Public route, webhook, job or external integration | a new handler without the auth guard of its neighbors, a consumer, or a call to an outside service |
 | 12 | Task returned from QA or a production incident | the card says so, or users are harmed now (`incident-response`) |
+| 13 | Hard to reverse | a backfill or transformation of stored data, `DROP`, `TRUNCATE`, a mass `DELETE`, a change to retention or purge, a mass send to the outside |
+| 14 | A test or check gets weaker | a test file removed; a new skip, `xfail`, `.only`, `.todo` or `@Disabled`; a new `noqa`, `type: ignore`, `ts-ignore` or `eslint-disable`; a lower coverage threshold |
+
+When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first.
+Its verified signals cannot be argued away: each one is a trigger above, by its row number. A hint is
+confirmed by reading the change, or it stays a trigger. Exit 2 or 3 (scan failed, or work not
+committed) means treat the task as slow lane. The `.agent/risk-paths.json` format and the default
+paths are in `references/risk-paths.md`.
 
 None true: `fast lane`. A new endpoint that copies a neighbor (same guard, same pattern, no trigger
 above) stays in the fast lane; Step 6 line 2 checks its authorization. A trigger found later, mid-work: stop, say `slow lane: <trigger>`, hand the

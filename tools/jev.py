@@ -18,20 +18,27 @@ import urllib.request
 URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-latest"
 ENV = "TYPESAFE_API_KEY"
+OPT_OUT = "SKILLS_EXTERNAL_JUDGE"  # value `off`: never call the outside service, even with a key
 
 
 class JevError(Exception):
     pass
 
 
+def disabled():
+    return os.environ.get(OPT_OUT, "").strip().lower() == "off"
+
+
 def available():
-    return bool(os.environ.get(ENV))
+    return bool(os.environ.get(ENV)) and not disabled()
 
 
 def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5):
     """POST one System One request. Returns the `answers` map and the usage: (answers, usage).
     Raises JevError with the status (never the key) when the call fails after the retries."""
     key = os.environ.get(ENV)
+    if disabled():
+        raise JevError(f"{OPT_OUT}=off: the outside judge is disabled")
     if not key:
         raise JevError(f"{ENV} is not set")
     body = json.dumps({"model": model, "state": state, "questions": questions}).encode("utf-8")
