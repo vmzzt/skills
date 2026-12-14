@@ -46,10 +46,12 @@ touches.
 | 13 | Hard to reverse | a backfill or transformation of stored data, `DROP`, `TRUNCATE`, a mass `DELETE`, a change to retention or purge, a mass send to the outside |
 | 14 | A test or check gets weaker | a test file removed; a new skip, `xfail`, `.only`, `.todo` or `@Disabled`; a new `noqa`, `type: ignore`, `ts-ignore` or `eslint-disable`; a lower coverage threshold |
 
-When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first.
+When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first,
+on a local work commit of the task branch (a WIP commit is fine; it is amended before the push).
 Its verified signals cannot be argued away: each one is a trigger above, by its row number. A hint is
-confirmed by reading the change, or it stays a trigger. Exit 2 or 3 (scan failed, or work not
-committed) means treat the task as slow lane. It routes work to a lane, never a security verdict: zero
+confirmed by reading the change, or it stays a trigger. A `pii_paths` file is
+such a hint for row 6: read who sees it and where it goes. Exit 2 (scan failed) means treat the task as
+slow lane; exit 3 (tracked or untracked non-doc work not committed) means commit it as a WIP and scan again. It routes work to a lane, never a security verdict: zero
 signals means no known signal, and every row above is still read. The `.agent/risk-paths.json` format
 and the default paths are in `references/risk-paths.md`.
 
@@ -115,7 +117,8 @@ Answer each line with `ok`, `n/a` or the fix made. One `no` that the task cannot
    response or test output for a back change), the Step 3 lines, the Step 6 checklist, the commands
    of Step 5 with exit 0.
 3. Text follows `clear-writing`. No AI mark. Push and the tracker of the profile only at the OK
-   points of the profile (`ship` owns the PR mechanics).
+   points of the profile (`ship` owns the PR mechanics; its section "Fast-lane PR" says which
+   preconditions apply here and what replaces the matrix).
 
 ## Never
 

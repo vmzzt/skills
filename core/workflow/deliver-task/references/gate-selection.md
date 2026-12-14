@@ -33,7 +33,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Route reachable from outside | risk at least R2; `threat-model` in G2; `api-security-testing` and `secure-coding` in G4 (route tests red); `api-security-testing` (probe, DAST) and `secure-review` in G7 |
 | Personal data stored, shown, exported or logged | risk at least R2; `threat-model` in G2; `secure-coding` in G4 (`control_plan.py --traits pii`, theme `privacy`: legal basis, minimization, retention, data subject rights); `secure-review` and `observability` (log scan) in G7 |
 | Money or anything spendable moves (balance, payment, refund, credit, coupon) | risk R3; `threat-model` money rule in G2; `secure-coding` (`control_plan.py --traits money`) and `api-security-testing` in G4 and G5; probe `race`, `idempotency` (and `csrf` when a cookie authenticates) and `secure-review` in G7; two REQUIRED matrix rows, double spend and replay, each with its test and probe: G2 does not pass without them |
-| A model, agent or RAG answers inside the product | `threat-model` and `agent-defense` in G2; `secure-coding` in G4 (`control_plan.py --traits llm`); `secure-review` with `references/llm-top10.md` in G7 |
+| A model, agent or RAG answers inside the product | `threat-model` and `agent-defense` in G2; `secure-coding` in G4 (`control_plan.py --traits llm`); `secure-review` with `secure-review/references/llm-top10.md` in G7 |
 | Infrastructure as code (Terraform, OpenTofu) | `infrastructure-as-code` in G2, G5 and G7 (saved plan, `plan_summary.py`; any flag raises to R3) |
 | Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, policy, binding, key, trust, RBAC) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
 | Dockerfile, image or Kubernetes manifest | `containers` in G5 and G7 (hadolint, trivy image and config scan, signature; `containers/references/tools.md`) |
@@ -62,7 +62,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
   required rows, double spend and replay, each with its test and black-box check (`../tdd/references/money.md`).
   A calculation fix that moves nothing new takes the pure-logic row instead.
 - Review sizing (`review.sizing`): `by_risk` (default) uses the G7 column; `by_size` gives S the R1
-  review, M the R2 review, L the R3 review. R3 risk always keeps the R3 review.
+  review, M the R2 review, L the R3 review. R3 risk always keeps the R3 review and R2 risk never drops below the R2 review.
 - Size changes depth: S has no spec cold review and one slice; M has 1 reviewer on matrix and spec and
   estimates per gate in 30 min steps; L has a full cold review and slices of at most 1 day, each
   closed by a review on the slice delta.

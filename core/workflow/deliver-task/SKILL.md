@@ -70,7 +70,8 @@ model for every role and say so in the first status line.
    `estimates.per_conflict_min` (default 30 min) to its item. Half of P50 spent: compare; deviation
    above `estimates.deviation_stop`: stop and re-estimate (Step 4).
    Write `Cost ceiling: <number> <unit>` from `limits.task_cost_max`, or ask the owner before G0.
-7. Create the matrix with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --profile .agent/profile.md`
+7. Open the matrix `task-intake` created (`records.matrix`); only when none exists, create it with
+   `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --profile .agent/profile.md`
    (template `references/matrix-template.md`; it never overwrites). One row per sentence of the
    request and of each reviewer or QA comment. Answer D1 to D11 or mark "not applicable: reason and
    source". Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec|code|ship --profile .agent/profile.md`
@@ -91,7 +92,11 @@ Go when: repo, environment of proof, size, risk, plan of gates and matrix file e
 | R0 | No behavior change: text, docs, comment, formatting, config value validated elsewhere |
 | R1 | Internal behavior, few callers, nothing outside the module; no contract, data or permission |
 | R2 | User-visible behavior, contract between front and back or repos, new route or persisted field |
-| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data |
+| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change, agent instruction file |
+
+The risk is never lower than the `minimum` of `fast-lane/scripts/risk_scan.py` when the task has a
+diff (run it at intake and again before G7): a verified T7 change to a CI workflow is R3 even when the
+effect table reads lower. The reviewer receives that minimum and takes the higher level.
 
 | Gate | Owner skill | R0 | R1 | R2 | R3 |
 |---|---|---|---|---|---|
@@ -109,7 +114,7 @@ Rules of the table (full text: `references/gate-selection.md`): `threat-model` e
 when an entry, permission, integration or persisted data is added or widened, or data migrates; a path
 that moves money is R3 with two required matrix rows, double spend and replay, each with its test and
 black-box check; `review.sizing: by_size` maps S, M, L to the R1, R2, R3 review, and R3 risk always
-keeps the R3 review; size L works in slices of at most 1 day (PR per slice or per wave: `delivery.pr_granularity`, `ship` section Never). Special paths (investigation only,
+keeps the R3 review and R2 risk never drops below R2; size L works in slices of at most 1 day (PR per slice or per wave: `delivery.pr_granularity`, `ship` section Never). Special paths (investigation only,
 change without PR, infra only, someone else's PR, answer to review, multi-repo):
 `references/special-paths.md`.
 

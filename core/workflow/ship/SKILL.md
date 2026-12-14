@@ -52,6 +52,20 @@ trace outside the machine: stop at Step 2 and register the package.
 9. Ratchet: when the project has a quality baseline, `quality-gate` passes on this code state: no
    metric worse than the baseline. A PR may add code; it may not lower the bar.
 
+### Fast-lane PR (`fast-lane` Step 7)
+
+A PR from the fast lane has no matrix, no review record and no finish-line ledger. Step 1 items 1, 3
+and 4 are replaced, the others stay (2, 5 to 9; item 8 only when the change adds a configuration key):
+
+- Item 1 becomes `risk_scan.py` run on the local work commit of the task branch: exit 0, no verified
+  signal. A hint is read and its answer written in the PR body. The human PR review is the review.
+- Item 3 becomes the commands of `fast-lane` Step 5, each exit 0, with the red and green runs of a bug
+  test, pasted in the PR body (the proof of a build that ships is the screenshot or request and response).
+- Item 4 becomes the Step 3 impact lines and the Step 6 checklist in the PR body; there is nothing to
+  check with `check_matrix.py`.
+
+Any verified signal, or exit 2 or 3: it is the slow lane, and all items apply.
+
 ## Step 2. Exit package (owner OK when `human_ok` lists it)
 
 Assemble in one message with state `awaiting owner OK`, every text written in full (a list of what

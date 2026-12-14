@@ -22,8 +22,10 @@ author's story about the code. The conductor keeps only findings it can reproduc
    None of them exists: finding `Important: change without a request`.
 5. Read the whole diff yourself before calling anyone. Note routes, schemas, migrations, env, lockfile,
    workflows, tests changed or deleted.
-6. Risk: take the PR's declared risk if any. If your level differs from the declared one, use the
-   higher and write: `declared R<n>, assessed R<m>, <one line of reason>`. With
+6. Risk: take the PR's declared risk if any. When a diff exists, run
+   `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --repo <worktree> --base <base-ref>` and take the
+   highest of the declared risk, your assessed risk and the scan `minimum` (exit 2 or 3 counts as R3).
+   If the levels differ, write: `declared R<n>, assessed R<m>, scan R<k>, <one line of reason>`. With
    `review.sizing: by_size`, also take the size (Step 1).
 7. Collisions: other open PRs touching the same files, contract, migration or workflow. Two green PRs
    that break together are a finding, or require rebase and gate again.
@@ -44,7 +46,7 @@ author's story about the code. The conductor keeps only findings it can reproduc
 ## Step 1. Reviewers sized by risk (or by size)
 
 The level comes from `review.sizing` in the profile. `by_risk` (default): the task risk. `by_size`:
-S reviews at the R1 level, M at R2, L at R3; an R3 task never drops below R3. Inside `deliver-task`,
+S reviews at the R1 level, M at R2, L at R3; an R3 task never drops below R3, and an R2 task never drops below R2. Inside `deliver-task`,
 use the level of its plan of gates. Third-party PR with `by_size`: S up to 50 changed lines, M up to
 400, L above (or the profile `sizes`), counted from `stat.txt` of the packet, without lockfiles and
 generated files.

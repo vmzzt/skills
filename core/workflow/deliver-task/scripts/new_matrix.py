@@ -6,10 +6,12 @@ Usage:
 
 Where the file goes (first that applies):
   --out PATH       exactly this file
-  --profile PATH   `records.matrix` of that profile (a pattern; `<task>`, `{task}` and `{card}` become the task id)
+  --profile PATH   `records.matrix` of that profile, block or inline `records: {matrix: ...}` form, in
+                   `.agent/profile.md` or the `## Profile` section of CLAUDE.md or AGENTS.md (a pattern; `<task>`, `{task}` and `{card}` become the task id)
   otherwise        .agent/matrix/<task-id>.md under the current directory
 The first heading becomes "# <task-id>: <title>" (the title defaults to "<title>", to be filled).
 The script never overwrites a file: an existing matrix is an error (exit 1). The folder is created.
+A profile that cannot be read (missing, not text, no `## Profile` section) is exit 2, never a silent default.
 Exit 0 created, 1 the file exists or the template is missing, 2 usage error.
 """
 import argparse
@@ -29,14 +31,39 @@ class Parser(argparse.ArgumentParser):
         sys.exit(2)
 
 
-def matrix_pattern(profile):
+SCALAR = r"""(?:"([^"]*)"|'([^']*)'|([^#\n,}]*))"""
+INLINE = re.compile(r"^[ \t]*records:[ \t]*\{((?:[^{}\n]|\{[^{}\n]*\})*)\}", re.M)
+BLOCK = re.compile(r"^[ \t]*matrix:[ \t]*" + SCALAR, re.M)
+INLINE_KEY = re.compile(r"(?:^|[{,])\s*matrix:\s*" + SCALAR)
+
+
+def profile_text(profile):
+    """The profile YAML text: the whole file, or the `## Profile` section of CLAUDE.md or AGENTS.md."""
     try:
         text = open(profile, encoding="utf-8").read()
     except (OSError, ValueError) as e:
         Parser().error(f"cannot read profile {profile}: {getattr(e, 'strerror', None) or 'not a text file'}")
-    m = re.search(r"^\s*matrix:\s*(\"([^\"]*)\"|'([^']*)'|([^#\n]*))", text, re.M)
-    value = next((g for g in m.groups()[1:] if g is not None), "").strip() if m else ""
-    return value or None
+    if os.path.basename(profile).upper() in ("CLAUDE.MD", "AGENTS.MD"):
+        m = re.search(r"^##[ \t]+Profile[ \t]*$(.*?)(?=^##[ \t]|\Z)", text, re.M | re.S)
+        if not m:
+            Parser().error(f"{profile} has no '## Profile' section; cannot read records.matrix")
+        return m.group(1)
+    return text
+
+
+def first(match):
+    return next((g for g in match.groups() if g is not None), "").strip()
+
+
+def matrix_pattern(profile):
+    """records.matrix of the profile: block form, inline form (`records: {matrix: ...}`) or None."""
+    text = profile_text(profile)
+    inline = INLINE.search(text)
+    if inline:
+        key = INLINE_KEY.search(inline.group(1))
+        return first(key) or None if key else None
+    m = BLOCK.search(text)
+    return first(m) or None if m else None
 
 
 def main(argv=None):

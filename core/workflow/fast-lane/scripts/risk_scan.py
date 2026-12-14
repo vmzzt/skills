@@ -97,6 +97,8 @@ THRESHOLD = re.compile(
 # A test function removed from a test file that stays: the session checks it was not a weakening.
 TEST_DEF = re.compile(r"^\s*(async\s+)?def\s+test_|\b(it|test|describe)\s*\(|\[(Fact|Test|Theory)\b"
                       r"|^\s*func\s+Test|@Test\b")
+# A whole added line that is a comment: a destructive SQL word there is not a statement.
+COMMENT_LINE = re.compile(r"^\s*(#|//|--|/\*|\*|<!--|;|REM\b)", re.IGNORECASE)
 UNSUPPORTED = re.compile(r"[{}]|^\.?/")
 
 
@@ -267,7 +269,12 @@ def dep_kind(path: str) -> str | None:
             "Cargo.toml": "cargo", "Gemfile": "gem"}.get(name)
 
 
-REQ = re.compile(r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:[<>=~!]=?|===)?\s*([\w.*]*)")
+# PEP 508: name, optional extras, then a direct reference `@ <url>` (the URL is the spec) or a version.
+REQ = re.compile(r"^\s*([A-Za-z0-9][\w.-]*)\s*(?:\[[^\]]*\])?\s*(?:@\s*(\S+)|(?:[<>=~!]=?|===)?\s*([\w.*]*))")
+
+
+def req_spec(m: re.Match[str]) -> str:
+    return m.group(2) or m.group(3) or ""
 
 
 def spec_version(ver: object) -> str:
@@ -295,7 +302,7 @@ def parse_deps(kind: str, text: str) -> dict[str, str]:
             if line and not line.startswith(("-", "git+", "http")):
                 m = REQ.match(line)
                 if m:
-                    deps[m.group(1).lower()] = m.group(2)
+                    deps[m.group(1).lower()] = req_spec(m)
     elif kind in ("pyproject", "cargo"):
         import tomllib
         data = tomllib.loads(text or "")
@@ -307,12 +314,16 @@ def parse_deps(kind: str, text: str) -> dict[str, str]:
             for spec in (s for lst in lists for s in lst if isinstance(s, str)):
                 m = REQ.match(spec)
                 if m:
-                    deps[m.group(1).lower()] = m.group(2)
+                    deps[m.group(1).lower()] = req_spec(m)
             poetry = data.get("tool", {}).get("poetry", {})
             tables = [poetry.get("dependencies", {})]
             tables += [g.get("dependencies", {}) for g in (poetry.get("group") or {}).values()]
         else:
-            tables = [data.get(k, {}) for k in ("dependencies", "dev-dependencies", "build-dependencies")]
+            dep_keys = ("dependencies", "dev-dependencies", "build-dependencies")
+            tables = [data.get(k, {}) for k in dep_keys]
+            tables.append((data.get("workspace") or {}).get("dependencies", {}))
+            for target in (data.get("target") or {}).values():
+                tables += [target.get(k, {}) for k in dep_keys]
         for table in tables:
             for name, ver in table.items():
                 if name.lower() != "python":
@@ -435,9 +446,12 @@ def scan(repo: str, base: str, head: str) -> dict:
                                 "evidence": f"{path} ({g}): confirm by reading the change"})
         g = matches(path, pii)
         if g:
-            signals.append({"trigger": "T6", "origin": "verified",
-                            "evidence": f"{path} ({g}): pii_paths, personal data file touched (floor R2);"
-                                        " a new field, audience or sink is a full row 6 trigger"})
+            floor = max(floor, "R1", key=LEVELS.index)
+            signals.append({"trigger": "T6", "origin": "hint",
+                            "evidence": f"{path} ({g}): pii_paths, personal data file touched (floor R1);"
+                                        " confirm by reading who sees it and where it goes: a new"
+                                        " audience or sink is a row 6 trigger, a person editing their"
+                                        " own contact field is not"})
 
     skip_content = LOCKFILES + DOCS + list(cfg.get("generated", []))
     for path, sign, text in changed_lines(repo, base, head):
@@ -456,7 +470,7 @@ def scan(repo: str, base: str, head: str) -> dict:
         sql_statement = matches(path, ["**/*.sql"]) and SQL_TRUNCATE.match(text)
         irreversible = (IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
                         or DATA_LOSS_FLAG.search(text))
-        if irreversible and not in_test:
+        if irreversible and not in_test and not COMMENT_LINE.match(text):
             signals.append({"trigger": "T13", "origin": "verified",
                             "evidence": f"{path}: {text.strip()[:80]}"})
         elif irreversible or BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):
@@ -501,11 +515,11 @@ def scan(repo: str, base: str, head: str) -> dict:
                             " scan again")
         untracked = git(repo, "ls-files", "--others", "--exclude-standard").split("\n")
         untracked = [u for u in untracked if u]
-        sensitive = [u for u in untracked if any(matches(u, g) for g in verified.values())]
-        if sensitive:
+        code_files = [u for u in untracked if not matches(u, DOCS)]
+        if code_files:
             incomplete = True
-            warnings.append(f"untracked file(s) on sensitive paths are NOT scanned:"
-                            f" {', '.join(sensitive[:5])}; commit them and scan again")
+            warnings.append(f"untracked file(s) that are not docs are NOT scanned:"
+                            f" {', '.join(code_files[:5])}; commit them and scan again")
         elif untracked:
             warnings.append(f"{len(untracked)} untracked file(s) are NOT scanned:"
                             f" {', '.join(untracked[:5])}; commit them if they belong to the work")

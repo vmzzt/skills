@@ -174,7 +174,7 @@ class Config(Base):
         r = self.commit({"src/core/access.py": "x\n", "app/models/person_doc.py": "x\n",
                          "api/x.py": "x\n", "worker/y.py": "y\n"})
         self.assertIn("T4", triggers(r))
-        self.assertIn("T6", triggers(r))
+        self.assertIn("T6", triggers(r, hint=True))
         services = [s for s in r["signals"] if s["trigger"] == "T10"]
         self.assertTrue(services and services[0]["forces"] == "R3")
 
@@ -259,12 +259,13 @@ class Config(Base):
         r = self.commit({"app/admin/[id]/page.tsx": "x\n"})
         self.assertIn("T4", triggers(r))
 
-    def test_pii_path_sets_floor_r2(self):
+    def test_pii_path_is_a_hint_with_floor_r1(self):
         self.set_base_config(json.dumps({"pii_paths": ["app/schemas/person.py"]}), "w13",
                              commit_change=False)
         r = self.commit({"app/schemas/person.py": "email: str\n"})
-        self.assertIn("T6", triggers(r))
-        self.assertEqual(r["minimum"], "R2")
+        self.assertIn("T6", triggers(r, hint=True))
+        self.assertNotIn("T6", triggers(r))
+        self.assertEqual(r["minimum"], "R1")
 
 
 class Completeness(Base):
@@ -286,10 +287,22 @@ class Completeness(Base):
 
     def test_untracked_file_only_warns(self):
         self.commit({"src/a.py": "x\n"})
-        self.write("build/artifact.log", "ci output\n")
+        self.write("docs/draft.md", "notes\n")
         code, out = self.scan_main()
         self.assertEqual(code, 0)
         self.assertFalse(out["incomplete"])
+        self.assertTrue(any("untracked" in w for w in out["warnings"]))
+
+    def test_untracked_non_doc_file_is_incomplete_but_untracked_doc_only_warns(self):
+        self.commit({"src/a.py": "x\n"})
+        self.write("src/new_feature.py", "x\n")
+        code, out = self.scan_main()
+        self.assertEqual(code, 3)
+        self.assertEqual(out["minimum"], "R3")
+        os.remove(os.path.join(self.repo, "src", "new_feature.py"))
+        self.write("notes/todo.md", "x\n")
+        code, out = self.scan_main()
+        self.assertEqual(code, 0)
         self.assertTrue(any("untracked" in w for w in out["warnings"]))
 
     def test_untracked_sensitive_file_is_incomplete(self):
@@ -520,6 +533,47 @@ class Dependencies(Base):
         r = self.commit({"pyproject.toml": base.replace(
             'foo = "^1.0"', 'foo = [{version = "^2.0", python = ">=3.11"}]')})
         self.assertTrue(any("foo (major" in s["evidence"] for s in r["signals"]))
+
+    def test_pep508_direct_reference_url_change_is_verified(self):
+        for name, base, new in [
+            ("requirements.txt", "foo @ https://example.com/a/foo-1.0.tar.gz\n",
+             "foo @ https://example.org/b/foo-1.0.tar.gz\n"),
+            ("pyproject.toml", '[project]\nname = "x"\ndependencies = ["foo[extra] @ https://example.com/a.whl"]\n',
+             '[project]\nname = "x"\ndependencies = ["foo[extra] @ https://example.org/b.whl"]\n'),
+        ]:
+            with self.subTest(name=name):
+                self.reset()
+                self.commit({name: base})
+                self.advance_main()
+                r = self.commit({name: new})
+                self.assertTrue(any("foo (major" in s["evidence"] for s in r["signals"]
+                                    if s["origin"] == "verified"), r["signals"])
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_cargo_workspace_and_target_dependencies_are_read(self):
+        base = '[workspace]\nmembers = ["a"]\n'
+        self.commit({"Cargo.toml": base})
+        self.advance_main()
+        r = self.commit({"Cargo.toml": base + '[workspace.dependencies]\nserde = "1"\n'
+                         '[target.\'cfg(unix)\'.dependencies]\nlibc = "0.2"\n'
+                         '[target.x86_64-pc-windows-gnu.build-dependencies]\ncc = "1"\n'})
+        ev = {s["evidence"] for s in r["signals"] if s["origin"] == "verified"}
+        for name in ("serde", "libc", "cc"):
+            self.assertIn(f"Cargo.toml: {name} (new dependency)", ev)
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_destructive_word_in_a_comment_line_is_a_hint(self):
+        for path, line in [("scripts/run.sh", "# DROP TABLE users"), ("src/a.py", "# TRUNCATE TABLE t"),
+                           ("src/a.js", "// DROP TABLE users"), ("src/a.sql", "-- DROP TABLE users"),
+                           ("src/b.sql", "/* DROP TABLE users */"), ("src/c.sql", " * DROP TABLE users")]:
+            with self.subTest(path=path):
+                self.reset()
+                r = self.commit({path: line + "\n"})
+                self.assertNotIn("T13", triggers(r), r["signals"])
+                self.assertIn("T13", triggers(r, hint=True))
+        self.reset()
+        r = self.commit({"src/a.py": "x = 1  # then DROP TABLE users\n"})
+        self.assertIn("T13", triggers(r))
 
 
 class HiddenAndIndirect(Base):
