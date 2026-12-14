@@ -117,6 +117,12 @@ Method: `references/parallel-agents.md`. The rules that never bend:
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
    the diff and one command, an edit outside the task sent back; integrate in dependency order with
    one gate run and every background job stopped.
+6. Heavy jobs in the background (test suites, gates, builds) run as ONE sequential queue: a single
+   loop over the targets (`for t in a b; do run "$t"; done`), never one waiter per job polling for
+   another job by process match (`pgrep -f` matches its own command line and waits forever). Every
+   job gets a deadline (`timeout`) and a heartbeat: a watcher that reports when the log has not grown
+   for `limits.stall_min` (default 15 min) or the deadline passes. A stalled or expired job is a stop
+   (Step 6), reported to the owner at once, never discovered when the owner asks for status.
 
 ## Step 6. Stop rules
 
@@ -127,7 +133,8 @@ Stop the batch at once, write the state and ask, when:
 - the plan has a gap that blocks the next step, or an instruction is ambiguous;
 - the same check fails twice after a fix;
 - a step needs an action the profile lists under `human_ok`;
-- the deviation passes `estimates.deviation_stop` (default 30%) of the task hours.
+- the deviation passes `estimates.deviation_stop` (default 30%) of the task hours;
+- a background job stalls (no log growth for `limits.stall_min`) or passes its deadline (Step 5.6).
 
 Never force through a blocker, never invent the missing piece. A time box given by the owner ends
 in a closed delivery: near its end, open no new front, converge, and stop what cannot finish.
@@ -152,4 +159,6 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 - An hour number per item that no reference class produced, or a total that adds the high ends.
 - A duration or a date from agent hours; agent hours size the work, the wave layer gives the clock.
 - Mark a task done from a subagent report without reading its diff and command output.
+- Leave a background job without a deadline and a stall watcher, or chain jobs by waiting on a
+  process match instead of one sequential queue.
 - Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.
