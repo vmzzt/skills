@@ -44,12 +44,16 @@ def auto_enabled():
     return opted_in() and available()
 
 
-def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5):
+def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5, consent=False):
     """POST one System One request. Returns the `answers` map and the usage: (answers, usage).
+    Consent is enforced here: the call goes out only with SKILLS_EXTERNAL_JUDGE=jev or with
+    `consent=True` from a caller that got an explicit flag (such as `--judge jev`).
     Raises JevError with the status (never the key) when the call fails after the retries."""
     key = os.environ.get(ENV)
     if disabled():
         raise JevError(f"{OPT_OUT}=off: the outside judge is disabled")
+    if not (consent or opted_in()):
+        raise JevError(f"no consent: set {OPT_OUT}=jev or pass an explicit flag; a key alone never enables the outside service")
     if not key:
         raise JevError(f"{ENV} is not set")
     body = json.dumps({"model": model, "state": state, "questions": questions}).encode("utf-8")

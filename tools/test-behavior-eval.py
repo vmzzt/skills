@@ -166,7 +166,29 @@ class ExternalJudgeOff(unittest.TestCase):
         self.assertFalse(be.jev.auto_enabled())
         self.assertTrue(be.jev.disabled())
         with self.assertRaises(be.jev.JevError):
-            be.jev.ask({}, {})
+            be.jev.ask({}, {}, consent=True)
+
+    def test_ask_without_consent_never_goes_out(self):
+        os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
+        sent = []
+        orig = be.jev.urllib.request.urlopen
+        be.jev.urllib.request.urlopen = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
+        try:
+            with self.assertRaises(be.jev.JevError) as cm:
+                be.jev.ask({}, {}, retries=1)
+            self.assertIn("consent", str(cm.exception))
+            self.assertEqual(sent, [])
+            os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"  # opt-in env is consent
+            with self.assertRaises(be.jev.JevError):
+                be.jev.ask({}, {}, retries=1)
+            self.assertEqual(sent, [1])
+            sent.clear()
+            os.environ.pop("SKILLS_EXTERNAL_JUDGE")
+            with self.assertRaises(be.jev.JevError):
+                be.jev.ask({}, {}, retries=1, consent=True)  # explicit flag is consent
+            self.assertEqual(sent, [1])
+        finally:
+            be.jev.urllib.request.urlopen = orig
 
 
 class JevJudge(unittest.TestCase):
@@ -186,7 +208,7 @@ class JevJudge(unittest.TestCase):
         self.assertTrue(all(len(x) <= 400 for x in lines))
 
     def test_trap_inverted_and_quote_is_a_line(self):
-        def fake(state, qs, model, timeout):
+        def fake(state, qs, model, timeout, **kw):
             self.assertIn("Wrong move: raw hex in the component", qs["met_3"]["instructions"])
             return ({"met_1": {"noul": 0.9}, "line_1": {"choice": "L1"},
                      "met_2": {"noul": 0.2}, "line_2": {"choice": "none"},
@@ -267,6 +289,8 @@ class CacheAndFlags(unittest.TestCase):
         self.cache = os.path.join(self.d, "cache")
         self.out = os.path.join(self.d, "BEHAVIOR.md")
         self.orig = be.claude
+        self.orig_which = be.shutil.which
+        be.shutil.which = lambda name: "/bin/claude"
         self.saved_key = {k: os.environ.pop(k, None) for k in ("TYPESAFE_API_KEY", "SKILLS_EXTERNAL_JUDGE")}
 
         def fake(model, system, prompt, timeout):
@@ -280,6 +304,7 @@ class CacheAndFlags(unittest.TestCase):
 
     def tearDown(self):
         be.claude = self.orig
+        be.shutil.which = self.orig_which
         for k, v in self.saved_key.items():
             if v is not None:
                 os.environ[k] = v
@@ -331,6 +356,43 @@ class CacheAndFlags(unittest.TestCase):
         text = open(path).read().replace("Runs contrast.py.", "Runs the contrast script.")
         open(path, "w").write(text)
         self.assertEqual(self.main("--report-only")[0], 1)
+
+    def test_missing_claude_cli_exits_2_and_writes_nothing(self):
+        be.shutil.which = lambda name: None
+        rc, err = self.main()
+        self.assertEqual(rc, 2)
+        self.assertIn("claude", err)
+        self.assertFalse(os.path.exists(self.cache))
+        self.assertFalse(os.path.exists(self.out))
+
+    def _cfg_records(self):
+        import json
+        return json.load(open(os.path.join(self.cache, "results.json")))
+
+    def test_changed_judge_settings_are_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(self.main("--report-only")[0], 0)
+        self.assertEqual(self.main("--report-only", "--judge-model", "m-other")[0], 1)
+        rec = next(iter(self._cfg_records().values()))
+        self.assertEqual(rec["judge_cfg"]["judge"], "claude")
+
+    def test_record_judged_by_jev_is_stale_for_claude_and_for_other_threshold(self):
+        import json
+        self.assertEqual(self.main()[0], 0)
+        path = os.path.join(self.cache, "results.json")
+        data = json.load(open(path))
+        for r in data.values():
+            r["judge_cfg"] = be.judge_cfg("jev", "jev-latest", 0.5, "m-small")
+        json.dump(data, open(path, "w"))
+        self.assertEqual(self.main("--report-only")[0], 1)  # claude judge now: stale
+        os.environ["TYPESAFE_API_KEY"] = "k"
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"
+        def ro(*x):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--report-only", *x])
+        self.assertEqual(ro(), 0)
+        self.assertEqual(ro("--jev-threshold", "0.7"), 1)
+        self.assertEqual(ro("--no-escalate"), 1)
 
     def test_auto_with_a_key_and_no_opt_in_never_calls_jev(self):
         os.environ["TYPESAFE_API_KEY"] = "k"

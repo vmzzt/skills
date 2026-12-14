@@ -166,7 +166,7 @@ What the runners need:
   is not consent. It runs only when you set both `TYPESAFE_API_KEY` and `SKILLS_EXTERNAL_JUDGE=jev` (or pass
   `--judge jev`, which needs the key). Without the opt-in, `auto` uses the local judge.
   `SKILLS_EXTERNAL_JUDGE=off` blocks the outside service even for an explicit `--judge jev` (exit 2); it also
-  skips `estimate.py --classify`, which needs `SKILLS_EXTERNAL_JUDGE=jev` and the key. This repository ships no key.
+  skips `estimate.py --classify`, which has no `--judge` flag: its only consent is `SKILLS_EXTERNAL_JUDGE=jev`, plus the key. This repository ships no key.
 
 Rerun: `python3 tools/trigger-eval.py --runs 3` and `python3 tools/behavior-eval.py`; both use the `mechanical`
 role of your agent as the judge unless you opt in to the outside judge.

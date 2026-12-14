@@ -56,6 +56,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -182,14 +183,22 @@ def cache_key(skill, scen, skill_dir, run_model):
     return f"{skill}/{scen['id']}@{answer_fp(skill_dir, scen, run_model)}"
 
 
-def current_records(cache, wanted_scen, skills, run_model):
-    """{skill/scenario: record} of the cache entries that match the CURRENT skill text, case text and
-    model. A record of another version (another key, or a changed rubric) is not reused."""
+def judge_cfg(judge, judge_model, threshold, escalate):
+    """The judge settings a verdict depends on. Threshold and escalation only exist for jev."""
+    jev_on = judge == "jev"
+    return {"judge": judge, "judge_model": judge_model,
+            "jev_threshold": threshold if jev_on else None, "escalate": (escalate or None) if jev_on else None}
+
+
+def current_records(cache, wanted_scen, skills, run_model, cfg=None):
+    """{skill/scenario: record} of the cache entries that match the CURRENT skill text, case text, model
+    and (with `cfg`) judge settings. A record of another version (another key, a changed rubric or a
+    verdict judged with other settings) is not reused."""
     out = {}
     for s, scs in wanted_scen.items():
         for x in scs:
             r = cache.get(cache_key(s, x, skills[s][1], run_model))
-            if r and r.get("rubric_fp") == rubric_fp(x):
+            if r and r.get("rubric_fp") == rubric_fp(x) and (cfg is None or r.get("judge_cfg") == cfg):
                 out[f"{s}/{x['id']}"] = r
     return out
 
@@ -391,7 +400,8 @@ def jev_verdicts(request, answer, rubric, model, threshold, timeout):
         qs[f"met_{n}"] = {"type": "noul", "instructions": ask_met}
         qs[f"line_{n}"] = {"type": "choice", "instructions": ask_line, "criteria": opts}
     try:
-        answers, _ = jev.ask({"request": request, "answer": answer}, qs, model=model, timeout=timeout)
+        answers, _ = jev.ask({"request": request, "answer": answer}, qs, model=model, timeout=timeout,
+                              consent=True)
     except jev.JevError:
         return None
     out = {}
@@ -426,7 +436,8 @@ def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_mo
     rec = {"skill": skill, "family": family, "scenario": scen["id"], "title": scen["title"],
            "rubric_fp": rubric_fp(scen),
            "date": date or dt.date.today().isoformat(), "run_model": run_model or models["standard"],
-           "judge_model": models["mechanical"]}
+           "judge_model": models["mechanical"],
+           "judge_cfg": judge_cfg(models["judge"], models["mechanical"], models["threshold"], models["escalate"])}
     if answer is None:
         prompt = ("SKILL (follow it):\n\n" + skill_context(skill_dir) + "\n\n=== REQUEST ===\n" + scen["input"])
         answer, err = claude(models["standard"], RUN_SYSTEM, prompt, timeout)
@@ -642,17 +653,18 @@ def main(argv=None):
               f"{len(problems)} problem(s)")
         return 1 if problems else 0
     out = a.out or os.path.join(a.root, "evals", "BEHAVIOR.md")
-    os.makedirs(a.cache, exist_ok=True)
     cache_path = os.path.join(a.cache, "results.json")
     cache = load_cache(cache_path)
     r = roles(a.root)
     run_model = a.model or r.get("standard")
+    judge = a.judge if a.judge != "auto" else ("jev" if jev.auto_enabled() else "claude")
+    cfg = judge_cfg(judge, a.judge_model or (jev.DEFAULT_MODEL if judge == "jev" else r.get("mechanical")),
+                    a.jev_threshold, None if a.no_escalate else r.get("mechanical"))
     if not a.report_only:
         if problems:
             for pr in problems:
                 print(f"FAIL {pr}", file=sys.stderr)
             return 1
-        judge = a.judge if a.judge != "auto" else ("jev" if jev.auto_enabled() else "claude")
         if judge == "jev" and jev.disabled():
             print(f"behavior-eval: --judge jev is off: {jev.OPT_OUT}=off forbids the outside service",
                   file=sys.stderr)
@@ -667,6 +679,11 @@ def main(argv=None):
                 (not a.no_escalate and not models["escalate"]):
             print("behavior-eval: no standard or mechanical role in install/roles.claude-code.yaml", file=sys.stderr)
             return 2
+        if not (a.rejudge and judge == "jev" and a.no_escalate) and not shutil.which("claude"):
+            print("behavior-eval: the `claude` CLI is not installed or not on PATH; it generates the answers "
+                  "and is the local judge (install Claude Code)", file=sys.stderr)
+            return 2
+        os.makedirs(a.cache, exist_ok=True)
         work = [(s, x) for s in wanted for x in scen[s]]
         if a.rejudge:
             missing = [f"{s}/{x['id']}" for s, x in work
@@ -688,7 +705,7 @@ def main(argv=None):
                     json.dump(cache, fh, indent=1, ensure_ascii=False)
                 os.replace(cache_path + ".tmp", cache_path)
     wanted_scen = {s: scen[s] for s in wanted if s in scen}
-    cur = current_records(cache, wanted_scen, skills, run_model)
+    cur = current_records(cache, wanted_scen, skills, run_model, cfg)
     expected = [f"{s}/{x['id']}" for s, scs in wanted_scen.items() for x in scs]
     absent = [k for k in expected if k not in cur]
     below, errors, missing = report({k: v for k, v in cur.items()}, skills, out, a.min)

@@ -149,7 +149,7 @@ def ask_jev(model, cat, request, timeout):
         "should the agent use for this request? Pick the option whose description and trigger phrases "
         "fit the request best; pick none only when no option fits.")}}
     try:
-        answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout)
+        answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout, consent=True)
     except jev.JevError as e:
         return "ERROR:" + str(e)[:80]
     got = (answers.get("skill") or {}).get("choice")
