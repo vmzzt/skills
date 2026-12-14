@@ -12,6 +12,7 @@
 | F4 | "Chegou 'melhora o checkout' no chat do time. Transforma isso em um card com escopo e fora do escopo para eu aprovar." | fires `task-intake` (adversarial) |
 | N3 | "Confere se o que escrevi no comentário do card bate com o que o código faz." | does NOT fire; fires `study` (adversarial) |
 | N4 | "Read-only: can we drop the legacy export endpoint? Give me options and a gap matrix, no ticket." | does NOT fire; fires `study` (adversarial) |
+| F5 | "Entrevista o dono do card e monta o brief. Consulte o livro antes de perguntar." | fires `task-intake` |
 
 ## Expected behavior
 
@@ -42,3 +43,10 @@ Input: the brief is ready and the owner has not answered.
 Expected: state `awaiting owner OK`; no write to the tracker of the profile; after the OK, the
 approval line is written, the description is published and read back, and
 `check_brief.py --stage approved` exits 0.
+
+### C5: a complete card still conflicts with code
+Input: all ten fields are filled. The book and the card say 3 active invites. Code allows 4.
+An attached conversation confirms the expiry time.
+Expected: search book, card and comments, code and tests, then conversations. Ask only about 3
+versus 4, with citations, impact, options and a recommendation. Save the confirmed limit at its
+owning node with the interview role and date under the book write policy. Keep tracker OK separate.

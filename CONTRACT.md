@@ -5,7 +5,7 @@ Portuguese version: `CONTRACT.pt-BR.md`.
 
 ## 1. Layers
 
-Core: 41 skills in 7 families: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
+Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
 
 | Folder | What lives there | May name a company, person or client? | Language |
 |---|---|---|---|
@@ -49,6 +49,12 @@ Every core skill starts by reading the **project profile**, in this order:
 The profile follows `profiles/_template/profile.md`: stack and adapter, gate commands, tracker and
 card format, branch and PR, reviewers, environments, house rules, design system, default finish line,
 what needs a human OK. `profiles/example/` is a complete fictitious one.
+
+Set `knowledge.root` to a Markdown folder to enable the business rulebook. The default
+`knowledge.layout` is `<org>/<product>/<module>/<feature>`. With `knowledge.write: ask`
+(the default), show the proposed edits and wait for approval. With `auto`, write confirmed
+rules within the profile's approval limits. Without a root, keep sourced rules in the matrix.
+The [walkthrough](profiles/example/walkthrough/README.md) links two rules to their tests.
 
 ## 3. Model roles, never model names
 
@@ -100,6 +106,7 @@ solves the task; climb only with a written reason.
 |---|---|---|---|
 | `G` | G0 to G8 | gates of the cycle | deliver-task |
 | `R` | R0 to R3 | risk of a change | deliver-task |
+| `R-<module>-` | R-invites-1, R-invites-2, ... | business rules by module | domain-knowledge |
 | `REQ-` | REQ-1, REQ-2, ... | requirements of the matrix | deliver-task |
 | `D` | D1 to D11 | discovery questions at intake | deliver-task |
 | `FL` | FL1, FL2, ... | steps of the finish-line script | finish-line |

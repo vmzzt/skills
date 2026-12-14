@@ -5,6 +5,32 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Rulebook and interview, 2026-12-12
+
+The trigger run used the 42-skill catalog and the cases of the six edited skills.
+All three runs scored 53/53. The average was **100 percent**, with zero call errors.
+
+| Skill | Trigger hits over 3 runs |
+|---|---|
+| `domain-knowledge` | 15/15 |
+| `task-intake` | 27/27 |
+| `spec-bdd` | 15/15 |
+| `tdd` | 42/42 |
+| `review` | 30/30 |
+| `design-first` | 30/30 |
+
+Reproduce with `python3 tools/trigger-eval.py --skills domain-knowledge,task-intake,spec-bdd,tdd,review,design-first --runs 3 --jobs 2`.
+
+The first behavior run passed 63/64 items. Only `task-intake` missed an item (10/11).
+It asked about a limit the repository already documented. The first revision still asked
+about it inside another question (10/11). The next revision checks subquestions too.
+The attached chat now names the plan it discusses. The rubric is unchanged.
+That revision resolved the question but omitted the README in the discovery case (10/11).
+After the discovery checklist named each source, both cases passed (11/11).
+
+Across the final versions, all 64 items passed. The other five skills kept their first
+results. Run `python3 tools/behavior-eval.py` with the same skill list and two jobs.
+
 ## Trigger
 
 | | |

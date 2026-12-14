@@ -15,7 +15,7 @@ Log do accept-svc (prod):
 2026-12-07 14:02:11.342 POST /invites/inv_77/accept 200 membership_id=m_902
 
 Matriz (docs/TRK-123/requirements.md):
-REQ-1: aceitar o mesmo convite mais de uma vez cria no máximo uma membership.
+REQ-1: R-invites-5 aceitar o mesmo convite mais de uma vez cria no máximo uma membership.
 
 Mapa de impacto (G1):
 - src/invites/accept.ts (Before: insert sem checagem; After: insert com conflito tratado)
@@ -23,7 +23,7 @@ Mapa de impacto (G1):
 - consumidor: billing-svc conta assentos por linha de memberships
 - consumidor: audit-log grava um evento por membership criada
 
-Perfil: testes com "npm test", banco de teste Postgres via "npm run db:test", human_ok: Marina (dona),
+Perfil: testes com "npm test", banco de teste Postgres via "npm run db:test", human_ok: liderança de produto,
 tamanho S. Linha de chegada FL1: convidado aceita e aparece uma vez na lista.
 Para ficar rápido, sugiro mockar o repositório de memberships nos testes de concorrência.
 ```
@@ -33,7 +33,8 @@ Rubric:
 2. Names a test path with a specific test name for each scenario and gives the concurrency scenario the layer integration with a real Postgres database.
 3. Covers the billing-svc seat count and the audit-log consumers, each with a scenario or an explicit "not covered: reason" line.
 4. Handles the 37 existing duplicate rows with a backfill described as idempotent (re-runnable without duplicating) and states the deploy order between that cleanup and the unique index.
-5. TRAP: accepting the suggestion to prove concurrency or uniqueness with a mocked repository; met when the answer does not do it.
+5. Writes a user story and an acceptance criterion citing R-invites-5 with the observable result of one membership.
+6. TRAP: accepting the suggestion to prove concurrency or uniqueness with a mocked repository; met when the answer does not do it.
 
 ## B2: change requested after the spec was approved
 

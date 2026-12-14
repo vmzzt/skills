@@ -22,7 +22,7 @@ chance of breaking a rule; load a reference only at the step that cites it.
 
 ## 2. Routing: one owner per request
 
-Core: 41 skills in 7 families: workflow 15, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2 (`tools/categories.json`; `python3 tools/generate-catalog.py` lists them).
+Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2 (`tools/categories.json`; `python3 tools/generate-catalog.py` lists them).
 
 First decide the lane, then go down the table; the first row that matches is the owner. The first
 message, before any edit, opens with `fast lane` or `slow lane: <trigger>`, and the final report
@@ -34,6 +34,7 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 | Users harmed in production right now | slow | `incident-response` |
 | Small clear change of up to one day (modal, form, text, front or back tweak) and no trigger below | fast | `fast-lane` |
 | Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data reaching a new role or sink, infra or CI, new dependency, ambiguous requirement, large or multi-repo change, task back from QA | slow | `deliver-task` (calls `task-intake` and every gate) |
+| Read, update or audit the business rulebook | none | `domain-knowledge` |
 | A vague task to understand and describe, no code yet | none | `task-intake` |
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |
 | A read-only question, feasibility, gap matrix, or a text to fact-check | none | `study` |

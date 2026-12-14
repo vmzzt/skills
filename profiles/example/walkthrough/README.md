@@ -18,6 +18,10 @@ timeout must never create a second order."
 
 What to notice:
 
+- The [orders book](../docs/rulebook/group/portal/orders/REGRAS.md) and its
+  [history](../docs/rulebook/group/portal/orders/HISTORICO.md) are the parent records for
+  `group/portal/orders/create`. Follow R-orders-1 and R-orders-2 through the Requirement
+  cells of REQ-2 and REQ-3 to the AC and named test in S2 and S3.
 - Requirement ids are `REQ-n`; risk is `R2`. They never share a name.
 - Round 1 runs with `--all`: one run shows that replay, reuse, missing key and count all fail, so the
   fix covers them together instead of four rounds of one failure each.

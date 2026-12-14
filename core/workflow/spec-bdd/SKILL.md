@@ -1,6 +1,6 @@
 ---
 name: spec-bdd
-description: Turns the requirements matrix and impact map into a short spec with Given/When/Then scenarios, each mapped to a test name, a test layer and a finish line, plus the full error-state table, contract, env, deploy order, rollback, out of scope and decisions to confirm; cold-reviews its own draft and records the owner OK before the first commit. Gate G2. A request to review an existing spec goes to review. Gatilhos "escreve a spec", "cenários", "BDD", "critério de aceite", "Dado Quando Então", "write the spec", "acceptance criteria", "given when then".
+description: Turns the requirements matrix and impact map into user stories and Given/When/Then scenarios (one acceptance criterion per business rule), each mapped to a test name, a test layer and a finish line, plus the full error-state table, contract, env, deploy order, rollback, out of scope and decisions to confirm; cold-reviews its own draft and records the owner OK before the first commit. Gate G2. A request to review an existing spec goes to review. Gatilhos "escreve a spec", "cenários", "BDD", "critério de aceite", "Dado Quando Então", "write the spec", "acceptance criteria", "given when then".
 ---
 
 # spec-bdd
@@ -10,7 +10,7 @@ approved. Code written before the approved spec is rework the owner pays for.
 
 ## Step 0. Inputs
 
-Profile (`human_ok`, `records.matrix`, `review.team_rubric`), the requirements matrix (deliver-task),
+Profile (`human_ok`, `records.matrix`, `review.team_rubric`, `knowledge.root`, `knowledge.layout`), the requirements matrix (deliver-task),
 the impact map (G1) and the finish line (G0). If the task creates a route, persisted data,
 integration, permission, job or webhook, call `threat-model` now; its abuse cases become scenarios too.
 
@@ -25,12 +25,26 @@ overloaded term (one word, two meanings) is resolved now and written there
 different interfaces before choosing (`software-architecture/references/deep-modules.md`). An irreversible choice (schema, index,
 idempotency key, cross-repo contract, state machine, external dependency) goes to `decision-record`.
 
-## Step 2. Scenarios
+## Step 2. Stories and acceptance criteria
 
-Write `spec.md` next to the matrix from `references/spec-template.md`. For each requirement row:
+Write `spec.md` next to the matrix from `references/spec-template.md`. Group related requirements
+into a story with an actor, goal and reason. Use the approved brief and the scoped rules from
+`domain-knowledge` step 1. Resolve conflicts through `task-intake` before approval.
+
+**One rule, one acceptance criterion (AC), one test.** Put each applicable `R-<module>-<n>` in
+the Requirement cell of the matrix. Use the confirmed book id. For a project without a book,
+keep sourced rule ids in the matrix. Never invent a decision to fill a gap.
+
+The scenario is the AC. Give it a `Story:` line, an `AC:` line with one rule id and a concrete
+outcome, and one distinct named test. Use the same story for related scenarios. If one rule
+serves several requirements, list their ids together in the title. Split independent rules.
+Technical scenarios without a business rule keep the existing format. `AC-` numbers belong
+to API contracts. Use the scenario id to refer to the criterion.
 
 ```
 ### S3: rejects expired invitation (REQ-2)
+Story: As a team owner I want old links to expire so that access stays time limited.
+AC: R-invites-3 Reject an invitation at 7 days of age or later.
 Given an invitation created 8 days ago for role "editor"
 When the invitee opens the link
 Then the page shows "Invitation expired" and no membership is created
@@ -96,6 +110,7 @@ Size M and L continue in `plan-and-execute` (tasks, fronts, agent hours) before 
 
 ## Never
 
+- A business rule without a sourced id or an AC without a distinct test.
 - Scenario without a named test, or test named "works correctly".
 - "Transient" for anything other than network, 408, 429, 5xx.
 - Change the spec after approval without a new OK; the delta goes back through this skill.

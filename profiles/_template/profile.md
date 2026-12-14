@@ -119,6 +119,11 @@ human_ok:                  # actions that need an explicit human OK before runni
   - tag_and_version
   - destructive
 
+knowledge:                 # optional business rulebook (domain-knowledge)
+  root: ""  # Markdown folder, absolute or relative to the project root. Empty disables it.
+  layout: "<org>/<product>/<module>/<feature>"
+  write: ask               # ask (default) | auto. Human approval rules still apply.
+
 records:                   # where each record lives (notes vault or repo)
   matrix: ".agent/matrix/<task>.md"   # default; or for example "<notes>/<project>/<card>/requirements.md"
   matrix_approval_line: "" # label of the spec approval line in the matrix, when the house uses another one

@@ -39,6 +39,10 @@ Scenario: <rule in one sentence, domain vocabulary>
 ```
 
 - One scenario, one test. The test name is the scenario sentence.
+- For each business AC in `spec-bdd`, keep its `R-<module>-<n>`, scenario id and exact
+  `path::name` together in the matrix. Write the named test with an assertion on the AC outcome.
+  Save its failing assertion before implementation and its passing result after Step 3.
+  A parametrized case needs its own runnable name. Never count one test for two rules.
 - The expected value comes from an independent source (the spec, a worked example, a known literal),
   never from the same computation as the code.
 - Tables of cases (state machines, error handling) become one parametrized test with one row per case.

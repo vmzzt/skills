@@ -586,6 +586,8 @@ def check_repo_hygiene(rep, terms):
 
 # ---- id families (CONTRACT.md section 4, "Id families") ------------------------------------------
 ID_TOKEN = re.compile(r"(?<![\w./#-])([A-Z]{1,4})(-?)(\d+)(?![\w]|-[A-Za-z])")
+RULE_TOKEN = re.compile(r"(?<![\w./#-])R-([a-zA-Z][\w-]*)")
+RULE_ID = re.compile(r"[a-z][a-z0-9]*(?:-[a-z0-9]+)*-[1-9][0-9]*")
 ID_EXTERNAL = re.compile(r"^(A0[1-9]|A10|CWE-\d+|CVE-\d+|RFC-?\d+|AIP-\d+|TRK-\d+|N-1|U0|SHA-?\d+|UTF-?8|ES\d+|ISO-?\d+|TLS-?\d+|HTTP-?\d|OAUTH-?\d|IPV[46]|P\d\d)$")
 ID_SCAN = ("core", "adapters", "templates", "profiles")
 ID_DOCS = ("README.md", "README.pt-BR.md", "CONTRACT.pt-BR.md")
@@ -601,7 +603,7 @@ def id_table(path):
     for line in text[h.end():].splitlines()[1:]:
         if line.startswith("#"):
             break
-        m = re.match(r"^\|\s*`([A-Z]+)(-?)`\s*\|([^|]*)\|[^|]*\|([^|]*)\|", line)
+        m = re.match(r"^\|\s*`([A-Z]+(?:-<module>)?)(-?)`\s*\|([^|]*)\|[^|]*\|([^|]*)\|", line)
         if not m:
             continue
         nums = [int(x) for x in re.findall(r"\d+", m.group(3))]
@@ -650,6 +652,9 @@ def check_ids(rep):
                         if fence:
                             continue
                         line = re.sub(r"`[^`]*`", "", line)
+                    for rule in RULE_TOKEN.finditer(line):
+                        if "R-<module>" not in fam or not RULE_ID.fullmatch(rule[1]):
+                            rep.add("ERROR", f"{p}:{i}", f"ids: {rule[0]} must use R-<module>-<n>")
                     for m in ID_TOKEN.finditer(line):
                         tok, pre, dash, num = m.group(0), m.group(1), m.group(2) == "-", int(m.group(3))
                         if ID_EXTERNAL.match(tok):

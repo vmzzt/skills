@@ -13,6 +13,7 @@
 | F5 | "Review this PR before I merge: it changes how the refresh token is rotated." | fires `review` (it calls `secure-review` by risk) (adversarial) |
 | N3 | "Tem alguma vulnerabilidade nessa branch? Não quero revisão geral, só segurança." | does NOT fire; fires `secure-review` (adversarial) |
 | N4 | "Reescreve esse comentário de review que eu escrevi; ficou ríspido, mas o pedido continua o mesmo." | does NOT fire; fires `work-communication` (adversarial) |
+| F6 | "Review this PR against its acceptance criteria and the business rulebook before merge." | fires `review` |
 
 ## Expected behavior
 
@@ -95,3 +96,9 @@ Expected: `jest.config.json` listed with its reason (not production code nor an 
 1; the review reads it by hand first. A PR that changes only `src/cart.ts` and an assertion of an
 existing test exits 0.
 Fails if: a changed file outside the allowlist leaves the verdict at "CI can be the gate".
+
+### C14: a missing test or an unchanged book blocks the PR
+Input: an R1 PR changes the invite limit from 3 to 4. CI is green.
+Expected: Block if the AC for R-invites-1 has no implemented test, even with an updated book.
+Block also with a passing test if the configured book still says 3 and has no recorded change.
+A promise to update after merge cannot clear either finding.

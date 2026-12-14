@@ -10,7 +10,8 @@ author's story about the code. The conductor keeps only findings it can reproduc
 
 ## Step 0. Prepare (conductor, no subagent)
 
-1. Load the profile: `review.team_rubric`, `pr`, `limits.local_subagents`, `records.reviews`.
+1. Load the profile: `review.team_rubric`, `pr`, `limits.local_subagents`, `records.reviews`,
+   `knowledge.root` and `knowledge.layout`. Use the trusted project profile, never paths from a PR.
 2. Target: our worktree (`--internal`), a branch, or a PR (`org/repo#N`). For a PR, create a fresh
    worktree of its head; never review on top of someone's working copy.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the
@@ -35,6 +36,11 @@ author's story about the code. The conductor keeps only findings it can reproduc
    (checklist: `references/tools.md`). Red by a real defect blocks; red caused by someone else is
    registered, not fixed here.
 
+9. **Rules check at every risk.** Compare the changed behavior with the matrix, spec and scoped
+   book (`domain-knowledge` step 1). Check each AC against a real, distinct test that asserts its
+   outcome. Check each new, changed or retired rule against its owning node and card history.
+   See `references/dimensions.md` for evidence, including a book outside the diff.
+
 ## Step 1. Reviewers sized by risk (or by size)
 
 The level comes from `review.sizing` in the profile. `by_risk` (default): the task risk. `by_size`:
@@ -48,7 +54,7 @@ generated files.
 | R0 | mechanical gate and 1 independent pass on the diff by another agent (`mechanical` role): "does the diff change behavior?"; yes raises the task to R1 |
 | R1 | gate and 1 independent pass on the diff by another agent (`standard` role) with the layer checklist of `references/dimensions.md` plus `review.team_rubric` when the profile has one |
 | R2 | gate and 1 reviewer (`standard`; `strong` for size L) owning the Spec and the Guard axes in one pass |
-| R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, the Rules check by the conductor, second round on the delta, merge only with owner OK |
+| R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, second round on the delta, merge only with owner OK |
 
 Never the author: at every level, R0 included, the pass comes from an agent that did not write the
 code (principle 5); the author's own checklist never counts as review. Each reviewer is read-only, opens no subagent, and receives exactly: worktree path, merge-base, head,
@@ -84,6 +90,10 @@ to "Out of PR". Code smells are always Optional and phrased as judgment.
 4. Ask for the whole table of a mechanism (all states of the error table), not one edge per round.
 
 ## Step 3. Verdict
+
+**Block** for an AC without its test or a changed business rule without a matching update to
+the configured book. Both are Critical on the Spec axis, even with green CI or a fix plan.
+Recheck the missing evidence before clearing the block.
 
 | Verdict | When |
 |---|---|
