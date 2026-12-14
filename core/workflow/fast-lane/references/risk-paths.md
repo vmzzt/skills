@@ -1,8 +1,8 @@
 # Sensitive paths: `.agent/risk-paths.json`
 
 `scripts/risk_scan.py` reads a diff and reports the triggers of `fast-lane` Step 2 that paths and
-added lines prove. Ids are the row numbers of Step 2 with a `T` (`T3` is row 3). `T6` from `pii_paths` is the
-weaker form of row 6: a personal data file was touched, floor R2.
+added lines prove. Ids are the row numbers of Step 2 with a `T` (`T3` is row 3). `T6` from `pii_paths` is a
+`hint` (floor R1): a personal data file was touched; read who sees it and where it goes.
 
 Output: JSON with `signals`, `warnings`, `lines_changed`, `incomplete` and `minimum` (`R0` to `R3`).
 Each signal has an `origin`:
@@ -11,6 +11,9 @@ Each signal has an `origin`:
   and confirm it or rule it out.
 
 Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the work is not fully committed (counts as R3).
+Uncommitted changes to tracked files, and untracked files that are not docs, make the scan incomplete
+(exit 3). Untracked docs only warn. A local work commit on the task branch is enough to scan; it
+is amended or squashed later.
 
 | Row | Forces | Scan |
 |---|---|---|
@@ -21,9 +24,9 @@ Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the work is not fully co
 | 8 new runtime dependency or major upgrade | R3 | manifest compared at base and head; other manifest edits are hints |
 | 10 large change | R2; R3 for 2 or more `services` | changed lines (no lockfiles, no generated files) |
 | 11 route, webhook, job | R2 | hints |
-| 13 hard to reverse | R3 | `DROP` and `TRUNCATE` statements verified; `DELETE` and drop operations are hints |
+| 13 hard to reverse | R3 | `DROP` and `TRUNCATE` statements verified (a destructive word in a whole-line comment is a hint); `DELETE` and drop operations are hints |
 | 14 weaker test or check | R2 | added lines and removed test files |
-| 6 personal data file touched (`pii_paths`) | R2 | paths; a new audience or sink is judgment and slow lane |
+| 6 personal data file touched (`pii_paths`) | R1 (hint) | paths; read the change: a new audience or sink is a row 6 trigger and slow lane, a person editing their own contact field is not |
 
 Rows 1, 2, 9 and 12 need judgment, and so does the full row 6: the scan cannot see them. Above 400 changed lines the scan
 warns: split the work before review.
@@ -51,8 +54,8 @@ itself a row 7 signal.
 
 - `paths`: extra globs per trigger (`T3`, `T4`, `T5`, `T7`, `T8`, `T11`), added to the defaults. A
   match is verified.
-- `pii_paths`: files that hold personal data. A match is a `T6` signal with floor R2. Whether it is
-  a new audience or sink (the full row 6) is judgment.
+- `pii_paths`: files that hold personal data. A match is a `T6` hint with floor R1, never verified:
+  read the change to decide if it is a new audience or sink (the full row 6).
 - `services`: one glob per deployable unit or shared package. A diff that touches two or more fires
   row 10 at R3.
 - `generated`: files left out of the line count and the line checks, besides the lockfiles.
@@ -78,7 +81,7 @@ A glob matches a changed file when it matches the path or any folder above it, s
 | 4 | `**/auth/**`, `**/*auth*.*`, `**/security/**`, `**/permission*`, `**/polic*`, `**/guard*`, `**/session*`, `**/crypto*`, `**/rbac*`, `**/tenant*`, `**/secret*`, `**/.env*`, `**/vault*`, `**/*.pem`, `**/*.key` |
 | 5 | `**/billing/**` (verified); `**/payment*`, `**/invoice*`, `**/pricing*` (hint) |
 | 7 | `.github/**`, `**/Dockerfile*`, `**/docker-compose*`, `**/*.tf`, `**/terraform/**`, `**/k8s/**`, `**/helm/**`, `**/deploy/**`, `**/infra/**`, `.gitlab-ci.yml`, `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.agent-guard.json`, `.agent/risk-paths.json`, `.agent/profile.md`, `scripts/agent_guard/**`, `skills/**`, `**/SKILL.md`, `**/prompts/**`, `.agents/**`, `.codex/**`, `GEMINI.md` |
-| 8 | `package.json`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, `*.csproj`, `Gemfile`: a new name, a new major version, a changed spec that points to another source (an `npm:` alias, a git or URL source, `file:`, `workspace:`), or a changed `package.json` install script (`preinstall`, `install`, `postinstall`, `prepare`) is verified; any other manifest change is a hint; a lockfile alone is nothing. A manifest that does not parse fails the scan |
+| 8 | `package.json`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, `*.csproj`, `Gemfile`: a new name, a new major version, a changed spec that points to another source (an `npm:` alias, a git or URL source, `file:`, `workspace:`), a PEP 508 direct reference (`name @ url`) whose URL changes, or a changed `package.json` install script (`preinstall`, `install`, `postinstall`, `prepare`) is verified (Cargo also reads `[workspace.dependencies]` and `target.*` dependency tables); any other manifest change is a hint; a lockfile alone is nothing. A manifest that does not parse fails the scan |
 | 11 | `**/webhook*`, `**/jobs/**`, `**/tasks/**`, `**/celery*`, `**/cron*`, `**/consumers/**` (hint) |
 | 13 | added lines with `DROP TABLE`, `DROP COLUMN`, `DROP SCHEMA`, `DROP DATABASE`, `TRUNCATE TABLE`, an upper-case `TRUNCATE <name>` right after a quote (SQL in a string), or a `TRUNCATE` statement in a `.sql` file (verified); any other upper-case `TRUNCATE <word>`, `--accept-data-loss`, `--force-reset`, `migrate reset` (verified); `DELETE FROM`, `.delete()`, `deleteMany(`, `delete_many(`, `.remove({})`, `.drop()`, `dropDatabase`, `dropCollection`, `drop_collection`, `op.drop_*`, `drop_column`, `drop_table`, `DROP INDEX`, `DROP CONSTRAINT`, `DROP VIEW`, `DROP TYPE`, `DROP SEQUENCE`, `rm -rf`, `FLUSHALL` (hint). The lower-case word truncate, as in a comment or a CSS class, is nothing |
 | 14 | removed files under `tests/`, `test/`, `__tests__/` or named `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, `*Tests.cs`, `*_test.go`; added lines with a skip, `xfail`, `.only`, `.todo`, focused test (`fit`, `fdescribe`), `@Disabled`, `[Ignore`, `[Skip`, `t.Skip`, `noqa`, `type: ignore`, `pragma: no cover`, `istanbul ignore`, `c8 ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck` or `eslint-disable` (verified); a changed coverage threshold (`fail_under`, `--cov-fail-under`, `coverageThreshold`, `minimum_coverage`) and a test function removed from a test file that stays (hint: confirm it did not go down or was not dropped) |

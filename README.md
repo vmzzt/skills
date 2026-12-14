@@ -32,7 +32,7 @@ flowchart TD
 **Fast lane** (`fast-lane`): a modal, a form, a text, a simple endpoint that copies its neighbor, a
 front or back tweak of up to one day. Checks the essentials: security, business rule, CI green.
 
-**Slow lane** (`deliver-task`): any of the 12 triggers sends the task here, even when the request says
+**Slow lane** (`deliver-task`): any of the 14 triggers sends the task here, even when the request says
 "quick fix":
 
 | Trigger | Example |
@@ -49,6 +49,8 @@ front or back tweak of up to one day. Checks the essentials: security, business 
 | Large change | more than 1 day, 2 repositories, about 300 lines |
 | Public route, webhook, job, external integration | a payment webhook |
 | Task returned from QA or a production incident | a card back from QA |
+| Hard to reverse | `DROP`, `TRUNCATE`, a mass `DELETE`, a backfill of stored data |
+| A test or check gets weaker | a new skip, `xfail` or `eslint-disable`, a lower coverage threshold |
 
 ## Install
 

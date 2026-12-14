@@ -34,7 +34,7 @@ flowchart TD
 vizinho, um ajuste de front ou back de até um dia. Checa o essencial: segurança, regra de negócio, CI
 verde.
 
-**Pista lenta** (`deliver-task`): qualquer um dos 12 gatilhos manda a tarefa para cá, mesmo quando o
+**Pista lenta** (`deliver-task`): qualquer um dos 14 gatilhos manda a tarefa para cá, mesmo quando o
 pedido diz "ajuste rápido":
 
 | Gatilho | Exemplo |
@@ -51,6 +51,8 @@ pedido diz "ajuste rápido":
 | Mudança grande | mais de 1 dia, 2 repositórios, cerca de 300 linhas |
 | Rota pública, webhook, job, integração externa | um webhook de pagamento |
 | Tarefa devolvida pela QA ou incidente em produção | um card que voltou da QA |
+| Difícil de reverter | `DROP`, `TRUNCATE`, um `DELETE` em massa, backfill de dado guardado |
+| Teste ou verificação fica mais fraco | um skip, `xfail` ou `eslint-disable` novo, um limite de cobertura menor |
 
 ## Instalação
 

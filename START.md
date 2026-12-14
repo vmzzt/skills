@@ -33,7 +33,7 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 |---|---|---|
 | Users harmed in production right now | slow | `incident-response` |
 | Small clear change of up to one day (modal, form, text, front or back tweak) and no trigger below | fast | `fast-lane` |
-| Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data reaching a new role or sink, infra or CI, new dependency, ambiguous requirement, large or multi-repo change, hard-to-reverse data operation, a test or check made weaker, task back from QA | slow | `deliver-task` (calls `task-intake` and every gate) |
+| Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data reaching a new role or sink, infra or CI, new dependency, ambiguous requirement, public route, webhook, job or external integration, large or multi-repo change, hard-to-reverse data operation, a test or check made weaker, task back from QA | slow | `deliver-task` (calls `task-intake` and every gate) |
 | Read, update or audit the business rulebook | none | `domain-knowledge` |
 | A vague task to understand and describe, no code yet | none | `task-intake` |
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |

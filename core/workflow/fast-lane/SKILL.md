@@ -46,10 +46,14 @@ touches.
 | 13 | Hard to reverse | a backfill or transformation of stored data, `DROP`, `TRUNCATE`, a mass `DELETE`, a change to retention or purge, a mass send to the outside |
 | 14 | A test or check gets weaker | a test file removed; a new skip, `xfail`, `.only`, `.todo` or `@Disabled`; a new `noqa`, `type: ignore`, `ts-ignore` or `eslint-disable`; a lower coverage threshold |
 
-When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first.
+When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first,
+on a local WIP commit of the task branch. The WIP commit is local only (never pushed), needs no owner OK,
+passes the hooks (never skipped) and uses the profile author; it is amended or squashed into the exit
+package before the push the owner approves.
 Its verified signals cannot be argued away: each one is a trigger above, by its row number. A hint is
-confirmed by reading the change, or it stays a trigger. Exit 2 or 3 (scan failed, or work not
-committed) means treat the task as slow lane. It routes work to a lane, never a security verdict: zero
+confirmed by reading the change, or it stays a trigger. A `pii_paths` file is
+such a hint for row 6: read who sees it and where it goes. Exit 2 (scan failed) means treat the task as
+slow lane; exit 3 (tracked or untracked non-doc work not committed) means commit only the task's own files as a WIP and scan again; remove or gitignore stray files (build output, scratch, logs) and never commit files the task did not create. It routes work to a lane, never a security verdict: zero
 signals means no known signal, and every row above is still read. The `.agent/risk-paths.json` format
 and the default paths are in `references/risk-paths.md`.
 
@@ -107,6 +111,7 @@ Answer each line with `ok`, `n/a` or the fix made. One `no` that the task cannot
 8. Front: label on every field, keyboard reach, visible focus, contrast of new colors (WCAG 2.2 AA).
 9. No break of an API contract: no removed or renamed field, no new required input, same status codes.
 10. Business rule of Step 3 still holds, proven by a test or cited.
+11. Each scan hint (row 6 from `pii_paths` included) is answered in the PR body: confirmed or ruled out with the reason.
 
 ## Step 7. Small PR
 
@@ -115,7 +120,8 @@ Answer each line with `ok`, `n/a` or the fix made. One `no` that the task cannot
    response or test output for a back change), the Step 3 lines, the Step 6 checklist, the commands
    of Step 5 with exit 0.
 3. Text follows `clear-writing`. No AI mark. Push and the tracker of the profile only at the OK
-   points of the profile (`ship` owns the PR mechanics).
+   points of the profile (`ship` owns the PR mechanics; its section "Fast-lane PR" says which
+   preconditions apply here and what replaces the matrix).
 
 ## Never
 

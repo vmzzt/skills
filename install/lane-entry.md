@@ -6,8 +6,9 @@
 2. In the same turn as the lane line, before you read or edit code, call the Skill tool: `fast-lane`,
    or `deliver-task` for the slow lane. A lane line without that Skill call is a failed task.
 3. Slow lane when any is true: a role or audience sees data it did not see before, auth or permission,
-   money, vulnerability, external API version, data migration, infra or CI, new dependency, webhook or
-   job, ambiguous rule, more than one day. Unsure: slow lane. Otherwise: fast lane.
+   money, vulnerability, external API version, data migration, infra or CI, new dependency, public
+   route, webhook, job or integration, ambiguous rule, task back from QA, hard-to-reverse data
+   operation, a test or check made weaker, more than one day. Unsure: slow lane. Otherwise: fast lane.
 4. Proportional: read a reference only at the step that cites it; run each test command with a time
    bound (`timeout 300 <cmd>`), never in watch mode.
 5. A question that changes nothing needs no lane.

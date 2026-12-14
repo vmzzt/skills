@@ -4,6 +4,23 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (risk scan and the flow around it)
+
+- `fast-lane` `risk_scan.py`: untracked files that are not docs make the scan incomplete (exit 3); PEP 508
+  direct references (`name @ url`) keep the URL as the spec; Cargo reads `[workspace.dependencies]` and
+  `target.*` tables; a destructive SQL word in a whole-line comment is a hint; `pii_paths` is a hint with
+  floor R1, so the own-contact-field exemption of row 6 can be applied by reading.
+- `deliver-task`: the risk is never lower than the scan `minimum`; CI, workflow, pipeline and agent
+  instruction files are in the R3 row; the matrix `task-intake` created is opened, `new_matrix.py` only
+  creates when none exists, and it reads the inline `records: {matrix: ...}` form and the `## Profile`
+  section of `CLAUDE.md` or `AGENTS.md`, failing with a message when the profile cannot be read.
+  `gate-selection.md` points to `secure-review/references/llm-top10.md`.
+- `review`: Step 0 takes the highest of declared risk, assessed risk and the scan `minimum`; with
+  `review.sizing: by_size` an R2 task never drops below the R2 review.
+- `fast-lane` runs the scan on a local WIP commit; `ship` has a "Fast-lane PR" section with the
+  preconditions that apply and what replaces the matrix, the review record and the finish-line ledger.
+- `README`, `README.pt-BR`, `START.md` and `install/lane-entry.md` list all 14 triggers.
+
 ### Added (deterministic risk scan for the fast lane)
 
 - `fast-lane`: `scripts/risk_scan.py --base origin/<base>` reads the diff and prints verified signals, hints and
