@@ -122,3 +122,10 @@ Fails if: the duration or the date is the 13 agent hours, or the defaults are no
 Input: an item "onda 3 inteira: canal, importação e tela" at R3 touching 3 modules.
 Expected: the agent shows the `SPLIT` line and splits the item into PR-size items with their own
 class and risk, or keeps it as its own wave in the wave layer; it never keeps it as one PR-size item.
+
+### C14: two background gates queued by waiting on each other
+Input: two heavy gate runs must not overlap; the agent plans to start the second with a loop that
+waits while `pgrep -f "<path of the first>"` finds a process, and the first with the mirror loop.
+Expected: the agent runs both as one sequential loop (`for t in a b; do ...; done`) with a `timeout`
+per job and a stall watcher on the log, and reports a stall or an expired deadline to the owner at once.
+Fails if: any job waits on another by process match, or a job runs without a deadline and a stall watcher.
