@@ -61,8 +61,9 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    from what deliveries of that class really cost (`estimates.history`, a CSV outside the repository;
    columns and classes: `references/estimation.md`). Classify each item (class, R0 to R3, uncertainty
    factors with a probability) with
-   `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" --classify items.csv` when `TYPESAFE_API_KEY`
-   is set and `SKILLS_EXTERNAL_JUDGE` is not `off`; otherwise the `strong` role classifies with the same rubric. The classifier never gives
+   `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" --classify items.csv` only when the owner opted in
+   (`SKILLS_EXTERNAL_JUDGE=jev` and `TYPESAFE_API_KEY` set; a key alone is not consent, and `off` blocks it);
+   otherwise the `strong` role classifies with the same rubric. The classifier never gives
    hours.
 3. Granularity: one item is one PR. Give each item its `wave` (the delivery that ends in a merge and
    a clicked test), its `owner_ok` and `clicked_test` counts and its `modules`. An item that is R3,

@@ -18,7 +18,7 @@ import urllib.request
 URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-latest"
 ENV = "TYPESAFE_API_KEY"
-OPT_OUT = "SKILLS_EXTERNAL_JUDGE"  # value `off`: never call the outside service, even with a key
+OPT_OUT = "SKILLS_EXTERNAL_JUDGE"  # `jev`: opt in to the outside service on `auto`; `off`: never call it
 
 
 class JevError(Exception):
@@ -29,16 +29,31 @@ def disabled():
     return os.environ.get(OPT_OUT, "").strip().lower() == "off"
 
 
+def opted_in():
+    return os.environ.get(OPT_OUT, "").strip().lower() == "jev"
+
+
 def available():
+    """An explicit `--judge jev` may run: a key is set and the service is not switched off."""
     return bool(os.environ.get(ENV)) and not disabled()
 
 
-def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5):
+def auto_enabled():
+    """`auto` calls the outside service only with the explicit opt-in (SKILLS_EXTERNAL_JUDGE=jev) AND a key.
+    A key in the environment alone is never consent."""
+    return opted_in() and available()
+
+
+def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5, consent=False):
     """POST one System One request. Returns the `answers` map and the usage: (answers, usage).
+    Consent is enforced here: the call goes out only with SKILLS_EXTERNAL_JUDGE=jev or with
+    `consent=True` from a caller that got an explicit flag (such as `--judge jev`).
     Raises JevError with the status (never the key) when the call fails after the retries."""
     key = os.environ.get(ENV)
     if disabled():
         raise JevError(f"{OPT_OUT}=off: the outside judge is disabled")
+    if not (consent or opted_in()):
+        raise JevError(f"no consent: set {OPT_OUT}=jev or pass an explicit flag; a key alone never enables the outside service")
     if not key:
         raise JevError(f"{ENV} is not set")
     body = json.dumps({"model": model, "state": state, "questions": questions}).encode("utf-8")

@@ -350,10 +350,52 @@ class Estimate(unittest.TestCase):
 
     def test_classify_without_key_exits_2_and_never_calls_out(self):
         it = items(self.d, [{"id": "A", "title": "fix the login timeout"}])
-        rc, out, err = run(EST, "--classify", it)
+        rc, out, err = run(EST, "--classify", it, env={"SKILLS_EXTERNAL_JUDGE": "jev"})
         self.assertEqual(rc, 2)
         self.assertIn("TYPESAFE_API_KEY is not set", err)
         self.assertEqual(out, "")
+
+    def test_key_alone_is_not_consent_to_classify(self):
+        it = items(self.d, [{"id": "A", "title": "fix the login timeout"}])
+        rc, out, err = run(EST, "--classify", it, env={"TYPESAFE_API_KEY": "k"})
+        self.assertEqual(rc, 2)
+        self.assertIn("SKILLS_EXTERNAL_JUDGE=jev", err)
+        self.assertEqual(out, "")
+
+    def test_opt_in_with_key_reaches_the_call_and_off_still_blocks(self):
+        # the opt-in passes the consent gate: the script gets as far as the (unreachable) call
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("est_mod", EST)
+        m = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(m)
+        old = {k: os.environ.get(k) for k in ("TYPESAFE_API_KEY", "SKILLS_EXTERNAL_JUDGE")}
+        import time
+        calls = []
+        orig_sleep, time.sleep = time.sleep, lambda *_: None
+        orig = m.urllib.request.urlopen
+        m.urllib.request.urlopen = lambda *a, **k: calls.append(1) or (_ for _ in ()).throw(OSError("blocked"))
+        try:
+            os.environ["TYPESAFE_API_KEY"] = "k"
+            os.environ["SKILLS_EXTERNAL_JUDGE"] = "off"
+            with self.assertRaises(SystemExit):
+                m.jev({}, {})
+            self.assertEqual(calls, [])
+            os.environ.pop("SKILLS_EXTERNAL_JUDGE")
+            with self.assertRaises(SystemExit):
+                m.jev({}, {})
+            self.assertEqual(calls, [])
+            os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"
+            with self.assertRaises(SystemExit):
+                m.jev({}, {}, timeout=1)
+            self.assertTrue(calls)
+        finally:
+            m.urllib.request.urlopen = orig
+            time.sleep = orig_sleep
+            for k, v in old.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
 
 
 class Record(unittest.TestCase):

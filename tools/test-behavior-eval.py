@@ -4,9 +4,13 @@
 Usage: tools/test-behavior-eval.py   (no arguments; verify.sh runs it)
 Exit 0 when every case passed, 1 when a case failed, 2 on a usage error.
 """
+import contextlib
 import importlib.util
+import io
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -141,16 +145,50 @@ class ExternalJudgeOff(unittest.TestCase):
             if v is not None:
                 os.environ[k] = v
 
-    def test_key_alone_makes_jev_available(self):
+    def test_key_alone_is_not_consent_for_auto(self):
         os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
-        self.assertTrue(be.jev.available())
+        self.assertTrue(be.jev.available())  # an explicit --judge jev may run
+        self.assertFalse(be.jev.auto_enabled())  # but `auto` never calls out on a key alone
+
+    def test_opt_in_enables_auto(self):
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"
+        self.assertTrue(be.jev.auto_enabled())
+        del os.environ["TYPESAFE_API_KEY"]
+        self.assertFalse(be.jev.auto_enabled())
+
+    def test_off_beats_opt_in(self):
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "off"
+        self.assertFalse(be.jev.auto_enabled())
 
     def test_off_blocks_jev_even_with_a_key(self):
         os.environ["SKILLS_EXTERNAL_JUDGE"] = "off"
         self.assertFalse(be.jev.available())
+        self.assertFalse(be.jev.auto_enabled())
         self.assertTrue(be.jev.disabled())
         with self.assertRaises(be.jev.JevError):
-            be.jev.ask({}, {})
+            be.jev.ask({}, {}, consent=True)
+
+    def test_ask_without_consent_never_goes_out(self):
+        os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
+        sent = []
+        orig = be.jev.urllib.request.urlopen
+        be.jev.urllib.request.urlopen = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
+        try:
+            with self.assertRaises(be.jev.JevError) as cm:
+                be.jev.ask({}, {}, retries=1)
+            self.assertIn("consent", str(cm.exception))
+            self.assertEqual(sent, [])
+            os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"  # opt-in env is consent
+            with self.assertRaises(be.jev.JevError):
+                be.jev.ask({}, {}, retries=1)
+            self.assertEqual(sent, [1])
+            sent.clear()
+            os.environ.pop("SKILLS_EXTERNAL_JUDGE")
+            with self.assertRaises(be.jev.JevError):
+                be.jev.ask({}, {}, retries=1, consent=True)  # explicit flag is consent
+            self.assertEqual(sent, [1])
+        finally:
+            be.jev.urllib.request.urlopen = orig
 
 
 class JevJudge(unittest.TestCase):
@@ -170,7 +208,7 @@ class JevJudge(unittest.TestCase):
         self.assertTrue(all(len(x) <= 400 for x in lines))
 
     def test_trap_inverted_and_quote_is_a_line(self):
-        def fake(state, qs, model, timeout):
+        def fake(state, qs, model, timeout, **kw):
             self.assertIn("Wrong move: raw hex in the component", qs["met_3"]["instructions"])
             return ({"met_1": {"noul": 0.9}, "line_1": {"choice": "L1"},
                      "met_2": {"noul": 0.2}, "line_2": {"choice": "none"},
@@ -203,6 +241,184 @@ class JevJudge(unittest.TestCase):
             raise be.jev.JevError("HTTP 529")
         be.jev.ask = boom
         self.assertIsNone(be.jev_verdicts("req", ANSWER, RUBRIC, "m", 0.5, 10))
+
+
+BEHAVIOR_MD = """# Behavior: demo
+
+## B1: demo scenario
+
+Input:
+```text
+{input}
+```
+
+Rubric:
+1. Names the dark value.
+2. Runs contrast.py.
+3. Gives the order of steps.
+4. TRAP: raw hex in the component; met when the answer does not do it
+
+## B2: second scenario
+
+Input:
+```text
+{input}
+```
+
+Rubric:
+1. Names the dark value.
+2. Runs contrast.py.
+3. Gives the order of steps.
+4. TRAP: raw hex in the component; met when the answer does not do it
+"""
+
+
+class CacheAndFlags(unittest.TestCase):
+    """main() on a tiny fake repo, with a fake `claude` (no model call)."""
+
+    def setUp(self):
+        self.d = tempfile.mkdtemp()
+        self.skill = os.path.join(self.d, "core", "workflow", "demo")
+        os.makedirs(os.path.join(self.skill))
+        os.makedirs(os.path.join(self.d, "evals", "demo"))
+        os.makedirs(os.path.join(self.d, "install"))
+        with open(os.path.join(self.d, "install", "roles.claude-code.yaml"), "w") as f:
+            f.write("mechanical: m-small\nstandard: m-mid\n")
+        self.write_skill("version one")
+        self.write_case("the request")
+        self.cache = os.path.join(self.d, "cache")
+        self.out = os.path.join(self.d, "BEHAVIOR.md")
+        self.orig = be.claude
+        self.orig_which = be.shutil.which
+        be.shutil.which = lambda name: "/bin/claude"
+        self.saved_key = {k: os.environ.pop(k, None) for k in ("TYPESAFE_API_KEY", "SKILLS_EXTERNAL_JUDGE")}
+
+        def fake(model, system, prompt, timeout):
+            if system == be.RUN_SYSTEM:
+                return ANSWER, None
+            items = [{"n": n, "quote": LITERAL_1 if n != 4 else "", "reason": "met: ok", "met": True}
+                     for n in (1, 2, 3, 4)]
+            import json
+            return json.dumps({"items": items}), None
+        be.claude = fake
+
+    def tearDown(self):
+        be.claude = self.orig
+        be.shutil.which = self.orig_which
+        for k, v in self.saved_key.items():
+            if v is not None:
+                os.environ[k] = v
+        shutil.rmtree(self.d)
+
+    def write_skill(self, body):
+        with open(os.path.join(self.skill, "SKILL.md"), "w") as f:
+            f.write(f"---\nname: demo\ndescription: d\n---\n{body}\n")
+
+    def write_case(self, text):
+        with open(os.path.join(self.d, "evals", "demo", "behavior.md"), "w") as f:
+            f.write(BEHAVIOR_MD.format(input=text))
+
+    def main(self, *args):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--jobs", "1",
+                          "--judge", "claude", *args])
+        return rc, err.getvalue()
+
+    def test_run_then_report_only_ok(self):
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(self.main("--report-only")[0], 0)
+
+    def test_report_only_with_no_results_fails(self):
+        rc, err = self.main("--report-only")
+        self.assertEqual(rc, 1)
+        self.assertIn("demo/B1", err)
+
+    def test_changed_skill_text_is_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        self.write_skill("version two")
+        rc, err = self.main("--report-only")
+        self.assertEqual(rc, 1)
+        self.assertIn("another version", err)
+
+    def test_changed_case_text_is_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        self.write_case("a different request")
+        self.assertEqual(self.main("--report-only")[0], 1)
+
+    def test_changed_model_is_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(self.main("--report-only", "--model", "m-other")[0], 1)
+
+    def test_changed_rubric_is_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        path = os.path.join(self.d, "evals", "demo", "behavior.md")
+        text = open(path).read().replace("Runs contrast.py.", "Runs the contrast script.")
+        open(path, "w").write(text)
+        self.assertEqual(self.main("--report-only")[0], 1)
+
+    def test_missing_claude_cli_exits_2_and_writes_nothing(self):
+        be.shutil.which = lambda name: None
+        rc, err = self.main()
+        self.assertEqual(rc, 2)
+        self.assertIn("claude", err)
+        self.assertFalse(os.path.exists(self.cache))
+        self.assertFalse(os.path.exists(self.out))
+
+    def _cfg_records(self):
+        import json
+        return json.load(open(os.path.join(self.cache, "results.json")))
+
+    def test_changed_judge_settings_are_not_reused(self):
+        self.assertEqual(self.main()[0], 0)
+        self.assertEqual(self.main("--report-only")[0], 0)
+        self.assertEqual(self.main("--report-only", "--judge-model", "m-other")[0], 1)
+        rec = next(iter(self._cfg_records().values()))
+        self.assertEqual(rec["judge_cfg"]["judge"], "claude")
+
+    def test_record_judged_by_jev_is_stale_for_claude_and_for_other_threshold(self):
+        import json
+        self.assertEqual(self.main()[0], 0)
+        path = os.path.join(self.cache, "results.json")
+        data = json.load(open(path))
+        for r in data.values():
+            r["judge_cfg"] = be.judge_cfg("jev", "jev-latest", 0.5, "m-small")
+        json.dump(data, open(path, "w"))
+        self.assertEqual(self.main("--report-only")[0], 1)  # claude judge now: stale
+        os.environ["TYPESAFE_API_KEY"] = "k"
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"
+        def ro(*x):
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                return be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--report-only", *x])
+        self.assertEqual(ro(), 0)
+        self.assertEqual(ro("--jev-threshold", "0.7"), 1)
+        self.assertEqual(ro("--no-escalate"), 1)
+
+    def test_auto_with_a_key_and_no_opt_in_never_calls_jev(self):
+        os.environ["TYPESAFE_API_KEY"] = "k"
+        called = []
+        orig = be.jev.ask
+        be.jev.ask = lambda *a, **k: called.append(1) or ({}, {})
+        try:
+            err = io.StringIO()
+            with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+                rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--jobs", "1"])
+        finally:
+            be.jev.ask = orig
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertEqual(called, [])
+
+    def test_explicit_jev_is_refused_when_off(self):
+        os.environ["TYPESAFE_API_KEY"] = "k"
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "off"
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--judge", "jev"])
+        self.assertEqual(rc, 2)
+
+    def test_no_escalate_is_accepted(self):
+        rc, err = self.main("--no-escalate")
+        self.assertEqual(rc, 0, err)
 
 
 if __name__ == "__main__":

@@ -46,9 +46,12 @@ fi
 step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
 step "twins" python3 -I tools/check-twins.py
-if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|core/.*/SKILL\.md)'; then
+if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/jev|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
   step "behavior judge rejudge (fake judge)" python3 -I tools/test-behavior-eval.py
+fi
+if want '^(evals/|tools/trigger-eval|tools/test-trigger-eval|tools/jev|core/.*/SKILL\.md)'; then
+  step "trigger eval (fake judge, no model call)" python3 -I tools/test-trigger-eval.py
 fi
 if want '(SKILL\.md$|^tools/generate-catalog)'; then
   step "catalog" python3 -I tools/generate-catalog.py; rm -f CATALOG.md

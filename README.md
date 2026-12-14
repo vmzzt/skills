@@ -148,23 +148,28 @@ Detection belongs to maintained tools in pre-commit and CI (`templates/ci/securi
 
 ## Eval results
 
-Date 2026-12-09. The judge is Jev of TypeSafe (typed Choice and Noul answers, priced per input token);
-the behavior answers come from the `standard` role. Details and every miss: `evals/RESULTS.md` and
-`evals/BEHAVIOR.md`.
+Two evals. Trigger: does a judge pick the right skill from the descriptions alone. Behavior: does an agent
+that follows a skill do what the skill says. Today the repository has 42 core skills, 388 trigger cases
+(F and N rows in `evals/<skill>/cases.md`) and 84 behavior scenarios (B1 and B2 per skill).
 
-The Jev judge is optional and uses your own key: set `TYPESAFE_API_KEY` in your environment. This
-repository ships no key. Set `SKILLS_EXTERNAL_JUDGE=off` to never call the outside service, even with a key
-(`auto` falls back to the local judge; an explicit `--judge jev` exits 2; `estimate.py --classify` is skipped). Without it, the evals use your agent's `mechanical` role as the judge, and
-`estimate.py --classify` is skipped.
+The numbers are not copied here, so they cannot go stale. The record (date, judge, per-skill hits, every
+miss) is `evals/RESULTS.md` for the trigger eval and `evals/BEHAVIOR.md` for the behavior eval. A record
+is current only when its date and fingerprint match the repository: `python3 tools/trigger-eval.py
+--fingerprint` prints the fingerprint of today's descriptions and cases (no model call). Targets: 98
+percent on average for the trigger eval, 95 percent per skill for the behavior eval.
 
-| Eval | Result | Target |
-|---|---|---|
-| Trigger: the right skill for a request (370 cases, 3 runs) | 100 percent (1110 of 1110) | 98% or more on average |
-| Fast lane against slow lane (20 + 20 cases) | 100 percent (120 of 120) | 98% or more |
-| Behavior: the agent does what the skill says (82 scenarios) | 100 percent (458 of 458 items); no skill below 95 | 95% or more per skill |
+What the runners need:
 
-Rerun: `set -a; . <key file>; set +a` then `python3 tools/trigger-eval.py --runs 3` and
-`python3 tools/behavior-eval.py`. Without a TypeSafe key both fall back to the `mechanical` role.
+- The `claude` CLI (Claude Code) on `PATH`. It generates the behavior answers and it is the local judge. On a
+  machine without it, `trigger-eval.py` exits 2 with a message that names the missing prerequisite.
+- Optional outside judge (Jev of TypeSafe, priced per input token), off by default. A key in the environment
+  is not consent. It runs only when you set both `TYPESAFE_API_KEY` and `SKILLS_EXTERNAL_JUDGE=jev` (or pass
+  `--judge jev`, which needs the key). Without the opt-in, `auto` uses the local judge.
+  `SKILLS_EXTERNAL_JUDGE=off` blocks the outside service even for an explicit `--judge jev` (exit 2); it also
+  skips `estimate.py --classify`, which has no `--judge` flag: its only consent is `SKILLS_EXTERNAL_JUDGE=jev`, plus the key. This repository ships no key.
+
+Rerun: `python3 tools/trigger-eval.py --runs 3` and `python3 tools/behavior-eval.py`; both use the `mechanical`
+role of your agent as the judge unless you opt in to the outside judge.
 
 ## Reference
 

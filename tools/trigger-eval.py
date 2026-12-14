@@ -11,18 +11,22 @@ which single skill to use (or "none"). Prints accuracy per skill and the misses.
 
 Usage:
   trigger-eval.py [--root <repo>] [--layer core] [--skills a,b] [--judge auto|jev|claude] [--model <id>]
-                  [--jobs 3] [--timeout 120] [--runs 3] [--json out.json] [--dry-run]
---judge jev (default when TYPESAFE_API_KEY is set: `auto`): one TypeSafe System One request per case,
+                  [--jobs 3] [--timeout 120] [--runs 3] [--json out.json] [--dry-run] [--fingerprint]
+--judge jev (used by `auto` only with the opt-in SKILLS_EXTERNAL_JUDGE=jev plus TYPESAFE_API_KEY; the key
+  alone never enables it): one TypeSafe System One request per case,
   a Choice question whose options are the skill names with their descriptions, plus `none`. Jev is
   priced per input token and answers a typed choice, so it is the cheapest judge. Key from the
   environment only (load it with `set -a; . <file>; set +a`); never printed.
   `SKILLS_EXTERNAL_JUDGE=off` never calls the outside service: `auto` uses claude, `--judge jev` exits 2.
+  Without the opt-in, `auto` uses claude (the local judge) even when a key is set.
 --judge claude: the `mechanical` role of install/roles.claude-code.yaml through `claude -p` (fallback
   when there is no TypeSafe key, or to compare). --model overrides the model id of either judge.
 --runs N calls every case N times (default 1). The record in evals/RESULTS.md is the AVERAGE of 3 runs
 or more on the same state, never the best run: the per-skill hits are summed over the runs, and the
 per-run totals are printed and kept in the JSON.
-Exit 0 when the average accuracy is >= --min (default 0.9), 1 otherwise, 2 on usage error.
+Exit 0 when the average accuracy is >= --min (default 0.98, the target of CONTRACT.md), 1 otherwise, 2 on
+usage error (also when the `claude` CLI is needed and is not installed). An empty or unparsed judge reply is
+a failure, never a pass. A skill without an F row or an N row is reported and fails the run (exit 1).
 
 Cost: one call per case, at most --jobs in parallel. The model runs with no tools, no MCP, no
 settings hooks and a classifier system prompt, from a neutral working directory.
@@ -30,9 +34,11 @@ settings hooks and a classifier system prompt, from a neutral working directory.
 import argparse
 import concurrent.futures as cf
 import glob
+import hashlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -70,6 +76,18 @@ def catalog(root, layer):
         if n:
             skills[n] = d
     return skills
+
+
+def fingerprint(root, layer):
+    """Short hash of what a run measures: every description of the layer and every cases.md. A record in
+    evals/RESULTS.md is current only when its fingerprint equals this one."""
+    h = hashlib.sha256()
+    for n, d in sorted(catalog(root, layer).items()):
+        h.update(f"{n}\0{d}\0".encode("utf-8"))
+    for p in sorted(glob.glob(os.path.join(root, "evals", "*", "cases.md"))):
+        h.update(os.path.relpath(p, root).encode("utf-8"))
+        h.update(open(p, "rb").read())
+    return h.hexdigest()[:12]
 
 
 def cases(root, skill, names):
@@ -110,8 +128,12 @@ def ask(model, cat, request, timeout):
                            cwd=tempfile.gettempdir())
     except subprocess.TimeoutExpired:
         return "ERROR:timeout"
+    except OSError as e:
+        return f"ERROR:cannot start claude: {e.strerror}"
     if r.returncode != 0:
         return f"ERROR:exit {r.returncode}"
+    if not r.stdout.strip():
+        return "ERROR:empty reply"
     words = re.findall(r"[a-z0-9][a-z0-9-]*", r.stdout.strip().lower())
     for w in words:
         if w in cat or w == "none":
@@ -127,20 +149,27 @@ def ask_jev(model, cat, request, timeout):
         "should the agent use for this request? Pick the option whose description and trigger phrases "
         "fit the request best; pick none only when no option fits.")}}
     try:
-        answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout)
+        answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout, consent=True)
     except jev.JevError as e:
         return "ERROR:" + str(e)[:80]
     got = (answers.get("skill") or {}).get("choice")
     return got if got in criteria else "UNPARSED:" + str(got)[:60]
 
 
+def is_failure(got):
+    """A call error, an empty reply or an unparsed reply names no skill: never a pass."""
+    return not got or got.startswith("ERROR") or got.startswith("UNPARSED")
+
+
 def judge(case, got):
+    if is_failure(got):
+        return False
     if case["mode"] == "exact":
         return got == case["expect"]
     if case["mode"] == "alt":
         return got in case["alts"]
     # an answer outside the catalog names no skill: for "does not trigger" it counts as none
-    return got != case["not"] and not got.startswith("ERROR")
+    return got != case["not"]
 
 
 def mechanical_model(root):
@@ -160,17 +189,22 @@ def main(argv=None):
     ap.add_argument("--layer", default="core")
     ap.add_argument("--skills", help="comma separated subset")
     ap.add_argument("--judge", choices=["auto", "jev", "claude"], default="auto",
-                    help="auto: jev when TYPESAFE_API_KEY is set, else claude")
+                    help="auto: jev only with SKILLS_EXTERNAL_JUDGE=jev and a key, else claude")
     ap.add_argument("--model", help="model id; default: jev-latest (jev) or the mechanical role (claude)")
     ap.add_argument("--jobs", type=int, default=3)
     ap.add_argument("--timeout", type=int, default=120)
-    ap.add_argument("--min", type=float, default=0.9)
+    ap.add_argument("--min", type=float, default=0.98, help="minimum average accuracy (CONTRACT.md target)")
     ap.add_argument("--runs", type=int, default=1, help="call every case N times; the result is the average")
     ap.add_argument("--json")
     ap.add_argument("--dry-run", action="store_true", help="list the cases, call nothing")
+    ap.add_argument("--fingerprint", action="store_true",
+                    help="print the fingerprint of the descriptions and cases and exit; calls nothing")
     a = ap.parse_args(argv)
     if a.judge == "auto":
-        a.judge = "jev" if jev.available() else "claude"
+        a.judge = "jev" if jev.auto_enabled() else "claude"
+    if a.fingerprint:
+        print(fingerprint(a.root, a.layer))
+        return 0
     if a.judge == "jev" and jev.disabled():
         print(f"--judge jev is off: {jev.OPT_OUT}=off forbids the outside service", file=sys.stderr)
         return 2
@@ -203,11 +237,17 @@ def main(argv=None):
             missing.append(s)
             continue
         work += [(s, c) for c in cs]
+    if missing:
+        print(f"FAIL skills without F and N cases: {', '.join(missing)}", file=sys.stderr)
     if a.dry_run:
         for s, c in work:
             print(f"{s:24s} {c['id']:4s} expect {c['expect']:22s} | {c['request'][:70]}")
         print(f"{len(work)} cases; skills without F and N cases: {', '.join(missing) or 'none'}")
-        return 0
+        return 1 if missing else 0
+    if a.judge == "claude" and not shutil.which("claude"):
+        print("trigger-eval: the `claude` CLI is not installed or not on PATH; the claude judge needs it "
+              "(install Claude Code, or use --judge jev with the opt-in)", file=sys.stderr)
+        return 2
     results = []
     with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
         fn = ask_jev if a.judge == "jev" else ask
@@ -234,15 +274,15 @@ def main(argv=None):
             print(f"  {r['skill']} {r['id']} run {r['run']}: expected {r['expect']}, got {r['got']} | {r['request'][:90]}")
     total_ok = sum(r["ok"] for r in results)
     acc = total_ok / len(results) if results else 0.0
-    errors = sum(r["got"].startswith("ERROR") for r in results)
+    errors = sum(is_failure(r["got"]) for r in results)
     per_run = [sum(r["ok"] for r in results if r["run"] == k) for k in range(1, a.runs + 1)]
     print(f"\nTOTAL {total_ok}/{len(results)} = {acc:.1%} over {a.runs} run(s) (per run: "
           f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
-          f" | skills without cases: {', '.join(missing) or 'none'}")
+          f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fingerprint(a.root, a.layer)}")
     if a.json:
-        json.dump({"judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
+        json.dump({"fingerprint": fingerprint(a.root, a.layer), "judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
                    "results": results}, open(a.json, "w"), indent=2, ensure_ascii=False)
-    return 0 if acc >= a.min and not errors else 1
+    return 0 if acc >= a.min and not errors and not missing else 1
 
 
 if __name__ == "__main__":
