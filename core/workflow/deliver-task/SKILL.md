@@ -91,7 +91,7 @@ Go when: repo, environment of proof, size, risk, plan of gates and matrix file e
 | R0 | No behavior change: text, docs, comment, formatting, config value validated elsewhere |
 | R1 | Internal behavior, few callers, nothing outside the module; no contract, data or permission |
 | R2 | User-visible behavior, contract between front and back or repos, new route or persisted field |
-| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data |
+| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data |
 
 | Gate | Owner skill | R0 | R1 | R2 | R3 |
 |---|---|---|---|---|---|

@@ -130,6 +130,29 @@ class RejudgeTest(unittest.TestCase):
         self.assertEqual(log["calls"], 1)
 
 
+class ExternalJudgeOff(unittest.TestCase):
+    def setUp(self):
+        self.saved = {k: os.environ.get(k) for k in ("TYPESAFE_API_KEY", "SKILLS_EXTERNAL_JUDGE")}
+        os.environ["TYPESAFE_API_KEY"] = "k"
+
+    def tearDown(self):
+        for k, v in self.saved.items():
+            os.environ.pop(k, None)
+            if v is not None:
+                os.environ[k] = v
+
+    def test_key_alone_makes_jev_available(self):
+        os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
+        self.assertTrue(be.jev.available())
+
+    def test_off_blocks_jev_even_with_a_key(self):
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "off"
+        self.assertFalse(be.jev.available())
+        self.assertTrue(be.jev.disabled())
+        with self.assertRaises(be.jev.JevError):
+            be.jev.ask({}, {})
+
+
 class JevJudge(unittest.TestCase):
     """The Jev judge with a fake API: the quote is a line copied from the answer, the TRAP is inverted."""
 

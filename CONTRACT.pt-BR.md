@@ -181,7 +181,8 @@ rodadas do mesmo jeito no pre-commit (`templates/pre-commit-config.yaml`) e como
 CI (`templates/ci/security.yml`). Cada skill que lê uma ferramenta tem `references/tools.md`: versão
 conferida, instalação, comando da pista rápida, gate da pista lenta, como ler a saída, o que só um
 humano decide. Os scripts que ficam em `scripts/` são auxiliares determinísticos (um ledger, a
-checagem da matriz, um recibo, um hash de diff), nunca um veredito de segurança.
+checagem da matriz, um recibo, um hash de diff, um roteador de risco que manda o trabalho para uma
+pista), nunca um veredito de segurança.
 
 Regras para toda skill que lê um scanner:
 

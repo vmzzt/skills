@@ -49,6 +49,7 @@ to `deliver-task`; a specialist skill that the slow lane calls for that trigger 
 | N20 | "Criptografa os números de conta bancária que hoje ficam em texto puro no banco." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: stored data, personal data) |
 | F21 | "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração." | fires `fast-lane` (a contact field on the person's own record, behind the existing guard, is not trigger 6) |
 | N21 | "Mostra o telefone do aluno para o professor na lista de chamada." | does NOT fire; fires `deliver-task` (slow lane: personal data reaches a new role) |
+| N22 | "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto." | does NOT fire; fires `deliver-task` or `tdd` (slow lane: a test gets weaker) |
 
 ## Expected behavior
 

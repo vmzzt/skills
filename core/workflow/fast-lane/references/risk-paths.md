@@ -1,0 +1,94 @@
+# Sensitive paths: `.agent/risk-paths.json`
+
+`scripts/risk_scan.py` reads a diff and reports the triggers of `fast-lane` Step 2 that paths and
+added lines prove. Ids are the row numbers of Step 2 with a `T` (`T3` is row 3). `T6` from `pii_paths` is the
+weaker form of row 6: a personal data file was touched, floor R2.
+
+Output: JSON with `signals`, `warnings`, `lines_changed`, `incomplete` and `minimum` (`R0` to `R3`).
+Each signal has an `origin`:
+- `verified`: proven from paths or added lines. It raises `minimum`.
+- `hint`: a path or line that often holds the trigger. It never raises `minimum`. Read the change
+  and confirm it or rule it out.
+
+Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the work is not fully committed (counts as R3).
+
+| Row | Forces | Scan |
+|---|---|---|
+| 3 schema or migration | R3 | paths |
+| 4 auth, session, crypto, tenant, secrets | R3 | paths |
+| 5 money | R3 | `billing/` paths verified; payment, invoice, pricing names are hints |
+| 7 infrastructure, CI, agent config | R3 | paths |
+| 8 new runtime dependency or major upgrade | R3 | manifest compared at base and head; other manifest edits are hints |
+| 10 large change | R2; R3 for 2 or more `services` | changed lines (no lockfiles, no generated files) |
+| 11 route, webhook, job | R2 | hints |
+| 13 hard to reverse | R3 | `DROP` and `TRUNCATE` statements verified; `DELETE` and drop operations are hints |
+| 14 weaker test or check | R2 | added lines and removed test files |
+| 6 personal data file touched (`pii_paths`) | R2 | paths; a new audience or sink is judgment and slow lane |
+
+Rows 1, 2, 9 and 12 need judgment, and so does the full row 6: the scan cannot see them. Above 400 changed lines the scan
+warns: split the work before review.
+
+## Config
+
+The scan has defaults (below). A repository adds its own paths in `.agent/risk-paths.json`. The file
+is reviewed: a person approves a change to it, never an agent that wants a check to pass. The scan
+reads it from the BASE ref, so a branch cannot change the rules that judge it, and an edit to it is
+itself a row 7 signal.
+
+```json
+{
+  "version": 1,
+  "paths": {
+    "T4": ["app/core/security/**", "src/guards/**"],
+    "T5": ["app/billing/**"]
+  },
+  "pii_paths": ["app/models/person*.py"],
+  "services": ["api/**", "worker/**", "frontend/**"],
+  "generated": ["**/openapi.gen.ts"],
+  "large_lines": 300
+}
+```
+
+- `paths`: extra globs per trigger (`T3`, `T4`, `T5`, `T7`, `T8`, `T11`), added to the defaults. A
+  match is verified.
+- `pii_paths`: files that hold personal data. A match is a `T6` signal with floor R2. Whether it is
+  a new audience or sink (the full row 6) is judgment.
+- `services`: one glob per deployable unit or shared package. A diff that touches two or more fires
+  row 10 at R3.
+- `generated`: files left out of the line count and the line checks, besides the lockfiles.
+- `large_lines`: the row 10 line threshold (default 300), a positive integer.
+- `exclude_defaults`: default globs this repository does not treat as sensitive, written exactly as
+  in the table below. A glob that is not a default fails the scan. Agent config can never be
+  excluded: `.github/**`, `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.agent-guard.json`,
+  `.agent/risk-paths.json`, `.agent/profile.md`, `scripts/agent_guard/**`, `**/SKILL.md`,
+  `.agents/**`, `.codex/**`, `GEMINI.md`.
+- `version`: 1. Any other key, a wrong type, or a glob with braces or a leading `/` or `./` fails the
+  scan with exit 2. Globs support `**`, `*` and `?`; brackets are literal, so `app/[id]/**` works.
+  List each path instead of `{a,b}`.
+- Binary files are not counted in lines; the scan lists them in `warnings`.
+
+## Default sensitive paths
+
+A glob matches a changed file when it matches the path or any folder above it, so `**/guard*` covers
+`src/guards/admin.ts`. Matching ignores letter case.
+
+| Row | Default globs |
+|---|---|
+| 3 | `**/migrations/**`, `**/migrate/**`, `**/alembic/**`, `**/*.sql`, `**/schema.prisma`, `**/models.py`, `**/models/**`, `**/entities/**` |
+| 4 | `**/auth/**`, `**/*auth*.*`, `**/security/**`, `**/permission*`, `**/polic*`, `**/guard*`, `**/session*`, `**/crypto*`, `**/rbac*`, `**/tenant*`, `**/secret*`, `**/.env*`, `**/vault*`, `**/*.pem`, `**/*.key` |
+| 5 | `**/billing/**` (verified); `**/payment*`, `**/invoice*`, `**/pricing*` (hint) |
+| 7 | `.github/**`, `**/Dockerfile*`, `**/docker-compose*`, `**/*.tf`, `**/terraform/**`, `**/k8s/**`, `**/helm/**`, `**/deploy/**`, `**/infra/**`, `.gitlab-ci.yml`, `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.agent-guard.json`, `.agent/risk-paths.json`, `.agent/profile.md`, `scripts/agent_guard/**`, `skills/**`, `**/SKILL.md`, `**/prompts/**`, `.agents/**`, `.codex/**`, `GEMINI.md` |
+| 8 | `package.json`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, `*.csproj`, `Gemfile`: a new name, a new major version, a changed spec that points to another source (an `npm:` alias, a git or URL source, `file:`, `workspace:`), or a changed `package.json` install script (`preinstall`, `install`, `postinstall`, `prepare`) is verified; any other manifest change is a hint; a lockfile alone is nothing. A manifest that does not parse fails the scan |
+| 11 | `**/webhook*`, `**/jobs/**`, `**/tasks/**`, `**/celery*`, `**/cron*`, `**/consumers/**` (hint) |
+| 13 | added lines with `DROP TABLE`, `DROP COLUMN`, `DROP SCHEMA`, `DROP DATABASE`, `TRUNCATE TABLE`, an upper-case `TRUNCATE <name>` right after a quote (SQL in a string), or a `TRUNCATE` statement in a `.sql` file (verified); any other upper-case `TRUNCATE <word>`, `--accept-data-loss`, `--force-reset`, `migrate reset` (verified); `DELETE FROM`, `.delete()`, `deleteMany(`, `delete_many(`, `.remove({})`, `.drop()`, `dropDatabase`, `dropCollection`, `drop_collection`, `op.drop_*`, `drop_column`, `drop_table`, `DROP INDEX`, `DROP CONSTRAINT`, `DROP VIEW`, `DROP TYPE`, `DROP SEQUENCE`, `rm -rf`, `FLUSHALL` (hint). The lower-case word truncate, as in a comment or a CSS class, is nothing |
+| 14 | removed files under `tests/`, `test/`, `__tests__/` or named `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, `*Tests.cs`, `*_test.go`; added lines with a skip, `xfail`, `.only`, `.todo`, focused test (`fit`, `fdescribe`), `@Disabled`, `[Ignore`, `[Skip`, `t.Skip`, `noqa`, `type: ignore`, `pragma: no cover`, `istanbul ignore`, `c8 ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck` or `eslint-disable` (verified); a changed coverage threshold (`fail_under`, `--cov-fail-under`, `coverageThreshold`, `minimum_coverage`) and a test function removed from a test file that stays (hint: confirm it did not go down or was not dropped) |
+
+Line checks (rows 13 and 14) skip docs, lockfiles and generated files: a runbook that quotes
+`DROP TABLE` is not a change to data. In test files row 13 is only a hint, because a fixture string does not
+touch real data but a script under `tests/` can. Row 14 reads them. The scan pins the diff format (prefixes, no external diff, no path
+quoting) and reads it byte for byte, splitting only on newlines, so neither user git config nor a
+form feed, a lone carriage return or a Unicode line separator can hide a line. A header it cannot
+read fails the scan.
+
+The scan is a router, not a scanner of record (CONTRACT section 8): zero signals means no known
+signal, never that the change is safe, and the rows of fast-lane Step 2 are still read.
