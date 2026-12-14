@@ -151,23 +151,28 @@ A detecção é das ferramentas mantidas no pre-commit e no CI (`templates/ci/se
 
 ## Resultados dos evals
 
-Data 2026-12-09. O juiz é o Jev da TypeSafe (respostas tipadas Choice e Noul, cobrado por token de
-entrada); as respostas de comportamento vêm do papel `standard`. Detalhe e cada erro:
-`evals/RESULTS.md` e `evals/BEHAVIOR.md`.
+Dois evals. Gatilho: um juiz escolhe a skill certa só pela descrição. Comportamento: o agente que segue uma
+skill faz o que ela diz. Hoje o repositório tem 42 skills core, 388 casos de gatilho (linhas F e N em
+`evals/<skill>/cases.md`) e 84 cenários de comportamento (B1 e B2 por skill).
 
-O juiz Jev é opcional e usa a sua própria chave: defina `TYPESAFE_API_KEY` no seu ambiente. Este
-repositório não traz chave. Defina `SKILLS_EXTERNAL_JUDGE=off` para nunca chamar o serviço externo, mesmo com chave
-(`auto` volta ao juiz local; `--judge jev` explícito sai com 2; `estimate.py --classify` é pulado). Sem ela, os evals usam o papel `mechanical` do seu agente como juiz, e o
-`estimate.py --classify` não roda.
+Os números não são copiados aqui, para não envelhecerem. O registro (data, juiz, acertos por skill, cada erro)
+está em `evals/RESULTS.md` (gatilho) e `evals/BEHAVIOR.md` (comportamento). Um registro só vale quando a data e a
+impressão digital batem com o repositório: `python3 tools/trigger-eval.py --fingerprint` mostra a impressão
+digital das descrições e dos casos de hoje (sem chamar modelo). Metas: 98% na média no gatilho, 95% por skill
+no comportamento.
 
-| Eval | Resultado | Meta |
-|---|---|---|
-| Gatilho: a skill certa para o pedido (370 casos, 3 rodadas) | 100% (1110 de 1110) | 98% ou mais na média |
-| Pista rápida contra pista lenta (20 + 20 casos) | 100% (120 de 120) | 98% ou mais |
-| Comportamento: o agente faz o que a skill diz (82 cenários) | 100% (458 de 458 itens); nenhuma skill abaixo de 95 | 95% ou mais por skill |
+O que os runners precisam:
 
-Para rodar de novo: `set -a; . <arquivo da chave>; set +a`, depois `python3 tools/trigger-eval.py --runs 3`
-e `python3 tools/behavior-eval.py`. Sem chave da TypeSafe os dois usam o papel `mechanical`.
+- A CLI `claude` (Claude Code) no `PATH`. Ela gera as respostas do comportamento e é o juiz local. Em máquina
+  sem ela, o `trigger-eval.py` sai com 2 e uma mensagem que nomeia o pré-requisito ausente.
+- Juiz externo opcional (Jev da TypeSafe, cobrado por token de entrada), desligado por padrão. Chave no ambiente
+  não é consentimento. Ele só roda quando você define `TYPESAFE_API_KEY` e `SKILLS_EXTERNAL_JUDGE=jev` (ou passa
+  `--judge jev`, que exige a chave). Sem o opt-in, `auto` usa o juiz local. `SKILLS_EXTERNAL_JUDGE=off` bloqueia
+  o serviço externo até com `--judge jev` explícito (sai com 2) e também pula o `estimate.py --classify`, que
+  exige `SKILLS_EXTERNAL_JUDGE=jev` e a chave. Este repositório não traz chave.
+
+Para rodar de novo: `python3 tools/trigger-eval.py --runs 3` e `python3 tools/behavior-eval.py`; os dois usam o
+papel `mechanical` do seu agente como juiz, salvo opt-in no juiz externo.
 
 ## Referência
 

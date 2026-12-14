@@ -46,9 +46,15 @@ results. Run `python3 tools/behavior-eval.py` with the same skill list and two j
 | Call errors | 0 |
 | Cost | about 6,600 input tokens per call, about 7.3 million tokens for the 3 runs: about 0.31 USD at the listed price of 0.042 USD per million input tokens; 36 s wall time with 8 parallel calls |
 
-A slow-lane row counts as a hit when the answer is `deliver-task` or a specialist skill the slow lane
-calls for that trigger (for example `data-evolution` for a data migration); it is a miss when the
-answer is `fast-lane`. The rows list the accepted names.
+Since 2026-12-14 a slow-lane row of `fast-lane` accepts only `deliver-task`, the owner of the lane (it calls
+the specialist skill inside the lane); the numbers above were measured before, when a specialist name also
+counted, and must be measured again. Whether a request picks a specialist directly is measured by that
+skill's own rows.
+
+Fingerprint: a record is current only when its date and fingerprint match the repository. The runs above
+predate the fingerprint (`python3 tools/trigger-eval.py --fingerprint`, added 2026-12-14); a rerun prints it
+in the TOTAL line and in the `--json` file, and the next record writes it here. Counts today: 42 core skills,
+388 trigger cases, 84 behavior scenarios.
 
 ### By skill
 

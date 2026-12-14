@@ -8,9 +8,11 @@ Thank you for helping. A change here changes how agents work, so every change ca
 3. Run `bash tools/verify.sh` until it prints `verify: ok` (the same checks as CI). When a
    `description` or an eval changed, also run `python3 tools/trigger-eval.py --runs 3` (target 98% or
    more on average) and, for a changed skill body, `python3 tools/behavior-eval.py --skills <name>`
-   (target 95% per skill); then update `evals/RESULTS.md`. Both use Jev of TypeSafe as the judge when
-   `TYPESAFE_API_KEY` is in the environment (load it with `set -a; . <file>; set +a`, never paste it),
-   else the `mechanical` role. `SKILLS_EXTERNAL_JUDGE=off` forces the `mechanical` role even with a key.
+   (target 95% per skill); then update `evals/RESULTS.md` with the date and the output of `python3 tools/trigger-eval.py
+   --fingerprint`. Both need the `claude` CLI and use the `mechanical` role as the judge. The outside
+   judge (Jev of TypeSafe) is an opt-in: set `SKILLS_EXTERNAL_JUDGE=jev` and `TYPESAFE_API_KEY` (load the key
+   with `set -a; . <file>; set +a`, never paste it); a key alone changes nothing. `SKILLS_EXTERNAL_JUDGE=off`
+   blocks the outside service, even for an explicit `--judge jev`.
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:` ...), with no AI marks
    (`Co-Authored-By` of a tool, "Generated with"), no em dash, no company or person name, no model
    name outside `install/roles.*.yaml`, `evals/RESULTS.md` and `evals/BEHAVIOR.md` (lint H5), no secret. The lint catches e-mails, private IPs, personal

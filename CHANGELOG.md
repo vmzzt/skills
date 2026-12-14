@@ -4,6 +4,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (evals: consent, honest results)
+
+- Outside judge is an explicit opt-in: `TYPESAFE_API_KEY` alone no longer makes `auto` call the TypeSafe service.
+  It runs only with `SKILLS_EXTERNAL_JUDGE=jev` (or an explicit `--judge jev`); `off` still blocks everything,
+  an explicit `--judge jev` included. `estimate.py --classify` needs the opt-in too. Docs and the
+  `plan-and-execute` case C9 updated.
+- `trigger-eval.py`: an empty or unparsed judge reply is a failure, never a pass; a skill without F or N rows is
+  reported and fails the run; default `--min` is 0.98 (the CONTRACT target, was 0.9); a missing `claude` CLI exits 2
+  with a message; `--fingerprint` prints the hash of the descriptions and cases. New `tools/test-trigger-eval.py`.
+- `behavior-eval.py`: the result cache is keyed by a fingerprint of the SKILL.md and references, the case text
+  and the run model (and the rubric); a result of another version is not reused; `--report-only` exits 1 when a
+  result is missing or stale; `--no-escalate` works (was exit 2 with a misleading message).
+- README: eval numbers replaced by a pointer to `evals/RESULTS.md` with counts and the fingerprint; the `claude`
+  CLI prerequisite is stated. `evals/fast-lane`: a slow-lane row accepts only the lane owner `deliver-task`.
+
 ### Fixed (risk scan and the flow around it)
 
 - `fast-lane` `risk_scan.py`: untracked files that are not docs make the scan incomplete (exit 3); PEP 508

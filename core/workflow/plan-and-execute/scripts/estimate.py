@@ -648,9 +648,15 @@ def external_off():
     return os.environ.get("SKILLS_EXTERNAL_JUDGE", "").strip().lower() == "off"
 
 
+def external_opted_in():
+    return os.environ.get("SKILLS_EXTERNAL_JUDGE", "").strip().lower() == "jev"
+
+
 def jev(state, questions, timeout=90):
     if external_off():
         die("SKILLS_EXTERNAL_JUDGE=off: the outside service is never called")
+    if not external_opted_in():
+        die("SKILLS_EXTERNAL_JUDGE=jev is not set: a key alone never enables the outside service")
     key = os.environ.get("TYPESAFE_API_KEY")
     if not key:
         die("TYPESAFE_API_KEY is not set: classify with the rubric of references/estimation.md instead")
@@ -708,6 +714,9 @@ def run_classify(a):
     if external_off():
         die("SKILLS_EXTERNAL_JUDGE=off: outside classification skipped; classify with the rubric of"
             " references/estimation.md instead")
+    if not external_opted_in():
+        die("SKILLS_EXTERNAL_JUDGE=jev is not set: the outside service needs that opt-in, a key alone is not"
+            " consent; classify with the rubric of references/estimation.md instead")
     if not os.environ.get("TYPESAFE_API_KEY"):
         die("TYPESAFE_API_KEY is not set: classify with the rubric of references/estimation.md instead")
     items = read_csv(a.items)

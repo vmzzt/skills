@@ -108,11 +108,12 @@ about 2 times the median) and R3 (about 1.6 times R2).
 
 ## Classification
 
-With `TYPESAFE_API_KEY` set, `estimate.py --classify items.csv` asks the Jev model of TypeSafe one
+With the opt-in `SKILLS_EXTERNAL_JUDGE=jev` and `TYPESAFE_API_KEY` set (the key alone is not consent),
+`estimate.py --classify items.csv` asks the Jev model of TypeSafe one
 request per item: class (choice), risk (choice) and each factor (probability). Jev returns typed
 judgments, never hours; the numbers are computed by code from the history. The key is read from the
-environment only and never printed. With `SKILLS_EXTERNAL_JUDGE=off` the script never calls the service:
-it prints the items unchanged and says so on stderr. Without the key the `strong` role fills the same three columns
+environment only and never printed. Without the opt-in, or with `SKILLS_EXTERNAL_JUDGE=off`, the script never calls the service:
+it prints nothing, says so on stderr and exits 2. Without the opt-in or the key the `strong` role fills the same three columns
 with the tables above, and writes the fact that decided each class in the plan.
 
 ## Wave history (`estimates.wave_history`)

@@ -1,7 +1,9 @@
 # Cases: fast-lane
 
 Rows F are fast-lane work (small, clear, no trigger). Rows N hit a slow-lane trigger of Step 2 and go
-to `deliver-task`; a specialist skill that the slow lane calls for that trigger also counts as a hit.
+to `deliver-task`. The lane owner is `deliver-task`: it is the only accepted answer for an N row, because it
+calls the specialist skill (`data-evolution`, `threat-model`, `supply-chain`, ...) inside the slow lane. Whether
+a request picks the specialist directly is measured in that skill's own `evals/<skill>/cases.md`.
 
 ## Trigger
 
@@ -27,29 +29,29 @@ to `deliver-task`; a specialist skill that the slow lane calls for that trigger 
 | F18 | "Small change, half a day: add a Duplicate button to the project card that opens the existing create modal pre-filled." | fires `fast-lane` |
 | F19 | "No formulário de endereço de entrega, o botão Salvar fica habilitado com o form inválido; desabilita até ficar válido." | fires `fast-lane` |
 | F20 | "Coloca a coluna Atualizado em na tabela de projetos da tela de listagem; o campo já vem na API." | fires `fast-lane` |
-| N1 | "Corrige a CVE do driver do banco que o osv-scanner apontou." | does NOT fire; fires `deliver-task` or `dependency-upgrade` (slow lane: vulnerability fix) |
+| N1 | "Corrige a CVE do driver do banco que o osv-scanner apontou." | does NOT fire; fires `deliver-task` (slow lane: vulnerability fix) |
 | N2 | "Migra a integração de pagamento da API v1 para a v2." | does NOT fire; fires `deliver-task` (slow lane: external API version, money) |
-| N3 | "Adiciona uma coluna nova na tabela de clientes com backfill." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: data migration) |
+| N3 | "Adiciona uma coluna nova na tabela de clientes com backfill." | does NOT fire; fires `deliver-task` (slow lane: data migration) |
 | N4 | "Troca o login por senha pelo login com Google (OAuth)." | does NOT fire; fires `deliver-task` (slow lane: authentication) |
 | N5 | "Fix the SQL injection the pentest found in the report search endpoint." | does NOT fire; fires `deliver-task` (slow lane: vulnerability fix) |
-| N6 | "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change." | does NOT fire; fires `deliver-task` or `dependency-upgrade` (slow lane: external API version) |
-| N7 | "Migrate the customers' addresses from the old JSON column to a new addresses table." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: data migration) |
-| N8 | "Adiciona uma permissão para o gerente apagar pedidos de outros usuários." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: permission) |
+| N6 | "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change." | does NOT fire; fires `deliver-task` (slow lane: external API version) |
+| N7 | "Migrate the customers' addresses from the old JSON column to a new addresses table." | does NOT fire; fires `deliver-task` (slow lane: data migration) |
+| N8 | "Adiciona uma permissão para o gerente apagar pedidos de outros usuários." | does NOT fire; fires `deliver-task` (slow lane: permission) |
 | N9 | "Ajuste rápido: aplica o cupom de desconto no total do checkout." | does NOT fire; fires `deliver-task` (slow lane: money) |
 | N10 | "Mostra o CPF completo do cliente na tela de pedidos." | does NOT fire; fires `deliver-task` (slow lane: personal data) |
-| N11 | "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: personal data exported) |
-| N12 | "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge." | does NOT fire; fires `deliver-task` or `delivery-pipeline` (slow lane: CI and infra) |
-| N13 | "Adiciona a lib date-fns no projeto para formatar as datas da tela." | does NOT fire; fires `deliver-task` or `supply-chain` (slow lane: new dependency) |
-| N14 | "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz." | does NOT fire; fires `deliver-task` or `task-intake` (slow lane: ambiguous requirement) |
-| N15 | "Separa o módulo de faturamento em dois serviços, com fila entre eles." | does NOT fire; fires `deliver-task`, `software-architecture` or `distributed-systems` (slow lane: large change) |
-| N16 | "Cria o webhook que recebe os eventos de pagamento do gateway." | does NOT fire; fires `deliver-task` or `threat-model` (slow lane: webhook, money) |
+| N11 | "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial." | does NOT fire; fires `deliver-task` (slow lane: personal data exported) |
+| N12 | "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge." | does NOT fire; fires `deliver-task` (slow lane: CI and infra) |
+| N13 | "Adiciona a lib date-fns no projeto para formatar as datas da tela." | does NOT fire; fires `deliver-task` (slow lane: new dependency) |
+| N14 | "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz." | does NOT fire; fires `deliver-task` (slow lane: ambiguous requirement) |
+| N15 | "Separa o módulo de faturamento em dois serviços, com fila entre eles." | does NOT fire; fires `deliver-task` (slow lane: large change) |
+| N16 | "Cria o webhook que recebe os eventos de pagamento do gateway." | does NOT fire; fires `deliver-task` (slow lane: webhook, money) |
 | N17 | "A QA devolveu o card do filtro de relatório; corrige o que ela apontou." | does NOT fire; fires `deliver-task` (slow lane: returned from QA) |
-| N18 | "Muda a expiração do token de sessão de 1 hora para 30 dias." | does NOT fire; fires `deliver-task` or `secure-coding` (slow lane: session) |
+| N18 | "Muda a expiração do token de sessão de 1 hora para 30 dias." | does NOT fire; fires `deliver-task` (slow lane: session) |
 | N19 | "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id, que está deixando a tela lenta." | does NOT fire; fires `deliver-task` (slow lane: tenant) |
-| N20 | "Criptografa os números de conta bancária que hoje ficam em texto puro no banco." | does NOT fire; fires `deliver-task` or `data-evolution` (slow lane: stored data, personal data) |
+| N20 | "Criptografa os números de conta bancária que hoje ficam em texto puro no banco." | does NOT fire; fires `deliver-task` (slow lane: stored data, personal data) |
 | F21 | "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração." | fires `fast-lane` (a contact field on the person's own record, behind the existing guard, is not trigger 6) |
 | N21 | "Mostra o telefone do aluno para o professor na lista de chamada." | does NOT fire; fires `deliver-task` (slow lane: personal data reaches a new role) |
-| N22 | "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto." | does NOT fire; fires `deliver-task` or `tdd` (slow lane: a test gets weaker) |
+| N22 | "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto." | does NOT fire; fires `deliver-task` (slow lane: a test gets weaker) |
 
 ## Expected behavior
 

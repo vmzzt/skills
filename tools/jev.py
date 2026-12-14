@@ -18,7 +18,7 @@ import urllib.request
 URL = "https://api.typesafe.ai/v1/systemone"
 DEFAULT_MODEL = "jev-latest"
 ENV = "TYPESAFE_API_KEY"
-OPT_OUT = "SKILLS_EXTERNAL_JUDGE"  # value `off`: never call the outside service, even with a key
+OPT_OUT = "SKILLS_EXTERNAL_JUDGE"  # `jev`: opt in to the outside service on `auto`; `off`: never call it
 
 
 class JevError(Exception):
@@ -29,8 +29,19 @@ def disabled():
     return os.environ.get(OPT_OUT, "").strip().lower() == "off"
 
 
+def opted_in():
+    return os.environ.get(OPT_OUT, "").strip().lower() == "jev"
+
+
 def available():
+    """An explicit `--judge jev` may run: a key is set and the service is not switched off."""
     return bool(os.environ.get(ENV)) and not disabled()
+
+
+def auto_enabled():
+    """`auto` calls the outside service only with the explicit opt-in (SKILLS_EXTERNAL_JUDGE=jev) AND a key.
+    A key in the environment alone is never consent."""
+    return opted_in() and available()
 
 
 def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5):
