@@ -407,10 +407,32 @@ class HardToReverse(Base):
         self.assertIn("T13", triggers(r, hint=True))
         self.assertNotIn("T13", triggers(r))
 
-    def test_sql_text_inside_a_test_file_is_not_t13(self):
+    def test_sql_text_inside_a_test_file_is_only_a_hint(self):
         r = self.commit({"tests/test_cleanup.py": 'SQL = "DROP TABLE clientes;"\n'})
         self.assertNotIn("T13", triggers(r))
-        self.assertNotIn("T13", triggers(r, hint=True))
+        self.assertIn("T13", triggers(r, hint=True))
+
+    def test_destructive_script_under_tests_is_a_hint(self):
+        r = self.commit({"tests/e2e/reset_stage.py": 'cur.execute("DROP DATABASE stage")\n'})
+        self.assertIn("T13", triggers(r, hint=True))
+
+    def test_routine_version_bump_is_not_verified(self):
+        cases = [("go", "v0.0.0-20240101000000-abcdef123456", "v0.0.0-20240301000000-123456abcdef", "go.mod"),
+                 ("py", "1.0rc1", "1.0rc2", "requirements.txt"),
+                 ("npm", "1.0.0-rc.1+b.5", "1.0.0-rc.2+b.6", "package.json")]
+        for kind, old, new, path in cases:
+            def body(v):
+                if kind == "go":
+                    return f"module m\n\nrequire golang.org/x/sys {v}\n"
+                if kind == "py":
+                    return f"lib=={v}\n"
+                return json.dumps({"dependencies": {"lib": v}})
+            with self.subTest(kind=kind):
+                self.reset()
+                self.commit({path: body(old)})
+                self.advance_main()
+                r = self.commit({path: body(new)})
+                self.assertNotIn("T8", triggers(r))
 
 
 class WeakenedCheck(Base):

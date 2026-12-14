@@ -334,14 +334,15 @@ def major(ver: str | None) -> str | None:
     return m.group(0) if m else None
 
 
-PLAIN_VERSION = re.compile(r"^[\s^~<>=!v*]*[\d.*xX]+([-+][\w.]+)?(\s*(,|\|\||\s)\s*[\s^~<>=!v*]*[\d.*xX]+([-+][\w.]+)?)*\s*$")
+# A spec that points somewhere else than a registry version: alias, git, URL, file, workspace.
+SOURCE_SPEC = re.compile(r"[:/@#\\]|^\s*(git|file|link|workspace|npm|https?|github)\b", re.IGNORECASE)
 
 
 def risky_change(old: str | None, new: str | None) -> bool:
     """A new major, or a spec that is not a plain version (alias, git, url, file) and changed."""
     if old == new:
         return False
-    if not PLAIN_VERSION.match(old or "") or not PLAIN_VERSION.match(new or ""):
+    if SOURCE_SPEC.search(old or "") or SOURCE_SPEC.search(new or ""):
         return True
     return major(old) != major(new)
 
@@ -453,13 +454,12 @@ def scan(repo: str, base: str, head: str) -> dict:
             signals.append({"trigger": "T14", "origin": "hint",
                             "evidence": f"{path}: {text.strip()[:70]}: confirm the threshold did not go down"})
         sql_statement = matches(path, ["**/*.sql"]) and SQL_TRUNCATE.match(text)
-        if in_test:
-            pass
-        elif (IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
-              or DATA_LOSS_FLAG.search(text)):
+        irreversible = (IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
+                        or DATA_LOSS_FLAG.search(text))
+        if irreversible and not in_test:
             signals.append({"trigger": "T13", "origin": "verified",
                             "evidence": f"{path}: {text.strip()[:80]}"})
-        elif BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):
+        elif irreversible or BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):
             signals.append({"trigger": "T13", "origin": "hint",
                             "evidence": f"{path}: {text.strip()[:80]}: confirm it removes stored data"})
         if WEAKEN.search(text):
