@@ -187,7 +187,7 @@ run the same way in pre-commit (`templates/pre-commit-config.yaml`) and as requi
 (`templates/ci/security.yml`). Each skill that reads a tool has `references/tools.md`: version
 checked, install, fast lane command, slow lane gate, how to read the output, what only a human
 decides. The scripts that stay in `scripts/` are deterministic helpers (a ledger, a matrix check, a
-receipt, a diff hash), never a security verdict.
+receipt, a diff hash, a risk router that sends work to a lane), never a security verdict.
 
 Rules for every skill that reads a scanner:
 

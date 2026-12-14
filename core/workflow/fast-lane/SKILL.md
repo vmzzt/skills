@@ -49,8 +49,9 @@ touches.
 When there is a diff, run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` first.
 Its verified signals cannot be argued away: each one is a trigger above, by its row number. A hint is
 confirmed by reading the change, or it stays a trigger. Exit 2 or 3 (scan failed, or work not
-committed) means treat the task as slow lane. The `.agent/risk-paths.json` format and the default
-paths are in `references/risk-paths.md`.
+committed) means treat the task as slow lane. It routes work to a lane, never a security verdict: zero
+signals means no known signal, and every row above is still read. The `.agent/risk-paths.json` format
+and the default paths are in `references/risk-paths.md`.
 
 None true: `fast lane`. A new endpoint that copies a neighbor (same guard, same pattern, no trigger
 above) stays in the fast lane; Step 6 line 2 checks its authorization. A trigger found later, mid-work: stop, say `slow lane: <trigger>`, hand the

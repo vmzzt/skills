@@ -83,8 +83,20 @@ IRREVERSIBLE = re.compile(
 TRUNCATE_IN_STRING = re.compile(r"[\"'`]\s*TRUNCATE\s+(ONLY\s+)?[\w.\"`{$%]")
 TRUNCATE_HINT = re.compile(r"\bTRUNCATE\s+\S")
 SQL_TRUNCATE = re.compile(r"\s*TRUNCATE\s+\w", re.IGNORECASE)  # in a .sql file, a statement
-BULK_DELETE = re.compile(r"\bDELETE\s+FROM\b|\.delete\(\)|op\.drop_|drop_column|drop_table",
-                         re.IGNORECASE)
+BULK_DELETE = re.compile(
+    r"\bDELETE\s+FROM\b|\.delete\(\)|\.deleteMany\(|\.delete_many\(|\.remove\(\{\s*\}\)"
+    r"|op\.drop_|drop_column|drop_table|drop_collection|\.drop\(\)|dropDatabase|dropCollection"
+    r"|\bDROP\s+(INDEX|CONSTRAINT|VIEW|TYPE|SEQUENCE)\b|\brm\s+-[a-z]*r[a-z]*f|\bflushall\b",
+    re.IGNORECASE)
+# Data loss accepted on purpose by a tool flag: verified.
+DATA_LOSS_FLAG = re.compile(r"--accept-data-loss|--force-reset|\bmigrate\s+reset\b")
+# A coverage threshold or a test gate changed: the session checks if it went down.
+THRESHOLD = re.compile(
+    r"fail_under|cov-fail-under|coverageThreshold|minimum_coverage|min_coverage|--cov-fail"
+    r"|coverage\.(branches|lines|functions|statements)|\b(branches|lines|functions|statements)\s*:\s*\d")
+# A test function removed from a test file that stays: the session checks it was not a weakening.
+TEST_DEF = re.compile(r"^\s*(async\s+)?def\s+test_|\b(it|test|describe)\s*\(|\[(Fact|Test|Theory)\b"
+                      r"|^\s*func\s+Test|@Test\b")
 UNSUPPORTED = re.compile(r"[{}]|^\.?/")
 
 
@@ -126,6 +138,12 @@ def git(repo: str, *args: str) -> str:
     return subprocess.run(
         ["git", "-C", repo, *args], check=True, capture_output=True, text=True
     ).stdout
+
+
+def git_exact(repo: str, *args: str) -> str:
+    """Output decoded byte for byte: no newline translation, so a lone CR stays inside its line."""
+    out = subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
+    return out.decode("utf-8", "surrogateescape")
 
 
 def load_config(repo: str, base: str) -> dict:
@@ -185,16 +203,16 @@ def changed(repo: str, base: str, head: str) -> list[tuple[str, int | None]]:
     return files
 
 
-def added_lines(repo: str, base: str, head: str) -> list[tuple[str, str]]:
-    """(path, text) of every added line in the diff, without the leading '+'.
+def changed_lines(repo: str, base: str, head: str) -> list[tuple[str, str, str]]:
+    """(path, '+' or '-', text) of every changed line in the diff, without the sign.
 
     Prefixes and quoting are pinned so user config (diff.noprefix, core.quotepath) cannot hide
     a file. A header the parser does not understand raises, which fails the scan closed.
     """
     mb = git(repo, "merge-base", base, head).strip()
-    out = git(repo, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color",
-              "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{mb}..{head}")
-    return [(path, text) for path, sign, text in diff_lines(out) if sign == "+"]
+    out = git_exact(repo, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color",
+                    "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{mb}..{head}")
+    return list(diff_lines(out))
 
 
 def unquote(name: str) -> str:
@@ -214,7 +232,7 @@ def diff_lines(out: str):
     """
     old = new = None
     in_header = False
-    for line in out.splitlines():
+    for line in out.split("\n"):
         if line.startswith("diff --git "):
             old = new = None
             in_header = True
@@ -232,7 +250,7 @@ def diff_lines(out: str):
                 old = value
             else:
                 new = value
-        elif not in_header and line[:1] in "+-":
+        elif not in_header and line[:1] in ("+", "-"):
             path = new if line[0] == "+" else old
             if path is None:
                 raise ValueError(f"changed line outside a known file: {line[:120]}")
@@ -316,6 +334,27 @@ def major(ver: str | None) -> str | None:
     return m.group(0) if m else None
 
 
+PLAIN_VERSION = re.compile(r"^[\s^~<>=!v*]*[\d.*xX]+([-+][\w.]+)?(\s*(,|\|\||\s)\s*[\s^~<>=!v*]*[\d.*xX]+([-+][\w.]+)?)*\s*$")
+
+
+def risky_change(old: str | None, new: str | None) -> bool:
+    """A new major, or a spec that is not a plain version (alias, git, url, file) and changed."""
+    if old == new:
+        return False
+    if not PLAIN_VERSION.match(old or "") or not PLAIN_VERSION.match(new or ""):
+        return True
+    return major(old) != major(new)
+
+
+INSTALL_SCRIPTS = ("preinstall", "install", "postinstall", "prepare", "prepublish")
+
+
+def npm_install_scripts(text: str) -> dict[str, str]:
+    data = json.loads(text or "{}")
+    scripts = data.get("scripts") or {}
+    return {k: str(v) for k, v in scripts.items() if k in INSTALL_SCRIPTS}
+
+
 def show(repo: str, ref: str, path: str) -> str:
     try:
         return git(repo, "show", f"{ref}:{path}")
@@ -337,9 +376,18 @@ def dependency_changes(repo: str, base: str, head: str,
         for name, ver in after.items():
             if name not in before:
                 found.append((path, name, "new"))
-            elif major(ver) != major(before[name]):
+            elif risky_change(before[name], ver):
                 found.append((path, name, "major"))
+        if kind == "npm":
+            old = npm_install_scripts(show(repo, mb, path))
+            for name, cmd in npm_install_scripts(show(repo, head, path)).items():
+                if old.get(name) != cmd:
+                    found.append((path, f"scripts.{name}", "install"))
     return found
+
+
+DEP_LABEL = {"new": "new dependency", "major": "major version or source change",
+             "install": "install script changed, runs on every install"}
 
 
 def deleted(repo: str, base: str, head: str) -> list[str]:
@@ -391,14 +439,24 @@ def scan(repo: str, base: str, head: str) -> dict:
                                         " a new field, audience or sink is a full row 6 trigger"})
 
     skip_content = LOCKFILES + DOCS + list(cfg.get("generated", []))
-    for path, text in added_lines(repo, base, head):
+    for path, sign, text in changed_lines(repo, base, head):
         if matches(path, skip_content):
             continue
         in_test = matches(path, TESTS)  # a fixture string in a test does not touch real data
+        if sign == "-":
+            if in_test and TEST_DEF.search(text):
+                signals.append({"trigger": "T14", "origin": "hint",
+                                "evidence": f"{path}: test removed: {text.strip()[:70]}: confirm it"
+                                            " moved or was replaced, not dropped"})
+            continue
+        if THRESHOLD.search(text):
+            signals.append({"trigger": "T14", "origin": "hint",
+                            "evidence": f"{path}: {text.strip()[:70]}: confirm the threshold did not go down"})
         sql_statement = matches(path, ["**/*.sql"]) and SQL_TRUNCATE.match(text)
         if in_test:
             pass
-        elif IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement:
+        elif (IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
+              or DATA_LOSS_FLAG.search(text)):
             signals.append({"trigger": "T13", "origin": "verified",
                             "evidence": f"{path}: {text.strip()[:80]}"})
         elif BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):
@@ -409,7 +467,7 @@ def scan(repo: str, base: str, head: str) -> dict:
                             "evidence": f"{path}: {text.strip()[:80]}"})
     for path, name, kind in dependency_changes(repo, base, head, files):
         signals.append({"trigger": "T8", "origin": "verified",
-                        "evidence": f"{path}: {name} ({'new dependency' if kind == 'new' else 'major version change'})"})
+                        "evidence": f"{path}: {name} ({DEP_LABEL[kind]})"})
     for path in deleted(repo, base, head):
         if matches(path, TESTS):
             signals.append({"trigger": "T14", "origin": "verified",

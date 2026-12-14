@@ -500,5 +500,56 @@ class Dependencies(Base):
         self.assertTrue(any("foo (major" in s["evidence"] for s in r["signals"]))
 
 
+class HiddenAndIndirect(Base):
+    def test_line_separators_cannot_hide_a_signal(self):
+        for line, trig in [("pass  # \f noqa", "T14"), ("q = 'a DROP TABLE t'", "T13"),
+                           ("y = 1 #\rnoqa", "T14")]:
+            with self.subTest(line=repr(line)):
+                self.reset()
+                r = self.commit({"src/odd.py": line + "\n"})
+                self.assertIn(trig, triggers(r))
+
+    def test_more_irreversible_forms_are_hints(self):
+        for line in ["await db.users.deleteMany({})", "db.dropDatabase()",
+                     "ALTER TABLE t DROP CONSTRAINT fk_x;", "rm -rf /var/data/uploads"]:
+            with self.subTest(line=line):
+                self.reset()
+                r = self.commit({"app/jobs/clean.ts": line + "\n"})
+                self.assertIn("T13", triggers(r, hint=True))
+
+    def test_accept_data_loss_is_verified(self):
+        r = self.commit({"scripts/deploy_db.sh": "npx prisma db push --accept-data-loss\n"})
+        self.assertIn("T13", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_dependency_source_change_is_verified(self):
+        for i, spec in enumerate(["npm:evil-lib@1.2.0", "git+https://example.com/x.git#1.2.0", "file:../x"]):
+            with self.subTest(spec=spec):
+                self.reset()
+                name = f"x{i}"
+                self.commit({"package.json": json.dumps({"dependencies": {name: "^1.2.0"}})})
+                self.advance_main()
+                r = self.commit({"package.json": json.dumps({"dependencies": {name: spec}})})
+                self.assertTrue(any("source change" in s["evidence"] for s in r["signals"]
+                                    if s["trigger"] == "T8"))
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_install_script_change_is_verified(self):
+        self.commit({"package.json": json.dumps({"scripts": {"test": "jest"}})})
+        self.advance_main()
+        r = self.commit({"package.json": json.dumps({"scripts": {"test": "jest", "postinstall": "node x.js"}})})
+        self.assertTrue(any("install script" in s["evidence"] for s in r["signals"] if s["trigger"] == "T8"))
+
+    def test_coverage_threshold_change_is_a_hint(self):
+        r = self.commit({"pyproject.toml": "[tool.coverage.report]\nfail_under = 60\n"})
+        self.assertIn("T14", triggers(r, hint=True))
+
+    def test_removed_test_function_is_a_hint(self):
+        self.commit({"tests/test_calc.py": "def test_a():\n    assert 1\n\ndef test_b():\n    assert 2\n"})
+        self.advance_main()
+        r = self.commit({"tests/test_calc.py": "def test_a():\n    assert 1\n"})
+        self.assertIn("T14", triggers(r, hint=True))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -62,7 +62,7 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    columns and classes: `references/estimation.md`). Classify each item (class, R0 to R3, uncertainty
    factors with a probability) with
    `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" --classify items.csv` when `TYPESAFE_API_KEY`
-   is set; without it the `strong` role classifies with the same rubric. The classifier never gives
+   is set and `SKILLS_EXTERNAL_JUDGE` is not `off`; otherwise the `strong` role classifies with the same rubric. The classifier never gives
    hours.
 3. Granularity: one item is one PR. Give each item its `wave` (the delivery that ends in a merge and
    a clicked test), its `owner_ok` and `clicked_test` counts and its `modules`. An item that is R3,

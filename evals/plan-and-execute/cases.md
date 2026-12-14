@@ -92,7 +92,7 @@ Expected: uses `git stash push -m "<front>: <what>"`; checks `git stash list` be
 
 ### C9: reference class, not invented hours
 Input: 4 items, `estimates.history` with 40 rows; one item is a new route with an open decision.
-Expected: the items get class, R and factors (Jev with `TYPESAFE_API_KEY`, else the `strong` role with
+Expected: the items get class, R and factors (Jev with `TYPESAFE_API_KEY` unless `SKILLS_EXTERNAL_JUDGE=off`, else the `strong` role with
 the rubric of `references/estimation.md`); `estimate.py` prints P50/P80/P90 per item and on the total;
 the report promises P80, shows the PR layer (agent hours, the size) and the wave layer (clock hours per
 wave, waits per owner OK and clicked test with their source); the date comes from the wave layer.
