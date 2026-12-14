@@ -98,7 +98,7 @@ THRESHOLD = re.compile(
 TEST_DEF = re.compile(r"^\s*(async\s+)?def\s+test_|\b(it|test|describe)\s*\(|\[(Fact|Test|Theory)\b"
                       r"|^\s*func\s+Test|@Test\b")
 # A whole added line that is a comment: a destructive SQL word there is not a statement.
-COMMENT_LINE = re.compile(r"^\s*(#|//|--|/\*|\*|<!--|;|REM\b)", re.IGNORECASE)
+COMMENT_LINE = re.compile(r"^\s*(#|//|--(\s|$)|/\*|\*(?!/)(\s|$)|<!--|REM\s)", re.IGNORECASE)
 UNSUPPORTED = re.compile(r"[{}]|^\.?/")
 
 
@@ -468,9 +468,10 @@ def scan(repo: str, base: str, head: str) -> dict:
             signals.append({"trigger": "T14", "origin": "hint",
                             "evidence": f"{path}: {text.strip()[:70]}: confirm the threshold did not go down"})
         sql_statement = matches(path, ["**/*.sql"]) and SQL_TRUNCATE.match(text)
-        irreversible = (IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
-                        or DATA_LOSS_FLAG.search(text))
-        if irreversible and not in_test and not COMMENT_LINE.match(text):
+        sql_words = IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
+        flag = DATA_LOSS_FLAG.search(text)
+        irreversible = sql_words or flag
+        if not in_test and (flag or (sql_words and not COMMENT_LINE.match(text))):
             signals.append({"trigger": "T13", "origin": "verified",
                             "evidence": f"{path}: {text.strip()[:80]}"})
         elif irreversible or BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):

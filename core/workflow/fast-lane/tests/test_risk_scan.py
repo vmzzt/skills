@@ -627,5 +627,16 @@ class HiddenAndIndirect(Base):
         self.assertIn("T14", triggers(r, hint=True))
 
 
+class NotComments(Base):
+    def test_flags_and_statements_are_not_taken_for_comments(self):
+        for text in ["npx prisma db push \\\n  --accept-data-loss\n", "*/ DROP TABLE users;\n",
+                     "; TRUNCATE TABLE t;\n"]:
+            with self.subTest(text=text):
+                self.reset()
+                r = self.commit({"scripts/deploy_db.sh": text})
+                self.assertIn("T13", triggers(r))
+                self.assertEqual(r["minimum"], "R3")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -88,6 +88,7 @@ against the diff, the matrix and the ledger (`check_claims.py` exits 0). Then
 The package ends with the publish order, written as one line: "after the OK: commit and push together in
 one step, then the PR, then the tracker". Never a push alone now and the commit later, nor a push
 grouped with the PR instead of with its commit.
+Exception: the local WIP commit for `risk_scan.py` (never pushed, hooks on, profile author) needs no OK; it is amended into the package.
 
 No answer from the owner: register `awaiting owner OK` and take the next task. Never proceed.
 

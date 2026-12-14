@@ -24,7 +24,7 @@ author's story about the code. The conductor keeps only findings it can reproduc
    workflows, tests changed or deleted.
 6. Risk: take the PR's declared risk if any. When a diff exists, run
    `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --repo <worktree> --base <base-ref>` and take the
-   highest of the declared risk, your assessed risk and the scan `minimum` (exit 2 or 3 counts as R3).
+   highest of the declared risk, your assessed risk and the scan `minimum` (exit 2 counts as R3). Exit 3 on a fresh worktree means it is not clean or the diff is empty: fix the worktree and rerun, never read it as R3 by itself.
    If the levels differ, write: `declared R<n>, assessed R<m>, scan R<k>, <one line of reason>`. With
    `review.sizing: by_size`, also take the size (Step 1).
 7. Collisions: other open PRs touching the same files, contract, migration or workflow. Two green PRs

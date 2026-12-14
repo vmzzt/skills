@@ -95,7 +95,7 @@ Go when: repo, environment of proof, size, risk, plan of gates and matrix file e
 | R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change, agent instruction file |
 
 The risk is never lower than the `minimum` of `fast-lane/scripts/risk_scan.py` when the task has a
-diff (run it at intake and again before G7): a verified T7 change to a CI workflow is R3 even when the
+diff (at intake: no diff, the scan does not run; first run on the first WIP commit, again before G7, with `--base origin/<base>`): a verified T7 change to a CI workflow is R3 even when the
 effect table reads lower. The reviewer receives that minimum and takes the higher level.
 
 | Gate | Owner skill | R0 | R1 | R2 | R3 |
