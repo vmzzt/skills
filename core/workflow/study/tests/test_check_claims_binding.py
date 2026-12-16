@@ -62,4 +62,11 @@ check("a sentence of the text missing from the table fails", code == 1 and "not 
 listed = write("listed.md", f"Text {dig2}\n\n" + ROWS + "\n## Not claims\n\n- \"Tested in staging on build 812.\"\n")
 code, out = run(listed, "--text", two)
 check("a sentence listed under Not claims is accounted for", code == 0, out)
+# a row covers a sentence only when it quotes the whole sentence: a fragment of one ("The") covers
+# none of the sentences it happens to appear in
+frag = write("frag.md", f"Text {dig2}\n\n" + ROWS.replace("The total is 3.", "The")
+             + "\n## Not claims\n\n- \"Tested in staging on build 812.\"\n")
+code, out = run(frag, "--text", two)
+check("a quoted fragment does not cover the sentence it is part of", code == 1 and "not checked" in out
+      and "The total is 3." in out, out)
 sys.exit(1 if fails else 0)

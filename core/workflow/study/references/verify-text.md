@@ -2,7 +2,7 @@
 
 `scripts/check_claims.py` reads the first table whose header starts with `#` and has a `Verdict`
 column, and the line `Text sha256:<12 hex>` that `check_claims.py --digest <text>` printed for the
-text this table verified. Each quoted sentence must be in that text.
+text this table verified. Each row quotes one whole sentence of that text (a fragment covers nothing).
 
 ```markdown
 Text sha256:1a2b3c4d5e6f
