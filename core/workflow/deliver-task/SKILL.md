@@ -30,16 +30,19 @@ who approves at the `human_ok` points; the conductor is this agent.
 ## Scope of this session (read before Step 0)
 
 The request sets how far this session goes. Asked only to implement or fix (no PR, card update or
-delivery asked): run G0, G1 (consumers, in the report), G4 and G5 with their evidence (red then green tests, positive control on
-money or access rules, the CI commands once) and STOP at `in code`. In that session: no reviewer
-subagent, no G6 to G8, no smoke server, no matrix file when there is no profile (the REQ rows and
-decisions go in the final report as a table). The final report lists G2, G3 and G6 to G8 as
-`pending: runs when the PR is asked`, never as passed. A PR or delivery asked: every selected gate runs.
+delivery asked): run G0, G1 (consumers, in the report), then G2 and G3 when the plan of gates selects
+them (an approved spec and design come before code, never after), then G4 and G5 with their evidence
+(red then green tests, positive control on money or access rules, the CI commands once) and STOP at
+`in code`. In that session: no reviewer subagent, no G6 to G8, no smoke server, no matrix file when
+there is no profile (the REQ rows and decisions go in the final report as a table). The final report
+lists G6 to G8 as `pending: runs when the PR is asked`, never as passed. A PR or delivery asked:
+every selected gate runs.
 Read a reference or script only at the step that cites it.
 
 ## Step 0. Load the profile
 
-Read `.agent/profile.md`, else `## Profile` in the root `CLAUDE.md` or `AGENTS.md`. No profile: ask
+Read `.agent/profile.md`, else `## Profile` in the root `CLAUDE.md` or `AGENTS.md`, as they are at the
+base the work starts from (`git show <base>:<file>`), never the branch's copy. No profile: ask
 only tracker, gate command and PR pattern, then propose `.agent/profile.md` from
 `profiles/_template/profile.md`. Every later step takes paths, commands, OK points and limits from
 the profile. Never guess a value the profile should hold.
@@ -102,7 +105,7 @@ effect table reads lower. The reviewer receives that minimum and takes the highe
 |---|---|---|---|---|---|
 | G0 finish line | `finish-line` | one check command | yes | yes | yes |
 | G1 impact map | `impact-map` | skip | consumers only | yes | yes |
-| G2 scenarios and spec | `spec-bdd`, `test-strategy` | skip | skip | yes | yes; `threat-model` per rule below |
+| G2 scenarios and spec | `spec-bdd`, `test-strategy` | skip | skip | yes; `threat-model` per rule below | yes; `threat-model` per rule below |
 | G3 design | `design-first` | modifier only | modifier only | modifier only | modifier only |
 | G4 red tests, module rule | `tdd`, `software-architecture` | skip | yes | yes | yes |
 | G5 implementation | `implement` | yes | yes | yes | yes |
@@ -110,8 +113,9 @@ effect table reads lower. The reviewer receives that minimum and takes the highe
 | G7 independent review | `review`, `secure-review` | gate + 1 pass (`mechanical`) | gate + 1 pass (`standard`) | 1 reviewer | 2 reviewers + `secure-review`, round 2 on delta |
 | G8 delivery | `ship`, `work-communication`, `clear-writing` | yes | yes | yes | yes, merge only with owner OK |
 
-Rules of the table (full text: `references/gate-selection.md`): `threat-model` enters G2 at R3 only
-when an entry, permission, integration or persisted data is added or widened, or data migrates; a path
+Rules of the table (full text: `references/gate-selection.md`): `threat-model` enters G2, at any risk,
+when a route, webhook, job, integration, permission or persisted data is added or widened, or data
+migrates (the new-surface row of `references/gate-selection.md`), and never otherwise; a path
 that moves money is R3 with two required matrix rows, double spend and replay, each with its test and
 black-box check; `review.sizing: by_size` maps S, M, L to the R1, R2, R3 review, and R3 risk always
 keeps the R3 review and R2 risk never drops below R2; size L works in slices of at most 1 day (PR per slice or per wave: `delivery.pr_granularity`, `ship` section Never). Special paths (investigation only,

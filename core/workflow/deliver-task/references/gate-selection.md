@@ -9,7 +9,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | New or changed screen | G3 `design-first`: passes with `panel.py` exit 0 (or every divergence answered) and approval recorded with prototype path and sha256, before G4; G6; `frontend-craft` in G5 after the approval; `fidelity.mjs --prototype` OK on the head in G6 and G7 |
 | Profile has `quality.baseline` | `quality-gate` in G5 and G7: `ratchet.py check` prints `ratchet: ok` |
 | Change only introduces the quality gate and its baseline | `quality-gate` in G5 and G7; the change holds no product code and no `refactor`; `ratchet.py check --introducing` exits 0 |
-| New route, persisted data, integration, permission, job or webhook | `threat-model` in G2; risk at least R2 |
+| New or widened route, persisted data, integration, permission, job or webhook; data migrates | `threat-model` in G2 at any risk; risk at least R2 |
 | Bug, CI failure, conflict or review finding | G4: `debugging` finds the root cause, then `tdd` writes the regression test red before the fix |
 | Irreversible decision (schema, index, idempotency key, cross-repo contract, state machine, external dependency) | `decision-record` before G5 |
 | New module or changed module boundary | `software-architecture` module rule in G4 |
@@ -51,13 +51,14 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 - Two rows that both fit: apply both; the higher risk wins.
 - No row fits a fact of the task: pick the closest row, write the fact in the matrix, tell the owner.
 - Perimeter and identity rows raise the risk to R3: owner OK and a proven way back before apply.
-- The new-surface row is what adds `threat-model` at R3 (see "R3 and the threat model" in `SKILL.md`).
+- The new-surface row is the one rule that adds `threat-model`, at any risk (see "The threat model" below).
 
 ## Rules of the base table (moved from SKILL.md Step 2)
 
-- R3 and the threat model: `threat-model` enters G2 at R3 only when the change adds or widens an
-  entry, permission, integration or persisted data, or migrates data. A logic-only fix at R3 skips it
-  and keeps mutation on changed files, 2 reviewers, `secure-review` and the owner OK to merge.
+- The threat model: `threat-model` enters G2, at any risk, when the change adds or widens a route,
+  webhook, job, integration, permission or persisted data, or migrates data (the new-surface row). No
+  new or wider surface: no `threat-model`. A logic-only fix at R3 skips it and keeps mutation on
+  changed files, 2 reviewers, `secure-review` and the owner OK to merge.
 - Money: a path that moves money (spend, transfer, refund, credit) is R3 and the matrix holds two
   required rows, double spend and replay, each with its test and black-box check (`../tdd/references/money.md`).
   A calculation fix that moves nothing new takes the pure-logic row instead.
