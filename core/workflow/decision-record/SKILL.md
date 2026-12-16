@@ -58,6 +58,8 @@ reopen).
    record stays in force. Only when the new record is accepted, run
    `"$SKILLS_DIR/decision-record/scripts/new_record.sh" <records.decisions> --accept <new>`: the new
    status becomes `accepted` and the old one `superseded by ADR-<new>`, in the files and `INDEX.md`; read the result.
+   Exit 1 when the old record is no longer in force (another successor was accepted first): write a
+   new proposal that supersedes the record in force, or reject this one.
 4. A decision listed inside a contract table: add "see ADR-NNN" next to it.
 
 ## Rules

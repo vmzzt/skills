@@ -47,4 +47,22 @@ check("after accept the index shows both", "| local mode | superseded by ADR-002
       and "| remote mode | accepted |" in text, text)
 r = subprocess.run(["bash", SCRIPT, d, "--accept", "9"], capture_output=True, text=True)
 check("--accept of a missing record exits 1", r.returncode == 1, r.stdout + r.stderr)
+
+# two proposals that supersede the same record: after the first is accepted, the second no longer
+# supersedes a decision in force; accepting it would leave two accepted records for one decision
+d2 = tempfile.mkdtemp(prefix="adr2-")
+a1 = subprocess.run(["bash", SCRIPT, d2, "cache policy"], capture_output=True, text=True).stdout.strip()
+subprocess.run(["bash", SCRIPT, d2, "--accept", "1"], capture_output=True, text=True)
+p2 = subprocess.run(["bash", SCRIPT, d2, "cache in redis", "--supersedes", "1"], capture_output=True, text=True).stdout.strip()
+p3 = subprocess.run(["bash", SCRIPT, d2, "cache in memory", "--supersedes", "1"], capture_output=True, text=True).stdout.strip()
+r2 = subprocess.run(["bash", SCRIPT, d2, "--accept", "2"], capture_output=True, text=True)
+check("first successor is accepted", r2.returncode == 0 and status(p2) == "accepted", r2.stdout + r2.stderr)
+r3 = subprocess.run(["bash", SCRIPT, d2, "--accept", "3"], capture_output=True, text=True)
+check("second successor of a record already superseded is refused", r3.returncode == 1
+      and "superseded" in r3.stderr, r3.stdout + r3.stderr)
+check("the refused successor stays proposed and the first stays in force",
+      status(p3) == "proposed" and status(p2) == "accepted" and status(a1) == "superseded by ADR-002",
+      f"{status(p3)} {status(p2)} {status(a1)}")
+check("index keeps one accepted record for the decision",
+      open(os.path.join(d2, "INDEX.md")).read().count("| accepted |") == 1, open(os.path.join(d2, "INDEX.md")).read())
 raise SystemExit(1 if fails else 0)

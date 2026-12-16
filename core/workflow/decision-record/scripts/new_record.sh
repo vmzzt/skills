@@ -2,7 +2,8 @@
 # Create the next decision record ADR-NNN-<slug>.md in a folder and append its line to INDEX.md.
 # --supersedes only links the proposal (origin: supersedes ADR-NNN); the record in force is untouched.
 # --accept NNN, after the owner or the team closed it: status accepted, and the record it supersedes
-# becomes "superseded by ADR-NNN", in the files and in INDEX.md.
+# becomes "superseded by ADR-NNN", in the files and in INDEX.md. Refused (exit 1, nothing written) when
+# the record it supersedes is missing or no longer accepted (another successor won first).
 #
 # Usage: new_record.sh <decisions-dir> "<title>" [--supersedes NNN]
 #        new_record.sh <decisions-dir> --accept NNN
@@ -24,17 +25,21 @@ if [ "$title" = "--accept" ]; then
   file=$(ls "$dir"/ADR-"$n"-*.md 2>/dev/null | head -n 1)
   [ -n "$file" ] || { echo "ADR-$n not found in $dir" >&2; exit 1; }
   grep -q '^status: proposed$' "$file" || { echo "ADR-$n is not proposed: $(grep '^status:' "$file")" >&2; exit 1; }
-  sed -i.prev -E "s/^status: .*/status: accepted/" "$file" && rm -f "$file.prev"
-  [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$n" accepted
+  # every check before any write: the record it supersedes must exist and still be in force
   sup=$(sed -nE 's/^origin: supersedes ADR-([0-9]{3,}).*/\1/p' "$file" | head -n 1)
+  old=""
   if [ -n "$sup" ]; then
     old=$(ls "$dir"/ADR-"$sup"-*.md 2>/dev/null | head -n 1)
-    if [ -z "$old" ]; then
-      echo "warning: ADR-$sup not found; it was not marked superseded" >&2
-    else
-      sed -i.prev -E "s/^status: .*/status: superseded by ADR-$n/" "$old" && rm -f "$old.prev"
-      [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$sup" "superseded by ADR-$n"
-    fi
+    [ -n "$old" ] || { echo "ADR-$sup not found; ADR-$n supersedes nothing in force" >&2; exit 1; }
+    grep -q '^status: accepted$' "$old" || {
+      echo "ADR-$sup is not in force ($(grep '^status:' "$old")); ADR-$n would leave two decisions accepted:" \
+           "write a proposal that supersedes the record in force" >&2; exit 1; }
+  fi
+  sed -i.prev -E "s/^status: .*/status: accepted/" "$file" && rm -f "$file.prev"
+  [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$n" accepted
+  if [ -n "$old" ]; then
+    sed -i.prev -E "s/^status: .*/status: superseded by ADR-$n/" "$old" && rm -f "$old.prev"
+    [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$sup" "superseded by ADR-$n"
   fi
   echo "$file"
   exit 0
