@@ -5,6 +5,22 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Third adversarial round (2026-12-16): local judge, 13 changed skills, then deliver-task cycles
+
+The outside judge (Jev) has no credit; every run used `--judge claude` (`mechanical` role). Cycle 1
+ran the 13 skills whose SKILL.md or references changed: 151 of 153 items. `evals/BEHAVIOR.md` is the
+report of the whole cache after the last run: 246 of 249 items in 22 skills; the three below target
+(`api-contract`, `delivery-pipeline`, `review`) are records of the second round, not rerun here.
+
+| Skill | Missed | Change |
+|---|---|---|
+| `deliver-task` (before this round, 8 of 11) | review round found late; push and replies OK spread over three files; 80 percent alert without the threshold | the route table comes first; the review round is one numbered list with the OK before push and replies; the status is a fixed block with `alert at 80%`; both close commands |
+| `deliver-task` (cycle 1, then 2 checks) | an option without its cost; "hours to confirm"; the gate run twice or per comment | the stop options are a block, each cost a number of hours now; all items fixed together, then one review and one gate run |
+| `ship` (cycle 1) | PR title and body deferred for a missing profile key | a missing key takes its default and the text is written now |
+
+`deliver-task` cycles on its last text, each with its own cache: 11 of 11 three times in a row.
+`ship`: 12 of 12 after the change.
+
 ## Second adversarial round (2026-12-16): local judge, 21 changed skills, 231 of 238 items
 
 Jev without credit; `--judge claude`. One cycle on the skills whose SKILL.md or references changed.

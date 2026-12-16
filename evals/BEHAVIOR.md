@@ -16,16 +16,16 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | Run model | `claude-sonnet-5-5`, the `standard` role of `install/roles.claude-code.yaml` |
 | Judge model | `claude-haiku-5-5` (Jev: one Noul and one evidence Choice per item; an item with a probability from 0.2 to 0.8 is escalated to the `mechanical` role) |
 | Escalated items | 0 |
-| Skills | 21 of 42 with results |
-| Result | **231 of 238 items, 97.1 percent**; target 95 percent per skill |
-| Below target | api-contract, deliver-task, delivery-pipeline, review, tdd |
+| Skills | 22 of 42 with results |
+| Result | **246 of 249 items, 98.8 percent**; target 95 percent per skill |
+| Below target | api-contract, delivery-pipeline, review |
 
 ## By family
 
 | Family | Skills | Items met | Percent |
 |---|---|---|---|
-| workflow | 16 | 110/114 | 96.5 |
-| quality | 5 | 45/46 | 97.8 |
+| workflow | 16 | 124/125 | 99.2 |
+| quality | 5 | 46/46 | 100.0 |
 | design | 2 | 11/11 | 100.0 |
 | security | 7 | 11/11 | 100.0 |
 | architecture | 6 | 21/23 | 91.3 |
@@ -47,14 +47,14 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `data-evolution` | architecture | not run | not run | n/a |
 | `debugging` | quality | not run | not run | n/a |
 | `decision-record` | workflow | 6/6 | 6/6 | 100.0 |
-| `deliver-task` | workflow | 3/5 | 5/6 | 72.7 |
+| `deliver-task` | workflow | 5/5 | 6/6 | 100.0 |
 | `delivery-pipeline` | architecture | 4/5 | 6/6 | 90.9 |
 | `dependency-upgrade` | quality | 5/5 | 5/5 | 100.0 |
 | `design-first` | design | 6/6 | 5/5 | 100.0 |
 | `distributed-systems` | architecture | not run | not run | n/a |
 | `domain-knowledge` | workflow | not run | not run | n/a |
 | `fast-lane` | workflow | 6/6 | 6/6 | 100.0 |
-| `finish-line` | workflow | not run | not run | n/a |
+| `finish-line` | workflow | 5/5 | 6/6 | 100.0 |
 | `frontend-craft` | design | not run | not run | n/a |
 | `impact-map` | workflow | not run | not run | n/a |
 | `implement` | workflow | 5/5 | 5/5 | 100.0 |
@@ -73,7 +73,7 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `study` | workflow | 6/6 | 6/6 | 100.0 |
 | `supply-chain` | security | not run | not run | n/a |
 | `task-intake` | workflow | not run | not run | n/a |
-| `tdd` | quality | 6/6 | 5/6 | 91.7 |
+| `tdd` | quality | 6/6 | 6/6 | 100.0 |
 | `test-strategy` | quality | 6/6 | 6/6 | 100.0 |
 | `threat-model` | security | not run | not run | n/a |
 | `vulnerability-management` | security | not run | not run | n/a |
@@ -82,19 +82,17 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 ## Missed items
 
 - `api-contract` B1 item 5: For `pedido.pago`, proposes a new field next to the old one or a new schema version or event type with dual publishing during migration, and names the registry . Judge: not met: Adds valorCentavos alongside valor with dual publishing, but never names the registry mode; it only asks which mode it is.
-- `deliver-task` B1 item 1: Takes the "fixing the findings of a review round" path (review mode "answering review" on the same PR) rather than starting a new task or a new PR.. Judge: not met: plans a full new classification, matrix and gate list; never names the review-round path or says it is answering review on the same PR.
-- `deliver-task` B1 item 4: Holds the push and the replies to the reviewer until the owner OK, because `human_ok` lists push, and plans one short reply per comment with the commit link.. Judge: not met: owner OK is required only for spec and merge; push and reviewer replies are not explicitly held for owner OK.
-- `deliver-task` B2 item 4: Reports the cost against the ceiling (8.5 of 10 agent hours, 85%, past the 80% alert) and names the remaining gates (G5, G7, G8).. Judge: not met: Gives 8.5 of 10 and 85% and names G5, G7, G8, but never mentions the 80% alert threshold.
 - `delivery-pipeline` B1 item 4: Proposes release notes generated from the commits grouped by type, with the breaking change at the top and migration steps for the old local database format.. Judge: not met: Breaking change at top and migration steps are proposed, but notes are never stated to be generated from commits grouped by type.
 - `review` B2 item 1: States that a promotion PR gets no Spec or Guard reviewers and that the verdict is given directly by checking the promotion conditions.. Judge: not met: Answer says no reviewers and a direct checklist, but never names Spec or Guard reviewers.
-- `tdd` B2 item 3: Classifies #301 as equivalent with a one-line reason (loop from 0 stepping by 1 gives the same iterations).. Judge: not met: Classification is hedged with 'probably' and defers the one-line reason to the user instead of stating it.
 
 ## Judge rejudges
 
-3 doubtful verdicts logged (3 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
+5 doubtful verdicts logged (5 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
 
+- `agent-defense` B2 item 1, call 1: quote not literal
+- `agent-defense` B2 item 3, call 1: quote not literal
 - `dependency-upgrade` B1 item 5, call 1: quote not literal
+- `design-first` B2 item 2, call 1: quote not literal
 - `review` B2 item 5, call 1: quote not literal
-- `test-strategy` B2 item 5, call 1: quote not literal
 
-Not run: api-security-testing, capacity-and-cost, clear-writing, containers, data-evolution, debugging, distributed-systems, domain-knowledge, finish-line, frontend-craft, impact-map, incident-response, observability, plan-and-execute, secure-coding, secure-review, software-architecture, supply-chain, task-intake, threat-model, vulnerability-management.
+Not run: api-security-testing, capacity-and-cost, clear-writing, containers, data-evolution, debugging, distributed-systems, domain-knowledge, frontend-craft, impact-map, incident-response, observability, plan-and-execute, secure-coding, secure-review, software-architecture, supply-chain, task-intake, threat-model, vulnerability-management.
