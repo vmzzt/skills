@@ -142,6 +142,16 @@ class Replies(Base):
         te.ask = lambda *a, **k: "UNPARSED:garbage"
         self.assertEqual(self.main()[0], 1)
 
+    def test_only_a_whole_reply_names_a_skill(self):
+        # the prompt asks for one name only: a sentence that mentions a skill is not that skill
+        cat = {"alpha": "d", "beta": "d"}
+        te.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "Do not use alpha. Use beta.", "")
+        got = self.orig[0]("m", cat, "x", 5)
+        self.assertTrue(got.startswith("UNPARSED"), got)
+        for reply, want in (("beta", "beta"), ("  `beta`.\n", "beta"), ("None", "none"), ("**alpha**", "alpha")):
+            te.subprocess.run = lambda *a, r=reply, **k: subprocess.CompletedProcess(a, 0, r, "")
+            self.assertEqual(self.orig[0]("m", cat, "x", 5), want, reply)
+
     def test_none_is_still_a_pass_for_does_not_fire(self):
         self.assertTrue(te.judge({"mode": "not", "not": "alpha"}, "none"))
 
@@ -197,6 +207,21 @@ class Fingerprint(Base):
         with contextlib.redirect_stdout(out):
             te.main(["--root", self.d, "--fingerprint"])
         self.assertNotEqual(first, out.getvalue().strip())
+
+
+class TreeChangedDuringRun(Base):
+    def test_description_edited_during_the_run_publishes_nothing(self):
+        path = os.path.join(self.d, "core", "workflow", "alpha", "SKILL.md")
+
+        def judge(model, cat, request, timeout):
+            with open(path, "w") as f:
+                f.write("---\nname: alpha\ndescription: Another version.\n---\nbody\n")
+            return "alpha" if "bug" in request else "none"
+        te.ask = judge
+        rc, out, err = self.main("--jobs", "1")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("changed during the run", err)
+        self.assertNotIn("fingerprint", out)
 
 
 class MissingClaude(Base):
