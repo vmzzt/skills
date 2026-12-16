@@ -1,7 +1,8 @@
 # Brief (template)
 
 The brief is the top of the requirements matrix (`deliver-task/references/requirements-matrix.md`).
-Called alone, `task-intake` creates the file with only these sections; `deliver-task` adds the rest.
+Called alone or on the sizing only path, `task-intake` writes these sections to `<task>-brief.md`,
+never to the matrix; `deliver-task` copies them to the top of the matrix when the owner asks to build.
 `scripts/check_brief.py` reads the `## Brief` table by its `Field` column, so keep the field names.
 
 ```markdown
