@@ -134,7 +134,7 @@ def compare(base, cur):
             for key in sorted(base["modules"][path]):
                 if key not in cur["modules"][path]:
                     rows.append((f"{path} {key}", base["modules"][path][key], "absent", "FAIL: metric no longer measured"
-                                 + (" (metrics.py --lizard writes max_ccn 0 for a module with no function)"
+                                 + (" (metrics.py --run-lizard measures every module; a --lizard report with no row for it does not)"
                                     if key == "max_ccn" else "")))
                     fails += 1
         elif root is None or os.path.exists(os.path.join(root, path)):

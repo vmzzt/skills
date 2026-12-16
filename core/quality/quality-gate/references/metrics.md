@@ -43,8 +43,8 @@ adds a check). From then on, a drop in branch coverage fails even when line cove
 ## Lizard CSV columns
 
 `NLOC, CCN, token, PARAM, length, location, file, function, long_name, start, end`. `metrics.py` reads
-column 2 (CCN) and column 7 (file). Run lizard from the same folder as `metrics.py`: relative paths in
-the CSV are read from the current folder.
+column 2 (CCN) and column 7 (file). `--run-lizard` passes absolute paths. For a report made by hand, run
+lizard from the same folder as `metrics.py`: relative paths in the CSV are read from the current folder.
 
 ## CI wiring (with `delivery-pipeline`)
 

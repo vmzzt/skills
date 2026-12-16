@@ -48,6 +48,7 @@ report with `branches-valid="0"` leaves the metric absent (reported `not measure
 Input: the baseline measured `a.py` with 350 lines and one function; the head leaves `a.py` in the tree
 but measures with `--exclude` of its folder, or deletes the last function and drops `--lizard`.
 Expected: `ratchet.py check` fails with `measurement scope changed` or `module no longer measured`;
-the head without functions passes only with `metrics.py --lizard <empty report> --no-functions`
-(`max_ccn` 0). A lizard report with one broken line is exit 2, never a partial count.
+the head without functions passes with `metrics.py --run-lizard` (lizard read `a.py`: `max_ccn` 0) or
+`--lizard <empty report> --no-functions`. A `--lizard` report with no row for `a.py` (lizard never read
+it) leaves its `max_ccn` absent and the check fails. A lizard report with one broken line is exit 2.
 Fails if: a module or a metric leaves the measurement and the gate prints `ratchet: ok`.

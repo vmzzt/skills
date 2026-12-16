@@ -4,10 +4,13 @@
 Measured here (no tool needed):
   module size: non-blank lines per source file under --root with the given extensions.
 Read from tool reports (each optional; a metric not given is simply absent):
-  --lizard FILE    `lizard --csv` output: cyclomatic complexity (CCN) per function, any language; every
-                   line is a function row (a broken line is exit 2); an empty report is exit 2 unless
-                   --no-functions says the tree has no function (then max_ccn 0); every
-                   measured module gets its max_ccn, 0 for a module with no function row
+  --run-lizard     runs `lizard --csv` itself on exactly the measured modules (lizard on PATH, else
+                   exit 2): cyclomatic complexity (CCN) per function, any language; every measured
+                   module gets its max_ccn, 0 for a module lizard read and found no function in
+  --lizard FILE    a `lizard --csv` report made elsewhere: every line is a function row (a broken line
+                   is exit 2); an empty report is exit 2 unless --no-functions says the tree has no
+                   function (then max_ccn 0). The report does not say which files it read, so a module
+                   with no row gets no max_ccn (not measured), never 0; prefer --run-lizard
   --coverage FILE  line coverage from lcov (`LF:`/`LH:`) or Cobertura / coverage.py XML (`line-rate`),
                    and branch coverage when the report counts branches (lcov `BRF:` above 0 with
                    `BRH:`, XML `branch-rate` with `branches-valid` above 0); a report without branch data leaves
@@ -16,7 +19,8 @@ Read from tool reports (each optional; a metric not given is simply absent):
   --warnings N     count of linter warnings (the adapter says how to count them)
 
 Usage:
-  metrics.py --root DIR --ext .py[,.pyi] [--exclude dir,dir] [--lizard F [--no-functions]] [--coverage F] [--jscpd F]
+  metrics.py --root DIR --ext .py[,.pyi] [--exclude dir,dir] [--run-lizard | --lizard F [--no-functions]]
+             [--coverage F] [--jscpd F]
              [--warnings N] [--max-ccn 10] [--max-lines 300] [--out metrics.json]
 Prints the summary; writes JSON to --out (stdout when absent). The JSON records its scope (root, ext,
 exclude) so the ratchet can tell a deleted file from one the measurement left out.
@@ -28,6 +32,8 @@ import json
 import math
 import os
 import re
+import shutil
+import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
@@ -81,11 +87,28 @@ def module_sizes(root, exts, exclude):
     return sizes
 
 
-def lizard(path, root, no_functions=False):
+def run_lizard(root, modules):
+    """`lizard --csv` on exactly the measured modules (absolute paths); its output is the report."""
+    exe = shutil.which("lizard")
+    if not exe:
+        die("--run-lizard: lizard is not on PATH (pip install lizard); max_ccn is not measured")
+    files = [os.path.abspath(os.path.join(root, m)) for m in sorted(modules)]
+    if not files:
+        return ""
+    try:
+        r = subprocess.run([exe, "--csv", *files], capture_output=True, text=True)
+    except OSError as e:
+        die(f"--run-lizard: cannot run lizard: {e.strerror}")
+    if r.returncode != 0:
+        die(f"--run-lizard: lizard exited {r.returncode}: {r.stderr.strip()[:200]}")
+    return r.stdout
+
+
+def lizard(path, root, no_functions=False, text=None, ran_here=False):
     """Return {file: max CCN} and the list of CCN values, from `lizard --csv`.
     Relative paths in the report are read from the current folder (run lizard from the same place)."""
     per_file, values = {}, []
-    for no, row in enumerate(csv.reader(read(path).splitlines()), 1):
+    for no, row in enumerate(csv.reader((read(path) if text is None else text).splitlines()), 1):
         if not any(c.strip() for c in row) or (no == 1 and len(row) > 1 and row[1].strip() == "CCN"):
             continue  # blank line or the header
         if len(row) < 8 or not row[1].strip().isdigit() or not row[6].strip():
@@ -94,6 +117,8 @@ def lizard(path, root, no_functions=False):
         rel = os.path.relpath(os.path.abspath(file), os.path.abspath(root)).replace(os.sep, "/")
         per_file[rel] = max(per_file.get(rel, 0), ccn)
         values.append(ccn)
+    if ran_here:  # lizard ran here on every module: no row is no function
+        return per_file, values
     if not values and not no_functions:  # an empty report is no measurement, never "max CCN 0"
         die(f"{path}: no function row (lizard --csv expected); for a tree with no function pass --no-functions")
     if values and no_functions:
@@ -154,6 +179,9 @@ def main():
     ap.add_argument("--ext", required=True, help="comma list of extensions, for example .py or .ts,.tsx")
     ap.add_argument("--exclude", default="", help="comma list of folder names to skip")
     ap.add_argument("--lizard")
+    ap.add_argument("--run-lizard", action="store_true",
+                    help="run lizard --csv on exactly the measured modules (the only way a module with no "
+                         "function row is measured as 0)")
     ap.add_argument("--no-functions", action="store_true",
                     help="the lizard report is empty because the tree has no function: max_ccn 0")
     ap.add_argument("--coverage")
@@ -167,6 +195,8 @@ def main():
         die(f"--root {a.root} is not a folder")
     if a.warnings is not None and a.warnings < 0:
         die("--warnings must be 0 or more")
+    if a.run_lizard and a.lizard:
+        die("--run-lizard and --lizard: pass one")
     if a.no_functions and not a.lizard:
         die("--no-functions needs --lizard (the empty report of the run that found no function)")
     exts = {e if e.startswith(".") else "." + e for e in a.ext.split(",") if e}
@@ -175,14 +205,20 @@ def main():
     modules = {f: {"lines": n} for f, n in sizes.items()}
     m = {"max_module_lines": max(sizes.values(), default=0),
          "modules_over_lines": sum(1 for n in sizes.values() if n > a.max_lines)}
-    if a.lizard:
-        per_file, values = lizard(a.lizard, a.root, a.no_functions)
+    if a.lizard or a.run_lizard:
+        if a.run_lizard:
+            per_file, values = lizard("lizard --csv", a.root, text=run_lizard(a.root, sizes), ran_here=True)
+        else:
+            per_file, values = lizard(a.lizard, a.root, a.no_functions)
         m["max_ccn"] = max(values, default=0)
         m["functions_over_ccn"] = sum(1 for v in values if v > a.max_ccn)
         for f, c in per_file.items():
             modules.setdefault(f, {})["max_ccn"] = c
-        for f in sizes:                      # a measured module with no function row has no function: 0
-            modules[f].setdefault("max_ccn", 0)
+        # lizard read every measured module only when this script ran it: there a module with no function
+        # row has no function (0). A report made elsewhere may have skipped a module: no row, no value.
+        if a.run_lizard or a.no_functions:
+            for f in sizes:
+                modules[f].setdefault("max_ccn", 0)
     if a.coverage:
         m["coverage_pct"], branch = coverage(a.coverage)
         if branch is not None:

@@ -100,8 +100,7 @@ module size by the core script:
 
 ```bash
 mkdir -p .quality
-lizard . -l csharp -x "./bin/*" -x "./obj/*" --csv > .quality/lizard.csv
-python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .cs --lizard .quality/lizard.csv --out .quality/current.json
+python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .cs --run-lizard --out .quality/current.json
 ```
 
 Add to the same `metrics.py` call when the project has them:

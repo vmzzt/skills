@@ -108,8 +108,7 @@ module size by the core script:
 
 ```bash
 mkdir -p .quality
-lizard src -l typescript -l javascript --csv > .quality/lizard.csv
-python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .ts,.tsx,.js,.jsx --lizard .quality/lizard.csv --out .quality/current.json
+python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .ts,.tsx,.js,.jsx --run-lizard --out .quality/current.json
 ```
 
 Add to the same `metrics.py` call when the project has them:

@@ -274,18 +274,18 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
 
     def test_module_that_loses_every_function_is_an_improvement(self):
         # SKILL step 3: no metric worse than the baseline. A module that keeps only data has no function,
-        # so its highest CCN is 0, lower than before: check passes and tighten moves the baseline
+        # so its highest CCN is 0, lower than before: check passes and tighten moves the baseline. Only a
+        # lizard run that read the module says so: metrics.py --run-lizard runs it on every measured module
         src = os.path.join(TMP, "nofn", "src")
-        write("nofn/src/a.py", "def f():\n    return 1\n")
-        write("nofn/src/b.py", "def g():\n    return 2\n")
-        before = write("nofn/before.csv", f"2,12,3,1,2,f@1-2,{src}/a.py,f\n2,3,3,1,2,g@1-2,{src}/b.py,g\n")
+        write("nofn/src/a.py", "def f():  # ccn 12\n    return 1\n")
+        write("nofn/src/b.py", "def g():  # ccn 3\n    return 2\n")
         bpath = os.path.join(TMP, "nofn", "base.json")
-        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", before, "--out", bpath)
+        code, out = run_lizard("--root", src, "--ext", ".py", "--run-lizard", "--out", bpath)
         self.assertEqual(code, 0, out)
+        self.assertEqual(json.load(open(bpath))["modules"]["a.py"]["max_ccn"], 12)
         write("nofn/src/a.py", "LIMIT = 1\n")
-        after = write("nofn/after.csv", f"2,3,3,1,2,g@1-2,{src}/b.py,g\n")
         cpath = os.path.join(TMP, "nofn", "cur.json")
-        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", after, "--out", cpath)
+        code, out = run_lizard("--root", src, "--ext", ".py", "--run-lizard", "--out", cpath)
         self.assertEqual(code, 0, out)
         self.assertEqual(json.load(open(cpath))["modules"]["a.py"].get("max_ccn"), 0)
         code, out = run(RATCHET, "check", "--baseline", bpath, "--current", cpath, "--base-baseline", bpath)
@@ -293,6 +293,69 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
         code, out = run(RATCHET, "tighten", "--baseline", bpath, "--current", cpath)
         self.assertEqual(code, 0, out)
         self.assertEqual(json.load(open(bpath))["modules"]["a.py"]["max_ccn"], 0)
+
+    def test_module_left_out_of_a_given_report_is_not_measured(self):
+        # a report file may come from a run that never read a.py (lizard src/b.py, -x): a.py still has
+        # CCN 12, so "no row" there is "not measured", never 0; the ratchet fails, tighten is refused
+        src = os.path.join(TMP, "partial", "src")
+        write("partial/src/a.py", "def f():\n    return 1\n")
+        write("partial/src/b.py", "def g():\n    return 2\n")
+        before = write("partial/before.csv", f"2,12,3,1,2,f@1-2,{src}/a.py,f\n2,3,3,1,2,g@1-2,{src}/b.py,g\n")
+        bpath = os.path.join(TMP, "partial", "base.json")
+        self.assertEqual(run(METRICS, "--root", src, "--ext", ".py", "--lizard", before, "--out", bpath)[0], 0)
+        part = write("partial/part.csv", f"2,3,3,1,2,g@1-2,{src}/b.py,g\n")
+        cpath = os.path.join(TMP, "partial", "cur.json")
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", part, "--out", cpath)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("max_ccn", json.load(open(cpath))["modules"]["a.py"])
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", cpath, "--base-baseline", bpath)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.py max_ccn", out)
+
+    def test_run_lizard_reads_exactly_the_measured_modules(self):
+        src = os.path.join(TMP, "exact", "src")
+        write("exact/src/a.py", "def f():  # ccn 4\n    return 1\n")
+        write("exact/src/skip/b.py", "def g():  # ccn 30\n    return 2\n")
+        write("exact/src/c.txt", "def h():  # ccn 40\n")
+        cpath = os.path.join(TMP, "exact", "cur.json")
+        code, out = run_lizard("--root", src, "--ext", ".py", "--exclude", "skip", "--run-lizard", "--out", cpath)
+        self.assertEqual(code, 0, out)
+        data = json.load(open(cpath))
+        self.assertEqual(data["metrics"]["max_ccn"], 4, data)
+        self.assertEqual(sorted(data["modules"]), ["a.py"])
+
+    def test_run_lizard_without_lizard_is_not_measured(self):
+        src = os.path.join(TMP, "nolz", "src")
+        write("nolz/src/a.py", "A = 1\n")
+        r = subprocess.run([sys.executable, "-I", METRICS, "--root", src, "--ext", ".py", "--run-lizard"],
+                           capture_output=True, text=True, env=dict(os.environ, PATH=os.path.join(TMP, "empty-path")))
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("lizard", r.stderr)
+
+
+FAKE_LIZARD = """#!/usr/bin/env python3
+# stand-in for lizard --csv: one row per line with "def ", CCN from a "# ccn N" comment (default 1)
+import re, sys
+assert sys.argv[1] == "--csv", sys.argv
+for path in sys.argv[2:]:
+    for n, line in enumerate(open(path), 1):
+        if line.lstrip().startswith("def "):
+            m = re.search(r"# ccn (\\d+)", line)
+            print(f"2,{m.group(1) if m else 1},3,0,2,x@{n}-{n},{path},x,x( ),{n},{n}")
+"""
+
+
+def run_lizard(*args):
+    """metrics.py with a stand-in lizard first on PATH (the real one is not a dependency of the tests)."""
+    bindir = os.path.join(TMP, "fakebin")
+    os.makedirs(bindir, exist_ok=True)
+    exe = os.path.join(bindir, "lizard")
+    with open(exe, "w") as f:
+        f.write(FAKE_LIZARD)
+    os.chmod(exe, 0o755)
+    r = subprocess.run([sys.executable, "-I", METRICS, *args], capture_output=True, text=True, cwd=TMP,
+                       env=dict(os.environ, PATH=bindir + os.pathsep + os.environ.get("PATH", "")))
+    return r.returncode, r.stdout + r.stderr
 
 
 if __name__ == "__main__":
