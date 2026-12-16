@@ -113,6 +113,19 @@ class Checks(unittest.TestCase):
         r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--repo", d, "--day", "2026-12-01"],
                            input=real, capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        # the commit is from 01/12: on another day, or with no day to compare, it proves no time of the log
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--repo", d, "--day", "2026-12-02"],
+                           input=real, capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
+        self.assertIn("evidence-time", [f["rule"] for f in json.loads(r.stdout)["findings"]], r.stdout)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--repo", d],
+                           input=real, capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
+        self.assertIn("evidence-time", [f["rule"] for f in json.loads(r.stdout)["findings"]], r.stdout)
+
+    def test_the_report_says_what_the_evidence_proves(self):
+        # one event inside the row proves the work happened by then, not when it started
+        code, out, err = run(GOOD)
+        self.assertEqual(code, 0, err)
+        self.assertIn("start", out.get("proves", ""))
 
     def test_bad_time_and_thin(self):
         self.assertIn("bad-time", rules(HEAD + "| 10:00 | 09:00 | Fix of the export job in repo api | TRK-1 | c 1 |\n"))

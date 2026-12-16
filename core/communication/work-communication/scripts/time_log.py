@@ -15,9 +15,12 @@ Checks (each row is one delivered activity the client can audit):
   evidence-missing  the evidence names a file (a path or a name with an extension) that does not
                  exist under --root (default: the folder of the log, or the current folder for stdin),
                  or a commit that --repo does not have (error)
-  evidence-time  also: a named file whose last change (on --day; without --day it cannot be read) or a
-                 commit whose committer time (with --repo) falls outside the row: the typed time is
-                 never the proof (error); a commit without --repo is a warning (evidence-unverified)
+  evidence-time  also: a named file whose last change or a commit whose committer time (with --repo)
+                 falls outside the row or on another day than --day (without --day neither can be
+                 read: error); the typed time is never the proof (error); a commit without --repo is
+                 a warning (evidence-unverified)
+What it proves: one event inside each row (the work existed by then). The start of a row, and so its
+duration, stays the author's word; the report says so ("proves:").
   bad-time       time is not HH:MM, or end is not after start (error)
   overlap        two rows share minutes (error)
   internal       the activity names internal work: our own planning, own tooling, environment
@@ -216,6 +219,9 @@ def main(argv=None):
                     if not a.repo:
                         add(n, "warn", "evidence-unverified", f"commit {tok}: pass --repo to check its time")
                         continue
+                    if not a.day:
+                        add(n, "error", "evidence-time", f"commit {tok}: pass --day YYYY-MM-DD so its date is checked")
+                        continue
                     when = commit_time(a.repo, tok, a.day)
                     if when is None:
                         add(n, "error", "evidence-missing", f"commit {tok} is not in {a.repo}")
@@ -239,15 +245,18 @@ def main(argv=None):
         for r in rows:
             lines.append(a.format.format(start=r["start"], end=r["end"], activity=r["activity"], card=r["card"],
                                          duration=hm(r["minutes"])))
+    proves = ("each row has one piece of evidence inside it: the work existed by that time; the start of a "
+              "row is the author's word, never proven by this check")
     if a.json:
         print(json.dumps({"rows": len(rows), "total_minutes": total, "errors": errors, "findings": findings,
-                          "lines": lines}, ensure_ascii=False, indent=2))
+                          "lines": lines, "proves": proves}, ensure_ascii=False, indent=2))
     else:
         for f in sorted(findings, key=lambda x: x["row"]):
             print(f"row {f['row']}: {f['severity']} {f['rule']}: {f['message']}")
         for line in lines:
             print(line)
         print(f"time_log: {len(rows)} rows, total {hm(total)}, {errors} errors, {len(findings) - errors} warnings")
+        print(f"proves: {proves}")
     return 1 if errors else 0
 
 
