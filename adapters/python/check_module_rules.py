@@ -67,6 +67,20 @@ def toml_entries(data):
 HEADER = re.compile(r"^\s*(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
 
 
+def key_path(key):
+    """The keys a TOML table header names, decoded by the TOML parser: `"tool".importlinter.contracts`
+    and `tool . 'importlinter' . contracts` are the same table as `tool.importlinter.contracts`."""
+    try:
+        node = tomllib.loads(key + " = 0")
+    except tomllib.TOMLDecodeError:
+        return None
+    path = []
+    while isinstance(node, dict) and len(node) == 1:
+        k, node = next(iter(node.items()))
+        path.append(k)
+    return tuple(path)
+
+
 def check_exceptions(text, today, entries):
     """EX-1/EX-2: each entry import-linter will read (`entries`, from the TOML parser) sits on its own
     line as a one-line string with '# reason: <text>; until: YYYY-MM-DD', and the date is not past."""
@@ -76,7 +90,7 @@ def check_exceptions(text, today, entries):
         header = HEADER.match(line) if not inside else None
         if header:
             contract = None
-            if header[1] == "[[" and header[2] == "tool.importlinter.contracts":
+            if header[1] == "[[" and key_path(header[2]) == ("tool", "importlinter", "contracts"):
                 contract, count = count, count + 1
             continue
         opener = re.match(r"^\s*ignore_imports\s*=\s*\[(?P<rest>.*)$", line)

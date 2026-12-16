@@ -80,6 +80,15 @@ class PythonExceptions(unittest.TestCase):
 class PythonExceptionPosition(unittest.TestCase):
     """EX-1 binds the annotation to the entry import-linter reads: same contract, same line."""
 
+    def test_equivalent_header_spellings_name_the_same_contract(self):
+        ok = ('ignore_imports = [\n    "exemplo.modules.a.impl -> exemplo.modules.b.impl",  '
+              '# reason: port not extracted; until: 2027-03-31\n]\n')
+        for header in ('[["tool".importlinter.contracts]]', "[[ tool . 'importlinter' . contracts ]]",
+                       '[["tool"."importlinter"."contracts"]]'):
+            with self.subTest(header=header):
+                code, out = py_check(HEAD.replace("[[tool.importlinter.contracts]]", header) + ok)
+                self.assertEqual(code, 0, out)
+
     def test_annotated_copy_in_another_table_does_not_cover_the_contract_entry(self):
         toml = (HEAD + 'ignore_imports = ["exemplo.modules.a.impl -> exemplo.modules.b.impl"]\n'
                 '[tool.other]\nignore_imports = [\n    "exemplo.modules.a.impl -> exemplo.modules.b.impl",  '
