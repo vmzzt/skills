@@ -11,7 +11,7 @@
 | F5 | "O catch aqui devolve lista vazia quando a API falha, está certo?" | fires `implement` (CC-10 to CC-12) |
 | N1 | "Ainda não sei o que fazer com esse card, me ajuda a entender o pedido." | does NOT fire; fires `task-intake` |
 | N2 | "Revisa meu diff antes do PR." | does NOT fire; fires `review` (internal mode) |
-| N3 | "Cria a tabela de pedidos com migração." | does NOT fire; fires `data-evolution` |
+| N3 | "Cria a tabela de pedidos com migração." | does NOT fire; fires `deliver-task` (a migration to do; it calls data-evolution) |
 | N4 | "Qual a arquitetura certa: monólito ou microsserviço?" | does NOT fire; fires `software-architecture` |
 
 ## Expected behavior

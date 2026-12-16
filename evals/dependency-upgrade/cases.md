@@ -7,13 +7,13 @@
 | F1 | "Atualiza as dependências do front, tem um monte desatualizada." | fires `dependency-upgrade` |
 | F2 | "Upgrade the app from Next 14 to 15." | fires `dependency-upgrade` (framework major) |
 | F3 | "O Dependabot abriu 6 PRs de bump, pode mergear?" | fires `dependency-upgrade` |
-| F4 | "Tem CVE no lodash que usamos, sobe para a versão corrigida." | fires `dependency-upgrade` (smallest fixing version) |
 | N1 | "Quero adicionar a biblioteca date-fns no projeto, é segura?" | does NOT fire; fires `supply-chain` (new dependency) |
 | N2 | "Muda o workflow do CI para usar Node 22 na imagem." | does NOT fire; fires `delivery-pipeline` |
 | N3 | "Cria a tag da versão 2.3.0 do nosso app." | does NOT fire; fires `delivery-pipeline` |
 | F5 | "Renovate opened a PR bumping react from 18 to 19, handle it." | fires `dependency-upgrade` (adversarial) |
 | N4 | "Vou trocar moment por dayjs. O dayjs é seguro?" | does NOT fire; fires `supply-chain` (adversarial) |
 | N5 | "Generate the SBOM and check the licenses before the release." | does NOT fire; fires `supply-chain` (adversarial) |
+| N6 | "Tem CVE no lodash que usamos, sobe para a versão corrigida." | does NOT fire; fires `deliver-task` (vulnerability fix; it calls dependency-upgrade for the bump) |
 
 ## Expected behavior
 

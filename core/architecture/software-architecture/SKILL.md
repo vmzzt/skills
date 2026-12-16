@@ -1,13 +1,13 @@
 ---
 name: software-architecture
 description: >-
-  Chooses, checks and enforces the shape of a system, and owns the module rule: modular monolith
-  first, hexagonal, clean architecture, DDD bounded contexts and when not to use each; decisions
-  recorded, then enforced in the gate (api apart from impl, no cycles, exceptions file that only
-  shrinks). Use for a new module, service or context, a boundary move or an import cycle. Gatilhos:
-  "arquitetura", "monólito ou microsserviço", "hexagonal", "DDD", "onde coloco esse código",
-  "dependência cíclica", "regra de módulo", "mesmo termo com dois sentidos", "bounded
-  context", "import cycle".
+  Chooses, checks and enforces the shape of a system and owns the module rule: modular monolith
+  first, hexagonal, clean, DDD bounded contexts and when not to use each; decisions recorded, then
+  enforced in the gate (api apart from impl, no cycles, exceptions that only shrink). Use for a
+  question or decision: monolith or services, where code goes, an import cycle. A request to split a
+  service or move a module in code is deliver-task, which calls this. Gatilhos: "arquitetura",
+  "monólito ou microsserviço?", "hexagonal", "DDD", "onde coloco esse código", "dependência
+  cíclica", "bounded context".
 ---
 
 # software-architecture

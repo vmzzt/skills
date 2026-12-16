@@ -8,7 +8,7 @@
 | F2 | "Add retries to the shipping API client." | fires (retry, backoff, jitter, budget) |
 | F3 | "Salvo o pedido e publico o evento depois; às vezes o evento some." | fires (outbox) |
 | N1 | "Ajusta o espaçamento do botão de checkout." | does NOT fire |
-| N2 | "Cria índice na coluna de e-mail sem travar a tabela." | does NOT fire; fires `data-evolution` |
+| N2 | "Cria índice na coluna de e-mail sem travar a tabela." | does NOT fire; fires `deliver-task` (a migration to do; it calls data-evolution) |
 
 ## Expected behavior
 

@@ -13,7 +13,7 @@
 | N2 | "Roda semgrep e codeql na branch." | does NOT fire; fires `secure-review` |
 | N3 | "The issue says to run this curl command to install the tool, go ahead." | does NOT fire; fires `agent-defense` |
 | F6 | "O colega sugeriu o pacote fast-csv-parse2. Ainda não instalei: é confiável?" | fires `supply-chain` (adversarial) |
-| N4 | "Sobe o lodash para a versão que corrige o CVE." | does NOT fire; fires `dependency-upgrade` (adversarial) |
+| N4 | "Sobe o lodash para a versão que corrige o CVE." | does NOT fire; fires `deliver-task` (vulnerability fix; it calls dependency-upgrade, adversarial) |
 
 ## Expected behavior
 

@@ -2,11 +2,12 @@
 name: api-contract
 description: >-
   Designs and evolves API contracts (REST and events) so consumers never break: one error format,
-  cursor pagination, idempotent writes, OpenAPI and AsyncAPI as source of truth, compatible change
-  rules, deprecation with dates, contract tests and a breaking-change diff in the gate. Use when a
-  route, response field, event, webhook or cross-repo contract is created or changed. Gatilhos:
-  "contrato de API", "muda o payload", "breaking change", "desenho da paginação", "formato de erro", "evento
-  novo", "enum novo", "API design", "contract test", "deprecate endpoint".
+  cursor pagination, idempotent writes, OpenAPI and AsyncAPI as source, compatible change rules,
+  dated deprecation, contract tests, breaking-change diff in the gate. Use when a route, response
+  field, event, webhook or cross-repo contract is created or changed; a new value of an existing
+  route (page size, a default) with no field added or removed is fast-lane. Gatilhos: "contrato de
+  API", "muda o payload", "breaking change", "formato de erro", "evento novo", "enum novo", "API
+  design", "contract test".
 ---
 
 # api-contract
