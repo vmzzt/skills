@@ -54,7 +54,8 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    - `viewport`, `state`, `theme`: the two sides differ in viewport, in path, query or steps file,
      or a theme is missing;
    - `build`: the same capture on both sides, a capture without `--build`, both sides from one build,
-     or a build the running app did not report at `--build-url` (restart the app on each branch);
+     or a build the running app did not report at `--build-url` (restart the app on each branch;
+     `--build-url` is a path of the app or a URL on the origin of `--url`, never another server);
    - `control`: a `--same before:after` pair (a screen the change must not alter) whose pixels changed.
 5. Build each board from the checked files:
    ```bash

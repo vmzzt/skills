@@ -10,7 +10,8 @@ Reads the manifest that scripts/shot.mjs writes (<dir>/shots.json) and, for each
   state       both sides ran the same steps file (same sha256) on the same path and query
   theme       both sides have every theme of --themes (default light,dark)
   build       each side names the build it came from (shot.mjs --build), the running app reported
-              that build at capture (buildObserved, from shot.mjs --build-url), and the two builds
+              that build at capture (buildObserved, from shot.mjs --build-url, read on the origin of the
+              capture: buildUrl), and the two builds
               differ: the same capture, one file under two entries, identical bytes, or two captures
               of one build never prove a before and an after
   control     a --same pair (a screen the change must not alter, two builds): equal pixels pass,
@@ -29,6 +30,7 @@ import json
 import os
 import struct
 import sys
+import urllib.parse
 from urllib.parse import urlsplit
 
 
@@ -72,6 +74,12 @@ def sha256(path):
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def origin(u):
+    p = urllib.parse.urlsplit(u)
+    port = p.port or {"http": 80, "https": 443}.get(p.scheme)
+    return f"{p.scheme}://{(p.hostname or '').lower()}:{port}"
 
 
 def state_key(e):
@@ -140,6 +148,13 @@ def check(folder, pairs, themes):
             elif ba == bb:
                 problems.append(("build", f"{before}/{after} {theme}: both sides come from build {ba}"))
             for n, e, declared in ((before, a, ba), (after, b, bb)):
+                bu, cu = str(e.get("buildUrl") or ""), str(e.get("url") or "")
+                if not bu:
+                    problems.append(("build", f"{n} {theme}: no buildUrl (the page the build was read from); "
+                                              "capture again with shot.mjs"))
+                elif origin(bu) != origin(cu):
+                    problems.append(("build", f"{n} {theme}: build read on another origin ({origin(bu)}) than "
+                                              f"the capture ({origin(cu)})"))
                 seen = str(e.get("buildObserved") or "").strip()
                 if declared and seen != declared:
                     problems.append(("build", f"{n} {theme}: build {declared} not observed on the running app "

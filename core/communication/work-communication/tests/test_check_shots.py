@@ -45,6 +45,7 @@ class Shots(unittest.TestCase):
                  "fullPage": False, "stepsSha256": steps, "sha256": hashlib.sha256(data).hexdigest(),
                  "build": "base-1a2b3c" if name.startswith("before") else "pr-4d5e6f"}
             e["buildObserved"] = e["build"]          # what the running app reported at capture
+            e["buildUrl"] = url.split("/orders")[0] + "/version"   # read on the origin of the capture
             e.update(extra)
             self.manifest.append(e)
         return f
@@ -136,6 +137,40 @@ class Shots(unittest.TestCase):
         code, out = self.run_check("--pair", "before:after")
         self.assertEqual(code, 1, out)
         self.assertIn("same image", out)
+
+    def test_build_read_on_another_origin_is_refused(self):
+        # the build of a side is what the app under capture reports: its build page shares the origin of
+        # the captured url (work-communication: "a page of the running app that prints its build")
+        self.full_pair()
+        for e in self.manifest:
+            if e["name"] == "before":
+                e["buildUrl"] = "http://127.0.0.1:9999/version"
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("another origin", out)
+
+    def test_build_without_its_build_page_is_refused(self):
+        self.full_pair()
+        for e in self.manifest:
+            e.pop("buildUrl")
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("buildUrl", out)
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_shot_refuses_a_build_page_or_a_step_on_another_origin(self):
+        shot = os.path.join(HERE, "scripts", "shot.mjs")
+        base = ["node", shot, "--url", "http://127.0.0.1:3000/orders", "--name", "before", "--build", "aaa1111",
+                "--out", self.dir]
+        r = subprocess.run(base + ["--build-url", "http://127.0.0.1:4000/version"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("same origin", r.stderr)
+        steps = os.path.join(self.dir, "steps.json")
+        with open(steps, "w", encoding="utf-8") as fh:
+            json.dump([{"goto": "https://other.example.com/orders"}], fh)
+        r = subprocess.run(base + ["--build-url", "/version", "--steps", steps], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("same origin", r.stderr)
 
     def test_every_capture_recipe_names_its_build(self):
         # shot.mjs exits 2 without --build and --build-url: every recipe in the skill passes both
