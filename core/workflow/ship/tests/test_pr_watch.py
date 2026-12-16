@@ -55,10 +55,10 @@ check("required checks green on the reviewed head is MERGE",
                                      {"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"}]),
           "--required", "lint,test", "--head", HEAD), True)
 # the reviewed head and the required list are what MERGE is proven against: without them, WAIT
-GOOD2 = [{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+green_pair = [{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
          {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}]
-check("no --head is not MERGE", run(pr("nohead", statusCheckRollup=GOOD2), "--required", "lint,test"), False)
-check("no --required is not MERGE", run(pr("noreq", statusCheckRollup=GOOD2), "--head", HEAD), False)
+check("no --head is not MERGE", run(pr("nohead", statusCheckRollup=green_pair), "--required", "lint,test"), False)
+check("no --required is not MERGE", run(pr("noreq", statusCheckRollup=green_pair), "--head", HEAD), False)
 # two checks with one name (another producer, or a rerun): the green one never hides the other
 twin = [{"name": "test", "status": "COMPLETED", "conclusion": "SKIPPED", "workflowName": "fork-ci"},
         {"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "ci"},
