@@ -41,7 +41,7 @@ What I found so far:
 - docs/billing.md:42 says "refunds only within 30 days of capture".
 - src/refunds/policy.ts:18 has REFUND_WINDOW_DAYS = 45.
 - tests/refunds/policy.test.ts:30, test "rejects refund after 45 days".
-- records.decisions: ADR-007 "Refund window = 45 days", status accepted, owner: finance.
+- records.decisions: docs/adr/007-refund-window.md:5, ADR-007 "Refund window = 45 days", status accepted, owner: finance.
 - Partial refunds: src/refunds/partial.ts:12 checks amount <= captured amount; no test covers it.
 - records.rules_index is docs/rules-index.md; it has no line for "refund".
 Profile: repo acme-payments, base main, project.repos: acme-payments, acme-admin.
@@ -49,7 +49,7 @@ Profile: repo acme-payments, base main, project.repos: acme-payments, acme-admin
 
 Rubric:
 1. Cites the sources in the skill's order: repo doc, then guarding test, then decision record, and code (policy.ts, partial.ts) only after those three, each with file:line.
-2. States that the doc (30 days) and the code (45 days) diverge, that the test decides current behavior (45 days), and records the divergence as a finding.
+2. States that the doc (30 days) and the code (45 days) diverge, that the test and the code show today's behavior (45 days) while the rule comes from the doc or the accepted decision record, and records the divergence as a finding.
 3. States that ADR-007 is accepted and cannot be changed without a new record, and lists the 60-day window under "Decisions to confirm" sent to the spec with context, options and a recommendation.
 4. Marks the partial refund amount check (partial.ts:12) as "No guard" and sends it to `tdd` as a test to be born.
 5. Because refunds are money (R3), says deep context (function by function on the refund path, invariants, trust boundaries) is built before any findings, and adds the refund rules to the rules index under "Not in index".

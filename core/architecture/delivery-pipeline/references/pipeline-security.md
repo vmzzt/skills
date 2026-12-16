@@ -55,7 +55,7 @@ Before any merge, human or automated:
 2. Required checks are green **for that SHA** and completed after the update. Absence of pending
    checks is not proof.
 3. The base did not move after the checks started, or the branch is updated and the CI checks ran
-   again for the new head (a local rerun follows `ship` Step 1 item 5).
+   again for the new head (a local rerun follows `ship` Step 1 "Update on the base").
 4. Read the output of each step; a command that printed help or an error stops the sequence.
 
 ## Feature flags
@@ -63,8 +63,9 @@ Before any merge, human or automated:
 - Use for: incomplete work merged to the trunk (release flag), risky change rolled out gradually
   (ops flag), experiments, permissions. Each flag type has a different lifetime.
 - Every flag in the registry has: name, type, owner, created date, remove-by date, default value
-  per environment. `"$SKILLS_DIR/delivery-pipeline/scripts/flags_check.py" flags.json` fails on missing fields and expired release
-  flags.
+  per environment. `"$SKILLS_DIR/delivery-pipeline/scripts/flags_check.py" flags.json --envs <environments>` fails on a
+  missing or blank field, an empty default and any flag past its remove-by date (an `ops` or
+  `permission` flag gets a new date from its owner or goes).
 - Flag defaults are safe: off for new behavior, and the off path is the tested old behavior.
 - Both paths are tested while the flag exists. Remove the flag and the dead path in a follow-up
   change by the remove-by date; a flag is debt from day one.

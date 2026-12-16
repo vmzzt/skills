@@ -4,6 +4,181 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (risk routing, evals, design and mutation)
+
+- The `fast-lane` scan pins base, merge base and head before scanning. It refuses unreadable or
+  ambiguous input, invalid dependency manifests and worktree content it cannot inspect. A removed
+  install hook is a dependency signal. The skill checks the reported commit SHAs before using the result.
+- Evals and lint honor the marker and length of Markdown fences. Eval runners reject repeated flags,
+  links in judge inputs or result files, endpoint overrides and invalid judge replies. A run with no
+  usable verdict exits 2 and preserves the report. Role table readers reject hidden control characters
+  and compare the bytes they read with the tracked table in HEAD, independent of Git index flags.
+- The `frontend-craft` token drift check reads the diff from the repository root, counts renames as
+  deletions and additions, and fails if Git cannot produce a complete diff.
+- The `tdd` mutation helpers reject repeated options, including `--json` and the help aliases.
+  The source-of-truth method is now `references/expected-values.md`.
+
+### Breaking changes (adversarial review, round 6): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `design-first` prototype layout | pages side by side in `directions/` (`a.html b.html`) and `approved/<screen>-v<n>.html`; the digest left other pages out | one folder per prototype (`directions/<name>/index.html`, `approved/v<n>/index.html`); the digest takes every file of the folder, pages included, hidden files left out; a symlink is exit 2 in `panel.py` and `fidelity.mjs` | move each page and its files to its own folder; the old layout is exit 2 with "move the page to directions/"; digest again and get the approval again |
+| `design-first` `fidelity.mjs` with a file prototype | opened by `file://`, where the browser blocks `fetch`: the prototype was measured without its data | served from the checked bytes on `http://prototype.invalid/`; a request outside them (a remote font, another server) is aborted and fails | inline or copy into the folder what the prototype loads from outside |
+| `infrastructure-as-code` `plan_summary.py --repo` | read `*.tf` only | reads `.tf.json` too (`prevent_destroy` per resource); any override file (`override.tf`, `*_override.tf`, and `.tf.json` forms) added, changed or deleted is an `override` flag (R3) | a plan with an override file needs the owner OK |
+| `quality-gate` `metrics.py --run-lizard` | an extension lizard has no reader for (`.mts`, `.svelte`, `.sh`) got `max_ccn 0` | exit 2 naming the extension | leave it out of `--ext`, or measure it with a tool that reads it |
+| `review` and `ship` `diff_hash.sh` | a submodule not initialized hashed as `uninitialized+<gitlink>` | its gitlink, the same as a clean initialized submodule at that gitlink | review records of a worktree with an uninitialized submodule are stale once |
+| Routing | a major upgrade, a public field rename or retries on an API client to do fired the specialist | a request to do them is `deliver-task` (START slow row, `fast-lane` triggers 8, 10 and 11), which calls `dependency-upgrade`, `api-contract` or `distributed-systems`; the specialist answers the plan or the question | nothing |
+
+### Fixed (adversarial review, round 6)
+
+- `tools/lint-skills.py` checks the capitalized names quoted after a `` `ship` Step 1 `` citation, in the
+  same paragraph (the `fast-lane` items "Finish line", "Matrix ready", "Environment parity").
+- `ship`: a no-trace window still writes the Step 2 package in full; team messages use the literal
+  `<PR URL>` before the PR exists. Case C9 follows `references/update-and-watch.md` (review record,
+  pre-PR rerun when the base change touches the diff).
+- `impact-map`: a decision record known only by its id is located first, or its row says "location not
+  verified"; eval B2 gives the record path.
+- Model-backed trigger and behavior evals for round 6 are deferred. The repository gate checks the
+  case format and evaluator logic locally.
+
+### Breaking changes (adversarial review, round 5): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `tools/verify.sh` | ran with your git identity and global config | runs with no git identity, no global or system git config and `user.useConfigOnly`, as CI does | a test that commits sets its own identity (`CONTRIBUTING.md`) |
+| `quality-gate` `metrics.py` | `--lizard <report>` gave `max_ccn 0` to a module the report had no row for | `--run-lizard` runs lizard on exactly the measured modules (0 only there); a `--lizard` report gives no `max_ccn` to a module it has no row for, so the ratchet fails | replace `lizard ... --csv > lizard.csv` and `--lizard lizard.csv` by `--run-lizard` (the adapters show it) |
+| `design-first` `panel.py --digest` and `fidelity.mjs --digest` | the HTML, what it loads and the data its scripts name; a template or concatenation with a path shape was exit 2 | the HTML, what it loads and every other file of its folder except other pages, plus a `main` line; no run-time name check; over HTTP a file the page does not name makes the digest differ | keep each prototype folder (`directions/`, `approved/`) to pages and their files; digest again and get the approval again |
+| `release-install` `install_receipt.py build --payload` | an `.exe` installer, or an `.msi` with no `msiextract`, was exit 2 | read by the first of `msiextract`, `7z` (also `7zz`, `7za`) or `innoextract`; with none, the message names the way left | install 7-Zip or innoextract on the build machine, or receipt without `--payload` and check the printed build id |
+| `work-communication` `shot.mjs --build-url` | followed a redirect, so a same-origin `/go` read another server | no redirect followed; a 3xx is what the app said, never the build | pass the page that prints the build |
+| `infrastructure-as-code` `plan_summary.py --repo` | the branch `.gitattributes` (`*.tf -diff`, textconv) decided what the diff showed | `git diff --text --no-textconv`: the .tf bytes are read | nothing |
+| `review` and `ship` `diff_hash.sh` | a submodule not initialized hashed the superproject HEAD and recursed | its gitlink of the index (`uninitialized+<sha>`) | review records of a worktree with an uninitialized submodule are stale once |
+| `ship` Step 1 | docs 1, parity 2, update 3, then review and pre-PR | update on the base first, then docs, parity, review record, pre-PR check, ratchet, finish line, matrix ready, author; items are cited by name and the lint refuses a number | cite `ship` Step 1 "Finish line" (by name) |
+| Routing | the specialists (`data-evolution`, `supply-chain`, `software-architecture`, `dependency-upgrade`) also fired on a request to do the change | their descriptions answer the question or the plan; a request to do it is `deliver-task`, which calls them; a CVE fix is `deliver-task` | nothing |
+| Review round on a fast-lane PR | first line `slow lane: review round on <PR>` | `fast lane: review round on <PR>` (no trigger in the comments) | nothing |
+| `evals/BEHAVIOR.md` | "Below target: none" for the skills of the run | "none of the N run" plus each skill not run since whose last measurement was below target, with percent and date | run `behavior-eval.py --report-only` |
+
+### Fixed (adversarial review, round 5)
+
+- CI was red on the head: `test_diff_hash.py` committed in a submodule clone with no identity. The
+  test sets its own; `verify.sh` now runs without identity so the same miss fails locally.
+- `debugging` `bisect-tags.sh` read a converged bisect as inconclusive under a git that quotes the
+  term (`is the first 'bad' commit`); it accepts both and prints the bisect error when it stops.
+
+### Breaking changes (adversarial review, round 4): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `deliver-task` `check_matrix.py --g2-skipped` | skipped the spec approval on any matrix, money included | holds only when the matrix reads `Risk: R0` or `R1` and its `Gates:` line has no G2; with `--money` it is exit 2 | fill `Risk:` and `Gates:` in the matrix; an R2 or R3 task passes `--spec <spec>` and gets the owner OK |
+| `review` and `ship` `diff_hash.sh` | a submodule marked `ignore = all` (or `diff.ignoreSubmodules`) was out of the hash; unchanged gitlinks were not listed | every gitlink of the index and every submodule edit enter the hash, whatever the ignore setting | review records of a branch with submodules are stale once: run the review record again |
+| `release-install` `install_receipt.py build --payload` | any file was taken as a payload | each payload is a member of the package with the same bytes (zip, tar, deb; msi with `msiextract`); a package the script cannot list is exit 2 | pass the file the package installs; for another installer format, extract it and receipt the payload of a zip or tar of it |
+| `ship` `pr_watch.py --required` | a commit status pinned as `name@<host of its URL>` | `name@<creator login>` read from `--statuses` (`gh api .../commits/<head>/statuses`), `name@<app slug>` from `--check-runs`; the host pin proves nothing | save both files each pass and pin by login or app slug |
+| `work-communication` `shot.mjs` and `check_shots.py` | `--build-url` and a `goto` step could point to another server | both stay on the origin of the captured page (exit 2), the page at capture too (exit 1); the manifest records `buildUrl`, and `check_shots.py` refuses an entry without it or on another origin | pass a path (`--build-url /version`) and capture again |
+| `quality-gate` `metrics.py` | a module without a function row had no `max_ccn` | every measured module gets `max_ccn`, 0 with no function | measure again; `tighten` moves the baseline when a module lost its functions |
+| `infrastructure-as-code` `plan_summary.py` | `--tf-diff <file>` | `--repo <wt> --base <base>`: the script runs `git diff <base> -- '*.tf'` (untracked .tf included); `--tf-diff` is exit 2; an update with equal before and after, or a create with no value, with nothing unknown, is exit 2 | replace `--tf-diff tf.diff` by `--repo <wt> --base <base>` |
+| `spec-bdd` `check_spec.py --finish-line` | `- Steps: n` was trusted | the steps are counted (numbered list under the FL heading, or the `steps` of a journey JSON on its Script line) and must equal `Steps: n` | list the steps of each FL as a numbered list, or point Script to the journey JSON |
+| `study` `check_claims.py` | one row could quote two sentences | a row or a `## Not claims` item quotes one sentence | split such rows |
+| `design-first` `panel.py --digest` and `fidelity.mjs --digest` | a file name built at run time (`data/${s}.json`, `'data/' + s`) stayed out of the digest | exit 2: no digest names what it loads | name each file in a literal (a map of names) or inline the data |
+| `impact-map` and `ship` `env_parity.py` | a key inside a tagged block scalar or a quoted string over lines counted as defined | text that spans lines (block scalar with a tag or an anchor or under a list item, open quotes in YAML or .env, TOML triple quotes) defines nothing | define the key as a real key in each environment |
+| Routing | "fix the review comments" fired `review` | `deliver-task` owns it (`references/review-round.md`); a fast-lane PR without a trigger runs the round in `fast-lane` Step 7; `review` keeps the reply without code | nothing |
+| `ship` Step 1 | items in reading order (update on the base was item 5) | items in execution order: docs 1, parity 2, update 3, review 4, pre-PR 5, ratchet 6, finish line 7, matrix 8, author 9; the fast-lane variant lives in `fast-lane` Step 7 | update links to "Step 1 item N" |
+| `deliver-task` SKILL.md | review round, status block, size table and gate rules in the body | in `references/review-round.md`, `references/status-and-cost.md` (status block; a missing fact says `not yet: <when>`), `references/gate-selection.md` and `references/gate-rules.md` | nothing |
+| `plan-and-execute` parallel agents | taught a named `git stash` | never `git stash` (shared by every worktree of a clone) | keep each front's work in its own worktree |
+| `evals/BEHAVIOR.md` | the judge row always described Jev | the judge row names the judge of each verdict (Jev or `--judge claude`) | run `behavior-eval.py --report-only` |
+
+### Breaking changes (adversarial review, round 3): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `quality-gate` `ratchet.py` | a measurement with a looser limit, or a module without one of its fields, passed; `tighten` dropped `scope` | each limit of the baseline is in the measurement and not looser; every field of a baseline module is measured; `tighten` keeps the scope | measure with the limits of the baseline; run `tighten` again to write the scope |
+| `deliver-task` `check_matrix.py --base` and `new_matrix.py` | `--base` read only `.agent/profile.md`; `new_matrix.py --profile .agent/profile.md` read the branch copy; an approval line indented 4 spaces counted | `--base` reads `.agent/profile.md`, the linked private profile, then `## Profile` of `CLAUDE.md`, then `AGENTS.md`, at the base; `new_matrix.py --base <base>`; `--profile` inside the repository is exit 2; an indented approval is code | replace `--profile .agent/profile.md` by `--base <merge-base>`; write the approval at the start of its line |
+| `deliver-task` close | one close command with `--spec` | two commands: `--spec <spec>` when G2 is in the plan, `--g2-skipped` when it is not | use the one of the approved plan of gates |
+| `release-install` `install_receipt.py check` | a build id anywhere in the output identified the build; the hash was compared only with the package | the build id counts only in its own field (`build:` line, `build_id` of JSON, one-line output); a field that contradicts the receipt fails; `build --payload <file>` records the files a package installs | make the product print `build: <id>`; for a package, write a new receipt with `--payload` |
+| `client-sim` `check_packet.py` and `run_journey.py` | `check_packet.py <packet>`; the version alone identified the build | `check_packet.py <packet> --receipt <receipt.json>` (build id and version of the receipt, folder target that exists); the probe states the build id, or `build.txt` gives `artifact` and `sha256` | pass the receipt; make the probe print the build id or add `artifact` and `sha256` |
+| `ship` `pr_watch.py` | a commit status matched a bare required name | a check with no workflow proves MERGE only pinned as `name@host` of its URL | pin each commit status as `name@<host>` |
+| `spec-bdd` `check_spec.py --finish-line` | the FLn heading was enough | each FL section has `- Steps: n`; a cited step is within 1 to n | add `- Steps: n` to every FL of the finish line file |
+| `test-strategy` `test_plan.py` | `--base-rules` only with `--rules` | `--base-rules <target rules>` or `none`, always | add `--base-rules` to every call |
+| `test-strategy` `flaky_report.py check --previous` | a test twice or a bad date in the target file was read | exit 2 | fix the target quarantine file first |
+| `study` `check_claims.py` | a fragment of a sentence covered it | a row quotes one whole sentence | quote the whole sentence in each row |
+| `work-communication` `shot.mjs` and `check_shots.py` | `--build` was typed; identical pixels always failed | `--build-url` reads the build the running app reports (`buildObserved`); `--same before:after` for a screen that must not change | expose the build in a page of the app and pass `--build-url`; mark control pairs with `--same` |
+| `work-communication` `time_log.py` | a commit was checked without `--day` | a commit or file time needs `--day`; the report says a row proves an event, not its start | pass `--day` |
+| `design-first` `panel.py` and `fidelity.mjs` | `<a href>` was read as a file; data a script names was outside the digest; HTTP mode served the default page for `?state=` and passed unknown requests to the server | navigation links are not loads; local files named in scripts are in the digest; the HTTP page is fetched with its query; a request outside the checked bytes is aborted and fails | recompute the digest (`panel.py --digest`) and run the panel again when the prototype names data files |
+| `infrastructure-as-code` `plan_summary.py` | a skeleton with empty `configuration` passed; a change without `before`/`after` passed | `configuration.root_module` required; each change carries `before` and `after`, objects where its actions need them | feed the real `show -json <planfile>` output |
+| `dependency-upgrade` `upgrade_plan.py --pip` | an epoch change was a post-release patch; a local label was dropped | an epoch change is major; a local label goes to `manual` | decide those entries by hand |
+| `install.sh --entry` | an instruction file that is a folder failed after the skills were copied | refused before any write | nothing |
+
+### Breaking changes (adversarial review, round 2): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| Every script of `core/` and `adapters/` | a value option given twice kept the last; `nan` or `inf` passed as a number | exit 2 for both | pass each option once, with a finite number |
+| `deliver-task` `check_matrix.py` | digest of the requirement rows; `--profile .agent/profile.md`; the profile found from the current folder | `--spec <spec>` required by `--digest` and stages code, ship and close (the digest covers the spec); `--base <base>` reads the profile as the base has it (or the private profile linked outside the repository); `--profile` inside the repository is exit 2; one approval line, never in a code block; money rows name their probe and two different tests | recompute the digest with `--spec` and ask the owner for a new OK of that text; replace `--profile .agent/profile.md` by `--base <merge-base>` |
+| `spec-bdd` `check_spec.py` | `Finish line: FL1` passed | `Finish line: FLn step m` (or `steps m and k`); `--finish-line <file>` checks that FLn exists | write the step number; pass the finish line file |
+| `release-install` `install_receipt.py check` | a token equal to the version, commit or build id | the output prints the build id, or its one canonical version equals the receipt AND `--sha256` of the installed artifact equals it | read the hash of the installed artifact on the target and pass `--sha256`, or make the version command print the build id |
+| `client-sim` `build.txt` and `run_journey.py` | any probe output token; probe exit code ignored; any keys | each key once, exactly one probe, `build_id` of the receipt of `version`; the probe exits 0 and prints one canonical version; `probe_cmd` is an installed program or system tool (never a packet file), inside a folder target; `probe_url` on the target origin; the probe runs again after the steps | rewrite `build.txt`; make the probe print `version: X` or one version |
+| `delivery-pipeline` `flags_check.py` | `--envs` optional | `--envs` required | pass the environments of the profile |
+| `quality-gate` | `ratchet.py check` without `--base-baseline`; a lizard report with a broken row skipped it; no way to measure zero functions | `check` needs `--base-baseline` (except `--introducing`); a broken lizard row is exit 2; `metrics.py --no-functions`; the measurement records its scope and the ratchet fails on another scope or a module left out | add `--base-baseline`; re-measure with `metrics.py` (new `scope`) and keep root, ext and exclude of the baseline |
+| `test-strategy` `flaky_report.py` | `analyze run-*.xml`; `check` without the target file | `analyze --runs runs.json` (run id and commit per report); `check` needs `--previous <target file>` or `--first` | write `runs.json` from the executor run ids |
+| `test-strategy` `test_plan.py` | `--rules` alone | `--rules` needs `--base-rules <target rules>` or `none` | `git show origin/<target>:<rules> > base-rules.json` |
+| `infrastructure-as-code` `plan_summary.py` | without `--tf-diff`: exit 0 with `not covered`; a skeleton with `format_version` passed | without `--tf-diff`: exit 1; the plan needs `terraform_version` and `configuration` and only Terraform actions | always pass `--tf-diff`; feed the output of `show -json <planfile>` |
+| `ship` `pr_watch.py` | MERGE without `--head` or `--required` | never MERGE without both; every check of a required name must be green | pass both; pin a homonym check as `workflow/name` |
+| `study` `check_claims.py` | rows checked only against their quotes | every sentence of the text is a row or is listed under `## Not claims` | add the missing rows or the `## Not claims` list |
+| `work-communication` `time_log.py` | a file named as evidence only had to exist | its last change must fall in the row on `--day`; a commit is checked in `--repo` | pass `--day` and `--repo` |
+| `design-first` `panel.py` and `fidelity.mjs` | sha256 of the HTML file | digest of the HTML and the local files it loads (`panel.py --digest`); a self-contained file keeps its sha256 | recompute the digest of a prototype that loads CSS, scripts or images and run the panel again |
+| `dependency-upgrade` `upgrade_plan.py` | a version it could not parse was a major batch | `--pip` reads PEP 440; an unparsed version goes to a `manual` list, never into a batch | decide the `manual` entries by hand |
+| `adapters` | Python helper needed 3.11; C# read every `.sln` and every `Shop.*.dll` in the output; TS took a missing counter as zero | Python 3.11 or the `tomli` package; C# sets `SolutionFile` and loads assemblies from `deps.json`; TS refuses incomplete entries | install `tomli` on older Python; set `SolutionFile` in the copied test |
+| `fast-lane` `risk_scan.py` (T7) and the `agent-defense` recipe | root `AGENTS.md`/`CLAUDE.md`, two `.agent/` files | nested `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`, the whole `.agent/` folder, `.cursor`, `.gemini`, `.vscode`, `.devcontainer`, `.mcp.json` | a change to those is slow lane now; nothing to edit |
+| `decision-record` `new_record.sh --accept` | a second successor of a retired record was accepted | exit 1 unless the superseded record is still accepted | rewrite the late proposal to supersede the record in force |
+| `install.sh` | a project path of the wrong type failed mid-way; `--prefix` crashed on a linked folder | refused before any write; a linked folder is copied, a loop is refused | nothing |
+| `review` and `fast-lane` text | a second worktree of a branch in use | a detached worktree at the commit | `git worktree add --detach <path> <sha>` |
+
+### Breaking changes (adversarial review A, B and C): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| Owner approval line (`task-intake` brief, `spec-bdd` and `deliver-task` matrix) | `... approved by owner at: dd/mm hh:mm` | the same line, on its own, ending in `sha256:<digest>` | append the digest only when the approved revision is known: the commit of the OK date whose brief, matrix and spec are byte equal to today's (`git log -p`); then take it from `check_brief.py <brief> --digest` or `check_matrix.py <matrix> --digest --spec <spec>`. Revision unknown or text changed since: ask the owner for a new OK; never write today's digest next to an old date |
+| `study` `check_claims.py` | `check_claims.py <claims.md>` | `--text <file>` is required and the claims file opens with `Text sha256:<12 hex>` | add the header from `check_claims.py --digest <file>` only for the exact text the table checked (unchanged since); otherwise run the cold check again on the current text; pass `--text`; any later edit makes the table stale |
+| `client-sim` `packet/build.txt` | free text (URL or path and a build id) | `key: value` lines: `target`, `build_id`, `version`, `probe_cmd` or `probe_url`; `run_journey.py --build packet/build.txt` | rewrite `build.txt` in that form; a `report.json` with `"build": "not identified"` no longer counts for G6 |
+| `release-install` build id | `<version>+<short commit>` | `<version>+<short commit>.<first 12 hex of the artifact sha256>`; `check` matches whole tokens (`11.2.30` never matches `1.2.3`) | regenerate receipts with `install_receipt.py`; old receipts are a new build |
+| Mutation score | `killed / (killed + survived)` | raw `killed / (killed + survived + timeout + no coverage)` | restate a project target written with the old formula before comparing |
+| `design-first` panel | issues without `law` or `state`; `panel.py e1 e2 e3` | each issue has `law` (one of the 20 ids, or `none`) and `state`; `panel.py --prototype <file> ...`; `fidelity.mjs` needs `prototypeSha256` | add both fields to the evaluator JSON and pass the prototype; a verdict of an edited prototype is refused (exit 2) |
+
+### Changed (consolidation of the adversarial fixes)
+
+- Routing: a request to DO a slow-lane change enters `deliver-task` even when a specialist matches its words;
+  specialist descriptions (`data-evolution`, `delivery-pipeline`, `dependency-upgrade`, `task-intake`,
+  `threat-model`) say when the request is theirs and when it is the lane's. A public route stays slow lane
+  also when it copies a public neighbor (`fast-lane` trigger 11, `START.md`, `threat-model`).
+- `test-strategy`: in the authorization matrix only the rows the fix changes must fail without it; a
+  row already true on the base is a `control` (finding B21).
+- Behavior eval scope (finding B16): the score covers the instructions; the cache key stays on the
+  SKILL.md, references, case and models, not on script bytes, because the answering role never runs a
+  script; script behavior is proven by `tools/test-scripts.py` and `core/*/*/tests` (stated in `evals/BEHAVIOR.md`).
+
+### Added (expected values from the source of truth, laws of UX)
+
+- `tdd`: expected values from the source of truth in step 1 (`references/expected-values.md`): each assertion cites its
+  source, never the implementation; characterization tests marked and listed; the test that protects
+  the bug as an anti-pattern; a red generated test triaged as a possible bug; agent prompt for test
+  generation; definition of done check 10. Mutation score raw (normalized only with its formula).
+  Mutation from the bug history (`references/historical-mutation.md`) with `scripts/fix_history.py`.
+- `test-strategy`: branch coverage over line, MC/DC on compound conditions, test count is not a metric,
+  with the published study and its limits (`references/coverage.md`).
+- `quality-gate`: `branch_coverage_pct` from lcov `BRF`/`BRH` or Cobertura `branch-rate`; `tighten` adds
+  a metric that starts being measured.
+- `design-first`: the 20 laws of UX with symptom and test (`references/ux-laws.md`); `panel.py`
+  accepts the 10 new ids and requires `law` (or `none`) on every issue. `frontend-craft`: audit fixes
+  name the law or the WCAG criterion.
+- `docs/adoption/2026-12-expected-values-and-ux-laws.md` (and `.pt-BR.md`): task auditor prompt with
+  self-audit and external auditor variants. The lint pairs every `docs/adoption/*.md` with its translation.
+
+### Changed (read before upgrading)
+
+- Mutation score: the report line is now the raw score `killed / (killed + survived + timeout + no
+  coverage)`, no longer `killed / (killed + survived)`; a project target written against the old
+  formula is restated before it is compared.
+- `design-first` `panel.py`: every issue needs `law` (one of the 20 ids, or `none` only for a WCAG or
+  platform issue); groups use the law, so the same law under two heuristics counts as agreement.
+
 ### Fixed (evals: consent, honest results)
 
 - Outside judge is an explicit opt-in: `TYPESAFE_API_KEY` alone no longer makes `auto` call the TypeSafe service.

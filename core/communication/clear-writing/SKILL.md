@@ -1,6 +1,13 @@
 ---
 name: clear-writing
-description: Makes technical text clear and short with house rules adapted from ASD-STE100 and Smart Brevity. Result first, one idea per sentence, short active sentences, one term per concept, measured numbers instead of adjectives, no em dash, no marks of machine text; Vale with the house style measures it. Shortens, edits or checks text already written (e-mail, PR, doc) and writes docs (README, how-to, runbook). Gatilhos "deixa mais claro", "simplifica esse texto", "enxuga", "revisa a escrita", "tira a cara de IA", "ASD-STE100", "make this clearer", "tighten this text", "sounds like AI".
+description: >-
+  Makes technical text clear and short with house rules adapted from ASD-STE100 and Smart Brevity:
+  result first, one idea per sentence, short active sentences, one term per concept, measured
+  numbers, no em dash, no marks of machine text; Vale measures it. Shortens, edits or checks text
+  already written and writes docs (README, how-to, runbook). The tone of a message toward a person
+  (dry, rude) is work-communication. Gatilhos "deixa mais claro", "simplifica esse texto", "enxuga",
+  "revisa a escrita", "tira a cara de IA", "ASD-STE100", "make this clearer", "tighten this text",
+  "sounds like AI".
 ---
 
 # clear-writing
@@ -82,8 +89,8 @@ that say the content in a document (`references/rules.md`).
 
 One document type per page (tutorial, how-to, reference, explanation); the first screen says what it
 is and gives the first command; every command ready to copy with its expected output; what ages
-carries a date or version. How-to and runbook: the title names the task, steps start after the
-prerequisites, one imperative action each, a warning line with the way back before any step that
+carries a date or version. How-to and runbook: the title names the task, steps start right after the
+prerequisites (no overview or context paragraph before them), one imperative action each, a warning line with the way back before any step that
 changes production data, and an end that says how to confirm. Docs are code: lychee and
 markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI as written. Detail:
 `references/docs.md`.

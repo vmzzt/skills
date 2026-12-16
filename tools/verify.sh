@@ -6,23 +6,29 @@
 #   behavior       evals/<skill>/behavior.md format (no model call) and the rejudge logic (fake judge)
 #   catalog        every SKILL.md has name and description, no duplicate names
 #   harness        harness/tests/test_guard.py (the optional Claude Code hook)
+#   adapters       adapters/tests/test_adapters.py (module rule helpers of the language adapters)
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
 #   install        tools/test-install.sh (throwaway folders, never the real HOME)
 #   gitleaks       secrets in the working tree, when gitleaks is installed (not installed = said so)
+# Every check runs with no git identity and no global git config, as in CI.
 #
 # Usage: tools/verify.sh              every check
 #        tools/verify.sh --changed [BASE]
 #                                     only the checks the change touches: files changed against BASE
 #                                     (default: merge base with origin/main, else HEAD) plus untracked
 #                                     files. Lint, twins and gitleaks always run (seconds). With no
-#                                     commit to compare (new repository), every check runs.
+#                                     commit to compare (new repository), every check runs. A git
+#                                     command that fails stops with exit 2, never a smaller set.
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 changed=0; base=""
 if [ "${1:-}" = "--changed" ]; then changed=1; base="${2:-}"; [ "$#" -le 2 ] || set -- bad
 elif [ "$#" -gt 0 ]; then set -- bad; fi
 [ "${1:-}" != bad ] || { echo "usage: $(basename "$0") [--changed [BASE]]   (see --help)" >&2; exit 2; }
 set -uo pipefail
+# a check that calls verify.sh again (a tree with no git metadata runs every check) never loops
+[ -z "${SKILLS_VERIFY_ACTIVE:-}" ] || { echo "verify.sh is already running in this process tree; a check called it again" >&2; exit 2; }
+export SKILLS_VERIFY_ACTIVE=1
 cd "$(dirname "$0")/.."
 start=$(date +%s)
 failed=0
@@ -35,7 +41,12 @@ want() { return 0; }
 if [ $changed = 1 ]; then
   [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse -q --verify HEAD 2>/dev/null || true)"
   if [ -n "$base" ] && git rev-parse -q --verify "$base^{commit}" >/dev/null; then
-    files="$( (git diff --name-only "$base"; git ls-files --others --exclude-standard) | sort -u)"
+    # each git command is checked on its own: a failed read never shrinks the set of checks
+    changed_files="$(git diff --name-only "$base")" ||
+      { echo "verify --changed: git diff against ${base:0:12} failed; fix it or run verify.sh with no argument" >&2; exit 2; }
+    new_files="$(git ls-files --others --exclude-standard)" ||
+      { echo "verify --changed: git ls-files failed; fix it or run verify.sh with no argument" >&2; exit 2; }
+    files="$(printf '%s\n%s\n' "$changed_files" "$new_files" | grep . | sort -u)"
     echo "verify --changed: $(grep -c . <<<"$files") file(s) against ${base:0:12}"
     want() { grep -Eq "$1" <<<"$files"; }
   else
@@ -43,22 +54,30 @@ if [ $changed = 1 ]; then
   fi
 fi
 
+# the checks run with no git identity and no global or system git config, like a CI runner: a test that
+# commits in a throwaway repo must set its own identity (CONTRIBUTING). useConfigOnly stops git from
+# guessing a name from the host, so a missing identity fails here and not only in CI.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true
+
 step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
 step "twins" python3 -I tools/check-twins.py
-if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/jev|core/.*/SKILL\.md)'; then
+if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
   step "behavior judge rejudge (fake judge)" python3 -I tools/test-behavior-eval.py
 fi
-if want '^(evals/|tools/trigger-eval|tools/test-trigger-eval|tools/jev|core/.*/SKILL\.md)'; then
+if want '^(evals/|tools/trigger-eval|tools/test-trigger-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "trigger eval (fake judge, no model call)" python3 -I tools/test-trigger-eval.py
 fi
 if want '(SKILL\.md$|^tools/generate-catalog)'; then
   step "catalog" python3 -I tools/generate-catalog.py; rm -f CATALOG.md
 fi
 want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
+want '^adapters/' && step "adapters: module rule helpers (Python, TypeScript)" python3 -I adapters/tests/test_adapters.py
 want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
-if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/lint-skills|install/roles)'; then
+if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/(lint-skills|markdown_fences)|install/roles)'; then
   step "core scripts and walkthrough" python3 -I tools/test-scripts.py
 fi
 skill_tests() {  # core/*/*/tests/test_*.py of the skills the change touches, each run alone

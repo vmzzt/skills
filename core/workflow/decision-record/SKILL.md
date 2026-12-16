@@ -54,14 +54,21 @@ reopen).
 
 1. `INDEX.md` line created by the script; check it reads: number, title, status, date, repos.
 2. One line in `records.rules_index` under the right theme, pointing to the record.
-3. With `--supersedes NNN`: the old record's status becomes `superseded by ADR-<new>` and both link
-   to each other (the script edits the old status line; read the result).
+3. With `--supersedes NNN`: the new record links the old one (`origin: supersedes ADR-NNN`); the old
+   record stays in force. Only when the new record is accepted, run
+   `"$SKILLS_DIR/decision-record/scripts/new_record.sh" <records.decisions> --accept <new>`: the new
+   status becomes `accepted` and the old one `superseded by ADR-<new>`, in the files and `INDEX.md`; read the result.
+   Exit 1 when the old record is no longer in force (another successor was accepted first): write a
+   new proposal that supersedes the record in force, or reject this one.
 4. A decision listed inside a contract table: add "see ADR-NNN" next to it.
 
 ## Rules
 
-- Status stays `proposed` until the owner or the team closes it; only then `accepted`, with who and
-  when in `decided_by` and `date`.
+- Status stays `proposed` until the owner or the team closes it; only then `accepted` (`--accept`), with
+  who and when in `decided_by` and `date`. Meeting notes that record the agreement (file:line) close it:
+  accept with the people and the date of those notes. A proposal never retires the record in force.
+- After `--accept`, the new record says `supersedes ADR-NNN` and the old one `superseded by ADR-<new>`;
+  read both files and `INDEX.md` to check the two links.
 - No secret, token, real customer data or personal data in the record; examples are synthetic.
 - No em dash. Code vocabulary, not invented synonyms.
 - Accepted records are not edited to change the decision; a new record supersedes them.

@@ -26,8 +26,8 @@ measure both sides:
 ```json
 {
   "url": "http://localhost:3000/settings",
-  "prototype": "design/settings/approved/settings-v2.html",
-  "prototypeSha256": "<sha256 from the approval record>",
+  "prototype": "design/settings/approved/v2/index.html",
+  "prototypeSha256": "<digest from the approval record (panel.py --digest)>",
   "viewport": { "width": 390, "height": 844 },
   "elements": [
     { "name": "page title", "selector": "[data-testid=settings-title]",
@@ -38,7 +38,11 @@ measure both sides:
 }
 ```
 
-- `prototypeSha256` makes the script refuse any file that is not the approved version (exit 2).
+- `prototypeSha256` is required with a prototype. The script hashes the bytes it will open (a path,
+  a path with `?state=`, a `file:` URL or an `http` URL) and refuses any other version (exit 2). A file
+  prototype is served to the browser from those bytes on a private origin (`http://prototype.invalid/`),
+  so the data a script loads is in the render; any other request is aborted and fails. Over `http` only
+  the files the page names are read: a page that loads data by a built name passes only as a file.
 - `before` steps run on both pages; the prototype must reach the state with the same clicks, or by
   its own URL (`prototype` may carry `?state=empty`).
 - An element the prototype lacks is `MISSING IN PROTOTYPE`: either the selector is wrong or the code

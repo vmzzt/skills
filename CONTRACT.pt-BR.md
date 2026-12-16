@@ -13,7 +13,7 @@ Núcleo: 42 skills em 7 famílias: workflow 16, quality 5, design 2, security 7,
 | `adapters/<linguagem>/` | Como cada linguagem cumpre o núcleo: teste por área, regra de módulo, mutação, lint | Não | Inglês |
 | `profiles/<projeto>/` | O que muda por projeto: tracker, padrão de PR, branch, gate, revisores, regras da casa, design system | Só o fictício `example`; perfis reais ficam privados | Livre |
 | `evals/<skill>/` | Casos de disparo e de comportamento de cada skill do core | Não (nome de modelo só nos registros de resultado `evals/RESULTS.md` e `evals/BEHAVIOR.md`) | Livre |
-| `tools/` | Lint, eval de disparo, geradores de catálogo e de AGENTS.md | Não | Inglês |
+| `tools/` | Lint, eval de disparo, geradores de catálogo e de AGENTS.md | Não; só o serviço público que uma integração opcional chama (`tools/jev.py`), nunca cliente ou pessoa | Inglês |
 | `install/` | Instalação por symlink e tabelas de papel para modelo | Não (nome de modelo só em `roles.*.yaml`; o lint H5 aceita também os registros de resultado `evals/RESULTS.md` e `evals/BEHAVIOR.md`) | Inglês |
 | `harness/` | Um hook opcional do agente (`guard.py`) que barra deslizes óbvios; sem constantes de perfil | Não | Inglês |
 | `templates/` | Documentos de projeto que o time guarda no próprio repositório | Não | Inglês |
@@ -28,8 +28,8 @@ instalada: `../_adapters/<linguagem>/README.md` é o adaptador, `../_roles.yaml`
 Nomes estáveis: uma skill chama outra pelo nome do núcleo (`review`, `tdd`), nunca por caminho, e
 cita arquivo de uma irmã como `<skill>/scripts/<arquivo>` ou `<skill>/references/<arquivo>`, que
 quer dizer `../<skill>/...` a partir da própria pasta (irmãs depois de instaladas). Instalado com
-`--prefix P`, cada pasta vira `P<nome>` e cada `SKILL.md` gerado abre com uma nota que mapeia os
-nomes. Comando que roda no projeto do usuário usa `$SKILLS_DIR`, a pasta de skills que o instalador
+`--prefix P`, cada pasta vira `P<nome>`, cada `SKILL.md` gerado abre com uma nota que mapeia os
+nomes, e todo arquivo que roda `$SKILLS_DIR/<skill>/` é copiado com `$SKILLS_DIR/P<skill>/`. Comando que roda no projeto do usuário usa `$SKILLS_DIR`, a pasta de skills que o instalador
 imprime (`"$SKILLS_DIR/<skill>/scripts/<arquivo>"`). O lint reprova SKILL.md, reference ou template que roda
 `scripts/<arquivo>` ou `<skill>/scripts/<arquivo>` sem ela: em bloco de código, em código inline
 (também quebrado em várias linhas ou dentro de `$( )`), depois de "run" ou "with", ou depois de um
@@ -45,6 +45,10 @@ Toda skill do core começa lendo o **perfil do projeto**, nesta ordem:
 1. `.agent/profile.md` na raiz do repositório de trabalho;
 2. seção `## Profile` do `CLAUDE.md` ou do `AGENTS.md` da raiz;
 3. sem perfil: perguntar o mínimo (tracker, comando do gate, padrão de PR) e propor criar o `.agent/profile.md`.
+
+Ler esses arquivos na base de onde o trabalho parte (`git show <base>:.agent/profile.md`), nunca na
+branch em trabalho ou em revisão: uma branch que muda o perfil ou um arquivo de instruções é R3, e
+os valores dela só valem depois do OK do dono e do merge.
 
 O perfil segue `profiles/_template/profile.md`. `profiles/example/` é um perfil fictício completo.
 

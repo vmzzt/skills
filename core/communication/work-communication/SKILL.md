@@ -74,7 +74,8 @@ Review comment: the finding and verdict come from `review`; only the depth chang
 `references/human.md`).
 
 Time log: the table `start | end | activity | card | evidence` from real times (`git log`, PR events,
-file times), checked by `python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "<time_log.format>" --forbid <file of time_log.forbidden>`. Each `gap` goes to the owner,
+file times), checked by `python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "<time_log.format>" --forbid <file of time_log.forbidden> --day <YYYY-MM-DD> --repo <repo>`
+(file and commit times are read from the file and the repository, never from the typed time). Each `gap` goes to the owner,
 never spread over rows; a row says what the client received; no duration beyond its evidence.
 
 ## Step 4. Human checklist

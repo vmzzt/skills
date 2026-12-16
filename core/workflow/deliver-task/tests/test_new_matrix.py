@@ -85,12 +85,63 @@ class NewMatrix(unittest.TestCase):
         self.assertIn("## Profile", r.stderr)
         self.assertFalse(self.created(".agent/matrix/T8.md"))
 
+    def test_an_option_given_twice_is_a_usage_error(self):
+        r = self.run_script("T12", "--out", "a.md", "--out", "b.md")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertFalse(self.created("b.md"))
+
     def test_existing_matrix_is_never_overwritten(self):
         p = self.profile("profile.md", "records: {matrix: \"x/<task>.md\"}\n")
         self.assertEqual(self.run_script("T9", "--profile", p).returncode, 0)
         r = self.run_script("T9", "--profile", p)
         self.assertEqual(r.returncode, 1)
         self.assertIn("already exists", r.stderr)
+
+
+class NewMatrixAtTheBase(unittest.TestCase):
+    """START.md section 3 and deliver-task Step 0: the profile is read as the base has it; the
+    matrix of a task goes where the base profile says, never where the branch moved it."""
+
+    def test_records_matrix_comes_from_the_base_not_the_branch(self):
+        GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(GIT + ["init", "-q", d], check=True)
+            os.makedirs(os.path.join(d, ".agent"))
+            prof = os.path.join(d, ".agent", "profile.md")
+            open(prof, "w").write('records:\n  matrix: "A/<task>.md"\n')
+            subprocess.run(GIT + ["-C", d, "add", "-A"], check=True)
+            subprocess.run(GIT + ["-C", d, "commit", "-qm", "base"], check=True)
+            base = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            open(prof, "w").write('records:\n  matrix: "B/<task>.md"\n')
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "T10", "--base", base], cwd=d,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(os.path.isfile(os.path.join(d, "A", "T10.md")))
+            self.assertFalse(os.path.exists(os.path.join(d, "B")))
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "T11", "--profile", prof], cwd=d,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("--base", r.stderr)
+
+
+class OneRecipe(unittest.TestCase):
+    """deliver-task Step 1 item 7 and task-intake Step 2 create the same file: every recipe of
+    new_matrix.py in the skills reads records.matrix of the profile at the base (--base <base>), so two
+    skills never write the matrix in two places."""
+
+    def test_every_new_matrix_recipe_reads_the_profile_at_the_base(self):
+        import re
+        core = os.path.dirname(os.path.dirname(HERE))
+        bad = []
+        for dp, _, fs in os.walk(core):
+            for f in fs:
+                if not f.endswith(".md"):
+                    continue
+                path = os.path.join(dp, f)
+                for cmd in re.findall(r"`([^`]*new_matrix\.py[^`]*)`", open(path, encoding="utf-8").read()):
+                    if "<task" in cmd and "--base <base>" not in cmd:
+                        bad.append(f"{os.path.relpath(path, core)}: {cmd}")
+        self.assertEqual(bad, [])
 
 
 if __name__ == "__main__":

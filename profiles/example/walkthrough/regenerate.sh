@@ -22,9 +22,9 @@ run() {  # run FILE COMMAND...: write "$ COMMAND" (repo-relative), the output an
   { printf '$ %s\n' "$*" | sed "s#$repo/##g; s#$tmp/##g"; "$@" 2>&1 | sed "s#$repo/##g; s#$tmp/##g"; printf 'exit %s\n' "${PIPESTATUS[0]}"; } >> "$out/$file"
 }
 
-run check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage code
-run check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage ship
-run check_spec.txt python3 "$core/workflow/spec-bdd/scripts/check_spec.py" spec.md --matrix requirements.md
+run check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage code --spec spec.md
+run check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage ship --spec spec.md
+run check_spec.txt python3 "$core/workflow/spec-bdd/scripts/check_spec.py" spec.md --matrix requirements.md --finish-line finish-line.md
 run check_plan.txt python3 "$core/workflow/plan-and-execute/scripts/check_plan.py" plan.md --spec spec.md
 
 port="$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
@@ -52,8 +52,8 @@ round 2 b2 9
 # ---- case 2: invoice rounding bug (R3, pure logic), outputs in invoice-rounding/outputs ----
 inv="$here/invoice-rounding"; out2="$tmp/outputs-invoice"; mkdir -p "$out2"
 sub() { ( out="$out2"; cd "$1" && shift && run "$@" ); }   # sub DIR FILE COMMAND...: run in DIR, write to out2
-sub "$inv" check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage code
-sub "$inv" check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage ship
+sub "$inv" check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage code --spec spec.md
+sub "$inv" check_matrix.txt python3 "$core/workflow/deliver-task/scripts/check_matrix.py" requirements.md --stage ship --spec spec.md
 sub "$inv" check_spec.txt python3 "$core/workflow/spec-bdd/scripts/check_spec.py" spec.md --matrix requirements.md
 
 # a throwaway repository: the buggy file is the base commit, the fix and the tests are uncommitted

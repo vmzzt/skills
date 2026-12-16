@@ -58,6 +58,27 @@ import sys
 import urllib.error
 import urllib.request
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 CLASSES = {
     "ui-tweak": "visual, text or layout change on existing screens; no new flow, no new data",
     "ui-flow": "new screen, dialog or user flow in the front end, wired to data that already exists",
@@ -734,7 +755,7 @@ def run_classify(a):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p = OnceParser(description=__doc__.split("\n")[0])
     p.add_argument("items", nargs="?")
     p.add_argument("--history")
     p.add_argument("--wave-history", dest="wave_history")

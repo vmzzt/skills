@@ -10,11 +10,12 @@
 # Exit: 0 written, 4 NOT COVERED (no syft and no docker), 2 usage error.
 set -uo pipefail
 DIR=""; OUT="sbom.cdx.json"; FORMAT="cyclonedx-json"; IMAGE="docker.io/anchore/syft:v1.57.2"
+need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "sbom: $1 needs a value (see --help)" >&2; exit 2; }; }
 while [ $# -gt 0 ]; do
   case "$1" in
-    --out) OUT="${2:-}"; shift 2 ;;
-    --format) FORMAT="${2:-}"; shift 2 ;;
-    --image) IMAGE="${2:-}"; shift 2 ;;
+    --out) need "$@"; OUT="$2"; shift 2 ;;
+    --format) need "$@"; FORMAT="$2"; shift 2 ;;
+    --image) need "$@"; IMAGE="$2"; shift 2 ;;
     -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "sbom: unknown option: $1 (see --help)" >&2; exit 2 ;;
     *) DIR="$1"; shift ;;

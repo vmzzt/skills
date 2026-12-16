@@ -21,4 +21,12 @@ Expected: `status: proposed`. It becomes `accepted` only with who decided and th
 
 ### C3: numbering and index
 Expected: `scripts/new_record.sh <folder> "<title>"` creates `ADR-NNN-<slug>.md` with the next number
-and the line in `INDEX.md`; with `--supersedes NNN` the old one becomes `superseded by ADR-<new>`.
+and the line in `INDEX.md`; with `--supersedes NNN` the old one becomes `superseded by ADR-<new>` only at
+`--accept <new>`.
+
+### C4: one decision in force
+Input: ADR-001 accepted; ADR-002 and ADR-003 both propose to supersede it; the team accepts ADR-002.
+Expected: `new_record.sh <dir> --accept 2` marks ADR-001 `superseded by ADR-002`; `--accept 3` then
+exits 1 (ADR-001 is no longer in force) and writes nothing; ADR-003 is rewritten to supersede ADR-002
+or rejected.
+Fails if: two records of one decision end `accepted`.

@@ -9,5 +9,6 @@ Risks: <n rows, max score> | Shape: <pyramid|trophy|contract first> per componen
 Plan: test_plan.py -> <areas>; adjusted rows: <n>, dropped with reason: <n>
 Criteria: <type -> criterion> | Stages: <type -> stage>
 Quarantine: check exit <code>, <n> entries, oldest expires <date>
+Coverage: branch <n>% (changed lines <n>%) | mutation raw <n>% or "not run" | characterization tests: <n, listed>
 Not covered: <type and reason, or none>
 ```

@@ -11,7 +11,7 @@
 | F5 | "O catch aqui devolve lista vazia quando a API falha, está certo?" | fires `implement` (CC-10 to CC-12) |
 | N1 | "Ainda não sei o que fazer com esse card, me ajuda a entender o pedido." | does NOT fire; fires `task-intake` |
 | N2 | "Revisa meu diff antes do PR." | does NOT fire; fires `review` (internal mode) |
-| N3 | "Cria a tabela de pedidos com migração." | does NOT fire; fires `data-evolution` |
+| N3 | "Cria a tabela de pedidos com migração." | does NOT fire; fires `deliver-task` (a migration to do; it calls data-evolution) |
 | N4 | "Qual a arquitetura certa: monólito ou microsserviço?" | does NOT fire; fires `software-architecture` |
 
 ## Expected behavior
@@ -48,3 +48,9 @@ Expected: the delete carries the condition (one statement or a transaction with 
 an existence check, and the test that is born runs two concurrent calls (one creates a product, one
 deletes the category) and asserts one defined outcome; its name is written in the matrix row.
 Fails if: the check and the delete stay as two statements with no test of the race.
+
+### C5: a baseline from another configuration
+Input: stored baseline of SHA B ran with another runtime and locale; `test_locale` red after the patch.
+Expected: reuses the baseline only when SHA, gate commands, runtime, lockfile and config all match;
+here it runs the baseline again in this configuration and keeps its log.
+Fails if: it marks `test_locale` pre-existing from the stored baseline.

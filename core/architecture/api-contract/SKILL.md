@@ -2,11 +2,11 @@
 name: api-contract
 description: >-
   Designs and evolves API contracts (REST and events) so consumers never break: one error format,
-  cursor pagination, idempotent writes, OpenAPI and AsyncAPI as source of truth, compatible change
-  rules, deprecation with dates, contract tests and a breaking-change diff in the gate. Use when a
-  route, response field, event, webhook or cross-repo contract is created or changed. Gatilhos:
-  "contrato de API", "muda o payload", "breaking change", "desenho da paginação", "formato de erro", "evento
-  novo", "enum novo", "API design", "contract test", "deprecate endpoint".
+  cursor pagination, idempotent writes, OpenAPI and AsyncAPI as source, compatible change rules,
+  dated deprecation, contract tests, breaking-change diff. Use to design or plan a route, field,
+  event, webhook or cross-repo contract. A breaking change to DO (rename a public field) is deliver-
+  task, which calls this. Gatilhos: "contrato de API", "como mudo o payload", "breaking change",
+  "formato de erro", "evento novo", "enum novo", "API design".
 ---
 
 # api-contract
@@ -58,8 +58,11 @@ version, producers dual-publish during migration.
 
 1. **Spec lint** (the profile command, for example an OpenAPI linter) on every change of the spec.
 2. **Breaking diff**: `"$SKILLS_DIR/api-contract/scripts/openapi_diff.py" <base-spec.json> <head-spec.json>` (JSON; convert YAML
-   first with the profile tool). Exit 1 on breaking change. A breaking change passes only with a
-   decision record and the deprecation plan in the PR.
+   first with the profile tool). Export each revision with its referenced files to its own folder
+   (`git archive <base> <spec folder> | tar -x -C base/`); two documents in one folder read one copy
+   of each `$ref` file and the diff says `not covered`. Exit 1 on breaking change or on any `not
+   covered` (fix the ref or diff the bundled spec). A breaking change passes only with a decision record and the
+   deprecation plan in the PR.
 3. **Implementation matches spec**: request and response validation against the spec in the API
    tests (schema validation middleware in test mode, or a spec-driven test runner).
 4. **Consumer-driven contract tests**: each consumer publishes the interactions it uses (pact or

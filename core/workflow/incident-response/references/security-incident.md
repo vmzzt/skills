@@ -22,6 +22,8 @@ costs the evidence and part of the clock.
 ## 2. Evidence before rollback
 
 Order: isolate, copy, record, then change. Each copy is its own production action with the lead OK.
+Revoking credentials (section 3) is not a change of that kind: it runs in parallel with the
+copy and never waits for it.
 
 | What | How (adapt to the profile's platform) | Record |
 |---|---|---|

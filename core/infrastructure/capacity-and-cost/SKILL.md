@@ -37,7 +37,9 @@ tag and budget guardrails as policy; `infrastructure-as-code` applies the result
 
 Every input enters the model file with its source: peak rate from the busiest hour of the last 30
 days (never the average), growth from the owner plan, CPU time from profiling at target concurrency,
-p95 latency at target load, memory from a soak test, payload p50 from logs (`references/model-input.md`).
+p95 latency at target load, memory from a soak test, response size as the mean over the traffic
+(bytes sent / requests from logs, never the p50: a few large responses drive egress)
+(`references/model-input.md`).
 Design load = peak x (1 + growth).
 
 ## Step 2. Sizing (formulas written in the model file)

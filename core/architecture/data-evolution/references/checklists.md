@@ -19,7 +19,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - [ ] Every reader and writer from `impact-map` handled (jobs, reports, other repos included).
 - [ ] Destructive statements (drop, delete, truncate, rewrite) have backup confirmation and human OK.
 - [ ] Index creation does not block writes on the production table size.
-- [ ] Backfill rerun twice in the test yields the same state.
+- [ ] Backfill: the first run alone leaves zero pending rows; a second run yields the same state as the first.
 - [ ] No personal data in migration logs, seeds or fixtures.
 - [ ] Another open PR adds migrations to the same app or folder: before the second merges, update it,
       renumber or regenerate its migrations and run the migration graph check (one leaf, no repeated number).

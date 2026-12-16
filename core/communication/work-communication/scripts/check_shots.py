@@ -9,10 +9,18 @@ Reads the manifest that scripts/shot.mjs writes (<dir>/shots.json) and, for each
   viewport    both sides have the same width, height, scale and full-page flag
   state       both sides ran the same steps file (same sha256) on the same path and query
   theme       both sides have every theme of --themes (default light,dark)
+  build       each side names the build it came from (shot.mjs --build), the running app reported
+              that build at capture (buildObserved, from shot.mjs --build-url, read on the origin of the
+              capture: buildUrl), and the two builds
+              differ: the same capture, one file under two entries, identical bytes, or two captures
+              of one build never prove a before and an after
+  control     a --same pair (a screen the change must not alter, two builds): equal pixels pass,
+              changed pixels fail
 Then prints the Markdown table for the PR body: one row per theme, before and after side by side.
 
 Usage:
-  check_shots.py <dir> --pair before:after [--pair ...] [--themes light,dark] [--base-url URL] [--json]
+  check_shots.py <dir> --pair before:after [--pair ...] [--same before:after ...] [--themes light,dark]
+                 [--base-url URL] [--json]
 --base-url turns file names into links (the place where the images are attached).
 Exit: 0 every check passed; 1 a check failed; 2 usage error.
 """
@@ -22,7 +30,29 @@ import json
 import os
 import struct
 import sys
+import urllib.parse
 from urllib.parse import urlsplit
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 
 def fail(msg):
@@ -44,6 +74,12 @@ def sha256(path):
         for chunk in iter(lambda: fh.read(65536), b""):
             h.update(chunk)
     return h.hexdigest()
+
+
+def origin(u):
+    p = urllib.parse.urlsplit(u)
+    port = p.port or {"http": 80, "https": 443}.get(p.scheme)
+    return f"{p.scheme}://{(p.hostname or '').lower()}:{port}"
 
 
 def state_key(e):
@@ -83,7 +119,7 @@ def check(folder, pairs, themes):
             problems.append(("size", f"{m['file']} is {size[0]}x{size[1]}, viewport says {want_w}x{want_h}: "
                                      "a crop or a resized image"))
     rows = []
-    for before, after in pairs:
+    for before, after, same in pairs:
         for theme in themes:
             a, b = by.get((before, theme)), by.get((after, theme))
             if not a or not b:
@@ -93,6 +129,36 @@ def check(folder, pairs, themes):
             for k in ("width", "height", "scale", "fullPage"):
                 if a.get(k) != b.get(k):
                     problems.append(("viewport", f"{before}/{after} {theme}: {k} {a.get(k)} vs {b.get(k)}"))
+            ba, bb = (str(e.get("build") or "").strip() for e in (a, b))
+            if before == after or a is b:
+                problems.append(("build", f"{before}/{after} {theme}: the same capture on both sides"))
+            elif a.get("file") == b.get("file"):
+                problems.append(("build", f"{before}/{after} {theme}: the same image on both sides "
+                                          "(one file under two entries); capture each build"))
+            elif same and a.get("sha256") != b.get("sha256"):
+                problems.append(("control", f"{before}/{after} {theme}: the screen must stay the same "
+                                            "(--same) and its pixels changed"))
+            elif not same and a.get("sha256") == b.get("sha256"):
+                problems.append(("build", f"{before}/{after} {theme}: the same image on both sides "
+                                          "(identical bytes); capture each build, or --same for a screen "
+                                          "that must not change"))
+            elif not ba or not bb:
+                problems.append(("build", f"{before}/{after} {theme}: a capture without build; "
+                                          "capture again with shot.mjs --build <commit>"))
+            elif ba == bb:
+                problems.append(("build", f"{before}/{after} {theme}: both sides come from build {ba}"))
+            for n, e, declared in ((before, a, ba), (after, b, bb)):
+                bu, cu = str(e.get("buildUrl") or ""), str(e.get("url") or "")
+                if not bu:
+                    problems.append(("build", f"{n} {theme}: no buildUrl (the page the build was read from); "
+                                              "capture again with shot.mjs"))
+                elif origin(bu) != origin(cu):
+                    problems.append(("build", f"{n} {theme}: build read on another origin ({origin(bu)}) than "
+                                              f"the capture ({origin(cu)})"))
+                seen = str(e.get("buildObserved") or "").strip()
+                if declared and seen != declared:
+                    problems.append(("build", f"{n} {theme}: build {declared} not observed on the running app "
+                                              f"(it reported {seen or 'nothing'}); capture with shot.mjs --build-url"))
             if state_key(a) != state_key(b):
                 problems.append(("state", f"{before}/{after} {theme}: different path, query or steps file"))
             rows.append((f"{before} / {after}", theme, a["file"], b["file"]))
@@ -100,9 +166,11 @@ def check(folder, pairs, themes):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("folder", help="folder with shots.json and the PNG files")
-    ap.add_argument("--pair", action="append", required=True, help="BEFORE:AFTER capture names")
+    ap.add_argument("--pair", action="append", default=[], help="BEFORE:AFTER capture names")
+    ap.add_argument("--same", action="append", default=[],
+                    help="BEFORE:AFTER of a screen the change must NOT alter: equal pixels are the proof")
     ap.add_argument("--themes", default="light,dark")
     ap.add_argument("--base-url", default="", help="prefix that turns a file name into a link")
     ap.add_argument("--json", action="store_true")
@@ -110,10 +178,12 @@ def main(argv=None):
     if not os.path.isdir(a.folder):
         fail(f"{a.folder} is not a folder")
     pairs = []
-    for p in a.pair:
+    for p, same in [(x, False) for x in a.pair] + [(x, True) for x in a.same]:
         if p.count(":") != 1 or not all(p.split(":")):
-            fail(f"--pair takes BEFORE:AFTER (got {p})")
-        pairs.append(tuple(p.split(":")))
+            fail(f"--pair and --same take BEFORE:AFTER (got {p})")
+        pairs.append(tuple(p.split(":")) + (same,))
+    if not pairs:
+        fail("give at least one --pair or --same")
     themes = [t.strip() for t in a.themes.split(",") if t.strip()]
     if not themes or any(t not in ("light", "dark") for t in themes):
         fail("--themes takes light, dark or light,dark")

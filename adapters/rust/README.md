@@ -69,7 +69,7 @@ in the project: open a follow-up task; the manual regression proof (`tdd` step 5
 ## Coverage
 
 ```bash
-cargo llvm-cov --workspace --lcov --output-path target/lcov.info
+cargo llvm-cov --workspace --lcov --output-path target/lcov.info   # add --branch on a nightly toolchain for branch coverage
 cargo llvm-cov report --summary-only
 ```
 
@@ -82,15 +82,14 @@ module size by the core script:
 
 ```bash
 mkdir -p .quality
-lizard src -l rust --csv > .quality/lizard.csv
-python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .rs --lizard .quality/lizard.csv --out .quality/current.json
+python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .rs --run-lizard --out .quality/current.json
 ```
 
 Add to the same `metrics.py` call when the project has them:
 
 | Metric | Report | Flag |
 |---|---|---|
-| Coverage | `cargo llvm-cov --workspace --lcov --output-path target/lcov.info` writes lcov | `--coverage <report>` |
+| Coverage | `cargo llvm-cov --workspace --lcov --output-path target/lcov.info` (with `--branch` on a nightly toolchain for `branch_coverage_pct`) writes lcov | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
 | Warnings | `cargo clippy --message-format short 2>&1 | grep -cE ':[0-9]+:[0-9]+: warning'` | `--warnings <n>` |
 

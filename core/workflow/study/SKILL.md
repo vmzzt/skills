@@ -65,7 +65,7 @@ that support it, and a confidence (high, medium, low) with the reason. Add when 
 
 A different agent (role `standard`) receives only the report and the evidence, never your reasoning,
 and fills the claim table of `references/verify-text.md` for every sentence of the answers. Then
-`"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md>` must exit 0: a claim not supported is proven or removed.
+`"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md> --text <report>` must exit 0: a claim not supported is proven or removed.
 
 ### Step 5. Deliver
 
@@ -94,9 +94,12 @@ a number needs the command that produced it in this code state.
 
 ### Step 3. Check and return
 
-Each row carries exactly one verdict. Run `"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md> --text <text-file>
+Each row carries exactly one verdict. The claims file opens with `Text sha256:<12 hex>` from
+`"$SKILLS_DIR/study/scripts/check_claims.py" --digest <text-file>`: the table verifies that exact text,
+and any later edit makes it stale. Run `"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md> --text <text-file>
 [--forbid <word> ...]` and state its pass rule with it: exit 0 only when
-every row is `SUPPORTED` and the text has no em dash and no forbidden word. Otherwise return the table
+every row is `SUPPORTED`, every sentence of the text is a row or is listed under `## Not claims`, and
+the text has no em dash and no forbidden word. Otherwise return the table
 and a corrected text where each failing sentence is rewritten with the true value or removed. A
 forbidden status word becomes a status the profile allows; a person named becomes the role. The
 author publishes; this mode never posts.

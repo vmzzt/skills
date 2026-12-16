@@ -30,7 +30,7 @@ flowchart TD
     F --> G
 ```
 
-**Pista rápida** (`fast-lane`): um modal, um formulário, um texto, um endpoint simples que copia o
+**Pista rápida** (`fast-lane`): um modal, um formulário, um texto, um endpoint logado que copia o
 vizinho, um ajuste de front ou back de até um dia. Checa o essencial: segurança, regra de negócio, CI
 verde.
 

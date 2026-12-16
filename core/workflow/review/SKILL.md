@@ -1,6 +1,13 @@
 ---
 name: review
-description: Independent review of a diff, branch, PR or spec document sized by risk R0 to R3. Reviewers get the code, the merge-base and what should change, never the author's conclusion; findings need file:line and a scenario; the conductor triages with evidence, gives a verdict, round 2 only on the delta. Also third-party PRs (verdict, didactic feedback, never posting) and the round that fixes findings. Gate G7. Gatilhos "revisa o PR", "revisa o PR do júnior", "pode aprovar?", "revisão a frio", "responde o review", "corrige os achados", "review this PR", "fix the review comments".
+description: >-
+  Independent review of a diff, branch, PR or spec document sized by risk R0 to R3. Reviewers get
+  the code, the merge-base and what should change, never the author's conclusion; findings need
+  file:line and a scenario; triage with evidence, a verdict, round 2 only on the delta. Also
+  third-party PRs (verdict, didactic feedback, never posting) and replies to review comments without
+  code; fixing them in code is deliver-task. Gate G7. Gatilhos "revisa o PR", "revisa o PR do
+  júnior", "pode aprovar?", "revisão a frio", "responde os comentários do revisor sem mexer no
+  código", "review this PR".
 ---
 
 # review
@@ -11,9 +18,12 @@ author's story about the code. The conductor keeps only findings it can reproduc
 ## Step 0. Prepare (conductor, no subagent)
 
 1. Load the profile: `review.team_rubric`, `pr`, `limits.local_subagents`, `records.reviews`,
-   `knowledge.root` and `knowledge.layout`. Use the trusted project profile, never paths from a PR.
+   `knowledge.root` and `knowledge.layout`. Use the trusted project profile as it is at the merge-base
+   (`git show <merge-base>:.agent/profile.md`), never the copy or paths of the head under review; a
+   head that changes the profile or an instruction file is R3.
 2. Target: our worktree (`--internal`), a branch, or a PR (`org/repo#N`). For a PR, create a fresh
-   worktree of its head; never review on top of someone's working copy.
+   worktree of its head with a detached HEAD (`git worktree add --detach <path> <head sha>`: a branch
+   in use elsewhere cannot get a second worktree); never review on top of someone's working copy.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the
    merge-base, the diff against it (untracked files included), the file list, the diff hash and the
    hotspots (migrations, workflows, lockfiles, env, auth, deploy). Always diff against the merge-base,
@@ -117,7 +127,8 @@ checks it with `review_record.py <records-dir> check --hash <current hash>`.
   its code on the owner's machine. Output: part 1 for the conductor (risk, gate line, findings table,
   collisions, not covered, verdict) and part 2, feedback for the author that the owner pastes, with
   the team label. Save at `records.reviews` with the head SHA.
-- **Answering review on our PR** (method: `references/answering.md`): read every comment first, ask
+- **Answering review on our PR** (inside the round of `deliver-task/references/review-round.md` or
+  `fast-lane` Step 7, which own the fix; method: `references/answering.md`): read every comment first, ask
   the unclear ones, verify each against the code, fix in order (blocking, simple, complex) with a test
   each, one short reply per comment with the commit link. The response table passes
   `"$SKILLS_DIR/review/scripts/review_response.py" <table>` before the push.

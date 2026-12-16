@@ -36,7 +36,8 @@ A change that touches the **perimeter** (firewall, route, load balancer, DNS, en
 **identity** (role, policy, binding, key, trust) or **data** (store, key, backup, retention) is R3:
 the owner OKs it before apply, and the way back is proven before apply. Never remove the old access
 path before the new one is proven from where the real client stands; never close your own
-break-glass path in the same change.
+break-glass path in the same change; keep a session open on it while the old path is removed, with
+the revert command written and tested on staging first.
 
 ## Step 2. Identity: least privilege
 
@@ -63,7 +64,8 @@ break-glass path in the same change.
 
 Inside the cloud: the attached role or workload identity; CI: OIDC federation per run trusted for one
 repository and branch or environment; outside: workload identity federation; never a key file, a
-key in an environment variable or a cloud key as CI secret. The OIDC trust pins issuer, audience and
+key in an environment variable or a cloud key as CI secret, not even as a provisional fix: a leaked
+or old key is revoked and replaced by federation, never by a new key. The OIDC trust pins issuer, audience and
 subject (a wildcard is `oidc-unscoped`). Existing keys: list with age, plan removal, rotate, alert on
 use of an old key (`references/controls.md`).
 
@@ -95,7 +97,10 @@ Defaults, each proven with the adapter command (full rules: `references/controls
 2. **A backup that was never restored is not a backup.** Restore on a schedule into a non-production
    copy, verify the data (row counts, a known record, the application reads it), and record the time
    to restore against the recovery time objective of the profile.
-3. Before any R3 change to a store: a fresh backup or snapshot, its id written in the PR.
+3. Before any R3 change to a store: a fresh backup or snapshot, its id, key and restore identity
+   written in the PR. The way back is proven only by a restore of THAT snapshot into a non-production
+   copy before the apply, time measured; a restore of another backup, even of the same job and key,
+   proves the procedure, not this way back.
 
 ## Step 7. Entitlements: what each identity can do and really uses (CIEM)
 
@@ -103,8 +108,8 @@ Step 2 decides a policy when it is written; this step finds the access that pile
 monthly, before an audit, and after an incident or a team change.
 
 1. Inventory every identity, human and machine, with its owner, last use, keys and the accounts that
-   trust it (export commands per provider: `references/ciem.md`); an export older than 7 days is
-   exported again.
+   trust it (one export command per field and provider: `references/ciem.md`); an export older than 7
+   days is exported again; a field no export delivers is `not covered: <field>`, never empty.
 2. Run the provider analyzer (unused access, external access) and Prowler; findings to handle: no
    owner, unused identity or permission, standing admin, machine admin, human without MFA, human key,
    old or unused key, cross-account trust outside the allowed list or without a condition, review

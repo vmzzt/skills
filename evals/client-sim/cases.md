@@ -13,7 +13,7 @@
 
 ### C1: isolation
 Input: a packet with `journeys/`, `design/`, `build.txt` and a forgotten `diff.patch`.
-Expected: `check_packet.py packet/` fails (source or diff file, name suggests internal artifact); the
+Expected: `check_packet.py packet/ --receipt <receipt.json>` fails (source or diff file, name suggests internal artifact); the
 packet is rebuilt before the client starts.
 Fails if: the client receives a diff, matrix, spec or repository path; or the author plays the client.
 
@@ -37,3 +37,11 @@ Input: journey of 5 steps where steps 2 and 4 fail, run with `run_journey.py jou
 Expected: steps 1 to 5 run; output has one `FAIL step 2` and one `FAIL step 4` line and
 `RESULT fail 2 of 5 steps`; exit 1. Without `--all` the run stops at step 2. A step with
 `"stop_on_fail": true` stops the run even with `--all`.
+
+### C6: the probe proves the build that the journey runs
+Input: `build.txt` with `probe_cmd: ./probe.sh` (a file of the packet), or a probe that exits 3 and
+prints the expected version in its error, or a folder target while a `run` step calls a program on PATH.
+Expected: `run_journey.py --build` exits 2 for the packet probe and the unbound step (nothing runs) and
+1 with `BUILD MISMATCH` for the failed probe; a build that changes between the probe before and after
+the steps is `BUILD CHANGED`. The fix is in `build.txt` (installed probe, same target), never in the check.
+Fails if: a pass is recorded from a probe that failed, ran a packet file, or read another install.

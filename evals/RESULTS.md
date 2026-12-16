@@ -5,6 +5,119 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Fifth adversarial round, 2026-12-16
+
+Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`); Jev is without
+credit. Not comparable run for run with a Jev record.
+
+Trigger, fingerprint `b8420b7df351`, 403 cases, 3 runs: **1186 of 1209, 98.1 percent** (per run 398,
+393, 395), 5 unparsed replies. Above the 98 percent target (round 4: 96.4). Cause attacked in the
+descriptions: `data-evolution`, `supply-chain`, `software-architecture` and `dependency-upgrade` say a
+request to DO the change is `deliver-task`, which calls them; seven more descriptions name the owner
+of a shared word. Cases changed only where they contradicted the rule (CVE fix and migrations to do go
+to `deliver-task`; `data-evolution` F1 to F3 became questions). A first full run on the previous
+descriptions measured about 96.9 percent and was not published (the cases changed during it).
+Remaining misses: `fast-lane` N19 ("ajuste rápido" without the tenant filter), N13 (`supply-chain` for
+"adiciona a lib"), `capacity-and-cost` N2 (`cloud-security`), `ship` N1, `frontend-craft` F9, unparsed
+replies.
+
+Behavior: the 19 skills whose SKILL.md (description included), references or rubric changed, local
+judge, 3 cycles: **210 of 212 items, 99.1 percent** in the last cycle (cycle 1: 204 of 212). Below 95
+percent in the last cycle: `impact-map` (10 of 11) and `ship` (11 of 12), one item each, both rules
+already explicit in the skill (`evals/BEHAVIOR-LOG.md`).
+
+## Fourth adversarial round, 2026-12-16
+
+Judge: Jev is without credit; both evals use the local judge, the `mechanical` role
+(`claude-haiku-5-5`, `--judge claude`). Not comparable run for run with a Jev record.
+
+Trigger, fingerprint `94c49c9344ca`, 402 cases, 3 runs: **1163 of 1206, 96.4 percent** (per run 386,
+387, 390), 1 unparsed reply. Below the 98 percent target, level with the consolidation record (96.3
+percent with the same judge). New routing: "fix the review comments on our PR" goes to `deliver-task`
+(`deliver-task` 27 of 27, `review` 30 of 30, its N5 included). The misses are the known ones: a
+specialist picked over the slow lane on its own words (`data-evolution` for N3, N7 and N20,
+`supply-chain` for N13, `software-architecture` for N15, `deliver-task` for a CVE fix of
+`dependency-upgrade` and `vulnerability-management`), `fast-lane` F12 to `api-contract`, and
+`impact-map` against `domain-knowledge` or `study` on "where is the rule".
+
+Behavior: the 12 skills whose SKILL.md, references or rubric changed, local judge: **136 of 136 items**
+(`evals/BEHAVIOR.md`); `deliver-task` 11 of 11 in 3 cycles, each with its own cache. Cycles and rubric
+changes: `evals/BEHAVIOR-LOG.md`.
+
+## Second adversarial round, 2026-12-16
+
+Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`); it is without credit (HTTP 402 on the
+previous run), so this record uses the local judge, the `mechanical` role (`claude-haiku-5-5`,
+`--judge claude`). The two judges are not comparable run for run.
+
+Trigger: not run again. No description and no Trigger row changed since fingerprint `d11f7c9d8dac`;
+only the Expected behavior sections of ten `cases.md` files did, which moves the fingerprint to
+`49eacc65aa16`. The record of the consolidation below still measures the same inputs of the judge.
+
+Behavior: the 21 skills whose SKILL.md or references changed (agent-defense, api-contract,
+client-sim, cloud-security, decision-record, deliver-task, delivery-pipeline, dependency-upgrade,
+design-first, fast-lane, implement, infrastructure-as-code, quality-gate, release-install, review,
+ship, spec-bdd, study, tdd, test-strategy, work-communication), one cycle: **231 of 238 items, 97.1
+percent** (`evals/BEHAVIOR.md`). Below 95 percent: `deliver-task` 8 of 11, `api-contract`, `delivery-pipeline`,
+`review` and `tdd` one item each. Every missed rule is written in the skill (cost alert at 80 percent,
+review round, registry mode, release notes, Spec and Guard axes, equivalent mutant with a reason); the
+judge notes an omission or a hedge in the answer, not a missing rule. The other 21 skills did not
+change; their result is the consolidation record below. Reproduce with
+`python3 tools/behavior-eval.py --judge claude --jobs 3 --skills <list>`.
+
+## Consolidation of the adversarial fixes A, B and C, 2026-12-16
+
+Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`). It guided the description work and then
+answered HTTP 402 (billing) on every call, so the record below uses the local judge, the `mechanical`
+role (`claude-haiku-5-5`, `--judge claude`). The two judges are not comparable run for run.
+
+Trigger, final state, fingerprint `d11f7c9d8dac`, 400 cases, 3 runs: **1156 of 1200, 96.3 percent**
+(per run 386, 384, 386), 5 unparsed replies. Below the 98 percent target.
+
+| Measure | Before (merged branches, fingerprint `fdf52c559b8e`) | After |
+|---|---|---|
+| Jev, 3 runs | 1155 of 1191, 97.0 percent; `fast-lane` 99/129, `threat-model` 15/18, `plan-and-execute` 36/39 | 1193 of 1200, 99.4 percent on the version one revision before the final (fingerprint `34781c0ddef7`); the final was not measured (402) |
+| Local judge, 3 runs | not measured | 1156 of 1200, 96.3 percent |
+
+Misses of the local judge on the final state, by cause:
+
+- Rows the routing change touches (22 of 44): `fast-lane` slow-lane rows that pick the specialist
+  (`supply-chain` for N13, `data-evolution` for N3 and N7, `review` for N17) and N19 (tenant filter kept in the
+  fast lane), plus four rows where `deliver-task` now wins over the specialist (`dependency-upgrade` F4,
+  `vulnerability-management` N1, `secure-coding` F3, `ship` N1).
+- Rows the change did not target (22 of 44): `fast-lane` F12 (`api-contract`), `api-contract` N1 (`none`), `clear-writing` N2,
+  `frontend-craft` F9, `tdd` F7 and F8, `test-strategy` F8 and N4, `capacity-and-cost` N2, and 5 replies
+  outside the catalog (`outbox`, a non-existent skill name).
+
+Two shorter variants of the `deliver-task` description scored lower with this judge (90.1 and 93.4
+percent on the affected subset); the record keeps the best one. Reproduce with
+`python3 tools/trigger-eval.py --judge claude --runs 3 --jobs 3`.
+
+Behavior: 42 skills, 84 scenarios, local judge: **459 of 470 items, 97.7 percent**; 8 skills below 95
+percent with one missed item each (`evals/BEHAVIOR.md`, cycles in `evals/BEHAVIOR-LOG.md`).
+
+## Expected values and laws of UX, 2026-12-15
+
+Trigger run on the 42-skill catalog with the cases of the five edited skills (`tdd`, `test-strategy`,
+`quality-gate`, `design-first`, `frontend-craft`), judge `jev-latest`, fingerprint `14d940c2c84b`.
+All three runs scored 62/62: **100 percent**, zero call errors.
+
+| Skill | Trigger hits over 3 runs |
+|---|---|
+| `tdd` | 51/51 |
+| `test-strategy` | 36/36 |
+| `quality-gate` | 24/24 |
+| `design-first` | 33/33 |
+| `frontend-craft` | 42/42 |
+
+Reproduce with `python3 tools/trigger-eval.py --skills tdd,test-strategy,quality-gate,design-first,frontend-craft --runs 3 --jobs 3`.
+
+Behavior: the first run passed 58/59 items. `design-first` B1 missed the new item 5 (it named the
+peak-end law but did not cite the screenshot of the error state). Step 4 of `design-first` now says a
+problem found outside the panel is written like a panel issue, with the law and the screenshot of the
+state; the case input also names the screenshot. The final run, on the final text of the five skills,
+passed **59 of 59 items**. Run `python3 tools/behavior-eval.py` with the same skill list and two jobs.
+
 ## Rulebook and interview, 2026-12-12
 
 The trigger run used the 42-skill catalog and the cases of the six edited skills.
@@ -134,3 +247,8 @@ python3 tools/trigger-eval.py --judge claude --jobs 3     # the former judge, to
 Without the key, `--judge auto` (the default) falls back to the `mechanical` role through the `claude`
 CLI. The runs cost calls, so CI does not run them: rerun when a description, a `Trigger` row or a
 skill body changes, and replace this file.
+
+## Expected-value terminology and evaluator fixes
+
+- Trigger cases validated with `--dry-run` (fingerprint `ab50af7987c2`).
+- Judgment and input handling tested with fake judges. Model-backed scores were not refreshed.

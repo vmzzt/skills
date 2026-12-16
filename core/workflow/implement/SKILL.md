@@ -5,8 +5,8 @@ description: >-
   and refactoring: clear names, small functions, errors never swallowed (judging a catch
   that returns empty on failure is a code question here, not a bug hunt), refactoring only under green
   in small named moves, local gate once. Gate G5. Use when the spec and red tests
-  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa a spec", "refatora", "código limpo",
-  "cheiro de código", "esse catch que devolve vazio está certo?", "make the tests pass",
+  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa (spec já aprovada)", "refatora", "código limpo",
+  "code smell", "esse catch que devolve vazio está certo?", "make the tests pass",
   "refactor".
 ---
 
@@ -18,7 +18,7 @@ say when it is done; the finish line says whether the world agrees.
 ## Preconditions (refuse to start without them)
 
 - Spec approved by the owner when G2 applies: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage code
-  --profile .agent/profile.md` exits 0 (add `--g2-skipped` when G2 was not selected).
+  --spec <spec> --base <base>` exits 0 (add `--g2-skipped` when G2 was not selected).
 - Red tests from `tdd` (G4) exist for the scenarios of this slice, and they fail for the right reason.
 - Module rule green (`software-architecture` step 6) when the boundary moves.
 - Decision records written for every irreversible choice.
@@ -30,7 +30,9 @@ say when it is done; the finish line says whether the world agrees.
    `branch.pattern`. Never work on top of someone else's working copy.
 2. Confirm the fetch succeeded (read the exit code). A stale base makes every later proof false.
 3. Baseline: run the pre-PR scope (not only the area) once per base SHA and store the failing test
-   names keyed by that SHA in `records`; every task on the same SHA reuses it. A red found there enters
+   names and the log in `records`, keyed by the SHA, the gate commands, the runtime versions, the
+   lockfile hash and the environment config of the run; a task reuses it only when every key matches
+   its worktree, else it runs the baseline again. A red found there enters
    the matrix as `pre-existing on <sha>` at minute zero, with the owner decision (separate fix task or
    a documented exception); never "fixed" inside this PR. When the local gate covers what the team CI
    does not (end-to-end, script tests), tell the owner once, with the list, as a CI finding.
@@ -54,6 +56,10 @@ For each scenario of the slice, in the order of the spec:
    `gate.typecheck_changed`). Read the last line of the runner. Never the full suite here.
 4. Refactor only under green, one move at a time, inside the scope of the task (Step 3).
 5. Mark the matrix row `in code` with the test name.
+6. Error handling: name the test of each row of the spec's error-state table (timeout, 5xx, 409,
+   malformed body, ...) as `path::name` before its branch is written; a row with no test yet gets
+   its name here and is written red by `tdd` first. An external write that is retried carries an
+   idempotency key in this slice, never later.
 
 New behavior found mid-way that no scenario covers: stop, add the scenario through `spec-bdd`
 (delta OK from the owner if it changes scope), then continue. Never implement it silently.

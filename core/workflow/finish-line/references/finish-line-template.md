@@ -11,12 +11,17 @@ Ledger: <path to ledger.json>
 
 - Goal: <observable state outside the code, in the target environment>
 - Environment: <local full stack | staging URL | installed build on device X>; build id <id or commit>
+- Steps: <n> (the count of the numbered steps below, or of the "steps" of a journey JSON on the
+  Script line; `check_spec.py` counts them; a scenario cites `FLn step m`, m from 1 to n)
 - Script: `<path>`  (driver: playwright | cdp | cli | api | device)
 - Pass criterion: <exact assertion, value the user sees>
 - Positive control: <run or fixture where the check must fail, and its last result>
 - Evidence: <screenshot per step at path/, video, response body, log excerpt>
 - First run (before code): <date, result, failing assertion>
 - Final run: <date, build id, result, evidence links>
+
+1. <step 1 of the script, as the user does it>
+2. <step 2>
 ```
 
 Checklist before G0 passes:

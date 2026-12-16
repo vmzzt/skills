@@ -346,6 +346,86 @@ class Completeness(Base):
         self.assertIn("T13", triggers(r))
 
 
+class Snapshot(Base):
+    def test_empty_and_duplicate_json_manifests_fail_closed(self):
+        for manifest in ("", '{"dependencies": {}, "dependencies": {}}'):
+            with self.subTest(manifest=manifest):
+                self.write("package.json", manifest)
+                self.git("add", "package.json")
+                self.git("commit", "-qm", "invalid manifest")
+                code, result = self.scan_main()
+                self.assertEqual((code, result["minimum"]), (2, "R3"))
+
+    def test_binary_diff_is_not_a_clean_scan(self):
+        self.commit({"src/check.py": "value = 1\n"})
+        self.advance_main()
+        self.commit({".gitattributes": "*.py -diff\n", "src/check.py": "value = 2\n"})
+        code, result = self.scan_main()
+        self.assertEqual((code, result["minimum"]), (3, "R3"))
+
+    def test_deleted_install_script_still_changes_install_behavior(self):
+        self.commit({"package.json": '{"scripts": {"install": "node setup.js"}}'})
+        self.advance_main()
+        result = self.commit({"package.json": '{"scripts": {}}'})
+        self.assertIn("T8", triggers(result))
+
+    def test_manifest_must_be_a_regular_blob(self):
+        self.commit({"package.json": '{}\n'})
+        os.unlink(os.path.join(self.repo, "package.json"))
+        os.symlink("{}", os.path.join(self.repo, "package.json"))
+        self.git("add", "package.json")
+        self.git("commit", "-qm", "change manifest type")
+        code, result = self.scan_main()
+        self.assertEqual((code, result["minimum"]), (2, "R3"))
+
+    def test_report_keeps_the_head_it_scanned_when_head_moves(self):
+        from unittest.mock import patch
+        self.commit({"src/auth/check.py": "x\n"})
+        original = self.git("rev-parse", "HEAD").strip()
+        load = risk_scan.load_config
+
+        def after_resolution(repo, base):
+            self.git("update-ref", "HEAD", "main")
+            return load(repo, base)
+
+        with patch.object(risk_scan, "load_config", after_resolution):
+            result = risk_scan.scan(self.repo, "main", "HEAD")
+        self.assertEqual(result["head_sha"], original)
+        self.assertIn("T4", triggers(result))
+        self.assertTrue(result["incomplete"])
+
+    def test_git_dir_does_not_redirect_explicit_repo(self):
+        from unittest.mock import patch
+        self.commit({"src/auth/check.py": "x\n"})
+        other = tempfile.TemporaryDirectory()
+        self.addCleanup(other.cleanup)
+        subprocess.run(["git", "init", "-q", other.name], check=True)
+        with patch.dict(os.environ, {"GIT_DIR": os.path.join(other.name, ".git")}):
+            code, result = self.scan_main()
+        self.assertEqual((code, result["minimum"]), (0, "R3"))
+
+    def test_explicit_current_commit_still_checks_dirty_worktree(self):
+        self.commit({"src/util.py": "x\n"})
+        self.write("src/util.py", "y\n")
+        for ref in ("@", "work", self.git("rev-parse", "HEAD").strip()):
+            with self.subTest(ref=ref):
+                code, result = self.scan_main("--head", ref)
+                self.assertEqual((code, result["minimum"]), (3, "R3"))
+
+    def test_ambiguous_base_is_refused(self):
+        self.commit({"src/util.py": "x\n"})
+        self.git("tag", "main", "HEAD")
+        code, result = self.scan_main()
+        self.assertEqual((code, result["minimum"]), (2, "R3"))
+
+    def test_hidden_worktree_file_makes_head_incomplete(self):
+        self.commit({"src/util.py": "x\n"})
+        self.git("update-index", "--assume-unchanged", "src/util.py")
+        self.write("src/util.py", "y\n")
+        code, result = self.scan_main()
+        self.assertEqual((code, result["minimum"]), (3, "R3"))
+
+
 class HardToReverse(Base):
     def test_irreversible_sql_forces_r3(self):
         for line in ("DROP TABLE clientes;", "ALTER TABLE cliente DROP COLUMN cpf;",
@@ -636,6 +716,32 @@ class NotComments(Base):
                 r = self.commit({"scripts/deploy_db.sh": text})
                 self.assertIn("T13", triggers(r))
                 self.assertEqual(r["minimum"], "R3")
+
+
+class ConfigReadFailsClosed(Base):
+    """A versioned risk config that exists but cannot be read is an error (exit 2, R3), never the
+    defaults: CONTRACT section 8 (a) and the fail-closed rule of main()."""
+    def test_unreadable_config_is_not_absent(self):
+        self.set_base_config('{"version": 1}', "cfg")
+        real = risk_scan.git
+
+        def broken(repo, *args):
+            if args[:1] == ("show",) and args[1].endswith(":" + CFG):
+                raise subprocess.CalledProcessError(128, ["git", "show"], b"", b"fatal: unable to read")
+            return real(repo, *args)
+        risk_scan.git = broken
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = risk_scan.main(["--repo", self.repo, "--base", "main"])
+        finally:
+            risk_scan.git = real
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["minimum"], "R3")
+
+    def test_absent_config_still_uses_defaults(self):
+        r = self.commit({"src/a.py": "x\n"})
+        self.assertEqual(r["minimum"], "R1")
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, arc
 | `adapters/<language>/` | How each language fulfills the core: test command per area, module rule, mutation, lint | No | English |
 | `profiles/<project>/` | What changes per project: tracker, PR pattern, branch, gate, reviewers, house rules, design system | Only the fictitious `example`; real profiles stay private | Any |
 | `evals/<skill>/` | Trigger and behavior cases of each core skill | No (model names only in the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`) | Any |
-| `tools/` | Lint, trigger eval, catalog and AGENTS.md generators | No | English |
+| `tools/` | Lint, trigger eval, catalog and AGENTS.md generators | No; only the public service an opt-in integration calls (`tools/jev.py`), never a client or person | English |
 | `install/` | Symlink install per tool and the role-to-model tables | No (model names only in `roles.*.yaml`; lint H5 also allows the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`) | English |
 | `harness/` | One optional agent hook (`guard.py`) that blocks obvious slips; no profile constants | No | English |
 | `templates/` | Project-level documents a team keeps in its own repository | No | English |
@@ -28,7 +28,8 @@ the skills folder of the tool. Paths inside a skill are relative to its own fold
 Stable names: a skill calls another by its core name (`review`, `tdd`), never by a path, and cites a
 file of a sibling as `<skill>/scripts/<file>` or `<skill>/references/<file>`, which means
 `../<skill>/...` from its own folder (siblings once installed). Installed with `--prefix P`, every
-folder is `P<name>` and each generated `SKILL.md` opens with a note that maps the names. Commands that
+folder is `P<name>`, each generated `SKILL.md` opens with a note that maps the names, and every file
+that runs `$SKILLS_DIR/<skill>/` is copied with `$SKILLS_DIR/P<skill>/`. Commands that
 run from the user's project use `$SKILLS_DIR`, the skills folder the installer prints
 (`"$SKILLS_DIR/<skill>/scripts/<file>"`). The lint fails a SKILL.md, reference or template that runs
 `scripts/<file>` or `<skill>/scripts/<file>` without it: in a code block, in inline code (also when it
@@ -45,6 +46,10 @@ Every core skill starts by reading the **project profile**, in this order:
 1. `.agent/profile.md` at the root of the work repository;
 2. a `## Profile` section in the root `CLAUDE.md` or `AGENTS.md`;
 3. no profile: ask the minimum (tracker, gate command, PR pattern) and propose creating `.agent/profile.md`.
+
+Read them at the base the work starts from (`git show <base>:.agent/profile.md`), never from the
+branch under work or review: a branch that changes the profile or an instruction file is R3, and its
+values apply only after the owner approves and they merge.
 
 The profile follows `profiles/_template/profile.md`: stack and adapter, gate commands, tracker and
 card format, branch and PR, reviewers, environments, house rules, design system, default finish line,

@@ -22,8 +22,12 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 
 1. Profile, section `quality` (defaults in parentheses): `baseline` path (`.quality/baseline.json`),
    `limits.ccn` (10 per function), `limits.module_lines` (300 non-blank lines per file), the metrics
-   the project measures (all six by default: `coverage_pct`, `max_ccn`, `functions_over_ccn`,
-   `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when the linter counts).
+   the project measures (all seven by default: `branch_coverage_pct`, `coverage_pct`, `max_ccn`,
+   `functions_over_ccn`, `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when
+   the linter counts). Branch coverage is the coverage metric the gate stands on: it tracks real bug
+   detection far better than line coverage (`test-strategy/references/coverage.md`). Turn branches
+   on in the coverage tool (adapter); a report without branch data makes it `not measured`. The
+   number of tests is never a metric of the gate.
 2. The adapter of the language, section "Quality metrics": the commands that produce the reports
    (`../_adapters/<language>/README.md`).
 3. The target branch name, to read its baseline.
@@ -33,7 +37,9 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 Save every report under `.quality/` (only `baseline.json` tracked): complexity (`lizard`), coverage
 (the adapter command, lcov or Cobertura), duplication (`jscpd`), warnings (adapter count), then
 normalize with `"$SKILLS_DIR/quality-gate/scripts/metrics.py"` into `.quality/current.json`. A tool not installed makes the metric
-`not measured`; never a number typed by hand. Commands: `references/measure.md`.
+`not measured`; never a number typed by hand. Complexity comes from `metrics.py --run-lizard`, which
+runs lizard on exactly the measured modules (a module with no row is 0 only then). Measure the same root, extensions
+and excludes as the baseline. Commands: `references/measure.md`.
 
 ## Step 2. Introduce the gate (its own change)
 
@@ -51,6 +57,8 @@ change at a time (step 4). Commands: `references/measure.md`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
 
 The check fails when:
+
+Measure with the limits of the baseline (or stricter): a count over a looser limit fails as `FAIL: measured with a looser or no limit`.
 
 Rows `FAIL: worse`, `FAIL: metric no longer measured`, `FAIL: over the limit and grew`, `FAIL: crosses the limit`, `FAIL: baseline loosened in this change`: meanings in `references/rows.md`.
 

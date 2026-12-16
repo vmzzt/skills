@@ -1,16 +1,44 @@
 #!/usr/bin/env python3
 """Check a spec written with spec-bdd/references/spec-template.md.
 
-Checks: every scenario has Given/When/Then/Test with a layer; every requirement of the matrix
-(REQ-1, REQ-2, ...) is covered by at least one scenario; required sections exist; the error-state table
+Checks: every scenario has Given/When/Then, a Test with path::name and a layer, and a Finish line
+(`FLn ...` or `none: reason`); every requirement of the matrix (REQ-1, REQ-2, ...) is covered by at
+least one scenario; required sections exist and have content (an empty one says "None: why" or
+"not applicable: why"); the error-state table
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
-Usage: check_spec.py spec.md [--matrix requirements.md] [--sections "A,B,..."]
+A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
+--finish-line, FLn must be a heading of that file and each step m within its steps, COUNTED from the
+numbered list under the heading or the journey JSON of its Script line; '- Steps: n' must equal the count.
+
+Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 otherwise.
 """
 import argparse
+import os
 import re
 import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 SECTIONS = ["Scenarios", "Error states", "Changes per file", "Tests that are born", "Contract",
             "Env per environment", "Migration and data", "Rollout and rollback", "Observability",
@@ -56,7 +84,43 @@ def check_ac(sid, ac, reqs, rules, seen, errors):
             errors.append(f"{rule}: expected {', '.join(sorted(rules[rule]))}")
 
 
-def check_tests(sid, body, has_ac, used_tests, errors):
+FL_REF = re.compile(r"(FL\d+)[ \t]+steps?[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+and[ \t]+|[ \t]+to[ \t]+)\d+)*\b", re.I)
+
+
+def finish_line_steps(text, folder="."):
+    """{FLn: (steps, problem)} from the `## FLn` sections. The steps are COUNTED: the numbered list under
+    the heading (`1. ...`), else the "steps" of a journey JSON named on its Script line (relative to the
+    finish line file). The '- Steps: n' line must equal the count; a section whose steps cannot be
+    counted is a problem, never trusted as declared."""
+    import json
+    out = {}
+    parts = re.split(r"^(#{2,3}[ \t]+FL\d+\b.*)$", text, flags=re.M)
+    for head, body in zip(parts[1::2], parts[2::2]):
+        fid = re.search(r"FL\d+", head).group(0)
+        m = re.search(r"^[ \t]*-?[ \t]*Steps:[ \t]*(\d+)\b", body, re.M)
+        declared = int(m.group(1)) if m else None
+        counted = len(re.findall(r"^[ \t]*\d+[.)][ \t]+\S", body, re.M)) or None
+        sm = re.search(r"^[ \t]*-?[ \t]*Script:[ \t]*`?([^`\s]+\.json)`?", body, re.M)
+        if counted is None and sm:
+            try:
+                data = json.load(open(os.path.join(folder, sm.group(1)), encoding="utf-8"))
+                steps = data.get("steps") if isinstance(data, dict) else data
+                counted = len(steps) if isinstance(steps, list) and steps else None
+            except (OSError, ValueError):
+                counted = None
+        if declared is None:
+            out[fid] = (None, f"{fid} has no 'Steps: n' line in the finish line file")
+        elif counted is None:
+            out[fid] = (None, f"the steps of {fid} cannot be counted: list them as a numbered list under its "
+                              "heading (one line per step of the script), or name a journey JSON on its Script line")
+        elif counted != declared:
+            out[fid] = (None, f"{fid} declares 'Steps: {declared}' but {counted} steps are counted")
+        else:
+            out[fid] = (counted, None)
+    return out
+
+
+def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
     tests = re.findall(r"^[ \t]*Test:[ \t]*(.*)$", body, re.M)
     if not tests or not tests[0].strip() or tests[0].strip().startswith("<"):
         errors.append(f"{sid}: missing 'Test:' with path and name")
@@ -67,6 +131,22 @@ def check_tests(sid, body, has_ac, used_tests, errors):
     test = tests[0].strip()
     if not re.search(r"layer:\s*(unit|integration|e2e)", test):
         errors.append(f"{sid}: test without layer (unit | integration | e2e)")
+    if not re.match(r"[^\s<>()]+::\s*[^\s<>(]", test):
+        errors.append(f"{sid}: test needs path::name before the layer")
+    fl = re.findall(r"^[ \t]*Finish line:[ \t]*(.*)$", body, re.M)
+    m = FL_REF.match(fl[0].strip()) if fl else None
+    if not fl or not (m or re.match(r"none:\s*\S.*$", fl[0].strip(), re.I)):
+        errors.append(f"{sid}: 'Finish line: FLn step m' or 'Finish line: none: reason' missing")
+    elif m and fl_ids is not None and m.group(1) not in fl_ids:
+        errors.append(f"{sid}: finish line {m.group(1)} is not in the finish line file")
+    elif m and fl_ids is not None:
+        n, why = fl_ids[m.group(1)]
+        for step in (int(x) for x in re.findall(r"\d+", m.group(0)[len(m.group(1)):])):
+            if n is None:
+                errors.append(f"{sid}: {why}")
+                break
+            if not 1 <= step <= n:
+                errors.append(f"{sid}: {m.group(1)} step {step} does not exist ({m.group(1)} has steps 1 to {n})")
     if re.search(r"works correctly|should work", test, re.I):
         errors.append(f"{sid}: test name does not state the behavior")
     if not has_ac:
@@ -85,14 +165,17 @@ def check_tests(sid, body, has_ac, used_tests, errors):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("spec")
     p.add_argument("--matrix")
     p.add_argument("--sections", help="comma separated section names, in order")
+    p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it, every step within its Steps line")
     a = p.parse_args(argv)
     try:
         text = open(a.spec, encoding="utf-8").read()
         mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
+        fl_ids = finish_line_steps(open(a.finish_line, encoding="utf-8").read(),
+                                   os.path.dirname(os.path.abspath(a.finish_line))) if a.finish_line else None
     except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
@@ -106,6 +189,13 @@ def main(argv=None):
     for s in sections:
         if s not in heads:
             errors.append(f"section missing: ## {s}")
+            continue
+        m = re.search(r"^##[ \t]+" + re.escape(s) + r"[ \t]*\n(.*?)(?=^##[ \t]|\Z)", text, re.M | re.S)
+        content = m.group(1).strip() if m else ""
+        if not content:
+            errors.append(f"section empty: ## {s} (write 'None: why' or 'not applicable: why')")
+        elif re.fullmatch(r"(none|not applicable|n/a)\W*", content, re.I):
+            errors.append(f"section ## {s}: '{content}' without one line why")
 
     rules = matrix_rules(mt, errors) if mt is not None else None
     seen_rules = set()
@@ -130,7 +220,7 @@ def main(argv=None):
             check_ac(sid, ac, reqs, rules, seen_rules, errors)
             if not re.search(r"^[ \t]*Story:[ \t]*[^<\s]", body, re.M):
                 errors.append(f"{sid}: missing Story")
-        check_tests(sid, body, bool(ac), used_tests, errors)
+        check_tests(sid, body, bool(ac), used_tests, errors, fl_ids)
         if not reqs:
             errors.append(f"{sid}: no requirement id in the title, e.g. (REQ-1)")
     if not scen:

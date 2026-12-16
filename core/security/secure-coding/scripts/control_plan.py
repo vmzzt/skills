@@ -10,12 +10,33 @@ Usage:
   control_plan.py --risk R2 [--themes authz,input] [--traits auth,public-api,pii,upload,url-fetch,
                   parser,html,query,tokens,money,cookie-session,oauth,llm] [--controls controls.json] [--json]
   control_plan.py --list
-Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait).
+Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait, or an option given twice).
 """
 import argparse
 import json
 import os
 import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -53,11 +74,11 @@ def plan(data, risk, themes, traits):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--risk")
-    ap.add_argument("--themes", default="")
-    ap.add_argument("--traits", default="")
-    ap.add_argument("--controls", default=os.path.join(HERE, "controls.json"))
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--risk", action=Once)
+    ap.add_argument("--themes", default="", action=Once)
+    ap.add_argument("--traits", default="", action=Once)
+    ap.add_argument("--controls", default=os.path.join(HERE, "controls.json"), action=Once)
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)

@@ -19,6 +19,7 @@ tokens.json:
 "min" is optional: it may raise the floor of the role, never lower it (a lower min is raised, with a
 note; below 3.0 or above 21 is bad input, exit 2). "use" is free text for the report only; its words
 never change the floor. An unknown role is bad input (exit 2).
+"fg" and "on" are non-empty lists of token names: a check with no pair is bad input (exit 2).
 Prints a matrix (fg x bg) with ratios; exit 1 if any check fails, 2 on bad input.
 """
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
@@ -77,8 +78,11 @@ def main():
             return 2
 
     for i, chk in enumerate(checks):
-        if not isinstance(chk, dict) or not isinstance(chk.get("fg"), list) or not isinstance(chk.get("on"), list):
-            print(f"bad input: check {i}: needs 'fg' and 'on' lists", file=sys.stderr)
+        if not isinstance(chk, dict) or not all(
+                isinstance(chk.get(k), list) and chk[k] and all(isinstance(t, str) and t.strip() for t in chk[k])
+                for k in ("fg", "on")):
+            print(f"bad input: check {i}: needs non-empty 'fg' and 'on' lists of token names; "
+                  "a check with no pair proves nothing", file=sys.stderr)
             return 2
         role = chk.get("role", "text")
         if not isinstance(role, str) or role not in ROLES:

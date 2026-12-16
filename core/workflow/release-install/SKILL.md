@@ -33,8 +33,17 @@ rollback commands, baseline of tools and versions, shared or not), `environments
 2. Run the build command of the profile once. The artifact name carries the version and the short
    commit.
 3. Record the receipt: `"$SKILLS_DIR/release-install/scripts/install_receipt.py" build --artifact <file> --commit <sha> --version <v> --out <receipt>`.
-   The receipt holds the sha256 of the artifact; the report states it. Every later step names this
-   build id. A rebuild is a new build id; never reuse a receipt.
+   The receipt holds the sha256 of the artifact and the build id carries its first 12 hex
+   (`<version>+<short commit>.<digest>`), so two artifacts never share an id; every plan and report states both (a planned build too:
+   "receipt with its sha256 and build id").
+   Every later step names this build id. A rebuild is a new build id; never reuse a receipt.
+   A package (zip, msi, deb, installer) holds the file the product runs: add `--payload <that file>`
+   from the build output, once per file, so Step 5 can check the installed file. The script opens
+   zip, tar and deb itself; msi and exe installers with the first of `msiextract`, `7z` (MSI, NSIS) or
+   `innoextract` (Inno Setup) on the build machine. It refuses a payload that is not a member with the
+   same bytes, or a package no extractor lists (exit 2). No extractor reads it: no `--payload`, and
+   Step 5 checks the build id the installed product prints. An older receipt without it: write a new
+   receipt of the same artifact with `--payload` to a new path.
 
 ## Step 2. Pre-flight on the target
 
@@ -59,15 +68,21 @@ that launches the installer must be running again after it.
 
 ## Step 5. Read back
 
-Read the installed version on the target, then
-`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>"`. Exit 0 only when the output contains the version or the short commit of the receipt. Services and
-ports of the pre-flight table answer.
+Read the installed version on the target and the hash of the installed artifact (the file the product
+runs or keeps from this install), then
+`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>" --sha256 <hash read on the target>`.
+Exit 0 only when the build field of the output (`build_id` of a JSON object, one `build:` line, or a
+one-line output) is the build id, or its one canonical version (`version` of a JSON object, one
+`version:` line, or the one version on a one-line output) equals the receipt AND the hash equals the
+artifact or a `--payload` file of the receipt. A field that contradicts the receipt fails. A version alone never names the artifact: two builds of one commit share it.
+Services and ports of the pre-flight table answer.
 
 ## Step 6. Prove on the target
 
 Run the finish-line script of the task against this target and record the round in the ledger with
-the build id of the receipt (`finish-line` Step 2). Hand `client-sim` a `build.txt` that points to the
-target and the build id. A pass on another build id does not count.
+the build id of the receipt (`finish-line` Step 2). Hand `client-sim` a `build.txt` with the target, the
+build id, the version and the command or URL that reads it (`client-sim` Step 1). A pass on another
+build id does not count.
 
 ## Step 7. Way back and cleanup
 

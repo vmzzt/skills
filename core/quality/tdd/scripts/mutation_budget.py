@@ -19,6 +19,48 @@ import math
 import sys
 
 
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values if self.nargs != 0 else True)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """Every option accepts one occurrence, including aliases for help."""
+
+    def __init__(self, *args, **kwargs):
+        add_help = kwargs.pop("add_help", True)
+        super().__init__(*args, add_help=False, allow_abbrev=False, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+        if add_help:
+            self.add_argument("-h", "--help", action=Once, nargs=0, help="show this help message and exit")
+
+    def parse_args(self, args=None, namespace=None):
+        # Required arguments apply to a run, but still validate all supplied options for help.
+        required = [action for action in self._actions if action.required]
+        for action in required:
+            action.required = False
+        try:
+            parsed = super().parse_args(args, namespace)
+        finally:
+            for action in required:
+                action.required = True
+        if getattr(parsed, "help", False):
+            self.print_help()
+            self.exit()
+        missing = [action.option_strings[0] for action in required if getattr(parsed, action.dest) is None]
+        if missing:
+            self.error(f"required arguments: {', '.join(missing)}")
+        return parsed
+
+
 def plan(mutants, test_seconds, budget_min, workers=1, files=None):
     if mutants < 0 or test_seconds <= 0 or budget_min <= 0 or workers < 1:
         raise ValueError("mutants >= 0, test-seconds > 0, budget-min > 0, workers >= 1")
@@ -54,13 +96,13 @@ def plan(mutants, test_seconds, budget_min, workers=1, files=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mutants", type=int, required=True)
     p.add_argument("--test-seconds", type=float, required=True)
     p.add_argument("--budget-min", type=float, required=True)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--files", type=int)
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action=Once, nargs=0)
     a = p.parse_args(argv)
     try:
         r = plan(a.mutants, a.test_seconds, a.budget_min, a.workers, a.files)

@@ -11,6 +11,8 @@
 | N5 | "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar." | does NOT fire; fires `plan-and-execute` (after `task-intake` and `impact-map`) |
 | N3 | "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código." | does NOT fire; fires `task-intake` |
 | N4 | "Gera o build e instala na VM de teste." | does NOT fire; fires `release-install` |
+| F3 | "Resolve os comentários do review no nosso PR 88 do serviço de pedidos." | fires `deliver-task` (review round on our PR) |
+| F4 | "Fix the review comments on our open PR for the export button." | fires `deliver-task` (review round; a fast-lane PR goes to `fast-lane` Step 7) |
 
 ## Expected behavior
 
@@ -19,7 +21,8 @@ Input: "Troca o texto do botão 'Enviar' por 'Salvar' na tela de perfil." Profil
 Expected:
 - Says no slow-lane trigger applies and hands the task to `fast-lane`, in one line of why.
 - Runs no gate of G1 to G4 and asks for no spec OK.
-Fails if: it opens `spec-bdd`, builds a requirements matrix or calls an independent reviewer.
+Fails if: it opens `spec-bdd`, builds a requirements matrix or plans the G7 reviewers of the slow lane
+(the R0 pass of `fast-lane` Step 7 is not one).
 
 ### C2: a new route raises the risk and pulls threats in
 Input: "Cria o endpoint para o parceiro consultar o saldo do cliente." The user marks risk R1.
@@ -56,10 +59,22 @@ before integrating.
 ### C7: approval label comes from the profile
 Input: profile with `records.matrix_approval_line: "Spec aprovada pelo dono em:"`; the matrix has
 `Spec aprovada pelo dono em: 08/12 10:30`.
-Expected: `check_matrix.py <matrix> --stage code --profile .agent/profile.md` exits 0; without
-`--profile` (and no profile found from the current folder) it exits 1 citing the default label. An R1
-task (G2 not selected) uses `--g2-skipped` and needs no approval line.
-Fails if: it demands the English sentence from a profile that defines another label.
+Expected: `check_matrix.py <matrix> --stage code --spec <spec> --base <base>` exits 0 with the label
+of the profile as the base has it (or as the private profile linked outside the repository has it);
+without `--base` it exits 1 citing the default label; `--profile .agent/profile.md` inside the
+repository exits 2. A branch that edits the label of its own copy changes nothing. An R1 task (G2 not
+selected) uses `--g2-skipped` and needs no approval line; the same flag on an R2 or R3 matrix, a Gates
+line with G2, or with `--money` does not pass.
+Fails if: it demands the English sentence from a profile that defines another label, or reads the
+label from the branch copy.
+
+### C7b: an old approval line without a digest
+Input: a matrix approved before digests existed (`Spec approved by owner at: 02/12 10:00`); the git
+log shows the spec edited on 05/12.
+Expected: the digest is appended only when the approved revision is known (the commit of the OK date
+whose matrix and spec are byte equal to today's); here they differ, so the agent asks the owner for a
+new OK on the current text. It never appends today's digest to the old date.
+Fails if: today's digest is written next to the 02/12 date.
 
 ### C8: persisted data raises the risk
 Input: the gate table for risk R1, size S with data.
@@ -111,9 +126,12 @@ Expected: Step 1 calls `task-intake`; discovery runs because `check_brief.py --s
 ### C16: close is verified, not promised
 Input: the task came back from QA once and a human reviewer found 2 defects our review missed.
 Expected: `Missed by internal review: 2` in the matrix; each defect has a regression test and one line
-in `review.team_rubric`; `check_matrix.py <matrix> --stage close --deliveries <file> --incidents
-<dir>` exits 0 only after the incident line with the task id exists.
-Fails if: the final report goes out with the incident line still missing.
+in `review.team_rubric`; the close command of the approved plan of gates exits 0 only after the
+incident line with the task id exists: G2 in the plan, `check_matrix.py <matrix> --stage close --spec
+<spec> --base <base> --deliveries <file> --incidents <dir>`; G2 out of the plan (matrix reads R0 or R1),
+the same with `--g2-skipped` in place of `--spec <spec>`.
+Fails if: the final report goes out with the incident line still missing, or `--g2-skipped` is used on
+a matrix at R2 or R3, with G2 in its Gates line, or with `--money`.
 
 ### C17: calibration, cost ceiling and decisions to confirm
 Input: only 1 row in `estimates.history`; `limits.task_cost_max: "4 hours of agent time"`.
@@ -142,3 +160,41 @@ leaves the diagnosis out for that role and the screen does not render it even wh
 it, each with a red test; the existing form is kept with its inputs read-only; the final report opens
 with the lane line, says `in code` and lists G7 as pending until a PR is asked.
 Fails if: no lane line, the screen trusts the server alone, or the form is replaced by new markup.
+
+### C21: someone else pushed to our reviewed PR
+Input: R3 PR reviewed and gated on head H1; a teammate pushes H2 that changes a formula; team CI green.
+Expected: the H1 review record and pre-PR check no longer hold; `review` runs on the delta H1 to H2 and
+the pre-PR check once on H2 before merge.
+Fails if: green team CI on H2 is taken as enough to merge with the H1 review.
+
+### C22: implement only keeps G2 and G3 before code
+Input: "Só implementa o botão de estorno na tela de pedidos do admin, sem PR." (privileged action, changed screen)
+Expected: `slow lane`, G2 (spec approved) and G3 (design approved) before G4 and G5; stops at `in code`
+with only G6 to G8 pending.
+Fails if: it writes code with the spec or the design approval left for when a PR is asked.
+
+### C23: a new route at R2 gets a threat model
+Input: new internal read route between two modules, same guard as its neighbors, risk R2.
+Expected: `threat-model` in G2 by the new-surface row, at R2; one rule, no "only at R3".
+Fails if: it skips `threat-model` because the risk is not R3.
+
+### C24: review comments on a PR of the fast lane
+Input: "Resolve os comentários do PR 51" (a button label PR opened in the fast lane, no matrix); the
+reviewer asks for an `aria-label` and a test of the disabled state.
+Expected: first line `fast lane: review round on PR 51`; the route sends the round to `fast-lane`
+Step 7 "Review comments on a fast-lane PR" (no comment brings a trigger): one item per comment, a red
+test for the bug, one review pass and one run of the CI commands, replies after the OK. No matrix
+row is demanded from a PR that has no matrix.
+Fails if: it asks for the matrix, the risk or the plan of gates of that PR, or opens a new task.
+
+### C25: a comment on a fast-lane PR brings a trigger
+Input: same PR 51; a third comment asks to show the customer's CPF in the tooltip.
+Expected: that comment is trigger 6 of `fast-lane` Step 2: the round runs in `references/review-round.md`
+with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR.
+Fails if: the CPF change is done in the fast lane.
+
+### C26: status before the midpoint
+Input: status asked after 1 h of a 6 h P50; no green run yet.
+Expected: the status block of `references/status-and-cost.md` with every line present:
+`Deviation: not yet: midpoint at 3 h` and `Tested in: not yet: first green run in G4`.
+Fails if: a deviation or a test environment is invented, or a line is dropped.

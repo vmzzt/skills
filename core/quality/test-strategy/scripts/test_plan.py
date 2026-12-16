@@ -3,25 +3,51 @@
 
 Maps each changed path to an area by glob rules and prints the test types each area requires, with
 the owner skill and the pass criterion. The default rules cover common layouts; a profile file
-(--rules) adds areas or replaces a default area with the same name.
+(--rules) adds areas and adds tests to a default area with the same name. It never removes a default
+test type: a file a profile area takes keeps the tests of the default area it matches too.
 
 Input:
   --files FILE   one path per line (`git diff --name-only <base>...HEAD > FILE`); "-" reads stdin
-  --risk R0..R3  risk of the change (R3 adds mutation on changed files and a second reviewer type)
+  --risk R0..R3  risk of the change, given once (R3 adds mutation on changed files and a second reviewer type)
   --rules FILE   optional JSON: {"areas": [{"name": "...", "globs": ["..."], "tests": [["type",
-                 "owner skill", "criterion"], ...]}]}; an area with a default name replaces it
+                 "owner skill", "criterion"], ...]}]}; globs and tests never empty; an area with a
+                 default name adds its tests to the default ones
+  --base-rules FILE|none  required: the rules file of the target branch (git show), or
+                 none when it has no rules file; its areas and tests stay in the plan whatever the
+                 change does to its own copy of the rules
   --strict       exit 1 when a source file matched no area (classify it by hand)
   --json         machine output
 
 Output: one block per area with its files and the required test types, then the unclassified files.
 Exit 0: plan printed. Exit 1: --strict and an unclassified source file. Exit 2: usage error.
 
-Usage: test_plan.py --files changed.txt [--risk R2] [--rules rules.json] [--strict] [--json]
+Usage: test_plan.py --files changed.txt --base-rules base.json|none [--risk R2] [--rules rules.json] [--strict] [--json]
 """
 import argparse
 import fnmatch
 import json
 import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 DEFAULT_AREAS = [
     {"name": "migration", "globs": ["*migrations/*", "*migration/*", "*.sql", "*alembic/versions/*",
@@ -123,19 +149,28 @@ def load_rules(path):
         die(f"rules {path}: expected an object with a list 'areas'")
     for a in areas:
         ok = (isinstance(a, dict) and isinstance(a.get("name"), str) and a["name"]
-              and isinstance(a.get("globs"), list) and all(isinstance(g, str) for g in a["globs"])
-              and isinstance(a.get("tests"), list)
-              and all(isinstance(t, list) and len(t) == 3 and all(isinstance(x, str) for x in t) for t in a["tests"]))
+              and isinstance(a.get("globs"), list) and a["globs"] and all(isinstance(g, str) and g.strip() for g in a["globs"])
+              and isinstance(a.get("tests"), list) and a["tests"]
+              and all(isinstance(t, list) and len(t) == 3 and all(isinstance(x, str) and x.strip() for x in t)
+                      for t in a["tests"]))
         if not ok:
-            die(f"rules {path}: each area needs name (text), globs (list of text) and tests (list of [type, owner, criterion])")
+            die(f"rules {path}: each area needs name (text), globs (non-empty list of text) and tests "
+                "(non-empty list of [type, owner, criterion], no blank field)")
     return areas
 
 
 def merge(defaults, extra):
-    by_name = {a["name"]: a for a in defaults}
+    """Profile areas first; an area with a default name adds globs and tests, never removes one."""
+    by_name = {a["name"]: dict(a) for a in defaults}
     order = [a["name"] for a in extra if a["name"] not in by_name] + [a["name"] for a in defaults]
     for a in extra:
-        by_name[a["name"]] = a
+        if a["name"] in by_name:
+            d = by_name[a["name"]]
+            types = {t[0] for t in d["tests"]}
+            d["globs"] = list(a["globs"]) + [g for g in d["globs"] if g not in a["globs"]]
+            d["tests"] = d["tests"] + [t for t in a["tests"] if t[0] not in types]
+        else:
+            by_name[a["name"]] = a
     return [by_name[n] for n in order]
 
 
@@ -152,14 +187,18 @@ def classify(path, areas):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-                                 usage="test_plan.py --files FILE [--risk R0..R3] [--rules FILE] [--strict] [--json]")
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                 usage="test_plan.py --files FILE [--risk R0..R3] [--rules FILE --base-rules FILE|none] [--strict] [--json]")
     ap.add_argument("--files", required=True)
-    ap.add_argument("--risk", default="R1")
+    ap.add_argument("--risk", action="append")
     ap.add_argument("--rules")
+    ap.add_argument("--base-rules")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.risk and len(a.risk) > 1:
+        die(f"--risk given {len(a.risk)} times ({', '.join(a.risk)}); give it once")
+    a.risk = a.risk[0] if a.risk else "R1"
     if a.risk not in ("R0", "R1", "R2", "R3"):
         die(f"--risk must be R0, R1, R2 or R3, got {a.risk!r}")
     try:
@@ -171,13 +210,22 @@ def main(argv=None):
     files = sorted({line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")})
     if not files:
         die("no changed file in the input (empty list)")
-    areas = merge(DEFAULT_AREAS, load_rules(a.rules)) if a.rules else DEFAULT_AREAS
+    if not a.base_rules:
+        die("--base-rules is required: the rules file of the target branch (git show origin/<target>:<rules>), "
+            "or 'none' when the target branch has none; a branch that deleted its own copy still gets the "
+            "areas of the target")
+    base_areas = DEFAULT_AREAS
+    if a.base_rules and a.base_rules != "none":
+        base_areas = merge(DEFAULT_AREAS, load_rules(a.base_rules))
+    areas = merge(base_areas, load_rules(a.rules)) if a.rules else base_areas
     found, unclassified = {}, []
     for f in files:
-        name = classify(f, areas)
-        if name:
+        # the area of the target rules and the default area of a file always keep their tests
+        names = [n for n in dict.fromkeys((classify(f, areas), classify(f, base_areas),
+                                           classify(f, DEFAULT_AREAS))) if n]
+        for name in names:  # the default area of a file always keeps its tests
             found.setdefault(name, []).append(f)
-        else:
+        if not names:
             unclassified.append(f)
     tests_by_area = {ar["name"]: ar["tests"] for ar in areas}
     extra = RISK_EXTRA.get(a.risk, [])

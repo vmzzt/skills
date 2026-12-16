@@ -37,7 +37,7 @@ usually off by one minor unit, which is why it survives review and shows up in a
 | Per-level example | An invoice where per-line and per-document rounding differ (three lines of 3.33 at 8.25 percent: 0.81 against 0.82 of tax) |
 | Sum property | For any total and any number of parts, `sum(parts) == total` and the largest part minus the smallest is at most one unit |
 | Grouping property | Splitting a line in two, or merging two equal lines, never changes the total |
-| Oracle property | The result equals the same computation done with exact fractions and rounded once at the end |
+| Independent expected value | The result equals the same computation done with exact fractions and rounded once at the end |
 | Zero, one unit, the upper bound, and a rejected negative | Edges of the domain |
 | The regression | The input of the reported bug, with the expected amount written as a literal number from the spec |
 

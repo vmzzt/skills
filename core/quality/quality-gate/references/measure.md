@@ -7,13 +7,22 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 Run from the project root, in this order, and save every report under `.quality/` (ignored by git,
 except `baseline.json`):
 
-1. Complexity: `lizard <src> -l <language> --csv > .quality/lizard.csv` (or the adapter tool).
-2. Coverage: the adapter coverage command, writing lcov or Cobertura XML.
+1. Complexity: `metrics.py --run-lizard` (step 5) runs `lizard --csv` on exactly the measured modules
+   (`pip install lizard`); a report made by hand (`--lizard <file>`) gives no `max_ccn` to a module it has no row for.
+2. Coverage: the adapter coverage command with branch coverage on (for example `--cov-branch` in
+   pytest, the lcov reporter of jest and vitest, `--branch` of cargo llvm-cov on a nightly
+   toolchain), writing lcov or Cobertura XML.
 3. Duplication: `npx jscpd <src> --reporters json --output .quality` (writes `jscpd-report.json`).
 4. Warnings: the linter count the adapter gives (one number).
-5. Normalize: `"$SKILLS_DIR/quality-gate/scripts/metrics.py" --root <src> --ext <exts> --lizard .quality/lizard.csv --coverage
+5. Normalize: `"$SKILLS_DIR/quality-gate/scripts/metrics.py" --root <src> --ext <exts> --run-lizard --coverage
    <report> --jscpd .quality/jscpd-report.json --warnings <n> --max-ccn <limit> --max-lines <limit>
    --out .quality/current.json`.
+
+With `--run-lizard`, a module with no function row has no function (`max_ccn` 0): lizard read it. An
+extension of `--ext` that lizard has no reader for (`.mts`, `.svelte`, `.sh`) is exit 2: leave it out. A
+report file (`--lizard`) does not say what it read: a module with no row gets no `max_ccn`, and an empty
+report needs `--no-functions`; any line that is not a function row is exit 2. Keep `--root`, `--ext` and `--exclude` of the baseline: the measurement records them and the
+ratchet fails on another scope or on a file still in the tree that the measurement left out.
 
 A tool that is not installed: the metric is absent from the measurement, and the report says
 `not measured: <metric>`. Never type a number by hand into a measurement file.

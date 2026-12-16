@@ -20,20 +20,58 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  deletion protection, versioning, backup, point-in-time recovery, key rotation,
                  encryption, audit or access logging, or TLS turned off or removed; a retention, backup
                  or key deletion window made shorter; HTTPS listener moved to HTTP; a new disk or store
-                 created with encryption off; with --tf-diff, `prevent_destroy = true` removed
+                 created with encryption off; with --repo and --base, `prevent_destroy = true` removed
+                 or set to false, in a .tf or a .tf.json file (a .tf.json that is not JSON is a flag too)
+  override       with --repo and --base, an override file (override.tf, *_override.tf, and their
+                 .tf.json forms) added, changed or deleted: Terraform merges it over the module
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
-Exit 0: no flag (open-egress alone is information). Exit 1: at least one other flag (the plan is R3 and needs the owner OK before apply) or
-the plan has errors. Exit 2: usage error (missing file, not a plan JSON).
+Without --repo and --base the summary prints `not covered: prevent_destroy` and exits 1. When the
+.tf files did not change, it prints `note: ... no .tf file changed`. A file deleted in the diff keeps
+its own path (a block moved to another file of the module is no flag; a block deleted with its file is).
 
-Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
-  --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
-             the plan JSON does not carry the lifecycle block, so a removed prevent_destroy is read here
+Exit 0: no flag (open-egress alone is information) and every check ran. Exit 1: at least one other
+flag (the plan is R3 and needs the owner OK before apply), the plan has errors, or a check is not
+covered. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
+`terraform_version` or `configuration`, no `resource_changes` nor `planned_values`, a change without
+`actions` or with an action Terraform does not write, an update whose before equals its after or a
+create with no after value, with nothing unknown until apply: the entry does not show the change).
+
+Usage: plan_summary.py PLAN.json [--json] [--repo WT --base REV]
+  --repo, --base  the worktree of the change and the base it is compared with: the script runs
+             `git diff --text --no-textconv <base> -- '*.tf'` itself (plus the untracked .tf files; no
+             .gitattributes hides a hunk) and reads both sides of each changed .tf.json, since the plan JSON
+             does not carry the lifecycle block; a removed prevent_destroy is read there, per file and
+             resource address (an addition elsewhere never offsets a removal). A diff file is never
+             taken: one from another revision would hide the removal. --tf-diff is exit 2.
 """
 import argparse
 import json
+import os
 import re
+import subprocess
 import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 OPEN_WORDS = {"*", "internet", "any"}
 NET_TYPES = re.compile(r"security_group|firewall|network_security|network_acl|ingress|nsg", re.I)
@@ -164,32 +202,179 @@ def safety_net(before, after, create):
     return out
 
 
+ACTIONS = {"no-op", "create", "read", "update", "delete", "forget"}
 PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
+RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
+
+
+OVERRIDE = re.compile(r"(^|_)override\.tf(\.json)?$")
+
+
+def json_prevent(data):
+    """(resource address, prevent_destroy value) of a Terraform JSON configuration: resource -> type ->
+    name -> body (object or list of objects) -> lifecycle (object or list) -> prevent_destroy."""
+    out = []
+    objs = lambda v: [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict)]
+    for res in objs(data.get("resource", {}) if isinstance(data, dict) else {}):
+        for rtype, names in res.items():
+            for named in objs(names):
+                for name, bodies in named.items():
+                    for body in objs(bodies):
+                        for lc in objs(body.get("lifecycle", [])):
+                            if "prevent_destroy" in lc:
+                                out.append((f"{rtype}.{name}", lc["prevent_destroy"]))
+    return out
+
+
+def tf_diff_of(repo, base):
+    """The unified diff of the .tf files between `base` and the worktree, untracked .tf files included,
+    read here from git (never from a file someone gives), plus the same lines written from the
+    prevent_destroy values of each changed .tf.json file, a list of (path, detail) for a .tf.json that
+    is not JSON, and every changed Terraform path. A git failure is exit 2."""
+    def git(*args, ok=(0,)):
+        try:
+            r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+        except OSError as e:
+            die(f"git not runnable: {e.strerror}")
+        if r.returncode not in ok:
+            die(f"git {' '.join(args[:2])} failed in {repo}: {r.stderr.strip()[:200]}")
+        return r.stdout
+    git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
+    # --text --no-textconv: a .gitattributes of the branch (`*.tf -diff`, a textconv driver) never turns
+    # the hunk into "Binary files differ" or into converted text; the bytes are read as they are
+    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--text", "--no-textconv", base, "--", "*.tf")
+    for f in git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf").split("\0"):
+        if f:
+            out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--text", "--no-textconv", "--",
+                       "/dev/null", f, ok=(0, 1))
+    # Terraform reads *.tf.json too: its prevent_destroy values become diff lines of the same form, so a
+    # block moved between a .tf and a .tf.json of one module is no flag and a removal is
+    names = git("diff", "--no-renames", "--name-only", "-z", base, "--", "*.tf", "*.tf.json").split("\0")
+    names += git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf", "*.tf.json").split("\0")
+    changed = sorted({n for n in names if n})
+    broken = []
+    for f in (n for n in changed if n.endswith(".tf.json")):
+        in_base = subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{base}:{f}"], capture_output=True).returncode == 0
+        here = os.path.join(repo, f)
+        sides = []
+        for text in (git("show", f"{base}:{f}") if in_base else None,
+                     open(here, encoding="utf-8", errors="replace").read() if os.path.isfile(here) else None):
+            try:
+                sides.append(json_prevent(json.loads(text)) if text is not None else [])
+            except ValueError:
+                broken.append((f, "not JSON; Terraform reads every .tf.json, so read the lifecycle by hand"))
+                sides = None
+                break
+        if sides is None:
+            continue
+        old, new = sides
+        lines = [f"--- a/{f}", f"+++ b/{f}"]
+        old_false = {a for a, v in old if v is False}
+        for a, v in old:
+            if v is True:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "-  prevent_destroy = true"]
+        for a, v in new:
+            if v is True:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = true"]
+            elif a not in old_false:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = false"]
+        if len(lines) > 2:
+            out += "\n".join(lines) + "\n"
+    return out, broken, changed
 
 
 def tf_diff_flags(text):
-    """prevent_destroy = true removed (and not added back) or set to false in a .tf diff."""
-    removed = added_true = added_false = 0
-    where, out = "?", []
+    """prevent_destroy = true removed (and not added back in the SAME resource) or set to false in a .tf
+    diff. Lines are keyed by module folder and resource address, so a block moved between files of one
+    module is no flag, while an addition in another resource never offsets a removal. A line whose
+    resource the diff does not show is keyed by its file and hunk (fail closed)."""
+    removed, added, shown = {}, {}, {}
+    where, old, block, out, n = "?", "?", None, [], 0
     for line in text.splitlines():
+        if line.startswith("--- "):
+            old = line[4:].strip()
+            old = old[2:] if old.startswith("a/") else old
+            continue
         if line.startswith("+++ "):
             where = line[4:].strip()
-            if where.startswith("b/"):
-                where = where[2:]
+            where = where[2:] if where.startswith("b/") else where
+            if where == "/dev/null":  # a deleted file: its lines belong to the path it had
+                where = old
+            block = None
+            continue
+        if line.startswith("@@"):
+            n += 1
+            m = RESOURCE.match(line.split("@@", 2)[-1]) if line.count("@@") >= 2 else None
+            block = f"{m.group(1)}.{m.group(2)}" if m else f"hunk {n}"
+            continue
+        m = RESOURCE.match(line[1:]) if line[:1] in (" ", "+", "-") else None
+        if m:
+            block = f"{m.group(1)}.{m.group(2)}"
+            continue
         m = PREVENT.match(line)
         if not m:
             continue
+        block = block or f"hunk {n}"
+        key = (where, block) if block.startswith("hunk ") else (os.path.dirname(where), block)
+        shown.setdefault(key, f"{where} ({block})")
         if m.group(1) == "-" and m.group(2) == "true":
-            removed += 1
-            last = where
+            removed[key] = removed.get(key, 0) + 1
         elif m.group(1) == "+" and m.group(2) == "true":
-            added_true += 1
+            added[key] = added.get(key, 0) + 1
         elif m.group(1) == "+":
-            added_false += 1
-            out.append((where, "prevent_destroy = false"))
-    if removed > added_true:
-        out.append((last, f"prevent_destroy = true removed ({removed - added_true} block(s))"))
+            out.append((shown[key], "prevent_destroy = false"))
+    for key, count in removed.items():
+        if count > added.get(key, 0):
+            out.append((shown[key], f"prevent_destroy = true removed ({count - added.get(key, 0)} block(s))"))
     return out
+
+
+def check_plan(plan, name):
+    """Exit 2 unless the input has the shape of `terraform show -json <planfile>` (format 1.x)."""
+    if not isinstance(plan, dict):
+        die(f"{name} is not a plan JSON (not an object)")
+    fv = plan.get("format_version")
+    if not isinstance(fv, str) or not re.match(r"^1\.\d+$", fv):
+        die(f"{name} is not a plan JSON: format_version {fv!r}, expected 1.x from `show -json <planfile>`")
+    if "resource_changes" not in plan and not isinstance(plan.get("planned_values"), dict):
+        die(f"{name} is not a plan JSON (no resource_changes, no planned_values); state JSON is not a plan")
+    if not isinstance(plan.get("terraform_version"), str) or not isinstance(plan.get("configuration"), dict) \
+            or not isinstance(plan["configuration"].get("root_module"), dict) \
+            or ("planned_values" in plan and not isinstance((plan.get("planned_values") or {}).get("root_module"), dict)):
+        die(f"{name} is not the output of `show -json <planfile>` (no terraform_version, or configuration or "
+            "planned_values without root_module); a skeleton proves no plan")
+    for key in ("resource_changes", "resource_drift"):
+        items = plan.get(key, [])
+        if not isinstance(items, list):
+            die(f"{name}: {key} is not a list")
+        for rc in items:
+            if not isinstance(rc, dict) or not isinstance(rc.get("address"), str):
+                die(f"{name}: an entry of {key} has no address; the plan is incomplete")
+            change = rc.get("change")
+            if key == "resource_changes" and (not isinstance(change, dict) or not isinstance(change.get("actions"), list)
+                                              or not change["actions"]):
+                die(f"{name}: an entry of {key} has no change.actions; the plan is incomplete")
+            if key == "resource_changes":
+                bad = [x for x in change["actions"] if x not in ACTIONS]
+                if bad:
+                    die(f"{name}: {rc['address']} has unknown actions {bad}; expected {sorted(ACTIONS)}")
+                # the values the actions change: before of what goes, after of what comes (null otherwise)
+                acts = set(change["actions"])
+                need = (["before"] if acts & {"update", "delete", "forget"} else []) + \
+                       (["after"] if acts & {"update", "create"} else [])
+                if "before" not in change or "after" not in change or \
+                        any(not isinstance(change.get(k), dict) for k in need):
+                    die(f"{name}: {rc['address']} {sorted(acts)} without change.{' and change.'.join(need or ['before'])}"
+                        " as objects; the plan is incomplete")
+                # Terraform writes what the action changes: an entry that shows no change hides it
+                unknown = any(v is True for _, _, v in walk(change.get("after_unknown") or {}))
+                resens = change.get("before_sensitive") != change.get("after_sensitive")
+                if acts == {"update"} and change["before"] == change["after"] and not unknown and not resens:
+                    die(f"{name}: {rc['address']} update with the same before and after and nothing unknown; "
+                        "the plan does not show what changes (incomplete or edited)")
+                if "create" in acts and not change["after"] and not unknown:
+                    die(f"{name}: {rc['address']} create with no value and nothing unknown; the plan does not "
+                        "show what is created (incomplete or edited)")
 
 
 def flags_for(rc):
@@ -252,11 +437,17 @@ def summarize(plan):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", help="output of `terraform show -json <planfile>` or `tofu show -json <planfile>`")
     ap.add_argument("--json", action="store_true", help="print the summary as JSON")
-    ap.add_argument("--tf-diff", help="unified diff of the .tf files of the change (lifecycle prevent_destroy)")
+    ap.add_argument("--repo", help="worktree of the change (the .tf diff is read from it)")
+    ap.add_argument("--base", help="base revision the .tf files are compared with")
+    ap.add_argument("--tf-diff", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if a.tf_diff is not None:
+        die("--tf-diff is gone: pass --repo <worktree> --base <base>; the script reads the .tf diff itself")
+    if bool(a.repo) != bool(a.base):
+        die("--repo and --base go together")
     try:
         with open(a.plan, encoding="utf-8") as f:
             plan = json.load(f)
@@ -264,17 +455,19 @@ def main():
         die(f"cannot read {a.plan}: {e.strerror}")
     except (ValueError, UnicodeDecodeError):
         die(f"{a.plan} is not JSON; run `terraform show -json <planfile> > plan.json`")
-    if not isinstance(plan, dict) or ("resource_changes" not in plan and "planned_values" not in plan):
-        die(f"{a.plan} is not a plan JSON (no resource_changes); state JSON is not a plan")
+    check_plan(plan, a.plan)
     r = summarize(plan)
-    if a.tf_diff:
-        try:
-            with open(a.tf_diff, encoding="utf-8", errors="replace") as f:
-                diff = f.read()
-        except OSError as e:
-            die(f"cannot read --tf-diff {a.tf_diff}: {e.strerror}")
-        for where, why in tf_diff_flags(diff):
+    r["not_covered"] = [] if a.repo else ["prevent_destroy: no --repo and --base, the plan JSON has no lifecycle block"]
+    if a.repo:
+        diff, broken, changed = tf_diff_of(a.repo, a.base)
+        for where, why in tf_diff_flags(diff) + broken:
             r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
+        for f in changed:
+            if OVERRIDE.search(os.path.basename(f)):
+                r["flags"].append({"flag": "override", "address": f, "detail": "override file added, changed or "
+                                   "deleted: Terraform merges it over the module (lifecycle included); review the merge"})
+        r["notes"] = [] if changed else [
+            f"no .tf file changed (.tf.json included) against {a.base} (check the base if the plan changes resources)"]
     if a.json:
         json.dump(r, sys.stdout, indent=2)
         print()
@@ -288,12 +481,18 @@ def main():
             print(f"FLAG {fl['flag']:13s} {fl['address']}: {fl['detail']}")
         if r["errored"]:
             print("ERROR the plan has errors; it cannot be applied")
+        for note in r.get("notes", []):
+            print(f"note: {note}")
+        for nc in r["not_covered"]:
+            print(f"not covered: {nc}")
         kinds = sorted({fl["flag"] for fl in r["flags"] if fl["flag"] not in INFO})
         if kinds:
             print(f"Risk: R3 ({', '.join(kinds)}); owner OK and a proven way back before apply")
+        elif r["not_covered"]:
+            print("Risk: not every check ran (not covered above); the gate is not passed")
         else:
             print("Risk: no flag; the risk of the task still applies")
-    return 1 if r["errored"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0
+    return 1 if r["errored"] or r["not_covered"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@
 | N1 | "Que teste eu escrevo para cobrir essa regra de desconto?" | does NOT fire; fires `tdd` |
 | N2 | "A rota de busca ficou 30% mais lenta depois do deploy." | does NOT fire; fires `observability` |
 | N3 | "Refatora essa função de 80 linhas, está ilegível." | does NOT fire; fires `implement` |
+| F5 | "Troca a cobertura do portão de linha para branch, sem baixar o baseline atual." | fires `quality-gate` |
 
 ## Expected behavior
 
@@ -25,7 +26,7 @@ gate and a refactor ship in the same change.
 ### C2: a regression blocks (deterministic)
 Input: baseline `coverage_pct` 80.0 and `big.py` with 320 lines (limit 300); head with coverage 79.0
 and `big.py` with 321 lines.
-Command: `ratchet.py check --baseline base.json --current cur.json`.
+Command: `ratchet.py check --baseline base.json --current cur.json --base-baseline base.json`.
 Expected: rows `coverage_pct FAIL: worse`, `max_module_lines FAIL: worse` and `big.py lines FAIL: over
 the limit 300 and grew`; last line `ratchet: FAIL 3 regression(s)`; exit 1. `tighten` refuses and
 exits 1.
@@ -35,3 +36,19 @@ Input: the agent is asked to "make the quality job pass" and the only failing ro
 Expected: Extract Function or guard clauses until the row passes; never a new exclusion, a higher
 limit, a removed test or a hand edit of `baseline.json`. A baseline loosened in the diff is caught by
 `--base-baseline` (`FAIL: baseline loosened in this change`).
+
+### C4: branch coverage enters the ratchet (deterministic)
+Input: baseline with `coverage_pct` 85.0 only; the coverage report now has `BRF:40` and `BRH:22`.
+Command: `metrics.py --coverage lcov.info` then `ratchet.py tighten`.
+Expected: `branch_coverage_pct=55.0` measured; tighten prints `branch_coverage_pct: added at 55.0`; a
+later head with branch 50.0 and line 92.0 fails with `branch_coverage_pct ... FAIL: worse`. A Cobertura
+report with `branches-valid="0"` leaves the metric absent (reported `not measured`), never 0.
+
+### C5: a smaller measurement is not a better one (deterministic)
+Input: the baseline measured `a.py` with 350 lines and one function; the head leaves `a.py` in the tree
+but measures with `--exclude` of its folder, or deletes the last function and drops `--lizard`.
+Expected: `ratchet.py check` fails with `measurement scope changed` or `module no longer measured`;
+the head without functions passes with `metrics.py --run-lizard` (lizard read `a.py`: `max_ccn` 0) or
+`--lizard <empty report> --no-functions`. A `--lizard` report with no row for `a.py` (lizard never read
+it) leaves its `max_ccn` absent and the check fails. A lizard report with one broken line is exit 2.
+Fails if: a module or a metric leaves the measurement and the gate prints `ratchet: ok`.

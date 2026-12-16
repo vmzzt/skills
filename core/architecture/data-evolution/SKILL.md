@@ -1,12 +1,12 @@
 ---
 name: data-evolution
 description: >-
-  Changes schema and stored data with zero downtime and a way back: expand and contract, idempotent
-  resumable backfills, indexes without long locks, deploy order, rollback written first, sensitive
-  data classified, and a migration test on data of the previous version. Use when a task touches a
-  schema, column, index, stored data or backfill. Gatilhos: "migração", "renomear coluna", "índice
-  novo", "backfill", "dado sensível", "documento pessoal (CPF, SSN) no cadastro", "sem downtime", "migration", "schema change",
-  "zero downtime".
+  How to change schema and stored data with zero downtime and a way back: expand and contract,
+  idempotent resumable backfills, indexes without long locks, deploy order, rollback first,
+  sensitive data classified, migration test on old data. Use for the plan or the technique, no
+  change asked yet. A request to DO it (add a column with backfill, move data to a new table,
+  encrypt a stored field) is deliver-task, which calls this. Gatilhos: "como renomear coluna sem
+  downtime", "plano de backfill", "índice sem lock", "onde guardo o CPF", "zero downtime".
 ---
 
 # data-evolution

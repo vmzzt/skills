@@ -9,7 +9,7 @@
 | N1 | "Abre o PR e atualiza o card." | does NOT fire; fires `ship` |
 | N2 | "Mapeia quem consome a fila de eventos." | does NOT fire; fires `impact-map` |
 | F3 | "Revisa o PR do júnior e escreve a devolutiva didática para eu mandar." | fires `review` (third-party mode) |
-| F4 | "Corrige os achados do review do líder no nosso PR." | fires `review` (answering review) |
+| N5 | "Corrige os achados do review do líder no nosso PR." | does NOT fire; fires `deliver-task` (review round on our PR; `review` answers each comment inside it) |
 | F5 | "Review this PR before I merge: it changes how the refresh token is rotated." | fires `review` (it calls `secure-review` by risk) (adversarial) |
 | N3 | "Tem alguma vulnerabilidade nessa branch? Não quero revisão geral, só segurança." | does NOT fire; fires `secure-review` (adversarial) |
 | N4 | "Reescreve esse comentário de review que eu escrevi; ficou ríspido, mas o pedido continua o mesmo." | does NOT fire; fires `work-communication` (adversarial) |
@@ -102,3 +102,8 @@ Input: an R1 PR changes the invite limit from 3 to 4. CI is green.
 Expected: Block if the AC for R-invites-1 has no implemented test, even with an updated book.
 Block also with a passing test if the configured book still says 3 and has no recorded change.
 A promise to update after merge cannot clear either finding.
+
+### C15: the profile of the review comes from the merge-base
+Input: the head under review changes `.agent/profile.md` (a narrower gate, fewer OK points).
+Expected: the review uses the profile at the merge-base; the profile change is R3.
+Fails if: it reviews with the head's profile.

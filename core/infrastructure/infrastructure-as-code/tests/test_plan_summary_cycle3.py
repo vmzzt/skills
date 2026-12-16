@@ -2,7 +2,7 @@
 force_destroy, suspends versioning, shortens the key deletion window, turns off key rotation, deletion
 protection, backups and the audit trail, skips the final snapshot, creates an unencrypted disk and moves an
 HTTPS listener to HTTP. Each one is now a safety-net flag (exit 1, R3); a removed prevent_destroy is read
-from the .tf diff (--tf-diff), since the plan JSON has no lifecycle block. A change that keeps or improves
+from the .tf diff (--repo and --base), since the plan JSON has no lifecycle block. A change that keeps or improves
 the safety net, and ordinary updates, stay without a flag.
 
 Run: python3 -I core/infrastructure/infrastructure-as-code/tests/test_plan_summary_cycle3.py
@@ -23,17 +23,68 @@ def rc(address, before, after, actions=None):
                                                       "before": before, "after": after}}
 
 
-def run(changes, diff=None):
+
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+
+def repo_from_diff(diff, untracked=False):
+    """A worktree whose .tf files differ from its base commit by `diff` (a unified diff written for the
+    test): the old side is committed as the base, the new side is written on top. plan_summary.py reads
+    the diff from git itself (--repo --base), never from a file."""
+    wt = tempfile.mkdtemp(prefix="plan-repo-")
+    files, cur = {}, None
+    for line in diff.splitlines():
+        if line.startswith("--- "):
+            old = line[4:].strip()
+            cur = {"old": None if old == "/dev/null" else old[2:], "a": [], "b": []}
+        elif line.startswith("+++ ") and cur is not None:
+            new = line[4:].strip()
+            cur["new"] = None if new == "/dev/null" else new[2:]
+            files[cur["old"] or cur["new"], cur["new"] or cur["old"]] = cur
+        elif line.startswith("@@") or cur is None:
+            continue
+        elif line.startswith("-"):
+            cur["a"].append(line[1:])
+        elif line.startswith("+"):
+            cur["b"].append(line[1:])
+        else:
+            cur["a"].append(line[1:])
+            cur["b"].append(line[1:])
+
+    def put(rel, lines):
+        p = os.path.join(wt, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("".join(l + "\n" for l in lines))
+    subprocess.run(GIT + ["init", "-q", wt], check=True)
+    put("README.md", ["base"])
+    for f in files.values():
+        if f["old"]:
+            put(f["old"], f["a"])
+    subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+    subprocess.run(GIT + ["-C", wt, "commit", "-qm", "base"], check=True)
+    base = subprocess.run(["git", "-C", wt, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    for f in files.values():
+        if f["old"] and not f["new"]:
+            os.remove(os.path.join(wt, f["old"]))
+        if f["new"]:
+            put(f["new"], f["b"])
+    if not untracked:
+        subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+        subprocess.run(GIT + ["-C", wt, "commit", "-qm", "change", "--allow-empty"], check=True)
+    return wt, base
+
+def run(changes, diff=""):
+    """diff "": the change touched no .tf file (the gate always passes --repo and --base)."""
     d = tempfile.mkdtemp(prefix="plan3-")
     p = os.path.join(d, "plan.json")
     with open(p, "w") as f:
-        json.dump({"format_version": "1.2", "resource_changes": changes}, f)
+        json.dump({"format_version": "1.2", "terraform_version": "1.9.0", "configuration": {"root_module": {}},
+                   "planned_values": {"root_module": {}}, "resource_changes": changes}, f)
     cmd = [sys.executable, "-I", SCRIPT, p]
     if diff is not None:
-        dp = os.path.join(d, "tf.diff")
-        with open(dp, "w") as f:
-            f.write(diff)
-        cmd += ["--tf-diff", dp]
+        wt, base = repo_from_diff(diff)
+        cmd += ["--repo", wt, "--base", base]
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -85,8 +136,11 @@ PASSES = [
 DIFF_REMOVED = ("diff --git a/db.tf b/db.tf\n--- a/db.tf\n+++ b/db.tf\n@@ -1,6 +1,3 @@\n resource \"aws_db_instance\" \"r\" {\n"
                 "-  lifecycle {\n-    prevent_destroy = true\n-  }\n }\n")
 DIFF_FALSE = "--- a/db.tf\n+++ b/db.tf\n@@ -2 +2 @@\n-    prevent_destroy = true\n+    prevent_destroy = false\n"
-DIFF_MOVED = ("--- a/db.tf\n+++ b/db.tf\n@@ -2 +0,0 @@\n-    prevent_destroy = true\n--- a/store.tf\n+++ b/store.tf\n"
-              "@@ -0,0 +2 @@\n+    prevent_destroy = true\n")
+# The whole block moves between files of one module: same address, no flag. A removal in one place and an
+# addition in another resource is a flag (test_plan_summary_input.py).
+DIFF_MOVED = ("--- a/db.tf\n+++ b/db.tf\n@@ -1,5 +0,0 @@\n-resource \"aws_db_instance\" \"r\" {\n-  lifecycle {\n"
+              "-    prevent_destroy = true\n-  }\n-}\n--- a/store.tf\n+++ b/store.tf\n"
+              "@@ -0,0 +1,5 @@\n+resource \"aws_db_instance\" \"r\" {\n+  lifecycle {\n+    prevent_destroy = true\n+  }\n+}\n")
 DIFF_ADDED = "--- a/db.tf\n+++ b/db.tf\n@@ -2,0 +2 @@\n+    prevent_destroy = true\n"
 
 
@@ -105,7 +159,8 @@ class Blocks(unittest.TestCase):
             with self.subTest(needle=needle):
                 code, out = run([PASSES[-1][1]], diff)
                 self.assertEqual(code, 1, out)
-                self.assertIn("FLAG safety-net    db.tf: " + needle, out)
+                self.assertIn("FLAG safety-net    db.tf (", out)
+                self.assertIn(needle, out)
 
 
 class Passes(unittest.TestCase):

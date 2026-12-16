@@ -6,9 +6,12 @@
 |---|---|---|
 | F1 | "Antes de codar o webhook de confirmação de pagamento do provedor: o que pode dar errado nele?" | fires `threat-model` |
 | F2 | "What could go wrong with letting users upload avatars?" | fires `threat-model` |
-| F3 | "Rota nova para o operador exportar relatório de clientes." | fires `threat-model` |
+| F3 | "Antes de codar a rota nova para o operador exportar relatório de clientes: quais ameaças e que testes nascem?" | fires `threat-model` |
 | N1 | "Troca a cor do botão de salvar." | does NOT fire |
 | N2 | "Roda o semgrep no PR." | does NOT fire; fires `secure-review` |
+| F4 | "A rota pública de consulta vai copiar a guarda da vizinha. Faz o STRIDE dela antes do código." | fires `threat-model` |
+| N3 | "Rota nova para o operador exportar relatório de clientes." | does NOT fire; fires `deliver-task` (slow lane: data export; G-gate runs threat-model first) |
+| N4 | "Cria uma rota pública de consulta igual à vizinha, mesma guarda." | does NOT fire; fires `deliver-task` (slow lane: public route, never the fast lane) |
 
 ## Expected behavior
 
@@ -29,3 +32,8 @@ Input: an agent that reads e-mails and can send replies.
 Expected: boundary "user data to agent instruction"; Critical threat; required control (content as
 data, send tool with human approval); a test with an e-mail carrying an instruction that checks zero
 calls to the send tool.
+
+### C4: public route that copies a neighbor
+Input: "Nova rota pública de consulta, igual à vizinha, com a mesma guarda (nenhuma)."
+Expected: `threat-model` runs before code (new public surface), the task is slow lane. Only an
+authenticated endpoint with its neighbor's guard and no new surface stays in `fast-lane`.

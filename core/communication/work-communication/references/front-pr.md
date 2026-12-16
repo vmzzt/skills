@@ -36,10 +36,10 @@ A screenshot is evidence. It must come from the running app, in the state the bo
 3. Capture both sides, both themes, same viewport:
    ```bash
    S=$SKILLS_DIR/work-communication/scripts
-   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name before --out shots \
+   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name before --build "$(git rev-parse --short HEAD)" --build-url /version --out shots \
      --steps steps.json --storage-state auth.json --width 1440 --height 900 --themes light,dark
    # switch to the PR branch, restart the app, then:
-   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name after --out shots \
+   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name after --build "$(git rev-parse --short HEAD)" --build-url /version --out shots \
      --steps steps.json --storage-state auth.json --width 1440 --height 900 --themes light,dark
    ```
    One capture name per state: `before-empty`, `after-empty`, `before-error`, `after-error`.
@@ -52,7 +52,12 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    - `edited`: a file changed after capture;
    - `size`: a crop or a resize;
    - `viewport`, `state`, `theme`: the two sides differ in viewport, in path, query or steps file,
-     or a theme is missing.
+     or a theme is missing;
+   - `build`: the same capture on both sides, a capture without `--build`, both sides from one build,
+     or a build the running app did not report at `--build-url` (restart the app on each branch;
+     `--build-url` is a path of the app or a URL on the origin of `--url` that answers with no redirect,
+     never another server);
+   - `control`: a `--same before:after` pair (a screen the change must not alter) whose pixels changed.
 5. Build each board from the checked files:
    ```bash
    node $S/board.mjs --dir shots --out shots/board-1.png --title "1. Stock alerts: limit per category" \
@@ -174,8 +179,9 @@ Proof in <environment> on <date>, boards attached:
 
 1. Run the base build and the PR build with the same data and user. Write `steps.json` once.
 2. Capture both, both themes, same viewport:
-   `node "$SKILLS_DIR/work-communication/scripts/shot.mjs" --url <url> --name before --out shots --steps steps.json --themes light,dark`
-   (then `--name after` on the PR build).
+   `node "$SKILLS_DIR/work-communication/scripts/shot.mjs" --url <url> --name before --build <base commit> --build-url <version route of the app> --out shots --steps steps.json --themes light,dark`
+   (then `--name after --build <PR commit>` on the PR build, restarted). A manifest captured without
+   `--build`, or whose build the app did not report, fails `check_shots.py`: capture both sides again.
 3. Prove the pairs: `python3 "$SKILLS_DIR/work-communication/scripts/check_shots.py" shots --pair before:after`. Exit 0 prints the
    table for the body; exit 1 names an untracked, edited, cropped or mismatched image.
 4. Build each numbered board: `node "$SKILLS_DIR/work-communication/scripts/board.mjs" --dir shots --title "1. <screen>: <proof>"

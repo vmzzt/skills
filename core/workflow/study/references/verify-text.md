@@ -1,9 +1,12 @@
 # Claim table (verify-text, and the cold check of a study)
 
 `scripts/check_claims.py` reads the first table whose header starts with `#` and has a `Verdict`
-column.
+column, and the line `Text sha256:<12 hex>` that `check_claims.py --digest <text>` printed for the
+text this table verified. Each row quotes one whole sentence of that text (a fragment covers nothing).
 
 ```markdown
+Text sha256:1a2b3c4d5e6f
+
 | # | Sentence | Verdict | Evidence | Correction |
 |---|---|---|---|---|
 | 1 | "The export now includes the tax column." | SUPPORTED | `src/export.ts:42` at a1b2c3d; test `export includes tax` exit 0 | |
@@ -18,7 +21,9 @@ Any sentence that a reader could act on: a number, a state ("merged", "deployed"
 statement ("only X changed", "no impact on Y"), a proof statement ("tested", "fixed", "covered"), a
 name of a file, route, flag, version or environment, a date.
 
-Opinion and intent ("we suggest", "next step is") are not claims; leave them out of the table.
+Opinion and intent ("we suggest", "next step is") are not claims: list each one, quoted, under a
+`## Not claims` heading below the table (`- "We suggest a second pass."`). Every sentence of the text
+is a row or is listed there; a sentence in neither place fails the check.
 
 ## Evidence that counts
 

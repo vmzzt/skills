@@ -2,11 +2,11 @@
 name: distributed-systems
 description: >-
   Makes calls, messages and jobs across process boundaries correct under failure: idempotency keys
-  of messages, retries with capped backoff, jitter and a retry budget, timeouts, circuit breaker,
-  outbox and inbox, saga, ordering, dead letters, backpressure, each with its test. Use when a task
-  adds or changes an external call, webhook, queue, event or job. A race or double debit inside one
-  route is secure-coding. Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "outbox",
-  "evento some", "saga", "idempotência entre serviços", "message queue", "exactly once".
+  of messages, retries with capped backoff, jitter and budget, timeouts, circuit breaker, outbox and
+  inbox, saga, ordering, dead letters, backpressure, each with its test. Use to design them or for a
+  failure seen in one. A change to DO (add retries to a client) is deliver-task, which calls this.
+  Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "evento publicado depois do commit", "evento some", "saga",
+  "idempotência entre serviços", "exactly once".
 ---
 
 # distributed-systems
@@ -53,7 +53,7 @@ Each pattern ships with the test of its failure mode row (full rules, pseudo-cod
 |---|---|---|
 | Timeout and deadline | explicit timeout near the downstream p99.9; deadline propagated | FM-1 |
 | Retry | transient errors only, idempotent operations only, capped exponential backoff with full jitter, one layer, total inside the deadline (`"$SKILLS_DIR/distributed-systems/scripts/retry_budget.py"`) | FM-2, FM-3 |
-| Idempotency key | key, fingerprint and result stored in the effect transaction with a unique constraint; other body: 409 or 422 | FM-4 plus a concurrency test on the real database |
+| Idempotency key | key, fingerprint and result stored in the effect transaction with a unique constraint, on the side that applies the effect (a call to another service: its endpoint stores them, and the design says so); other body: 409 or 422 | FM-4 plus a concurrency test on the real database |
 | Circuit breaker | fail fast after N failures, half-open probe after a cool-down | test with an injected clock |
 | Transactional outbox | business change and event row in one local transaction; a relay publishes | FM-8 |
 | Inbox | processed ids stored with the effect under a unique constraint | FM-5 on the real database |

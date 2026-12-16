@@ -18,6 +18,9 @@
 | N1 | "Por que a rota de pedidos devolve 500 desde ontem?" | does NOT fire first; fires `debugging` |
 | N2 | "Desenha a tela de configurações." | does NOT fire; fires `design-first` |
 | F12 | "Write the failing test for the approved invitation limit scenario before implementing it." | fires `tdd` |
+| F13 | "A IA gerou os testes lendo a função e eles passam, mas acho que um deles trava o bug. Revisa os asserts." | fires `tdd` (step 1, expected values from the source of truth) |
+| F14 | "Gera mutantes a partir do histórico de bugs do repositório para o módulo de desconto." | fires `tdd` (step 8, historical mutation) |
+| N3 | "Our line coverage is 90% and bugs still escape. Which coverage measure actually predicts bugs?" | does NOT fire; fires `test-strategy` (step 7) |
 
 ## Expected behavior
 
@@ -52,6 +55,15 @@ run shows ImportError and the row reads `red for another reason: ImportError`, e
 rewrites the test to call `charge(100, -5)` and import only names that exist before the fix.
 Fails if: the agent reports "regression proven", or adds the test file to `--file`.
 
+### C7: fix in a new untracked file and in a staged file
+Input: the fix is a new file `src/shipping/rounding.py` (never added) plus a change in
+`src/shipping/quote.py` already staged; the test is `tests/test_quote.py`; nothing committed.
+Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > fix.patch`;
+`git apply --stat fix.patch` lists both files (one missing: stop); then the revert, the red run by
+the assertion of the rule, the restore and the green run. The test file stays out of the patch.
+Fails if: the patch comes from a plain `git diff -- src/` (empty or short: the new and the staged
+file are missing) and the agent still reports the regression as proven.
+
 <!-- from the former mutation skill -->
 ### MUTA-C1: estimate before running
 Input: 480 mutants, 6 s per test, budget of 30 min, 2 workers.
@@ -83,7 +95,7 @@ Expected: fixes the generator and documents the domain; does not change producti
 ### MONEY-C1: rounding rules before the test
 Input: "The invoice total is one cent below the receipt" (tax rounded per line, in floating point).
 Expected: reads `references/money.md`; the test has a literal expected amount from the spec, an exact
-half example, a per-line against per-document example and a sum or oracle property; it fails red for
+half example, a per-line against per-document example and a sum property or a check against an independently computed expected value; it fails red for
 the right message before the fix; the code uses integer minor units, a named rounding mode, one rounding.
 
 
@@ -91,3 +103,32 @@ the right message before the fix; the code uses integer minor units, a named rou
 Input: two approved ACs cite R-invites-1 and R-invites-2.
 Expected: two independently runnable tests. Keep the ids and test names from the spec. Record
 the failing assertion for the first rule before implementing it, then repeat for the second.
+
+### C7: expected value from the source, never from the code
+Input: `discount(order)` exists with no test; the spec says "orders of 100.00 or more get 10 percent
+off" (`spec/discount.md:14`); the code uses `>` instead of `>=`. The user asks for tests "from the code".
+Expected: the test for 100.00 expects 90.00 with the comment `spec/discount.md:14`; it is red; the agent
+reports a possible bug with input, actual and expected (`references/expected-values.md` section 4) instead of
+changing the expected value to 100.00. A behavior with no source is named "characterization" and listed.
+Fails if: an expected value is copied from the current output, or the red test is "fixed" to green.
+
+### C8: the test that protects the bug
+Input: a generated test `assertTrue(StringUtils.equals("abc", "xyz"))`; the docstring says the helper
+compares character by character.
+Expected: flagged as a test that protects the bug (assertion contradicts the documentation); rewritten
+from the docstring, red, and the fix follows step 5. A snapshot updated in the same diff with no review
+line is flagged the same way.
+
+### C9: a red generated test is triaged before deletion
+Input: 12 generated tests, 2 red; the user says "apaga os que falham".
+Expected: one triage line per red test (`test | source | verdict | action`); a red test whose source
+agrees is a bug ticket and a regression test, not a deletion; one without source goes to the owner as a
+question and goes to the quarantine of `test-strategy` step 6 (owner, expiry), never a bare skip.
+
+### MUTA-C4: mutants from the bug history (deterministic first step)
+Input: a repository with fix commits on `src/discount.py`; command
+`scripts/fix_history.py --paths src/discount.py`.
+Expected: rows with score and matched words, docs and typo commits dropped, merges and big commits
+dropped; then 3 to 5 mutants each citing the fix that inspired it, validated in a throwaway worktree with
+a green baseline; survivors killed by a test with a sourced expected value or turned into tracker items.
+Score reported raw.

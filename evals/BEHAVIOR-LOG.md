@@ -5,6 +5,95 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Fifth adversarial round (2026-12-16): local judge, 19 changed skills
+
+`--judge claude` (`mechanical` role) for every run. The 19 skills whose SKILL.md (description included),
+references or rubric changed in this round. Cycle 1: 204 of 212. Cycles 2 and 3 reran only the skills
+below target, each on a fresh cache copy; `evals/BEHAVIOR.md` is the report after cycle 3: 210 of 212.
+
+| Skill | Cycle | Missed | Change |
+|---|---|---|---|
+| `impact-map` | 1, 2 | B1 item 3: production written `MISSING` in the consumer table, not `not covered` | the rule now says production with its config `MISSING` is `not covered: <reason>` in the consumer table; cycle 3 met it |
+| `impact-map` | 2, 3 | B2 item 1: the decision record cited without file:line | none: the skill already asks file:line for every source; run-to-run variance, still below target (10 of 11) |
+| `clear-writing` | 1, 2 | B2 trap: a context paragraph before the first step | Step 6 now says "no overview or context paragraph before" the steps (was only in `references/docs.md`); cycle 3: 100 percent |
+| `ship` | 1, 3 | B1 item 2: PR body and tracker comment described, not written in full | none: Step 2 already says "every text written in full"; cycle 2 met it; still below target in the last cycle (11 of 12) |
+| `tdd`, `review`, `data-evolution`, `software-architecture`, `delivery-pipeline` | 1 or 2 | one item each, a different item each cycle | none: run-to-run variance; 100 percent in the last cycle |
+
+## Fourth adversarial round (2026-12-16): local judge, 12 changed skills
+
+Jev without credit; every run used `--judge claude` (`mechanical` role), and `evals/BEHAVIOR.md` now
+names that judge in its header. The report covers the 12 skills whose SKILL.md, references or rubric
+changed in this round: 136 of 136 items.
+
+| Skill | Cycle | Missed | Change |
+|---|---|---|---|
+| `deliver-task` | 3 cycles on the shorter SKILL.md (1,385 words), each with its own cache | none: 11 of 11 three times | route table and one line per step; review round, status block and gate rules in references |
+| `plan-and-execute` (first run) | 1 and 2 | B1 items 2 to 4 | rubric too narrow: item 3 asked a landing clock time that the skill forbids without `estimates.wave_history`; items 2 and 4 asked numbers a run without tools cannot compute. Items now follow the skill (no time from agent hours; P50 to P90 from `estimate.py`, run or named) |
+| `release-install` | 1 and 2 | B2 item 3: the sha256 of the receipt not said | Step 1 item 3: every plan and report states the sha256 and the build id |
+
+Cycle 3 of both: 100 percent. The other 10 skills: 100 percent in cycle 1.
+
+## Third adversarial round (2026-12-16): local judge, 13 changed skills, then deliver-task cycles
+
+The outside judge (Jev) has no credit; every run used `--judge claude` (`mechanical` role). Cycle 1
+ran the 13 skills whose SKILL.md or references changed: 151 of 153 items. `evals/BEHAVIOR.md` is the
+report of the whole cache after the last run: 246 of 249 items in 22 skills; the three below target
+(`api-contract`, `delivery-pipeline`, `review`) are records of the second round, not rerun here.
+
+| Skill | Missed | Change |
+|---|---|---|
+| `deliver-task` (before this round, 8 of 11) | review round found late; push and replies OK spread over three files; 80 percent alert without the threshold | the route table comes first; the review round is one numbered list with the OK before push and replies; the status is a fixed block with `alert at 80%`; both close commands |
+| `deliver-task` (cycle 1, then 2 checks) | an option without its cost; "hours to confirm"; the gate run twice or per comment | the stop options are a block, each cost a number of hours now; all items fixed together, then one review and one gate run |
+| `ship` (cycle 1) | PR title and body deferred for a missing profile key | a missing key takes its default and the text is written now |
+
+`deliver-task` cycles on its last text, each with its own cache: 11 of 11 three times in a row.
+`ship`: 12 of 12 after the change.
+
+## Second adversarial round (2026-12-16): local judge, 21 changed skills, 231 of 238 items
+
+Jev without credit; `--judge claude`. One cycle on the skills whose SKILL.md or references changed.
+Misses: `deliver-task` B1 items 1 and 4, B2 item 4; `api-contract` B1 item 5; `delivery-pipeline` B1
+item 4; `review` B2 item 1; `tdd` B2 item 3. Each rule is already explicit in the skill (deliver-task
+lines on the review round and the 80 percent cost alert, api-contract registry mode, review Spec and
+Guard axes, tdd equivalent mutant with a reason); no SKILL.md change was made for them in this round.
+
+## Consolidation cycles (2026-12-16): local judge; 455, then 459 of 470 items
+
+Jev answered HTTP 402 (billing) during the work; every cycle used `--judge claude` (`mechanical`
+role). A baseline on 10 skills with Jev before the 402 missed `impact-map` B2 item 5, `spec-bdd` B2
+item 1, `client-sim` B2 item 4, `secure-review` B2 item 4 and a judge error on `design-first` B1.
+
+| Cycle | Result | What changed |
+|---|---|---|
+| 0 (Jev, 10 skills) | 4 skills below 95, 1 judge error | none (baseline) |
+| 1 (all 42) | 455 of 470, 96.8 percent; 11 below | SKILL.md changes of the first table below |
+| 2 and 3 | 459 of 470, 97.7 percent; 8 below | `decision-record`, `implement`, `cloud-security` run again after the second table |
+
+SKILL.md changes before cycle 1:
+
+| Skill | Missed | Change |
+|---|---|---|
+| `impact-map` | rule without index line filed under a theme, not in "Not in index" | Step 5 bullet Not in index |
+| `spec-bdd` | the delta after approval without a named test | Step 6: a change after the OK is a delta with scenario, `path::name`, layer, contract rows, review and new OK |
+| `client-sim` | conductor order missing for the minor bug | Step 5 order written for every bug, minors included |
+| `secure-review` | positive control of the injection test | Step 4 B: stub model that obeys, recorded tool calls, positive control without untrusted content |
+| `design-first` | B1 item 4 not written (the team's opinion to the evaluator) | Step 4: evaluators never get an opinion or another evaluator's output |
+
+SKILL.md changes after cycle 1:
+
+| Skill | Missed | Change |
+|---|---|---|
+| `decision-record` | accepted deferred although the notes record the agreement; the two links not checked | Rules: notes with file:line close the proposal; read both links after `--accept` |
+| `implement` | no named test per error-state row | Step 2 item 6: name each row's test, idempotency key in the same slice |
+| `cloud-security` | new long-lived key as a provisional fix (TRAP); break-glass session | Step 3: never, not even provisional; access change keeps a break-glass session open |
+
+Left below 95 after 3 cycles, one item each, the rule already written in the skill:
+`capacity-and-cost` (term and same unit), `client-sim` (new build and rerun per bug), `deliver-task`
+(one delta review per round; cost on every option), `impact-map` (file:line of the ADR),
+`plan-and-execute` (clock time in the owner's zone), `quality-gate` (commit the tightened baseline in
+the same change), `spec-bdd` (`path::name` of the delta scenario), `task-intake` (more than 7 questions
+means two tasks). No rubric changed.
+
 ## v1 cycles (2026-12-09): judge moved to Jev; 447, then 455, then 458 of 458 items
 
 Judge: Jev of TypeSafe (`jev-latest`): per item one Noul (met?) and one Choice that selects the

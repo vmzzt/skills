@@ -56,12 +56,14 @@ PY = sys.executable
 
 # deliver-task: matrix ids never collide with risk
 CM = [PY, script("workflow/deliver-task/scripts/check_matrix.py")]
-case("check_matrix walkthrough ship", CM + ["requirements.md", "--stage", "ship"], 0, "5 requirements", cwd=WALK)
+WSPEC = os.path.join(WALK, "spec.md")
+case("check_matrix walkthrough ship", CM + ["requirements.md", "--stage", "ship", "--spec", WSPEC], 0, "5 requirements", cwd=WALK)
 old = open(os.path.join(WALK, "requirements.md"), encoding="utf-8").read().replace("| REQ-", "| R")
-case("check_matrix rejects R1 requirement ids", CM + [write("old/requirements.md", old), "--stage", "code"], 1,
+case("check_matrix rejects R1 requirement ids", CM + [write("old/requirements.md", old), "--stage", "code", "--spec", WSPEC], 1,
      "no requirement rows (REQ-1, REQ-2, ...)")
 case("check_matrix needs the approval line", CM + [write("noap/requirements.md", old.replace("| R", "| REQ-").replace(
-    "Spec approved by owner at: 07/12 16:40", "Spec approved by owner at:")), "--stage", "code"], 1, "dd/mm hh:mm")
+    "Spec approved by owner at: 07/12 16:40", "Spec approved by owner at:")), "--stage", "code", "--spec", WSPEC], 1,
+     "dd/mm hh:mm")
 
 # spec-bdd
 CS = [PY, script("workflow/spec-bdd/scripts/check_spec.py")]
@@ -220,6 +222,183 @@ write("sdir2/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. 
 case("lint accepts $SKILLS_DIR commands and bare names", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("without $SKILLS_DIR",))
 
+write("sdir/skills/runner/references/fences.md",
+      "````bash\n```\nscripts/go.py\n`````\n")
+case("lint keeps a shell fence open across a shorter fence", LINT + [os.path.join(TMP, "sdir/skills/runner")],
+     1, "fences.md:3: runs scripts/go.py without $SKILLS_DIR")
+
+# lint: a malformed line of the private terms list is an error with its line, never dropped in silence
+terms_bad = write("terms/bad.txt", "# names\nFictitious Entity\n[unclosed\n")
+case("lint refuses a private terms line that is not a regex",
+     LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1, "bad.txt:3: H7: not a valid regex",
+     env={"SKILLS_PRIVATE_TERMS": terms_bad})
+terms_ok = write("terms/ok.txt", "# names\nFictitious Entity\n")
+case("lint reads a valid private terms list", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
+     "evals missing", absent=("not a valid regex", "no private terms list"), env={"SKILLS_PRIVATE_TERMS": terms_ok})
+
+# lint: `ship` Step 1 items are cited by name; a number breaks in silence when the list is reordered
+write("shipnames/core/workflow/ship/SKILL.md", "# ship\n\n## Step 1. Preconditions\n\n1. Update on the base: x\n"
+      "2. Finish line: y\n\n## Step 2. Next\n")
+write("shipnames/core/workflow/fast-lane/SKILL.md", "item: `ship` Step 1 item 2 changes\nok: `ship` Step 1 \"Finish line\"\n"
+      "bad: `ship` Step 1 \"Matrix ready\"\n`ship` Step 1 applies with these changes:\nitem 7 becomes the commands\n"
+      "`ship` Step 1 applies with these changes: \"Finish line\" becomes the commands;\n"
+      "   \"Matrix ready\" becomes the body lines; \"answering review\" is not an item name\n\n"
+      "\"Other Name\" after a blank line is another paragraph\n")
+SHIP_LINT = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('l', sys.argv[1]); "
+             "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); r = m.Report(); "
+             "m.check_ship_items(r, sys.argv[2]); [print(*i) for i in r.items]")
+case("lint refuses a ship item cited by number or by a name that is not an item",
+     [PY, "-c", SHIP_LINT, os.path.join(ROOT, "tools", "lint-skills.py"), os.path.join(TMP, "shipnames")], 0,
+     "fast-lane/SKILL.md:1 ship items: cite", "fast-lane/SKILL.md:3 ship items: \"Matrix ready\" is not an item", "fast-lane/SKILL.md:5 ship items: cite",
+     "fast-lane/SKILL.md:7 ship items: \"Matrix ready\" is not an item",
+     absent=("SKILL.md:2 ", "SKILL.md:6 ", "SKILL.md:9 ", "answering review"))
+
+# verify.sh --changed: a git command that fails never shrinks the set of checks (fail closed)
+_real_git = __import__("shutil").which("git")
+shim = write("gitshim/git", "#!/bin/sh\n"
+             "for a in \"$@\"; do [ \"$a\" = diff ] && { echo 'fatal: index read error' >&2; exit 128; }; done\n"
+             f"exec {_real_git} \"$@\"\n")
+os.chmod(shim, 0o755)
+# the case runs a copy of verify.sh inside its own fixture repository: run on the real tree, a tree with
+# no git metadata (git archive) resolves no base and runs every check, test-scripts.py included (recursion)
+vfix = os.path.join(TMP, "verifyfix")
+os.makedirs(os.path.join(vfix, "tools"))
+__import__("shutil").copy(os.path.join(ROOT, "tools", "verify.sh"), os.path.join(vfix, "tools", "verify.sh"))
+_vg = ["git", "-C", vfix, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+subprocess.run(_vg[:3] + ["init", "-q"], check=True)
+subprocess.run(_vg + ["add", "-A"], check=True)
+subprocess.run(_vg + ["commit", "-qm", "init"], check=True)
+case("verify --changed stops when git diff fails instead of skipping checks",
+     ["bash", os.path.join(vfix, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
+     absent=("0 file(s)", "verify: ok", "already running"),
+     env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", ""), "SKILLS_VERIFY_ACTIVE": ""})
+# verify.sh never runs inside its own run: a nested call exits 2 at once (an archive tree once looped forever)
+case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "tools", "verify.sh")], 2,
+     "already running", absent=("ok   lint",), env={"SKILLS_VERIFY_ACTIVE": "1"})
+
+# an option given twice is a usage error in every script, never "the last one wins" (a repeated --envs
+# replaced the gate list of environments and let a registry without staging pass)
+import ast as _ast
+import argparse
+import contextlib
+import io
+_once_missing = []
+for _dir in ("core", "adapters"):
+    for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _dir)):
+        for _f in _fn:
+            if not _f.endswith(".py") or "/tests" in _dp or "/test" in _f[:5]:
+                continue
+            _src = open(os.path.join(_dp, _f), encoding="utf-8").read()
+            if "import argparse" not in _src:
+                continue
+            _tree = _ast.parse(_src)
+            _plain = [n.lineno for n in _ast.walk(_tree) if isinstance(n, _ast.Call)
+                      and _ast.unparse(n.func) == "argparse.ArgumentParser"]
+            _once = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "OnceParser"]
+            _finite = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "Once"
+                       and "must be a finite number" in _ast.unparse(n)]
+            _rel = os.path.relpath(os.path.join(_dp, _f), ROOT)
+            if _plain or not _once or not _finite:
+                _once_missing.append(f"{_rel}:{_plain or 'no OnceParser'}")
+                continue
+            # another ArgumentParser subclass would bypass the rule: every parser class is OnceParser's
+            _other = [n.name for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name != "OnceParser"
+                      and any(_ast.unparse(b) in ("argparse.ArgumentParser", "ArgumentParser") for b in n.bases)]
+            if _other:
+                _once_missing.append(f"{_rel}: parser class {_other} is not a OnceParser")
+                continue
+            # the rule itself, run: the classes of this file, a value option and a float option given
+            # twice, and a nan, are usage errors (exit 2) before any gate logic
+            _ns = {"argparse": argparse}
+            _mod = _ast.Module(body=[n for n in _tree.body if isinstance(n, _ast.ClassDef)
+                                     and n.name in ("Once", "OnceParser")], type_ignores=[])
+            exec(compile(_mod, _rel, "exec"), _ns)
+            for _argv in (["--v", "a", "--v", "b"], ["--n", "1", "--n", "2"], ["--n", "nan"]):
+                _p = _ns["OnceParser"](prog=_rel, add_help=False)
+                _p.add_argument("--v")
+                _p.add_argument("--n", type=float)
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        _p.parse_args(_argv)
+                    _once_missing.append(f"{_rel}: OnceParser accepted {' '.join(_argv)}")
+                except SystemExit as _e:
+                    if _e.code != 2:
+                        _once_missing.append(f"{_rel}: OnceParser exit {_e.code} on {' '.join(_argv)}")
+case("every argparse script refuses a repeated option (OnceParser)", [PY, "-c",
+     f"import sys; m = {_once_missing!r}; print(*m, sep=chr(10)); sys.exit(1 if m else 0)"], 0)
+# the parser the CLI really builds (not the classes of the file): each script runs until its first
+# parse_args, that parser is captured, and every value option of it and of its subcommands, given
+# twice, must be a usage error. A parser built from another name (an alias of ArgumentParser) fails here.
+_ONCE_PROBE = r"""
+import argparse, contextlib, io, os, runpy, sys
+class _Got(BaseException):
+    pass
+def _hook(self, args=None, namespace=None):
+    raise _Got(self)
+argparse.ArgumentParser.parse_known_args = _hook
+argparse.ArgumentParser.parse_known_intermixed_args = _hook
+bad = []
+def walk(parser, rel, where):
+    for act in parser._actions:
+        if isinstance(act, argparse._SubParsersAction):
+            for name, sub in act.choices.items():
+                walk(sub, rel, where + " " + name)
+            continue
+        if not act.option_strings or type(act).__name__ in (
+                "_StoreTrueAction", "_StoreFalseAction", "_StoreConstAction", "_AppendAction",
+                "_AppendConstAction", "_CountAction", "_HelpAction", "_VersionAction", "_ExtendAction",
+                "BooleanOptionalAction"):
+            continue
+        ns = argparse.Namespace()
+        opt = act.option_strings[0]
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                act(parser, ns, "1", opt)
+                act(parser, ns, "2", opt)
+            bad.append(f"{rel}{where}: {opt} given twice is accepted")
+        except SystemExit as e:
+            if e.code != 2:
+                bad.append(f"{rel}{where}: {opt} given twice exits {e.code}")
+for path in sys.argv[1:]:
+    rel = os.path.relpath(path)
+    sys.argv = [path]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            runpy.run_path(path, run_name="__main__")
+        bad.append(f"{rel}: no parse_args reached")
+    except _Got as g:
+        walk(g.args[0], rel, "")
+    except BaseException as e:
+        bad.append(f"{rel}: stopped before parse_args ({type(e).__name__}: {e})")
+print(*bad, sep=chr(10))
+sys.exit(1 if bad else 0)
+"""
+_argparse_scripts = []
+for _dir in ("core", "adapters"):
+    for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _dir)):
+        for _f in _fn:
+            if _f.endswith(".py") and "/tests" not in _dp and "/test" not in _f[:5] and "import argparse" in \
+                    open(os.path.join(_dp, _f), encoding="utf-8").read():
+                _argparse_scripts.append(os.path.join(_dp, _f))
+case("the parser each CLI builds refuses every value option given twice", [PY, "-I", "-c", _ONCE_PROBE,
+     *sorted(_argparse_scripts)], 0)
+_fl = write("flags/reg.json", json.dumps({"flags": [{"name": "x", "type": "release", "owner": "team", "created":
+            "2026-11-01", "remove_by": "2027-01-15", "default": {"production": False}}]}))
+case("flags_check refuses --envs given twice (the second list would drop staging)",
+     [PY, script("architecture/delivery-pipeline/scripts/flags_check.py"), _fl, "--today", "2026-12-01",
+      "--envs", "production,staging", "--envs", "production"], 2, "more than once")
+# a float option is a finite number in every script: nan or inf passed every range check (window nan
+# made every burn-rate threshold nan and the "unreachable" check never fired)
+for _args, _name in ((["--slo", "99.9", "--window-days", "nan"], "burn_rate window nan"),
+                     (["--slo", "99.9", "--window-days", "inf"], "burn_rate window inf"),
+                     (["--slo", "nan"], "burn_rate slo nan")):
+    case(f"{_name} is a usage error", [PY, script("architecture/observability/scripts/burn_rate.py"), *_args], 2,
+         "finite")
+case("mutation_budget refuses an infinite test time", [PY, script("quality/tdd/scripts/mutation_budget.py"),
+     "--mutants", "10", "--test-seconds", "inf", "--budget-min", "30"], 2, "finite")
+case("burn_rate refuses --slo given twice", [PY, script("architecture/observability/scripts/burn_rate.py"),
+     "--slo", "99.9", "--slo", "90", "--window-days", "30"], 2, "more than once")
+
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",
@@ -268,21 +447,27 @@ case("ship_check sees the changelog in the diff", SC + [make_repo("shipB", True)
 PS = [PY, script("infrastructure/infrastructure-as-code/scripts/plan_summary.py")]
 pol = json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"},
                                                          {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": "*"}]})
-bad_plan = {"resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_changes": [
+PLAN_HEAD = {"format_version": "1.2", "terraform_version": "1.9.0", "configuration": {"root_module": {}}}
+_iac = os.path.join(TMP, "iac-repo")
+subprocess.run(["git", "init", "-q", _iac], check=True)
+subprocess.run(["git", "-C", _iac, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+no_tf = ["--repo", _iac, "--base", "HEAD"]   # the .tf files did not change
+bad_plan = {**PLAN_HEAD, "resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_changes": [
     {"address": "aws_db_instance.main", "type": "aws_db_instance",
-     "change": {"actions": ["delete", "create"], "after": {"publicly_accessible": True, "password": "pw-not-printed"}}},
+     "change": {"actions": ["delete", "create"], "before": {"publicly_accessible": False}, "after": {"publicly_accessible": True, "password": "pw-not-printed"}}},
     {"address": "aws_security_group.web", "type": "aws_security_group",
-     "change": {"actions": ["update"], "after": {"ingress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}},
-    {"address": "aws_iam_policy.ci", "type": "aws_iam_policy", "change": {"actions": ["create"], "after": {"policy": pol}}},
+     "change": {"actions": ["update"], "before": {"ingress": []}, "after": {"ingress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}},
+    {"address": "aws_iam_policy.ci", "type": "aws_iam_policy", "change": {"actions": ["create"], "before": None, "after": {"policy": pol}}},
     {"address": "google_project_iam_member.m", "type": "google_project_iam_member",
-     "change": {"actions": ["create"], "after": {"role": "roles/editor", "member": "allUsers"}}}]}
+     "change": {"actions": ["create"], "before": None, "after": {"role": "roles/editor", "member": "allUsers"}}}]}
 case("plan_summary flags destroy, open ingress, IAM wildcard, public and drift",
-     PS + [write("iac/bad.json", json.dumps(bad_plan))], 1, "destroy", "data-store", "open-ingress", "iam-wildcard",
+     PS + [write("iac/bad.json", json.dumps(bad_plan)), *no_tf], 1, "destroy", "data-store", "open-ingress", "iam-wildcard",
      "iam-broad", "public", "iam-change", "Drift: 1", "Risk: R3", absent=("pw-not-printed",))
-good_plan = {"resource_changes": [{"address": "aws_security_group.web", "type": "aws_security_group", "change": {
-    "actions": ["create"], "after": {"ingress": [{"cidr_blocks": ["203.0.113.0/24"]}], "egress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}}]}
+good_plan = {**PLAN_HEAD, "resource_changes": [{"address": "aws_security_group.web", "type": "aws_security_group", "change": {
+    "actions": ["create"], "before": None, "after": {"ingress": [{"cidr_blocks": ["203.0.113.0/24"]}], "egress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}}]}
 case("plan_summary passes a private rule; open egress is information",
-     PS + [write("iac/good.json", json.dumps(good_plan))], 0, "open-egress", "Risk: no flag")
+     PS + [write("iac/good.json", json.dumps(good_plan)), *no_tf], 0, "open-egress", "Risk: no flag")
 
 trust = {"Statement": [{"Effect": "Allow", "Principal": {"Federated": "oidc-provider"},
                         "Action": "sts:AssumeRoleWithWebIdentity",
@@ -455,7 +640,7 @@ QW = os.path.join(TMP, "qg", "worse.json")
 subprocess.run([PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--lizard", qg_liz, "--coverage",
                 qg_cov2, "--warnings", "3", "--out", QW], capture_output=True, cwd=qg_src)
 case("ratchet check blocks lower coverage and a big file that grew",
-     [PY, script(QG + "ratchet.py"), "check", "--baseline", QB, "--current", QW], 1,
+     [PY, script(QG + "ratchet.py"), "check", "--baseline", QB, "--current", QW, "--base-baseline", QB], 1,
      "coverage_pct | 80.0 | 79.0 | FAIL: worse", "big.py lines | 320 | 321 | FAIL: over the limit 300 and grew",
      "ratchet: FAIL 3 regression(s)")
 case("ratchet tighten refuses a worse measurement", [PY, script(QG + "ratchet.py"), "tighten", "--baseline", QB,
@@ -467,28 +652,119 @@ case("ratchet check catches a baseline loosened in the change",
 case("ratchet check --introducing refuses a target in the first baseline",
      [PY, script(QG + "ratchet.py"), "check", "--baseline", loose, "--current", QC, "--introducing"], 1,
      "the first baseline must equal the measurement")
+qg_bcov = write("qg/lcov-branch.info", "LF:100\nLH:90\nBRF:40\nBRH:22\nend_of_record\n")
+QBR = os.path.join(TMP, "qg", "branch.json")
+case("metrics reads branch coverage from lcov BRF and BRH",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_bcov, "--out", QBR], 0,
+     "branch_coverage_pct=55.0", "coverage_pct=90.0", cwd=qg_src)
+qg_xml = write("qg/cov.xml", '<coverage line-rate="0.9" branch-rate="0.5" branches-valid="10" branches-covered="5"/>')
+case("metrics reads branch coverage from Cobertura XML",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xml], 0,
+     '"branch_coverage_pct": 50.0')
+qg_xml0 = write("qg/cov0.xml", '<coverage line-rate="0.9" branch-rate="0" branches-valid="0" branches-covered="0"/>')
+case("metrics leaves branch coverage absent when the report measured no branches",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xml0], 0,
+     '"coverage_pct": 90.0', absent=("branch_coverage_pct",))
+qg_xmlb = write("qg/covb.xml", '<coverage line-rate="0.9" branch-rate="0"/>')
+case("metrics leaves branch coverage absent when the XML does not count branches",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xmlb], 0,
+     '"coverage_pct": 90.0', absent=("branch_coverage_pct",))
+qg_xmlx = write("qg/covx.xml", '<coverage line-rate="0.9" branch-rate="abc" branches-valid="4"/>')
+case("metrics refuses a branch rate that is not a number",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xmlx], 2, "is not a number",
+     absent=("Traceback",))
+bbase = write("qg/bbase.json", json.dumps({"metrics": {"branch_coverage_pct": 60.0}, "modules": {}, "limits": {}}))
+case("ratchet blocks lower branch coverage even when line coverage is higher",
+     [PY, script(QG + "ratchet.py"), "check", "--baseline", bbase, "--current", QBR, "--base-baseline", bbase], 1,
+     "branch_coverage_pct | 60.0 | 55.0 | FAIL: worse")
+lbase = write("qg/lbase.json", json.dumps({"metrics": {"coverage_pct": 85.0}, "modules": {}, "limits": {}}))
+case("ratchet tighten adds branch coverage when it starts being measured",
+     [PY, script(QG + "ratchet.py"), "tighten", "--baseline", lbase, "--current", QBR], 0,
+     "coverage_pct: 85.0 -> 90.0", "branch_coverage_pct: added at 55.0")
+
+# tdd: candidate bug fixes from the history
+FH = [PY, script("quality/tdd/scripts/fix_history.py")]
+fh_repo = os.path.join(TMP, "fh")
+os.makedirs(os.path.join(fh_repo, "src"))
+def fh_commit(msg, path, text):
+    with open(os.path.join(fh_repo, path), "a", encoding="utf-8") as f:
+        f.write(text)
+    g = ["git", "-C", fh_repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-q", "-m", msg], check=True)
+subprocess.run(["git", "init", "-q", fh_repo], check=True)
+fh_commit("feat: add discount", "src/discount.py", "a\n")
+fh_commit("fix: off-by-one in the discount boundary", "src/discount.py", "b\n")
+fh_commit("docs: fix typo in discount", "src/discount.py", "c\n")
+fh_commit("Fix crash on null coupon", "src/coupon.py", "d\n")
+fh_commit("fix: wrong total", "src/discount.py", "".join(f"x{i}\n" for i in range(100)))
+fh_commit("fix: handle empty cart", "src/discount.py", "e\n")
+os.makedirs(os.path.join(fh_repo, "vendor"))
+fh_commit("fix: overflow in rounding", "src/discount.py", "f\n")
+with open(os.path.join(fh_repo, "vendor", "big.txt"), "w", encoding="utf-8") as f:
+    f.write("".join(f"v{i}\n" for i in range(200)))
+fh_commit("fix: null price in the big import", "src/discount.py", "g\n")
+case("fix_history lists fix commits of the path and drops docs, other paths and big commits",
+     FH + ["--repo", fh_repo, "--paths", "src/discount.py"], 0,
+     "score=4 lines=1 | fix,off-by-one,boundary | fix: off-by-one in the discount boundary",
+     "score=2 lines=1 | fix | fix: handle empty cart", "fix_history: 3 candidate(s)",
+     absent=("typo", "null coupon", "wrong total", "big import"))
+case("fix_history reads folders and raises the line limit on request",
+     FH + ["--repo", fh_repo, "--paths", "src/", "--max-lines", "200"], 0,
+     "fix_history: 5 candidate(s)", "Fix crash on null coupon", "fix: wrong total")
+case("fix_history strips paths and warns on a path no commit touches",
+     FH + ["--repo", fh_repo, "--paths", "src/nothing.py, src/coupon.py"], 0,
+     "no commit touches src/nothing.py", "fix_history: 1 candidate(s)")
+fh_empty = os.path.join(TMP, "fh-empty")
+subprocess.run(["git", "init", "-q", fh_empty], check=True)
+case("fix_history on a repository with no commit says there is no history",
+     FH + ["--repo", fh_empty, "--paths", "src"], 0, "0 candidate(s), no history")
+case("fix_history refuses a folder that is not a git work tree",
+     FH + ["--repo", os.path.join(TMP, "qg"), "--paths", "src"], 2, "fix_history.py:")
 
 # design-first: usability panel
-PN = [PY, script("design/design-first/scripts/panel.py")]
-def ev(name, issues, sha="abc123"):
+PANEL_PROTO = write("panel/directions/a/index.html", "<button>Pay</button>\n")  # one folder per prototype
+PANEL_SHA = __import__("hashlib").sha256(open(PANEL_PROTO, "rb").read()).hexdigest()
+PN = [PY, script("design/design-first/scripts/panel.py"), "--prototype", PANEL_PROTO]
+def ev(name, issues, sha=PANEL_SHA):
     return write(f"panel/{name}.json", json.dumps({"evaluator": name, "role": "mechanical", "prototype": "p.html",
                                                    "prototype_sha256": sha, "issues": issues}))
-def iss(el, h, sev, why="cause"):
-    return {"screen": "checkout", "element": el, "heuristic": h, "severity": sev, "fails": f"fails {el}",
-            "why": why, "alternative": f"fix {el}"}
+def iss(el, h, sev, why="cause", law=None):
+    i = {"screen": "checkout", "element": el, "state": "default", "heuristic": h, "severity": sev, "fails": f"fails {el}",
+         "why": why, "alternative": f"fix {el}"}
+    if law is not None:
+        i["law"] = law
+    return i
 pe1 = ev("e1", [iss("Pay button", "fitts", 3)])
 pe2 = ev("e2", [iss("pay button", "fitts", 4), iss("coupon", "hick", 3, "seven options")])
-pe3 = ev("e3", [iss("total", "wcag-1.4.3", 2)])
+pe3 = ev("e3", [iss("total", "wcag-1.4.3", 2, law="none")])
 case("panel consolidates agreed, divergent and minor", PN + [pe1, pe2, pe3], 1,
-     "| checkout | pay button | fitts | 4 | 2 |", "1. checkout / coupon / hick: e2 says severity 3: seven options",
+     "| checkout | pay button | default | fitts | fitts | 4 | 2 |",
+     "1. checkout / coupon / default / hick: e2 says severity 3, law hick: seven options",
      "Verdict: CHANGE PROTOTYPE ASK OWNER")
-case("panel passes a clean prototype", PN + [ev("c1", []), ev("c2", [iss("total", "wcag-1.4.3", 1)]), ev("c3", [])], 0,
-     "Verdict: OK")
+case("panel passes a clean prototype",
+     PN + [ev("c1", []), ev("c2", [iss("total", "wcag-1.4.3", 1, law="none")]), ev("c3", [])], 0, "Verdict: OK")
 case("panel refuses evaluators of different prototype versions", PN + [pe1, pe2, ev("e9", [], sha="zzz")], 2,
      "different prototype versions")
 case("panel refuses fewer than 3 evaluators", PN + [pe1, pe2], 2, "needs at least 3")
 case("panel refuses a heuristic outside the list", PN + [pe1, pe2, ev("e4", [iss("x", "vibes", 2)])], 2,
      "is not in the list")
+case("panel refuses an issue without the law it violates",
+     PN + [pe1, pe2, ev("e5", [iss("save", "error-prevention", 3)])], 2, "misses law")
+case("panel refuses a law outside the 20",
+     PN + [pe1, pe2, ev("e6", [iss("save", "error-recovery", 3, law="murphy")])], 2, "not one of the 20 laws")
+case("panel groups two evaluators who name the same law under different heuristics",
+     PN + [ev("g1", [iss("pay button", "fitts", 3)]),
+           ev("g2", [iss("pay button", "error-prevention", 3, law="fitts")]), ev("g3", [])], 1,
+     "| checkout | pay button | default | error-prevention, fitts | fitts | 3 | 2 |", "divergent 0")
+case("panel refuses law none on an issue that is not WCAG or platform",
+     PN + [pe1, pe2, ev("e7", [iss("save", "error-recovery", 3, law="none")])], 2, "only for a WCAG or platform issue")
+case("panel accepts the new laws and shows the law of a Nielsen issue",
+     PN + [ev("l1", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
+           ev("l2", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
+           ev("l3", [iss("alerts list", "von-restorff", 2)])], 1,
+     "| checkout | payment error toast | default | error-recovery | peak-end | 3 | 2 |",
+     "- checkout / alerts list / default / von-restorff (law von-restorff)", "Verdict: CHANGE PROTOTYPE")
 
 # --- workflow flow (task-intake, study, release-install, time axis, review response) ---
 def gitc(d):
@@ -549,8 +825,12 @@ FIELDS = ["Objective", "Why", "Today", "Expected", "Scope", "Out of scope", "Con
           "Proof", "Rollout and rollback"]
 def brief(name, values, approved=False):
     rows = "\n".join(f"| {f} | {v} | {s} |" for f, (v, s) in zip(FIELDS, values))
-    tail = "\nBrief approved by owner at: 08/12 10:30\n" if approved else "\n"
-    return write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n{tail}")
+    path = write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n\n")
+    if approved:  # the approval line carries the digest of the approved brief (check_brief.py --digest)
+        dig = subprocess.run(CB + [path, "--digest"], capture_output=True, text=True).stdout.strip()
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"Brief approved by owner at: 08/12 10:30 {dig}\n")
+    return path
 full = [("a value", "[src 1]")] * 10
 vague = [("unknown", "")] * 4 + [("a value", "[repo a.py:3]")] * 6
 case("check_brief vague task asks for discovery", CB + [brief("vague", vague), "--stage", "draft"], 1,
@@ -577,19 +857,23 @@ case("pr_digest counts conflicts in the whole list", PG + [prs, "--now", "2026-1
 case("pr_digest no PR in the area", PG + [prs, "--paths", "docs"], 1, "no PR touched")
 
 claims_ok = write("claims/ok.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
-                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
+                  "| 1 | \"The export adds tax.\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n"
+                  "| 2 | \"It was tested in staging.\" | SUPPORTED | ledger round 3, staging, build 812, exit 0 | |\n")
 claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
 
 CL = [PY, script("workflow/study/scripts/check_claims.py")]
-claims_ok = write("claims/ok.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
-                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
-claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+body_ok = write("claims/body-ok.md", "The export adds tax. It was tested in staging.\n")
+dig_ok = subprocess.run(CL + ["--digest", body_ok], capture_output=True, text=True).stdout.strip()
+claims_ok = write("claims/ok.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+                  "| 1 | \"The export adds tax.\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n"
+                  "| 2 | \"It was tested in staging.\" | SUPPORTED | ledger round 3, staging, build 812, exit 0 | |\n")
+claims_bad = write("claims/bad.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
-case("check_claims passes a supported text", CL + [claims_ok], 0, "text ready")
-case("check_claims refuses unsupported claims without correction", CL + [claims_bad], 1,
+case("check_claims passes a supported text", CL + [claims_ok, "--text", body_ok], 0, "text ready")
+case("check_claims refuses unsupported claims without correction", CL + [claims_bad, "--text", body_ok], 1,
      "row 2: UNSUPPORTED without a correction", "unsupported=1")
 case("check_claims finds forbidden words and dashes in the text", CL + [claims_ok, "--text", body_bad, "--forbid", "done"],
      1, "forbidden word 'done'", "em dash")
@@ -607,7 +891,7 @@ case("install_receipt verify accepts the same hash", IR + ["verify", "--receipt"
 case("install_receipt verify catches another file", IR + ["verify", "--receipt", rcp, "--sha256", "0" * 64], 1,
      "HASH MISMATCH")
 case("install_receipt check reads the installed version", IR + ["check", "--receipt", rcp, "--installed",
-     "app 1.2.0 (abcdef1)"], 0, "installed matches")
+     "app 1.2.0 (abcdef1)", "--sha256", good], 0, "installed matches")
 case("install_receipt check catches the old version", IR + ["check", "--receipt", rcp, "--installed", "app 1.1.9"], 1,
      "INSTALLED VERSION DIFFERS")
 
@@ -624,7 +908,9 @@ case("pr_watch new comment after the last pass", PW + [prj("cm", comments=[{"bod
      "2026-12-08T12:00:00Z"}]), "--since", "2026-12-08T10:00:00Z"], 1, "new comment", "verdict=ACT")
 case("pr_watch old comment is not new", PW + [prj("old", comments=[{"body": "why?", "createdAt":
      "2026-12-08T09:00:00Z"}]), "--since", "2026-12-08T10:00:00Z"], 0, "verdict=WAIT")
-case("pr_watch approved and green", PW + [prj("ok", reviewDecision="APPROVED")], 0, "verdict=MERGE")
+case("pr_watch approved and green", PW + [prj("ok", reviewDecision="APPROVED", headRefOid="c" * 40, statusCheckRollup=[
+     {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "ci"}]), "--required", "test",
+     "--head", "c" * 40], 0, "verdict=MERGE")
 case("pr_watch merged stops", PW + [prj("done", state="MERGED")], 0, "verdict=DONE")
 
 RR = [PY, script("workflow/review/scripts/review_response.py")]
@@ -642,12 +928,12 @@ walk_req = open(os.path.join(WALK, "requirements.md"), encoding="utf-8").read()
 task_id = re.search(r"^#\s+([^:\n]+):", walk_req, re.M).group(1).strip()
 closing = write("close/requirements.md", walk_req + "\nMissed by internal review: 0\n")
 deliv = write("close/deliveries.md", f"| {task_id} | 4 h | 5 h |\n")
-case("check_matrix close needs the deliveries record", CM2 + [closing, "--stage", "close"], 1,
+case("check_matrix close needs the deliveries record", CM2 + [closing, "--stage", "close", "--spec", WSPEC], 1,
      "--deliveries <records.deliveries> is required", cwd=WALK)
-case("check_matrix close passes with the record", CM2 + [closing, "--stage", "close", "--deliveries", deliv], 0,
+case("check_matrix close passes with the record", CM2 + [closing, "--stage", "close", "--spec", WSPEC, "--deliveries", deliv], 0,
      "matrix ready for stage 'close'", cwd=WALK)
 missed = write("close2/requirements.md", walk_req + "\nMissed by internal review: 2\n")
-case("check_matrix close needs an incident line when review missed defects", CM2 + [missed, "--stage", "close",
+case("check_matrix close needs an incident line when review missed defects", CM2 + [missed, "--stage", "close", "--spec", WSPEC,
      "--deliveries", deliv], 1, "2 defects missed by internal review", cwd=WALK)
 
 # walkthrough stays in sync with the scripts

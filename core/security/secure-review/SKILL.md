@@ -41,9 +41,13 @@ pre-commit and as required CI jobs; locally run only what the diff touches.
 | CI workflow file | zizmor and actionlint, plus the rules W1 to W11 of `references/ci-workflows.md` read by hand |
 | Dockerfile, IaC, manifests | hadolint, trivy config, checkov (`containers`, `infrastructure-as-code`) |
 
-Third-party PR: the gate is the CI read of the PR; never run a scanner, install, build or test with
-the PR checkout as working directory on the owner's machine (`review/references/third-party.md`
-section 1). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
+Third-party PR: first sort the changed files with the allowlist of `review/references/third-party.md`
+section 1. All on the allowlist: the gate is the CI read of the PR. Any file off it (a workflow,
+script, runner config, manifest, new test): the PR's own CI is never the gate; read each such file by
+hand, then the gate is the BASE workflow run on the PR code in isolation, or `not covered: CI edited
+by the PR`. Never run a scanner, install, build or test of the PR on the owner's machine, not even
+"to confirm" or on extracted files: a local run happens only in a throwaway container or VM with no
+credentials and no network (`review/references/third-party.md` section 1 item 3). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
 Semgrep rules never come from the checkout: a rules path inside the repository is read from the
 merge base, and a change to it is a blocking finding. CodeQL: read its results when configured; run
 it locally for high risk (auth, money, input parsing) in a supported language.
@@ -93,7 +97,9 @@ RAG or agent tool adds `references/llm-top10.md`.
 Walk the three checklists of `references/checklists.md` on the diff: (A) a missing config crashes or
 denies, never runs weak (fail-open reachable in production is Critical); (B) third-party content
 reaching an agent or model is data, outbound or destructive tools need human approval after reading
-it, and a test feeds embedded instructions (`references/prompt-injection.md`,
+it, and a test feeds embedded instructions to a stub model scripted to obey, asserts on the recorded
+tool calls that nothing ran, and has a positive control (the same call with no untrusted content in
+context passes the gate); a real model that refused proves nothing (`references/prompt-injection.md`,
 `references/llm-top10.md`); (C) a destructive path needs run-time human approval, its own step,
 dry run by default, backup or reversibility, a log, and complete selection before a batch.
 

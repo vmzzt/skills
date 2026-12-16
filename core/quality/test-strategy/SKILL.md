@@ -60,8 +60,10 @@ combination, never a sample:
 - Each row runs end to end against a real database (an in-memory instance is fine), with the real
   repositories and the real policy; doubles only for side collaborators (audit, payment, mail).
   A mocked repository proves the call, not the write.
-- Every denied row fails without the fix (revert only the guarded file, run, restore by copy) and
-  checks that nothing was written; every allowed row checks the write in the database.
+- Every denied row checks that nothing was written; every allowed row checks the write in the
+  database. Run the matrix without the fix (revert only the guarded file, run, restore by copy): each
+  row whose expected result the fix changes must fail; a row that already held on the base stays
+  green and is labeled `control` in the table, never forced red.
 - The result goes in the PR body as the table `ship` asks for, so a reviewer's "does it still allow
   X?" is answered before it is asked.
 
@@ -76,13 +78,15 @@ test over budget moves to a later stage with a reason, never deleted (`reference
 
 ```bash
 git diff --name-only origin/main...HEAD > changed.txt
-"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files changed.txt --risk R2 [--rules .agent/test-rules.json] [--strict]
+git show origin/main:.agent/test-rules.json > base-rules.json   # the rules of the target branch; none: use --base-rules none
+"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files changed.txt --risk R2 --base-rules base-rules.json [--rules .agent/test-rules.json] [--strict]
 ```
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
 repository, external client, auth, dependency, CI, infra, mobile, tests, docs) and prints the test
-types each area requires, with the owner skill. Rules of the profile (`--rules`) extend or override
-the defaults. `--strict` exits 1 when a source file matched no area: classify it by hand.
+types each area requires, with the owner skill. Rules of the profile (`--rules`) add areas and tests,
+never remove a default test type; the rules of the target branch (`--base-rules`, `none` when it has
+no rules file) keep their areas and tests whatever the change does to its own copy. `--strict` exits 1 when a source file matched no area: classify it by hand.
 
 Then the `strong` role adjusts the plan with step 1 and writes it in the spec:
 `<scenario or risk> | <test type> | <layer and file> | <criterion> | <stage>`. A type the script
@@ -103,15 +107,23 @@ after the run; every test process capped in memory and time. Detail: `references
 ## Step 6. Suite quarantine with an expiry (`scripts/flaky_report.py`)
 
 Detect by rerunning the same commit at least 5 times with JUnit XML and
-`"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze run-*.xml`. A quarantine entry has test id, owner, tracker item, cause hypothesis,
+`"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze --runs runs.json` (each run: the id its
+executor gave, the commit it ran, its report). A quarantine entry has test id, owner, tracker item, cause hypothesis,
 added date and expiry at most 14 days later; the test still runs in a non-blocking job, never
-deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>`; an
-expired entry means fix the cause now or delete the test with the owner OK, never a new expiry. A test
+deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>
+--previous <the file of the target branch>` (`--first` only in the change that adds the file); an expired entry means fix the cause now or delete the
+test with the owner OK, never a new expiry (a moved date fails as `renewed`). A test
 that fails every time is a defect. Steps: `references/quarantine.md`.
 
 ## Step 7. Coverage that means something (detail: `references/coverage.md`)
 
-- Measure changed-line coverage of the change, not only the global percentage.
+- Measure changed-line coverage of the change, not only the global percentage. The gate reads
+  branch coverage, not line coverage; a changed compound condition (money, auth, eligibility) also
+  gets an MC/DC table in review: each condition shown to change the decision on its own.
+- The number of tests is not a metric: never a target, never progress. Mutation score is reported
+  raw, or labeled normalized with its formula (`tdd` step 8).
+- Expected values come from the source of truth, never from the code (`tdd` step 1); count the
+  characterization tests apart, they lock behavior and do not validate it.
 - A risky line (row of step 1 with score 6 or 9) without a test that fails when the line is wrong is
   a gap, whatever the percentage says. Mutation on changed files proves it (`tdd` step 8).
 - The global number is a ratchet (`quality-gate`): it never drops, it is never a goal by itself.

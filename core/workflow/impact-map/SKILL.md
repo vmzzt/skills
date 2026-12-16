@@ -4,7 +4,7 @@ description: >-
   Maps the impact of a change before any decision, and orients in unknown code: how it works today,
   every consumer with file:line (code, screens, jobs, other repos, scripts, docs, CI, deploy), where
   each business rule lives and which test guards it, config per environment, and how it will look
-  after. Gate G1. Gatilhos "mapa de impacto", "o que quebra se eu mudar", "quem usa isso", "onde está
+  after; not the rulebook itself (domain-knowledge). Gate G1. Gatilhos "mapa de impacto", "o que quebra se eu mudar", "quem usa isso", "onde está
   a regra de", "me explica esse repositório", "impact map", "who calls this", "what breaks if",
   "onboard me to this codebase".
 ---
@@ -40,8 +40,14 @@ Read `records.rules_index` (business rules index), `environments.config_source`,
    - **Code**, only after the three above: guards, constants, schemas (required, unique, index),
      env validation, migrations.
    The map lists the sources in this order, one row each, code rows last; a decision record is cited
-   by file:line too.
-4. When doc and code diverge, the test decides, and the divergence becomes a finding.
+   by file:line too. A source known only by its id (an ADR number with no path) is located first
+   (`grep -rn "<id>" <records.decisions>`); when it cannot be opened, its row reads
+   `<id> (<records.decisions>): location not verified`, in the same order, and it goes to "Not in
+   index". Never write a line number you did not read.
+4. When the sources diverge, none decides alone. Tests and code show today's behavior; the rule comes
+   from the accepted decision record, the contract or the doc. The divergence is a finding and an open
+   question for the owner (`task-intake`). A new test never takes its expected value from a legacy
+   test (`tdd`, expected values from the source of truth).
 
 A `mechanical` subagent may run the searches and return file:line lists. Reading and synthesis stay
 with the conductor.
@@ -61,7 +67,8 @@ Then complete by hand what grep cannot see:
   deploy manifests, the platform the team actually uses (other OS included).
 
 Each consumer becomes a row in the matrix and a line in the test plan. A consumer that cannot be
-executed locally is written as `not covered` with the reason, never `ok`.
+executed locally (production too, even with its config `MISSING`) is written `not covered: <reason>`
+in the consumer table, never `ok`.
 
 R3 code (auth, money such as payment, refund or credit, permission, tenant, signing, destructive
 operations) or an audit: say in the map that the path is R3 and build the
@@ -76,7 +83,8 @@ environment. The local proof reproduces the config of the target environment.
 
 Run `"$SKILLS_DIR/impact-map/scripts/env_parity.py" <repo> origin/<base> --env <name>=<config path>` once the diff exists, with
 one `--env` per environment of `environments.config_source` (the path may be in the deploy
-repository). Every `MISSING` is a matrix row and a change in the config source inside the same task,
+repository). A key counts only where a non-comment line defines it; exit 2 means a config file was not read.
+Every `MISSING` is a matrix row and a change in the config source inside the same task,
 with its PR and the deploy order; never a note for later.
 
 ## Step 4. After
@@ -93,6 +101,8 @@ deploy order, today and after, no guard, depth, decisions to confirm, not in ind
 - **No guard**: rule without a test. It goes to `tdd` and to the PR as a test that is born.
 - **Decision to confirm**: the change alters a rule that no doc or record covers. Never implement it
   silently; it goes to the spec with context, options and a recommendation.
+- **Not in index**: every rule or source of this map that has no line in `records.rules_index`, by
+  name and file:line, also when a theme of the index already exists; Step 6 then adds each one.
 
 ## Step 6. Update the index
 

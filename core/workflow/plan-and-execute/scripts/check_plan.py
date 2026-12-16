@@ -2,7 +2,8 @@
 """Check an implementation plan written from references/plan-template.md.
 
 Checks, per task (`### T<n>: title`): Files, Command, Done when, Hours (number, 0.5 steps),
-Owner present; Depends on only names existing tasks; no dependency cycle. Whole plan: no calendar
+Owner present, each once; Depends on only names existing tasks; no dependency cycle; no task id
+used twice. Whole plan: no calendar
 day planning ("day 1", "dia 2", "monday"...); every scenario id of the spec (`### S<n>:`) is served
 by at least one task (`Scenarios:` line), when --spec is given.
 
@@ -14,6 +15,27 @@ import json
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 TASK_RE = re.compile(r"^###\s+(T\d+)\s*:\s*(.+)$")
 SCEN_RE = re.compile(r"^###\s+(S\d+)\s*:")
 FIELD_RE = re.compile(r"^(Scenarios|Files|Command|Expected|Done when|Hours|Waits on|Depends on|Owner)\s*:\s*(.*)$")
@@ -23,12 +45,16 @@ CALENDAR_RE = re.compile(
 REQUIRED = ["Files", "Command", "Done when", "Hours", "Owner"]
 
 
-def parse_tasks(lines):
+def parse_tasks(lines, dupes=None):
     tasks, cur, field = {}, None, None
+    dupes = [] if dupes is None else dupes
     for line in lines:
         m = TASK_RE.match(line)
         if m:
             cur = m.group(1)
+            if cur in tasks:
+                dupes.append(f"{cur}: duplicate task id; every task needs its own id")
+                cur = cur + "#dup"
             tasks[cur] = {"title": m.group(2).strip(), "fields": {}}
             field = None
             continue
@@ -40,6 +66,8 @@ def parse_tasks(lines):
         fm = FIELD_RE.match(line.strip())
         if fm:
             field = fm.group(1)
+            if field in tasks[cur]["fields"]:
+                dupes.append(f"{cur}: duplicate field '{field}'")
             tasks[cur]["fields"][field] = fm.group(2).strip()
         elif field in ("Files",) and line.strip().startswith("-"):
             tasks[cur]["fields"][field] = (tasks[cur]["fields"].get(field, "") + " " + line.strip()).strip()
@@ -72,7 +100,7 @@ def find_cycle(graph):
 def check(plan_text, spec_text=None):
     problems = []
     lines = plan_text.splitlines()
-    tasks = parse_tasks(lines)
+    tasks = parse_tasks(lines, problems)
     if not tasks:
         problems.append("no task found (expected headings like '### T1: title')")
     for i, line in enumerate(lines, 1):
@@ -118,7 +146,7 @@ def check(plan_text, spec_text=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("plan")
     p.add_argument("--spec")
     p.add_argument("--json", action="store_true")

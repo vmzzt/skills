@@ -1,12 +1,13 @@
 ---
 name: supply-chain
 description: >-
-  Dependency gate before a package enters or goes up: known vulnerabilities (osv-scanner), malice
-  signals (install script, network at install or import, obfuscation, binary, typosquat, new package
-  or maintainer, version jump), install in an isolated container with network attempts logged, SBOM,
-  license, pinning and lockfile, Scorecard; verdict that blocks. Use before adding a library.
-  Gatilhos: "posso adicionar a lib X?", "esse pacote é seguro?", "pacote suspeito", "gera o SBOM",
-  "licença da dependência", "is this package safe", "new dependency", "typosquatting".
+  Verdict on a package before it enters or goes up: known vulnerabilities (osv-scanner), malice
+  signals (install script, network at install, obfuscation, typosquat, new maintainer, version
+  jump), isolated install with network logged, SBOM, license, pinning, Scorecard; the verdict
+  blocks. Use for a question about a package or an SBOM. A request to add the library ("adiciona a
+  lib X") is deliver-task, which calls this. Gatilhos: "posso adicionar a lib X?", "esse pacote é
+  seguro?", "pacote suspeito", "gera o SBOM", "licença da dependência", "is this package safe",
+  "typosquatting".
 ---
 
 # supply-chain
@@ -107,7 +108,7 @@ COVERED and the verdict is at least REVIEW: a tool not run is never clean.
 |---|---|
 | PASS | Every check ran and is clean or decided; the table goes in the PR description. New code that runs at install still gets a read |
 | REVIEW | `strong` reads each evidence line and writes accept or reject with the reason; the owner OKs an accept |
-| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, or a rejected signal. It does not enter; an override needs the owner OK and an exception entry with expiry |
+| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, or a rejected signal. It does not enter. A `MAL-` record has no override: remove the package and rotate any secret on a machine that installed it. The other causes take an override only with the owner OK and an exception entry with expiry |
 
 ## Step 9. Whole-tree audit (before a release or an audit)
 

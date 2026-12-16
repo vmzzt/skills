@@ -21,16 +21,20 @@ Create an empty sandbox folder outside any repository with only:
 
 ```
 packet/
-  build.txt          # where the distributed build is: staging URL, installer path, package, test channel; build id
-                     # (installed on a target: the target and the build id of the release-install receipt)
+  build.txt          # key: value lines, each once. target (URL, install folder or host name),
+                     # build_id (of the release-install receipt), version (what the running build reports),
+                     # ONE of probe_cmd (installed program or system tool, never a packet file) or
+                     # probe_url (same origin as the target); the probe prints the build id, or
+                     # artifact (file the target runs) and sha256 (its receipt hash) are given
   journeys/*.json    # one file per journey, format in references/journeys.md
   design/*           # approved screens (images or exported pages) for side-by-side comparison
   accounts.txt       # env var NAMES per role (never values)
   brief.md           # 10 lines max: what the product is for and who uses it, in user words
 ```
 
-Run `"$SKILLS_DIR/client-sim/scripts/check_packet.py" packet/`. It fails on source files, `.git`, diffs, secrets patterns or
-unknown files. Fix the packet until it passes.
+Run `"$SKILLS_DIR/client-sim/scripts/check_packet.py" packet/ --receipt <receipt.json>` (the release-install receipt, kept
+outside the packet). It fails on source files, `.git`, diffs, secrets patterns, unknown files, a build
+id or version that is not the receipt's, or a target folder that does not exist. Fix the packet until it passes.
 
 Journeys come from the finish lines (G0) and the scenarios (G2), rewritten in user words: goal, start
 state, steps, expected result per step. Installed products always get two extra journeys: fresh
@@ -54,8 +58,12 @@ If it does, the client saw what it should not; discard the run and rebuild the p
 
 ## Step 3. Run and explore
 
-For each journey: `"$SKILLS_DIR/client-sim/scripts/run_journey.py" journeys/<j>.json --out evidence/<build id>/<j> --all` (exit 0
-only if every step passed; a screenshot per step; console errors and failed requests recorded).
+For each journey: `"$SKILLS_DIR/client-sim/scripts/run_journey.py" journeys/<j>.json --out evidence/<build id>/<j> --build packet/build.txt --all` (exit 0
+only if the probe exits 0, its one canonical version equals `build.txt` and the build is identified
+(the probe prints the build id, or the artifact has the receipt hash) before and after the steps,
+and every step passed; a screenshot per step; console errors and failed requests recorded;
+`report.json` names the build id and what the probe read). Exit 2 when the probe or a step is not bound
+to the target: fix `build.txt`, never the check.
 
 Then exploratory passes, each one time-boxed, screenshot on every anomaly:
 
@@ -72,7 +80,8 @@ once out of two is filed as `intermittent` with both runs.
 
 ## Step 5. Every bug becomes a test
 
-The conductor, for each bug:
+The conductor writes this order for every bug of the report, minor ones included (a minor left
+open goes to "Out of PR" with owner OK and keeps its order for when it is taken):
 
 1. Reproduce it with the client's steps on the same build.
 2. `debugging` for the root cause.
@@ -85,7 +94,8 @@ listed also goes to `records.incidents`.
 
 ## Go (G6)
 
-All journeys pass on the same build id that will ship, zero open blocker or major, minors listed in
+All journeys pass on the same build id that will ship (each `report.json` names it; a report with
+`"build": "not identified"` does not count), zero open blocker or major, minors listed in
 "Out of PR" with owner OK, evidence links in the matrix. Ceilings of rounds and cost come from the
 finish-line ledger; on `CEILING`, stop and report.
 

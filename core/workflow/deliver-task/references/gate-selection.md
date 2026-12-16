@@ -9,7 +9,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | New or changed screen | G3 `design-first`: passes with `panel.py` exit 0 (or every divergence answered) and approval recorded with prototype path and sha256, before G4; G6; `frontend-craft` in G5 after the approval; `fidelity.mjs --prototype` OK on the head in G6 and G7 |
 | Profile has `quality.baseline` | `quality-gate` in G5 and G7: `ratchet.py check` prints `ratchet: ok` |
 | Change only introduces the quality gate and its baseline | `quality-gate` in G5 and G7; the change holds no product code and no `refactor`; `ratchet.py check --introducing` exits 0 |
-| New route, persisted data, integration, permission, job or webhook | `threat-model` in G2; risk at least R2 |
+| New or widened route, persisted data, integration, permission, job or webhook; data migrates | `threat-model` in G2 at any risk; risk at least R2 |
 | Bug, CI failure, conflict or review finding | G4: `debugging` finds the root cause, then `tdd` writes the regression test red before the fix |
 | Irreversible decision (schema, index, idempotency key, cross-repo contract, state machine, external dependency) | `decision-record` before G5 |
 | New module or changed module boundary | `software-architecture` module rule in G4 |
@@ -38,7 +38,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, policy, binding, key, trust, RBAC) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
 | Dockerfile, image or Kubernetes manifest | `containers` in G5 and G7 (hadolint, trivy image and config scan, signature; `containers/references/tools.md`) |
 | Deliverable installed on a target (server, VM, device) | `release-install` in G6 before `client-sim`: one build, hash checked on the target, version read back |
-| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 item 5 update rules in G8 |
+| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 "Update on the base" rules in G8 |
 | Fixing the findings of a review round | `review` mode "answering review" in G7; one regression test per finding in G4; review on the delta only |
 | Size M or L | `plan-and-execute` first in G4: after the spec (G2) and the design (G3), before the red tests; it reads the matrix when G2 is skipped by risk |
 | A billed resource is added or resized, or the task asks how much it costs | `capacity-and-cost` in G2 (cost table, infracost on IaC: monthly cost per environment, unit cost, budget; a price needs source and `as_of`) and in G7 on the final numbers |
@@ -51,13 +51,30 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 - Two rows that both fit: apply both; the higher risk wins.
 - No row fits a fact of the task: pick the closest row, write the fact in the matrix, tell the owner.
 - Perimeter and identity rows raise the risk to R3: owner OK and a proven way back before apply.
-- The new-surface row is what adds `threat-model` at R3 (see "R3 and the threat model" in `SKILL.md`).
+- The new-surface row is the one rule that adds `threat-model`, at any risk (see "The threat model" below).
 
-## Rules of the base table (moved from SKILL.md Step 2)
+## Size
 
-- R3 and the threat model: `threat-model` enters G2 at R3 only when the change adds or widens an
-  entry, permission, integration or persisted data, or migrates data. A logic-only fix at R3 skips it
-  and keeps mutation on changed files, 2 reviewers, `secure-review` and the owner OK to merge.
+| Size | Default (profile `sizes` may override) |
+|---|---|
+| S | 1 repo, up to 2 h, no contract change |
+| M | 1 repo, up to 1 day |
+| L | more than 1 day, 2 or more repos, or task returned from QA |
+
+## Rules of the base table
+
+- The risk is never lower than the `minimum` of `fast-lane/scripts/risk_scan.py` when the task has a
+  diff (at intake there is no diff and the scan does not run; first run on the first WIP commit, again
+  before G7, with `--base origin/<base>`): a verified T7 change to a CI workflow is R3 even when the
+  effect table reads lower. The reviewer receives that minimum and takes the higher level.
+- G2 is out of the plan only at R0 or R1 and when no row above adds it. `check_matrix.py
+  --g2-skipped` refuses a matrix whose `Risk:` line reads R2 or R3, whose `Gates:` line lists G2, or
+  a money change (`--money`).
+
+- The threat model: `threat-model` enters G2, at any risk, when the change adds or widens a route,
+  webhook, job, integration, permission or persisted data, or migrates data (the new-surface row). No
+  new or wider surface: no `threat-model`. A logic-only fix at R3 skips it and keeps mutation on
+  changed files, 2 reviewers, `secure-review` and the owner OK to merge.
 - Money: a path that moves money (spend, transfer, refund, credit) is R3 and the matrix holds two
   required rows, double spend and replay, each with its test and black-box check (`../tdd/references/money.md`).
   A calculation fix that moves nothing new takes the pure-logic row instead.

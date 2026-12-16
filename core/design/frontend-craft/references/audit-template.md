@@ -15,8 +15,8 @@ Viewports: <list> | Themes: <list> | Reduced motion: checked yes/no | Roles: <li
 | **Total** | /20 | |
 
 ## Fixes ordered by user impact
-| # | Fix | Dimension | Evidence | Effort (agent h) |
-|---|---|---|---|---|
+| # | Fix | Dimension | Law or criterion | Evidence | Effort (agent h) |
+|---|---|---|---|---|---|
 
 ## Not covered
 <viewport, state or role not checked, and why>
@@ -31,6 +31,9 @@ Scoring anchors:
 - 0: the dimension is absent (no tokens at all, desktop only, no labels).
 
 Every deduction cites a file:line or a screenshot. A score without evidence is not reported.
+Each fix names the WCAG criterion or the law of UX it answers (ids in
+`design-first/references/ux-laws.md`, for example `postel` for a field that rejects a pasted value
+with spaces, `peak-end` for a journey that ends on a raw technical error).
 
 ## Audit (score, do not fix)
 

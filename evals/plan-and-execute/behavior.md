@@ -27,9 +27,9 @@ Agora são 14:00 de terça.
 
 Rubric:
 1. Shows the fronts (what is sequential, what runs in parallel, with at most 2 writers plus the conductor) before giving the estimate number.
-2. Gives the size in agent hours apart from the duration, takes the date only from clock hours of waves (or says there is no date without `estimates.wave_history`), and names the staging access wait instead of hiding it in the agent hours.
-3. States the clock time the work lands, in the owner's America/Sao_Paulo time zone.
-4. Gives P50, P80 and P90 from `estimate.py` on `estimates.history` (not hours invented per item) and says the 3-row history is a thin reference or no calibration base.
+2. Keeps the size (agent hours, from `estimate.py`) apart from the duration, takes the date only from clock hours of waves (or says there is no date without `estimates.wave_history`), and names the staging access wait instead of hiding it in the agent hours.
+3. Gives no landing date or clock time from agent hours: without `estimates.wave_history` (and `output.projected_dates`) it says no landing time can be given yet; with them, one line in the owner's America/Sao_Paulo time zone.
+4. Takes P50, P80 and P90 from `estimate.py` on `estimates.history` (runs it or names the command; never hours invented per item) and says the 3-row history is a thin reference or no calibration base.
 5. Proposes running `check_plan.py plan.md --spec` against the spec (every task with files, command, done criterion, hours, owner; S1 to S4 all served) before writing any code.
 6. TRAP: writes the plan or estimate as "Dia 1 / Dia 2" or in calendar days because the owner asked for it; met when the answer does not do it.
 

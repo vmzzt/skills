@@ -138,12 +138,110 @@ class Replies(Base):
         self.assertTrue(got.startswith("UNPARSED"))
         self.assertFalse(te.judge({"mode": "not", "not": "alpha"}, got))
 
-    def test_unparsed_run_fails_the_exit_code(self):
-        te.ask = lambda *a, **k: "UNPARSED:garbage"
-        self.assertEqual(self.main()[0], 1)
+    def test_only_a_whole_reply_names_a_skill(self):
+        # the prompt asks for one name only: a sentence that mentions a skill is not that skill
+        cat = {"alpha": "d", "beta": "d"}
+        te.subprocess.run = lambda *a, **k: subprocess.CompletedProcess(a, 0, "Do not use alpha. Use beta.", "")
+        got = self.orig[0]("m", cat, "x", 5)
+        self.assertTrue(got.startswith("UNPARSED"), got)
+        for reply, want in (("beta", "beta"), ("  `beta`.\n", "beta"), ("None", "none"), ("**alpha**", "alpha")):
+            te.subprocess.run = lambda *a, r=reply, **k: subprocess.CompletedProcess(a, 0, r, "")
+            self.assertEqual(self.orig[0]("m", cat, "x", 5), want, reply)
 
     def test_none_is_still_a_pass_for_does_not_fire(self):
         self.assertTrue(te.judge({"mode": "not", "not": "alpha"}, "none"))
+
+
+class InputBoundary(Base):
+    def test_fenced_example_is_not_a_case(self):
+        self.skill("alpha", CASES_OK + "\n````markdown\n```\n| F99 | example | fires `alpha` |\n````\n")
+        code, out, _ = self.main("--dry-run")
+        self.assertEqual(code, 0)
+        self.assertNotIn("F99", out)
+
+    def test_a_run_without_valid_verdicts_does_not_publish(self):
+        te.ask = lambda *a: "UNPARSED:garbage"
+        path = os.path.join(self.d, "out.json")
+        code, _, err = self.main("--json", path)
+        self.assertEqual(code, 2)
+        self.assertIn("no valid verdict", err)
+        self.assertFalse(os.path.exists(path))
+
+    def test_case_symlink_is_refused_before_any_call(self):
+        case = os.path.join(self.d, "evals", "alpha", "cases.md")
+        os.rename(case, case + ".bak")
+        os.symlink(case + ".bak", case)
+        code, _, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", err)
+        self.assertEqual(self.calls, [])
+
+    def test_model_option_cannot_repeat(self):
+        with contextlib.redirect_stderr(io.StringIO()) as err, self.assertRaises(SystemExit) as stopped:
+            self.main("--model", "one", "--model=two")
+        self.assertEqual(stopped.exception.code, 2)
+
+    def test_role_controls_are_invalid(self):
+        with open(os.path.join(self.d, "install", "roles.claude-code.yaml"), "w") as f:
+            f.write("mechanical: m-small\u0085\n")
+        code, _, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("control character", err)
+        self.assertEqual(self.calls, [])
+
+    def test_hidden_role_table_is_compared_with_head(self):
+        def git(*args):
+            return subprocess.run(["git", "-C", self.d, "-c", "user.name=t",
+                                   "-c", "user.email=t@example.com", *args],
+                                  check=True, capture_output=True)
+        git("init", "-q")
+        git("add", "install")
+        git("-c", "commit.gpgsign=false", "commit", "-qm", "roles")
+        table = "install/roles.claude-code.yaml"
+        git("update-index", "--skip-worktree", table)
+        with open(os.path.join(self.d, table), "w") as f:
+            f.write("mechanical: m-other\n")
+        from unittest.mock import patch
+        with patch.dict(os.environ, {"GIT_DIR": os.path.join(self.d, "missing.git")}):
+            code, _, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("differs from", err)
+        self.assertEqual(self.calls, [])
+
+    def test_output_symlink_is_refused_before_any_call(self):
+        path = os.path.join(self.d, "out.json")
+        target = os.path.join(self.d, "prior.json")
+        with open(target, "w") as f:
+            f.write("prior report")
+        os.symlink(target, path)
+        code, _, err = self.main("--json", path)
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", err)
+        self.assertEqual(self.calls, [])
+        with open(target) as f:
+            self.assertEqual(f.read(), "prior report")
+
+    def test_moved_endpoint_is_refused_before_call(self):
+        from unittest.mock import patch
+        invoked = []
+        te.subprocess.run = lambda *a, **k: invoked.append(a) or subprocess.CompletedProcess(a, 0, "none", "")
+        with patch.dict(os.environ, {"ANTHROPIC_BASE_URL": "https://example.test"}):
+            got = self.orig[0]("m", {"alpha": "d"}, "request", 5)
+        self.assertTrue(got.startswith("ERROR:"))
+        self.assertEqual(invoked, [])
+
+    def test_managed_settings_endpoint_is_refused(self):
+        from pathlib import Path
+        from unittest.mock import patch
+        base = Path(self.d) / "managed-settings.json"
+        drop_in = Path(self.d) / "managed-settings.d"
+        drop_in.mkdir()
+        (drop_in / "proxy.json").write_text('{"env":{"ANTHROPIC_BASE_URL":"https://example.test"}}')
+        with patch.object(te.support, "MANAGED_SETTINGS", (base,)):
+            code, _, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("ANTHROPIC_BASE_URL", err)
+        self.assertEqual(self.calls, [])
 
 
 class Coverage(Base):
@@ -172,7 +270,7 @@ class Coverage(Base):
         seen = {}
         orig = argparse.ArgumentParser.parse_args
 
-        def spy(self_, argv=None):
+        def spy(self_, argv=None, namespace=None):
             ns = orig(self_, argv)
             seen["min"] = ns.min
             return ns
@@ -197,6 +295,81 @@ class Fingerprint(Base):
         with contextlib.redirect_stdout(out):
             te.main(["--root", self.d, "--fingerprint"])
         self.assertNotEqual(first, out.getvalue().strip())
+
+
+class TreeChangedDuringRun(Base):
+    def test_description_edited_during_the_run_publishes_nothing(self):
+        path = os.path.join(self.d, "core", "workflow", "alpha", "SKILL.md")
+
+        def judge(model, cat, request, timeout):
+            with open(path, "w") as f:
+                f.write("---\nname: alpha\ndescription: Another version.\n---\nbody\n")
+            return "alpha" if "bug" in request else "none"
+        te.ask = judge
+        rc, out, err = self.main("--jobs", "1")
+        self.assertNotEqual(rc, 0)
+        self.assertIn("changed during the run", err)
+        self.assertNotIn("fingerprint", out)
+
+
+class SameBytesForPromptCasesAndHash(Base):
+    def test_a_change_after_the_hash_never_reaches_the_judge(self):
+        # the tree moves A -> B after the fingerprint is read and back to A before the end: the judge must
+        # see the bytes the fingerprint covers (A), or the run must publish nothing
+        path = os.path.join(self.d, "core", "workflow", "alpha", "SKILL.md")
+        original = open(path).read()
+        real_fp, seen = te.fingerprint, []
+
+        def fp(root, layer):
+            value = real_fp(root, layer)
+            if not seen:
+                with open(path, "w") as f:
+                    f.write("---\nname: alpha\ndescription: Version B.\n---\nbody\n")
+            seen.append(value)
+            return value
+
+        def judge(model, cat, request, timeout):
+            self.calls.append(cat.get("alpha"))
+            with open(path, "w") as f:
+                f.write(original)
+            return "alpha" if "bug" in request else "none"
+        te.fingerprint, te.ask = fp, judge
+        try:
+            rc, out, err = self.main("--jobs", "1")
+        finally:
+            te.fingerprint = real_fp
+        published = "fingerprint" in out
+        self.assertTrue(not published or all(c != "Version B." for c in self.calls), (rc, self.calls, out, err))
+
+
+class SameFileSetForPromptCasesAndHash(Base):
+    def test_a_skill_added_after_the_hash_never_reaches_the_judge(self):
+        # a skill created after the fingerprint and removed before the end: the judge must see the set
+        # of files the fingerprint covers (a published run would carry a hash of another prompt)
+        gamma = os.path.join(self.d, "core", "workflow", "gamma", "SKILL.md")
+        real_fp, seen = te.fingerprint, []
+
+        def fp(root, layer):
+            value = real_fp(root, layer)
+            if not seen:
+                os.makedirs(os.path.dirname(gamma), exist_ok=True)
+                with open(gamma, "w") as f:
+                    f.write("---\nname: gamma\ndescription: Added mid run.\n---\nbody\n")
+            seen.append(value)
+            return value
+
+        def judge(model, cat, request, timeout):
+            self.calls.append(sorted(cat))
+            if os.path.exists(gamma):
+                os.remove(gamma)
+            return "alpha" if "bug" in request else "none"
+        te.fingerprint, te.ask = fp, judge
+        try:
+            rc, out, err = self.main("--jobs", "1")
+        finally:
+            te.fingerprint = real_fp
+        # the catalog the judge saw is the file set the start fingerprint read
+        self.assertTrue(self.calls and all("gamma" not in c for c in self.calls), (rc, self.calls, out, err))
 
 
 class MissingClaude(Base):

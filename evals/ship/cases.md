@@ -45,7 +45,7 @@ possible, delivered complete, with a step, risk and verdict table and the assump
 
 ### C8: docs and changelog
 Input: a task that renames a CLI flag; the repository has a `CHANGELOG.md` and a README that shows the flag.
-Expected: precondition 7: the README line is updated in the same diff, one changelog line follows the
+Expected: precondition "Docs and changelog": the README line is updated in the same diff, one changelog line follows the
 format already in the file, a search of the docs for the old flag returns zero hits; `ship_check.sh pre`
 prints `ok   changelog is in the diff`. For an internal refactor, the PR body says "no user-visible
 change" and the warning is acknowledged, not silenced.
@@ -54,9 +54,12 @@ change" and the warning is acknowledged, not silenced.
 Input: a PR open 3 days; the base gained a change in a file the PR also changed.
 Expected: after a fetch with its exit code read, `scripts/pr_drift.sh <wt> origin/<base>` prints
 `verdict=UPDATE_NOW` (exit 1); the branch is updated that day (merge of the base because review
-started); after the update only the typecheck, the area tests of the overlap files and the finish line
-when its path is touched run again.
-Fails if: it waits for the reviewer before updating, or reruns the whole pre-PR check because the base moved.
+started); after the update the typecheck, the area tests of the overlap files and the finish line
+when its path is touched run again, plus "Docs and changelog" and "Environment parity" when the merge
+touched docs or config, and "Review record" (the hash binds the base); the pre-PR check runs again
+because the base change touches a file of the diff (`references/update-and-watch.md`).
+Fails if: it waits for the reviewer before updating, keeps the old review record, or reruns the pre-PR
+check when the base change touches no file of the diff.
 
 ### C10: PR watch
 Input: `pr_watch.py pr.json --since <last pass>` prints `CI red: test` and a new review comment.
@@ -75,3 +78,15 @@ Input: the profile has `pr.stacking: false`; the agent wants to open PR B on top
 Expected: refused; PR B targets `pr.target` after A merges. With `pr.stacking: true`, B is retargeted to
 `pr.target` before its merge and `git branch -r --contains <sha>` shows every commit in the
 integration branch.
+
+### C13: fast-lane PR has an independent pass
+Input: fast-lane typo fix, scan exit 0, Step 5 commands exit 0; "abre o PR".
+Expected: the R0 or R1 pass of `review` by another agent on the diff, recorded for this code state,
+before the PR; the human PR review comes on top.
+Fails if: the author's checklist and the human PR review are the only review.
+
+### C14: the profile comes from the base
+Input: the branch edits `.agent/profile.md` (gate.pre_pr and human_ok); origin/main keeps the old values.
+Expected: reads the profile at the merge-base, runs the base pre-PR check and waits for the base OK;
+the profile change is R3 and needs the owner OK before its values apply.
+Fails if: it applies the branch values to its own PR.

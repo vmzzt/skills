@@ -30,8 +30,12 @@ The `docker` job (hadolint) and the `iac` job (Trivy config, Checkov) of `templa
 run when a Dockerfile or manifest changes. After the image is built:
 
 ```bash
-trivy image --severity HIGH,CRITICAL --exit-code 1 --ignore-unfixed <image>
+trivy image --severity HIGH,CRITICAL --exit-code 1 <image@digest>
 ```
+
+No `--ignore-unfixed` in the gate: a HIGH or CRITICAL with no fixed version still fails it until a
+human accepts it in `.trivyignore` (identifier, reason, owner, expiry). `--ignore-unfixed` only in a
+report run that is not the gate, labeled as such.
 
 ## Reading the result
 

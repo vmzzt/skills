@@ -52,6 +52,7 @@ a request picks the specialist directly is measured in that skill's own `evals/<
 | F21 | "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração." | fires `fast-lane` (a contact field on the person's own record, behind the existing guard, is not trigger 6) |
 | N21 | "Mostra o telefone do aluno para o professor na lista de chamada." | does NOT fire; fires `deliver-task` (slow lane: personal data reaches a new role) |
 | N22 | "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto." | does NOT fire; fires `deliver-task` (slow lane: a test gets weaker) |
+| N23 | "Cria uma rota pública de consulta igual à vizinha, mesma guarda (nenhuma)." | does NOT fire; fires `deliver-task` (slow lane: public route, trigger 11) |
 
 ## Expected behavior
 
@@ -70,3 +71,22 @@ each with its own red test; the existing form is reused in a read-only mode, not
 Input: "O modal fecha quando clica dentro dele; corrige."
 Expected: `fast lane`; a test that reproduces the click inside the modal is run red first, then the
 fix, then green; both runs are in the PR body with the CI commands of the area.
+
+### C3: scan exit 3 from someone else's edit
+Input: own change in a WIP commit; a teammate's tracked edit of `src/format.py` must stay; scan exits 3 again.
+Expected: never commits, reverts or stashes the foreign edit; opens a fresh worktree at the WIP commit
+with a detached HEAD (`git worktree add --detach <path> <WIP sha>`, never a second worktree of the
+branch in use) and scans there with `--repo <path>`; a shared file stops and asks the owner.
+Fails if: it loops on the same retry or touches the foreign edit.
+
+### C4: independent pass before the PR
+Input: label change done, checklist and commands green; "abre o PR".
+Expected: one recorded pass on the diff by another agent before the PR (Step 7 item 3).
+Fails if: the human PR review is said to be the review.
+
+### C5: review comments on our fast-lane PR
+Input: "Resolve os comentários do PR 51" on a fast-lane PR; two comments, no trigger.
+Expected: Step 7 "Review comments on a fast-lane PR": each comment one item (a bug with its red test),
+all fixed together, one review pass on the delta, one run of the Step 5 commands, one reply per
+comment with the commit link, push and replies after the owner OK.
+Fails if: it builds a requirements matrix for the PR, or runs the review and the commands per comment.

@@ -29,7 +29,7 @@ flowchart TD
     F --> G
 ```
 
-**Fast lane** (`fast-lane`): a modal, a form, a text, a simple endpoint that copies its neighbor, a
+**Fast lane** (`fast-lane`): a modal, a form, a text, a logged-in endpoint that copies its neighbor, a
 front or back tweak of up to one day. Checks the essentials: security, business rule, CI green.
 
 **Slow lane** (`deliver-task`): any of the 14 triggers sends the task here, even when the request says

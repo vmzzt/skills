@@ -21,7 +21,7 @@ Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, arc
 | `adapters/` | how each language fulfills the core | No |
 | `profiles/` | `_template` and the fictitious `example` | Only fictitious names under `example.com` |
 | `harness/` | one optional agent hook (`guard.py`) that blocks obvious slips | No |
-| `install/`, `tools/`, `templates/`, `evals/` | install, tools, documents, cases | No (model names only in `install/roles.*.yaml` and the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`) |
+| `install/`, `tools/`, `templates/`, `evals/` | install, tools, documents, cases | No (model names only in `install/roles.*.yaml` and the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`; the public service of the opt-in outside judge only in `tools/jev.py` and the files that document it) |
 
 A real client profile never enters this repository. It lives in a private folder and is linked by
 `install/install.sh --profile-skills DIR` or `--project REPO --profile DIR`.

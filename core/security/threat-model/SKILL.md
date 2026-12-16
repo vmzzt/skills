@@ -2,11 +2,12 @@
 name: threat-model
 description: >-
   Lightweight threat modeling (STRIDE per trust boundary plus abuse cases) before a new attack
-  surface: threat, existing control with file:line, gap, severity, tests to write; a critical gap
-  without a test blocks. Use first when a task creates a public route, webhook (payment callbacks
-  too), upload, data export, integration, job or permission; an endpoint that copies a neighbor with
-  the same guard is fast-lane. Gatilhos: "modelagem de ameaças", "threat model", "STRIDE", "webhook
-  novo", "exportar dados", "what could go wrong". Running scanners is secure-review.
+  surface: threat, control with file:line, gap, severity, tests to write; a critical gap without a
+  test blocks. deliver-task runs it first when a task creates a public route, webhook, upload, data
+  export, integration, job or permission; alone when the ask is the model itself, before coding.
+  Only a logged-in endpoint with its neighbor's guard is fast-lane. Gatilhos: "modelagem de
+  ameaças", "threat model", "STRIDE", "o que pode dar errado", "what could go wrong". Scanners:
+  secure-review.
 ---
 
 # threat-model
@@ -25,7 +26,10 @@ Required when the change creates or alters any of: route or endpoint, input obje
 persisted field (especially personal data, secrets, money, identity), external integration or webhook,
 background job or queue consumer, permission, role or tenant scoping, file upload or download,
 agent tool that acts on external data, build or release pipeline (who can change what ships).
-Optional for internal refactors with no new surface. A new dependency alone goes to `supply-chain`,
+Optional for internal refactors with no new surface. The one fast-lane case (`fast-lane` step 2):
+an endpoint behind the same authentication guard as its neighbor, with no public access, new data
+class, integration or permission; a public route that copies a public neighbor is still a new
+surface and is modeled here. A new dependency alone goes to `supply-chain`,
 not here.
 
 ## Step 1. Inputs

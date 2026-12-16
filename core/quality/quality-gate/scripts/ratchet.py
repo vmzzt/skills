@@ -1,29 +1,59 @@
 #!/usr/bin/env python3
 """Ratchet gate: no quality metric may get worse than the recorded baseline, not even by 0.01.
 
-Input files are the JSON written by metrics.py. Direction per metric: coverage_pct is better when
-higher; every other metric (max_ccn, functions_over_ccn, max_module_lines, modules_over_lines,
-duplication_pct, warnings) is better when lower.
+Input files are the JSON written by metrics.py. Direction per metric: coverage_pct and
+branch_coverage_pct are better when higher; every other metric (max_ccn, functions_over_ccn,
+max_module_lines, modules_over_lines, duplication_pct, warnings) is better when lower.
 
 Commands:
-  check --baseline B --current C [--base-baseline OLD] [--introducing]
+  check --baseline B --current C --base-baseline OLD | --introducing
       Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
-      that stops is a regression), when a module already over a limit in B grows, or when a module
-      under the limit (or new) goes over it. --base-baseline: the baseline file of the target branch;
-      fails when B loosened any metric against it. --introducing: the change that adds the gate;
+      that stops is a regression), when the scope of C (root, ext, exclude) differs from B, when C
+      was measured with a limit of B missing or looser (a count over a limit compares only under
+      the same or a stricter limit), when a module of B is missing from C while its file is still
+      in the tree or lost any of its fields, when a
+      module already over a limit in B grows, or when a module under the limit (or new) goes over it.
+      --base-baseline (required, except with --introducing): the baseline file of the target branch,
+      the trusted one; C is also checked against it (metrics, limits and modules), and the check
+      fails when B loosened any metric or limit against it. --introducing: the change that adds the gate;
       fails unless B equals the measurement C (the baseline is what the code is today, never a target).
   init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
   tighten --baseline B --current C
-      Rewrite B keeping, per metric and per module, the better of B and C. Never loosens.
+      Rewrite B keeping, per metric and per module, the better of B and C, and the scope of C. Never loosens. A metric
+      measured in C and absent from B (branch coverage turned on, for example) is added at its value.
 
+Every metric, limit and module value must be a finite number of 0 or more (a percent at most 100);
+anything else (NaN, a string, a boolean) is a usage error, never a measurement.
 Exit 0 when the gate holds (or the file was written), 1 on any regression, 2 on usage error.
 """
 import argparse
 import json
+import math
 import os
 import sys
 
-HIGHER_IS_BETTER = {"coverage_pct"}
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
+HIGHER_IS_BETTER = {"coverage_pct", "branch_coverage_pct"}
 
 
 def die(msg):
@@ -43,7 +73,28 @@ def load(path):
         die(f"{path}: no 'metrics' object (write it with metrics.py)")
     data.setdefault("modules", {})
     data.setdefault("limits", {})
+    scope = data.get("scope")
+    if scope is not None and not (isinstance(scope, dict) and isinstance(scope.get("root"), str)):
+        die(f"{path}: 'scope' must be an object with root, ext and exclude (write it with metrics.py)")
+    if not isinstance(data["modules"], dict) or not isinstance(data["limits"], dict):
+        die(f"{path}: 'modules' and 'limits' must be objects")
+    for name, v in data["metrics"].items():
+        number(path, f"metric {name}", v, 100 if name.endswith("_pct") else None)
+    for name, v in data["limits"].items():
+        number(path, f"limit {name}", v)
+    for mod, vals in data["modules"].items():
+        if not isinstance(vals, dict):
+            die(f"{path}: module {mod} must be an object")
+        for k, v in vals.items():
+            number(path, f"module {mod} {k}", v)
     return data
+
+
+def number(path, what, v, top=None):
+    """A measurement is a finite number of 0 or more; NaN, text and booleans never compare as one."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 \
+            or (top is not None and v > top):
+        die(f"{path}: {what} = {v!r} is not a finite number" + (f" from 0 to {top}" if top else " of 0 or more"))
 
 
 def worse(name, base, cur):
@@ -66,6 +117,30 @@ def compare(base, cur):
         bad = worse(name, b, c)
         fails += bad
         rows.append((name, b, c, "FAIL: worse" if bad else ("better" if c != b else "same")))
+    if base.get("scope") is not None and cur.get("scope") != base.get("scope"):
+        rows.append(("measurement scope", base.get("scope"), cur.get("scope"),
+                     "FAIL: measurement scope changed (root, ext or exclude); measure the same tree"))
+        fails += 1
+    # a count over a limit is only comparable when the measurement used that limit or a stricter one
+    for name in sorted(base["limits"]):
+        b, c = base["limits"][name], cur["limits"].get(name)
+        if c is None or c > b:
+            rows.append((f"measurement limit {name}", b, c if c is not None else "absent",
+                         "FAIL: measured with a looser or no limit; measure with the baseline limits"))
+            fails += 1
+    root = (cur.get("scope") or {}).get("root")
+    for path in sorted(base["modules"]):
+        if path in cur["modules"]:
+            for key in sorted(base["modules"][path]):
+                if key not in cur["modules"][path]:
+                    rows.append((f"{path} {key}", base["modules"][path][key], "absent", "FAIL: metric no longer measured"
+                                 + (" (metrics.py --run-lizard measures every module; a --lizard report with no row for it does not)"
+                                    if key == "max_ccn" else "")))
+                    fails += 1
+        elif root is None or os.path.exists(os.path.join(root, path)):
+            rows.append((f"{path}", "measured", "absent", "FAIL: module no longer measured"
+                         + ("" if root else " (the measurement has no scope to show the file is gone)")))
+            fails += 1
     limits = {"lines": base["limits"].get("module_lines"), "max_ccn": base["limits"].get("ccn")}
     for path in sorted(cur["modules"]):
         for key, limit in limits.items():
@@ -90,6 +165,8 @@ def print_rows(rows):
 
 
 def check(a):
+    if not a.base_baseline and not a.introducing:
+        die("check needs --base-baseline (the baseline of the target branch); only --introducing runs without it")
     base, cur = load(a.baseline), load(a.current)
     rows, fails = compare(base, cur)
     if a.base_baseline:
@@ -98,6 +175,18 @@ def check(a):
             o, n = old["metrics"][name], base["metrics"].get(name)
             if n is None or worse(name, o, n):
                 rows.append((f"baseline {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
+                fails += 1
+        for name in sorted(old["limits"]):
+            o, n = old["limits"][name], base["limits"].get(name)
+            if n is None or n > o:
+                rows.append((f"baseline limit {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
+                fails += 1
+        # the trusted baseline of the target also judges the measurement: a baseline the change rewrote
+        # cannot hide a regression (a module that grew, a metric that dropped)
+        seen = {r[0] for r in rows if str(r[3]).startswith("FAIL")}
+        for r in compare(old, cur)[0]:
+            if str(r[3]).startswith("FAIL") and r[0] not in seen:
+                rows.append((r[0], r[1], r[2], r[3] + " (against the target baseline)"))
                 fails += 1
     if a.introducing and base["metrics"] != cur["metrics"]:
         diff = sorted(k for k in set(base["metrics"]) | set(cur["metrics"])
@@ -127,12 +216,20 @@ def tighten(a):
         print("ratchet: not tightened; the current measurement is worse than the baseline")
         return 1
     new = {"schema": 1, "limits": base["limits"], "metrics": {}, "modules": {}}
+    scope = cur.get("scope") if cur.get("scope") is not None else base.get("scope")
+    if scope is not None:                                # the next check compares the same tree
+        new["scope"] = scope
     for name, b in base["metrics"].items():
         new["metrics"][name] = better(name, b, cur["metrics"][name])
     for path, vals in cur["modules"].items():
         old = base["modules"].get(path)
         new["modules"][path] = {k: (min(v, old[k]) if old and k in old else v) for k, v in vals.items()}
-    changed = [f"{k}: {base['metrics'][k]} -> {v}" for k, v in sorted(new["metrics"].items()) if v != base["metrics"][k]]
+    added = sorted(k for k in cur["metrics"] if k not in base["metrics"])
+    for name in added:                                   # a new measurement (branch coverage turned on) only adds a check
+        new["metrics"][name] = cur["metrics"][name]
+    changed = [f"{k}: {base['metrics'][k]} -> {v}" for k, v in sorted(new["metrics"].items())
+               if k in base["metrics"] and v != base["metrics"][k]]
+    changed += [f"{k}: added at {cur['metrics'][k]}" for k in added]
     write(a.baseline, new)
     print("tightened: " + ("; ".join(changed) if changed else "no metric moved (modules refreshed)"))
     return 0
@@ -146,7 +243,7 @@ def write(path, data):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd")
     c = sub.add_parser("check")
     c.add_argument("--baseline", required=True)

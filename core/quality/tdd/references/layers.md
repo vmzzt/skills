@@ -99,6 +99,7 @@ at-least-once delivery, replay with the same idempotency key, partial failure, p
 | 7 | Mutation on changed files where the adapter has a tool; else manual mutation | report of step 8 |
 | 8 | Summary line read for area runs and for the single full run | the lines |
 | 9 | High-priority pure-logic pattern in the diff has a property or a written reason why not | property list |
+| 10 | Every assertion cites its source of truth; tests without one are marked characterization and listed; every red generated test triaged as a possible bug (`references/expected-values.md`) | source per assertion, characterization list, triage lines |
 
 ## Run discipline
 
@@ -126,6 +127,9 @@ Test at the **seam**: public route, use case, port. Before writing, list in the 
 tests. Anti-patterns that fail review:
 
 - **Tautological:** expected value computed like the code (`expect(sum(a,b)).toBe(a+b)`).
+- **Protects the bug:** expected value copied from what the code returns today, or a snapshot
+  accepted without review; it passes with the bug and fails on the fix. Signals and example:
+  `references/expected-values.md` section 2. A Critical finding.
 - **Coupled to implementation:** mocks an internal collaborator, tests a private method, checks the
   database instead of the interface. Signal: breaks on a refactor that keeps behavior.
 - **Weakened to pass:** assertion loosened, `skip`, `only`, retry in the runner, locked count lowered.

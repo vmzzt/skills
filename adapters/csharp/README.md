@@ -61,8 +61,14 @@ cp "$a/ModuleRulesTests.example.cs" "$d/ModuleRulesTests.cs"
 cp "$a/module-exceptions.example.json" "$d/module-exceptions.json"
 ```
 
-- Gate: `dotnet test tests/<Product>.ArchitectureTests` (rules MR-0, MR-2 to MR-6, EX-1 to EX-3). The test
-  `Product_assemblies_are_found` fails when nothing was loaded, so the rule cannot pass vacuously.
+- Gate: `dotnet test <Product>.sln` or `dotnet test tests/<Product>.ArchitectureTests` (rules MR-0,
+  MR-2 to MR-6, EX-1 to EX-3). Set `SolutionFile` to the one solution the gate builds (`.sln` or
+  `.slnx`); another solution in the same folder is not read. The test `Product_assemblies_are_found`
+  reads every `<Product>.*` project of `SolutionFile` (test projects excluded) and fails, by name, on
+  each one this build does not load. Assemblies come from the project references of the build
+  (`<test assembly>.deps.json`), so an old DLL with a product name in the output folder covers nothing. A project whose assembly name differs from its project name
+  is renamed or listed by hand. The gate always builds: never `--no-build`, which would judge the
+  output folder of an earlier build, its `deps.json` included.
 - Namespace match is by prefix: avoid module names that are prefixes of each other (`Pay` and
   `Payments`).
 
@@ -94,8 +100,7 @@ module size by the core script:
 
 ```bash
 mkdir -p .quality
-lizard . -l csharp -x "./bin/*" -x "./obj/*" --csv > .quality/lizard.csv
-python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .cs --lizard .quality/lizard.csv --out .quality/current.json
+python3 "$SKILLS_DIR/quality-gate/scripts/metrics.py" --root . --ext .cs --run-lizard --out .quality/current.json
 ```
 
 Add to the same `metrics.py` call when the project has them:

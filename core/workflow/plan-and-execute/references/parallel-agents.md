@@ -35,8 +35,8 @@ Write `owners.txt` next to the plan, one line per agent: `<agent> <path glob> [<
 - **One writer per branch.** Never commit, rebase or force-push on a branch another agent or person
   owns without agreeing first; authorship of a PR never grants the right to merge it.
 - **Real parallel edits get one worktree per front**, never two writers in one checkout.
-- `git stash` only as `git stash push -m "<front>: <what>"`; read `git stash list` before `apply`,
-  `pop` or `drop`. A destructive stash command runs alone, in its own call, after checking content.
+- Never `git stash`: the stash is shared by every worktree of a clone (`implement`). Each front keeps
+  its work in its own worktree and commits it there.
 
 After each round run `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>`: it fails
 when a changed file has no owner, two owners, or was changed by an agent that does not own it.
@@ -113,8 +113,7 @@ instead of fixing it.
    read-only questions. Never when failures may share a cause, parts edit the same file or shared
    resource (database, port, build dir, lockfile), or the contract between parts is not written yet.
 2. Ownership: `owners.txt` next to the plan, one line per agent with its path globs. One writer per
-   file, one writer per branch, one worktree per writing front. Named stashes only
-   (`git stash push -m "<front>: <what>"`). After each round:
+   file, one writer per branch, one worktree per writing front, never `git stash`. After each round:
    `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` must pass.
 3. Worktrees: folder from the profile; `git check-ignore -q <folder>` succeeds before
    `git worktree add`; clean install from the lockfile (`HUSKY=0 npm ci` in a project with husky, then

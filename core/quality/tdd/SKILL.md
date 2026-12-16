@@ -1,13 +1,12 @@
 ---
 name: tdd
 description: >-
-  Tests of one change, with mutation and property-based testing: picks the test layer, turns scenarios
-  into failing tests first, proves each regression test fails without the fix, fixes the cause of a
-  flaky test, keeps fixtures free of personal data, triages surviving mutants (Stryker, mutmut).
-  Use for the tests of a change or to close a fix. Whether a coverage number
-  lies is test-strategy. Gatilhos: "que teste escrevo", "prova que pega a regressão", "teste
-  intermitente", "cobertura do módulo", "mutantes sobreviveram", "TDD", "flaky", "regression test", "surviving mutants",
-  "property-based".
+  Tests of one change, with mutation and property-based testing: picks the layer, writes failing
+  tests first with expected values from the source of truth (never the code), proves each regression
+  test fails without the fix, fixes a flaky cause, synthetic fixtures, triages surviving mutants.
+  Use for the tests of a change, the coverage of a module, or to close a fix. Whether a coverage
+  number lies is test-strategy. Gatilhos: "que teste escrevo", "prova que pega a regressão", "teste
+  intermitente", "cobertura do módulo", "mutantes sobreviveram", "TDD", "flaky", "regression test".
 ---
 
 # tdd
@@ -43,9 +42,30 @@ Scenario: <rule in one sentence, domain vocabulary>
   `path::name` together in the matrix. Write the named test with an assertion on the AC outcome.
   Save its failing assertion before implementation and its passing result after Step 3.
   A parametrized case needs its own runnable name. Never count one test for two rules.
-- The expected value comes from an independent source (the spec, a worked example, a known literal),
-  never from the same computation as the code.
 - Tables of cases (state machines, error handling) become one parametrized test with one row per case.
+
+**Expected values from the source of truth** (method: `references/expected-values.md`). The expected value of each
+assertion comes from the requirement, contract, documentation, confirmed business rule, behavior the
+user reported or approved design, never from the implementation under test, which may hold the bug.
+
+- Write the source next to each assertion (link or `file:line`, or the scenario id in the name).
+- Never change an expected value to make a test pass; a red test against a sourced value is a
+  possible bug (step 3).
+- No source: the test is a **characterization test** (locks today's behavior, does not validate it),
+  marked as such and counted apart in the report; it never closes a requirement or a bug.
+- A test that passes with the bug and fails with the fix protects the bug: expected copied from the
+  current output, recalculated by the same logic, or a snapshot accepted without review. Fail review.
+
+Prompt for an agent that writes or generates tests (fill and send as is):
+
+```
+Write tests for <unit> from this source of truth: <requirement, contract, invariants, examples>.
+The implementation may have defects: read it only to find the seam and the inputs, never to decide
+an expected value. Cover the rule, its boundaries, empty and invalid input and each error case.
+Next to every assertion, cite its source (link or file:line). Where no source decides the value,
+name the test "characterization" and say why. Never change an expected value to make a test pass:
+report a failing test as a possible bug with input, actual and expected.
+```
 
 ## Step 2. Pick the layer: the lowest one that proves the rule
 
@@ -62,6 +82,12 @@ Details and examples per layer: `references/layers.md`.
 3. **Refactor** under green. Behavior does not change; tests do not change.
 4. Repeat in **vertical slices**: one test, its code, next test. Never all tests first and all code
    later: that tests imagined behavior.
+5. **A test of behavior the code already claims to implement that fails is a possible bug**, not a
+   broken test (a generated test, or a test added to existing code; never the planned red of a new
+   scenario in item 1). Before deleting it or changing its expected value, triage it against its
+   source: source agrees, it is a bug (step 5); source disagrees, fix the expected value to the
+   source; no source, ask the owner and put the test in the quarantine of `test-strategy` step 6
+   (owner, expiry), never a bare skip (`references/expected-values.md` section 4).
 
 Test at the seam (public route, use case, port), listed in the plan. Anti-patterns that fail review
 (tautological, coupled to implementation, weakened to pass, vacuous property): `references/layers.md`.
@@ -88,8 +114,10 @@ Applies to bugs, CI errors, merge conflicts and review findings. No permission n
 3. **Write the test** at the lowest layer that reaches the root cause. Run it: red, for the reason
    of the rule. Save the output line.
 4. **Fix at the source.** Run the test: green.
-5. **Prove the regression**: revert only the fix (`git diff -- <fix files> > fix.patch`,
-   `git apply -R fix.patch`), run the test and see red, restore (`git apply fix.patch`) and see green;
+5. **Prove the regression**: revert only the fix, run the test and see red, restore and see green.
+   Patch from `git status`: `git add -N <new fix files>`, then `git diff HEAD -- <fix files> > fix.patch`
+   (new, staged and unstaged); `git apply --stat fix.patch` lists every fix file, else stop. Then
+   `git apply -R fix.patch`, run, `git apply fix.patch`, run;
    paste both lines (commands: `references/tools.md`). Only an assertion failure with the message of
    the rule counts; any other exception (`AttributeError`, `TypeError`, `ImportError`) or a build
    error is `red for another reason` and proves nothing, unless the bug is that crash. The patch holds
@@ -123,13 +151,17 @@ its test (`references/layers.md`).
 Scope to the changed production files with a green, non-flaky baseline; estimate with
 `"$SKILLS_DIR/tdd/scripts/mutation_budget.py"` before running; triage every survivor on a changed line (missing test, weak
 assertion, equivalent with a reason, dead code, accepted risk with owner OK). Timeouts are
-inconclusive. No tool in the repo: a follow-up task, and the manual mutation of step 5. Steps and
-report rules: `references/mutation.md`.
+inconclusive. Report the raw score (killed over every mutant generated in scope minus errors;
+timeouts and no coverage count as not killed); a normalized score is labeled with its formula. No tool in the
+repo: a follow-up task, and the manual mutation of step 5. Steps and report rules:
+`references/mutation.md`. R2 and R3 changes in a module with a history of fixes add 3 to 5
+realistic mutants built from past bugs (`"$SKILLS_DIR/tdd/scripts/fix_history.py"` lists the
+candidate fixes): `references/historical-mutation.md`.
 
 ## Step 9. Property-based testing (method: `references/property-testing.md`)
 
 Only when the property library is already a dependency. Pick the strongest property grounded in a
-source (round trip or oracle, idempotence, invariant, shape), generate the domain by construction,
+source (round trip or an independently computed expected value, idempotence, invariant, shape), generate the domain by construction,
 fix or print the seed, and treat a failure as a claim to reproduce and classify. Steps:
 `references/property-testing.md`.
 
@@ -142,6 +174,6 @@ at once. Coverage is a consequence, never a goal (`references/layers.md`).
 
 ## Step 11. Definition of done (G4 and test part of G7)
 
-Checks 1 to 9 (rule at lowest layer, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason): table with the evidence of each in `references/layers.md`.
+Checks 1 to 10 (rule at lowest layer, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason, expected values sourced with characterization tests listed): table with the evidence of each in `references/layers.md`.
 
 What could not be run goes to the report as "not covered", never as "ok".

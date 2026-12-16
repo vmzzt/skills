@@ -43,7 +43,7 @@ fidelity; `strong` reviews fidelity failures.
 
 ## Step 2. Prototype in HTML (default)
 
-One self-contained HTML file per direction (`design/<screen>/<direction>.html`), project tokens as CSS
+One folder per direction (`design/<screen>/directions/<direction>/index.html` and only its files), project tokens as CSS
 variables, every element with the `data-testid` the code will use, every state reachable by
 `?state=<name>`, served privately (local `127.0.0.1` or a private artifact link, never public), the
 real `before-*.png` next to it. A design tool only when `design.tool` names one, with the same rules.
@@ -65,14 +65,22 @@ is not a delivery). The owner picks one direction.
 
 Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
 role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
-prototype with its sha256, the state screenshots, the scenarios and the heuristics, and return JSON
-issues with severity 0 to 4. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
-agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:
+prototype with its digest (`"$SKILLS_DIR/design-first/scripts/panel.py" --digest <file>`: the HTML and the
+files of its folder), the state screenshots, the scenarios, the heuristics and the 20 laws of
+UX (`references/ux-laws.md`), and return JSON issues with severity 0 to 4, each citing the law it
+violates (or `none`) and the screenshot. A problem found outside the panel (by the author, the owner
+or a later check) is written the same way: element, state, law id and the screenshot of that state
+(`before-<state>-<width>.png` or `?state=<name>`), and fixed in the prototype before approval. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`
+(it refuses evaluations of another digest, also after an edit of a CSS or image the page loads); fix every
+agreed issue of severity 3 or 4, ask the owner on every divergent group. An evaluator never receives
+the author's or the owner's opinion, nor another evaluator's output: a divergent group goes to the
+owner, never back to its evaluator with the team's view. Method:
 `references/usability-panel.md`.
 
 ## Step 5. Approval (the prototype becomes the source)
 
-Commit the approved file as `<screen>-v<n>.html` in `design.approved_dir` with a record (path, sha256,
+Commit the approved folder as `v<n>/` in `design.approved_dir` with a record (path, sha256
+equal to the one the panel printed,
 state screenshots, approver role, date, panel verdict, answers). Nothing is coded before the record;
 early code is discarded. A later change is a new prototype version with a new record, never a direct
 code change (`references/prototype.md`).
@@ -87,7 +95,7 @@ per row of the state table (`tdd`), done when rows equal filled test ids (`refer
 
 Measured, not eyeballed, per row of the state table: a spec of 6 to 15 elements with `props` whose
 expected values come from the approved prototype, run with
-`"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another sha256),
+`"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another digest and opens a snapshot of the checked bytes),
 for each viewport, both themes, reduced motion, and hover and focus of the primary controls;
 contrast, visible focus, 44x44 px touch targets and keyboard order in the same pass. A `FAIL` is fixed
 in code, or in a new prototype version. Evidence is a real screenshot of the running app. Steps, spec

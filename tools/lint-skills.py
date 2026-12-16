@@ -39,7 +39,8 @@ Repository checks (every text file except .git and ignored folders, the LICENSE 
     H5 model name outside install/roles.*.yaml, evals/RESULTS.md and evals/BEHAVIOR.md (core asks for a role: mechanical/standard/strong/frontier)
     H6 em dash or en dash
     H7 optional private terms list (companies, clients, people; one regex per line), read from
-       $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6
+       $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6; a line
+       that is not a regex is an error with its line number
     H8 a Portuguese file name the repository renamed (casos.md, trava.json, instalar.sh, ...)
 
 Usage:
@@ -51,9 +52,13 @@ Exit 0 when there is no error.
 """
 import argparse
 import json
+import glob
 import os
 import re
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from markdown_fences import fenced_lines  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAYERS = ["core", "adapters", "profiles", "tools", "repo"]
@@ -83,7 +88,7 @@ INTERP = r"(?:python3?|bash|sh|zsh|node|uv run|npx|sudo|nice|env(?:\s+[A-Za-z_]\
 CMD_POS = r"(?:^|&&|\|\||[;|(]|\$\(|\bthen|\bdo|\bxargs|\bexec|\btime)\s*(?:\./)?$"
 ARG_AFTER = r"[ \t\n]+[^\s)#,.;:]"
 RUN_WORD = re.compile(r"\b(?:[Rr]e)?(?:[Rr]uns?|[Ee]xecutes?|[Cc]alls?|[Tt]hen|with|using|via|through)\s+$")
-SHELL_FENCE = re.compile(r"^\s*(```|~~~)\s*(bash|sh|shell|zsh|console|powershell|ps1|cmd)?\s*$")
+SHELL_FENCE_LANGS = {"", "bash", "sh", "shell", "zsh", "console", "powershell", "ps1", "cmd"}
 SDIR_PATH = re.compile(r"\$\{?SKILLS_DIR\}?/([\w.-]+)/scripts/([\w.-]+)")
 SPAN = re.compile(r"`([^`\n]*(?:\n(?![ \t]*\n)[^`\n]*)*)`")
 
@@ -115,13 +120,13 @@ def bare_script_runs(text, own_scripts, skill_dir=None):
         d = skill_index().get(sib) or (os.path.join(os.path.dirname(skill_dir), sib) if skill_dir else None)
         return sib if d and os.path.isfile(os.path.join(d, "scripts", f)) else None
 
-    out, fence, shell, prose_lines, prev_blank = [], False, False, [], True
-    for i, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
-            shell = fence and bool(SHELL_FENCE.match(line))
+    out, shell, prose_lines, prev_blank = [], False, [], True
+    for i, (line, state, info) in enumerate(fenced_lines(text.splitlines()), 1):
+        if state in ("open", "close"):
+            shell = info in SHELL_FENCE_LANGS
             prose_lines.append("")
             continue
+        fence = state == "code"
         indented = not fence and prev_blank and line.startswith("    ") and line.strip()
         prev_blank = not line.strip() or (prev_blank and bool(indented))
         if fence or indented:
@@ -195,18 +200,21 @@ class Report:
         return [i for i in self.items if i[0] == "WARN"]
 
 
-def load_terms():
+def load_terms(bad=None):
+    """(patterns, path); patterns is None when the list does not exist. A line that is not a regex is
+    appended to `bad` as (line number, message): a broken term never drops out in silence."""
     path = os.environ.get("SKILLS_PRIVATE_TERMS", os.path.expanduser("~/.config/skills-repo/private-terms.txt"))
     if not os.path.isfile(path):
         return None, path
     pats = []
-    for line in open(path, encoding="utf-8"):
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.strip()
         if line and not line.startswith("#"):
             try:
                 pats.append(re.compile(line, re.I))
-            except re.error:
-                pass
+            except re.error as e:
+                if bad is not None:
+                    bad.append((n, str(e)))
     return pats, path
 
 
@@ -484,11 +492,12 @@ def check_templates(rep):
 
 def check_tools(rep):
     base = os.path.join(ROOT, "tools")
+    libraries = {"jev.py", "eval_support.py", "markdown_fences.py"}
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for f in filenames:
             p = os.path.join(dirpath, f)
-            if f.endswith((".py", ".sh")) and not os.access(p, os.X_OK):
+            if f.endswith((".py", ".sh")) and f not in libraries and not os.access(p, os.X_OK):
                 rep.add("ERROR", p, "script is not executable (chmod +x)")
             if os.path.splitext(f)[1] in TEXT_EXT and f != "lint-skills.py":
                 try:
@@ -643,13 +652,9 @@ def check_ids(rep):
                 except UnicodeDecodeError:
                     continue
                 tools_page = f == "tools.md"  # rule ids of external tools (DL3008, C901) in code
-                fence = False
-                for i, line in enumerate(lines, 1):
+                for i, (line, state, _) in enumerate(fenced_lines(lines), 1):
                     if tools_page:
-                        if line.lstrip().startswith("```"):
-                            fence = not fence
-                            continue
-                        if fence:
+                        if state != "prose":
                             continue
                         line = re.sub(r"`[^`]*`", "", line)
                     for rule in RULE_TOKEN.finditer(line):
@@ -696,8 +701,14 @@ def check_third_party(rep):
 
 def check_translations(rep):
     """README.pt-BR.md and CONTRACT.pt-BR.md mirror the English file: same headings, code blocks and table rows."""
+    adoption = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "adoption", "*.md"))
+                      if not p.endswith(".pt-BR.md"))
+    for en in adoption:
+        if not os.path.isfile(os.path.join(ROOT, en[:-3] + ".pt-BR.md")):
+            rep.add("ERROR", en, "an adoption guide needs its translation " + os.path.basename(en[:-3]) + ".pt-BR.md")
     for en, pt in (("README.md", "README.pt-BR.md"), ("CONTRACT.md", "CONTRACT.pt-BR.md"),
-                   ("docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md")):
+                   ("docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md"),
+                   *((en, en[:-3] + ".pt-BR.md") for en in adoption)):
         pe, pp = os.path.join(ROOT, en), os.path.join(ROOT, pt)
         if not (os.path.isfile(pe) and os.path.isfile(pp)):
             continue
@@ -706,8 +717,11 @@ def check_translations(rep):
             rep.add("ERROR", pp, f"translation has {h2(pp)} '##' sections, the English source {en} has {h2(pe)}")
         def shape(path):
             text = open(path, encoding="utf-8").read()
-            return (len(re.findall(r"^#{2,3} ", text, re.M)), text.count("```") // 2,
-                    len(re.findall(r"^\|", text, re.M)))
+            lines = list(fenced_lines(text.splitlines()))
+            prose = [line for line, state, _ in lines if state == "prose"]
+            return (sum(bool(re.match(r"^#{2,3} ", line)) for line in prose),
+                    sum(state == "open" for _, state, _ in lines),
+                    sum(line.startswith("|") for line in prose))
         se, sp = shape(pe), shape(pp)
         if se != sp:
             rep.add("ERROR", pp, f"translation differs from {en} (headings, code blocks, table rows): {sp} vs {se}")
@@ -723,18 +737,16 @@ def check_links(rep):
             continue
         if "/" in rel and rel.split("/")[0] not in ("core", "adapters", "docs", "templates", "profiles"):
             continue
-        fenced = False
-        for i, line in enumerate(open(p, encoding="utf-8"), 1):
-            if line.lstrip().startswith("```"):
-                fenced = not fenced
-            if fenced:
-                continue
-            for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
-                target = m.group(1).split("#", 1)[0]
-                if not target.endswith(".md") or re.match(r"^[a-z][a-z0-9+.-]*:", target):
+        with open(p, encoding="utf-8") as f:
+            for i, (line, state, _) in enumerate(fenced_lines(f), 1):
+                if state != "prose":
                     continue
-                if not os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(p), target))):
-                    rep.add("ERROR", f"{rel}:{i}", f"relative link does not resolve in the repository: {target}")
+                for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
+                    target = m.group(1).split("#", 1)[0]
+                    if not target.endswith(".md") or re.match(r"^[a-z][a-z0-9+.-]*:", target):
+                        continue
+                    if not os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(p), target))):
+                        rep.add("ERROR", f"{rel}:{i}", f"relative link does not resolve in the repository: {target}")
 
 
 COUNT_FILES = ("README.md", "README.pt-BR.md", "START.md", "AGENTS.md", "CONTRACT.md", "CONTRACT.pt-BR.md",
@@ -806,6 +818,52 @@ def check_steps(rep):
             rep.add("ERROR", p, f"steps: numbers not consecutive: {nums}")
 
 
+def ship_item_names(root=None):
+    """Names of the items of `ship` Step 1 (`N. Name: ...`), in order."""
+    p = os.path.join(root or ROOT, "core", "workflow", "ship", "SKILL.md")
+    text = open(p, encoding="utf-8").read()
+    step = text.split("## Step 1.", 1)[1].split("\n## ", 1)[0]
+    return [m.group(1) for m in re.finditer(r"^\d+\. ([A-Z][^:`]*):", step, re.M)]
+
+
+SHIP_NUM = re.compile(r"`?ship`? Step 1,? items? \d")
+SHIP_NAME = re.compile(r"`ship` Step 1 \"([^\"]+)\"")
+
+
+def check_ship_items(rep, root=None):
+    """`ship` Step 1 items are cited by name: a number breaks without a warning when the list is
+    reordered, and a name must be one of the items."""
+    root = root or ROOT
+    names = set(ship_item_names(root))
+    files = ([f for f, _ in repo_files()] if root == ROOT
+             else [os.path.join(dp, f) for dp, _, fs in os.walk(root) for f in fs])
+    for p in files:   # records of past runs keep the numbers of their day
+        if not p.endswith(".md") or os.path.basename(p) in ("CHANGELOG.md", "BEHAVIOR-LOG.md", "RESULTS.md", "BEHAVIOR.md"):
+            continue
+        in_ship = "/core/workflow/ship/" in p.replace(os.sep, "/")
+        lines = open(p, encoding="utf-8", errors="replace").read().split("\n")
+        for i, line in enumerate(lines, 1):
+            # "item N" in the sentence that cites `ship` Step 1 (that line and the two after it)
+            near = any("`ship` Step 1" in x for x in lines[max(0, i - 3):i])
+            if (SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
+                    or (near and re.search(r"\bitems? \d", line))):
+                rep.add("ERROR", f"{p}:{i}", "ship items: cite `ship` Step 1 items by name (\"Finish line\"), not by number")
+            cited = [m.group(1) for m in SHIP_NAME.finditer(line)]
+            # a capitalized quoted name in the same paragraph, up to 2 lines after the citation (blank
+            # line, list item or table row ends it) is an item name too: "Matrix ready" becomes ...
+            for back in range(0, 3):
+                j = i - 1 - back
+                if j < 0 or (back and (not lines[j + 1].strip() or re.match(r"\s*(\||- |\d+\. )", lines[j + 1]))):
+                    break
+                if "`ship` Step 1" in lines[j]:
+                    tail = line.split("`ship` Step 1", 1)[1] if back == 0 else line
+                    cited += [m.group(1) for m in re.finditer(r'"([A-Z][^"]*)"', tail) if m.group(1) not in cited]
+                    break
+            for name in cited:
+                if name not in names:
+                    rep.add("ERROR", f"{p}:{i}", f"ship items: \"{name}\" is not an item of `ship` Step 1 {sorted(names)}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", default=",".join(LAYERS), help="comma separated layers")
@@ -814,9 +872,12 @@ def main(argv=None):
     ap.add_argument("--quiet", action="store_true", help="only the summary and the errors")
     a = ap.parse_args(argv)
     rep = Report()
-    terms, terms_path = load_terms()
+    bad_terms = []
+    terms, terms_path = load_terms(bad_terms)
     if terms is None:
         print(f"note: no private terms list at {terms_path}; heuristics H1 to H6 still run")
+    for n, err in bad_terms:
+        rep.add("ERROR", f"{terms_path}:{n}", f"H7: not a valid regex ({err}); fix the line or the term is not checked")
     layers = [x.strip() for x in a.only.split(",") if x.strip()]
     skills = []
     for layer in layers:
@@ -839,6 +900,7 @@ def main(argv=None):
         check_translations(rep)
         check_links(rep)
         check_steps(rep)
+        check_ship_items(rep)
         check_counts(rep)
     for level, path, msg in rep.items:
         if a.quiet and level != "ERROR":

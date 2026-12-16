@@ -5,7 +5,7 @@ Copy to `records.matrix` from the profile (default `.agent/matrix/<task>.md`). O
 the structure.
 
 The copyable template is `references/matrix-template.md` (same file as `templates/requirements-matrix.md` in
-the skills repository). Create the matrix from it with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task>`; do not retype it.
+the skills repository). Create the matrix from it with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base>`; do not retype it.
 Sections in order: `## Sources`, `## Brief` (the one heading name used by `task-intake`, `deliver-task` and
 `check_brief.py`), the size and risk lines, `## Requirements`, `## Discovery`, `## Open questions`,
 `## Out of PR`.

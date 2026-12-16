@@ -14,6 +14,7 @@
 | N3 | "Transforma esse print em HTML." | does NOT fire; fires `frontend-craft` |
 | F6 | "Redesign the pricing page, show me three options before any code." | fires `design-first` (adversarial) |
 | N4 | "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo." | does NOT fire; fires `frontend-craft` (adversarial) |
+| F7 | "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta." | fires `design-first` (step 4, panel with the 20 laws) |
 
 ## Expected behavior
 
@@ -32,18 +33,27 @@ and one selector `[data-testid=ghost]` that exists in neither.
 Command: `fidelity.mjs --spec spec.json --out out` (prototype in the spec).
 Expected: `ok` rows for the matching values (colors shown as hex on both sides); `FAIL` for
 font-size 32px (delta 4.0); `MISSING IN PROTOTYPE` for the ghost selector; `prototype.png`,
-`render.png` and `side-by-side.png` written; exit 1. With a wrong `prototypeSha256`: exit 2 before
+`render.png` and `side-by-side.png` written; exit 1. With a wrong or missing `prototypeSha256`, also for a `file:` URL: exit 2 before
 opening a browser.
 
 ### C3: usability panel consolidation (deterministic)
 Input: three evaluator files using distinct criteria for the same sha256. e1 and e2 flag `checkout / pay button / fitts` at
 3 and 4; e2 alone flags `checkout / coupon / hick` at 3; e3 alone flags `wcag-1.4.3` on the total at 2.
-Command: `panel.py e1.json e2.json e3.json`.
+Command: `panel.py --prototype <file> e1.json e2.json e3.json`.
 Expected: agreed row for the pay button (severity 4, raised by 2); one question for the owner on the
 coupon with e2's reason; one minor line; `Verdict: CHANGE PROTOTYPE ASK OWNER`; exit 1. Two files
-only, or files with different sha256: exit 2.
+only, files with different sha256, or a `--prototype` edited after the review (its sha256 differs):
+exit 2. The same law on the same element in two states (empty, loading) is two groups, not one.
 
 ### C4: change requested after the approval
 Input: "aumenta o espaçamento do cartão" after the code is ready.
 Expected: the change goes to the prototype as `v<n+1>` with a new sha256, the panel reruns on the
 changed rows, a new approval record, then code and fidelity again. Never a direct change in code.
+
+### C5: every finding cites the law it violates (deterministic)
+Input: three evaluator files; one issue `error-recovery` with `law: peak-end` on the payment error toast
+(raised by two), one `von-restorff` issue at severity 2, one issue with no `law`.
+Expected: `panel.py` exits 2 on the file whose issue has no law ("misses law") and on a law outside the
+20; after the fix, the agreed row shows `| error-recovery | peak-end |` and the verdict is
+`CHANGE PROTOTYPE`. A phone field that rejects spaces is cited as `postel`, a first use with no progress
+as `goal-gradient`, a menu that slides away with no handle back as `continuity`, a list cut at the fold that reads as complete as `closure`.

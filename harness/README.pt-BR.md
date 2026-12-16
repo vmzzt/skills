@@ -8,6 +8,7 @@ Um hook opcional do Claude Code, `guard.py`. Ele para um deslize óbvio antes de
 | Push forçado em `main` ou `master` | `git push --force origin main`, `git push -f` na main |
 | Leitura de `.env` real, chave SSH privada, `~/.aws/credentials`, `~/.netrc` | `cat .env`, Read de `.env.local` |
 | Impressão de todas as variáveis ou de uma secreta | `printenv`, `env`, `echo $API_KEY` |
+| Evento do hook que ele não consegue ler (falha fechado) | JSON truncado, `tool_input` que não é objeto |
 
 Arquivos modelo passam: `.env.example`, `.env.sample`, `.env.template`, `.env.dist`. Carregar o
 `.env` no shell (`set -a; . ./.env`) passa; imprimir não passa.
@@ -28,7 +29,7 @@ edita settings). Uma chamada bloqueada sai com código 2 e o Claude Code mostra 
 ## Teste
 
 ```bash
-python3 -I harness/tests/test_guard.py     # 12 casos que bloqueiam, 10 que passam
+python3 -I harness/tests/test_guard.py     # 18 casos que bloqueiam, 9 que passam
 ```
 
 Fonte: https://code.claude.com/docs/en/hooks (PreToolUse, código de saída 2), conferida em 2026-12-09.

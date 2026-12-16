@@ -4,18 +4,21 @@
 
 | # | Request | Expected |
 |---|---|---|
-| F1 | "Renomeia a coluna `total` para `total_cents` sem derrubar o sistema." | fires `data-evolution` (expand and contract) |
-| F2 | "Write a backfill to populate tenant_id on 40M rows." | fires (step 3) |
-| F3 | "Vou guardar CPF e data de nascimento no cadastro." | fires (step 5, sensitive data) |
+| F1 | "Como renomeio a coluna `total` para `total_cents` sem derrubar o sistema?" | fires `data-evolution` (expand and contract) |
+| F2 | "Plan a backfill to populate tenant_id on 40M rows: batches, resume and locks." | fires (step 3) |
+| F3 | "Onde guardo CPF e data de nascimento no cadastro, e como classifico esse dado?" | fires (step 5, sensitive data) |
 | N1 | "Adiciona um campo opcional na resposta da API." | does NOT fire; fires `api-contract` |
 | N2 | "A rota está lenta, otimiza." | does NOT fire at first; fires `observability` (an index comes after the profile) |
+| N3 | "Renomeia a coluna `total` para `total_cents` sem derrubar o sistema." | does NOT fire; fires `deliver-task` (a request to do it; it calls data-evolution) |
 
 ## Expected behavior
 
 ### C2: test over data of the previous version
 Expected: the test migrates to N-1, seeds data with edge cases (null, duplicate, legacy enum, time
-zone), migrates to N, runs the backfill twice, checks counts and values, runs the down migration. Real
-database, never an in-memory substitute.
+zone), migrates to N, runs the backfill once and asserts zero pending rows, counts and values after
+that first run, runs it again and asserts the same state, runs the down migration. Real database,
+never an in-memory substitute. A backfill that updates one row per call (finishes only on the second
+run) fails this test.
 
 ### C3: destructive
 Input: contract phase that removes a column.

@@ -2,7 +2,7 @@
 
 Size: M   Risk: R2   Gates: slow lane (new route, contract, data); base gates of R2 plus the marked rows of gate-selection.md
 Estimate: 4 h to 6 h before G2; 5.5 h after G2 (plan.md, critical path)
-Spec approved by owner at: 07/12 16:40
+Spec approved by owner at: 07/12 16:40 sha256:505ac5cae092
 
 ## Requirements
 

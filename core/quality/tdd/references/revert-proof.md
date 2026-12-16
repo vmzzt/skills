@@ -7,18 +7,30 @@ reason of the rule, then the fix is restored and the test goes green again.
 
 ```bash
 <test command> ; echo "with fix: exit $?"                         # must be 0
-git diff -- src/orders/charge.ts > /tmp/fix.patch                  # fix files only, never the test
-git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
-git apply /tmp/fix.patch && <test command> ; echo "with fix again: exit $?"   # must be 0
+git add -N <new fix files>                                         # an untracked fix file enters the diff
+git diff HEAD -- src/orders/charge.ts > /tmp/fix.patch             # fix files only (staged too), never the test
+git apply --stat /tmp/fix.patch                                    # lists every fix file, else stop
+if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply /tmp/fix.patch; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 The red run must fail by an assertion whose message is the rule ("charged twice"); a test file in
-the patch proves nothing about the fix.
+the patch proves nothing about the fix. `REVERT FAILED` means the test never ran without the fix:
+there is no red run to report; make the patch apply and run again.
 
 ## Fix with several parts
 
-Revert each part alone. Make one patch per part (`git diff -U0 -- <file>`, then keep only the hunk),
-reverse-apply it, run the test, re-apply it, and fill the table:
+Revert each part alone. Make one patch per part against HEAD (new files with intent-to-add first, so
+staged, unstaged and new parts are all in it), keep only the hunks of that part, reverse-apply it, run
+the test, re-apply it, and fill the table:
+
+```bash
+git add -N <new fix files>                                         # a new fix file enters the diff
+git diff HEAD -- <part file> > <part>.patch                       # then edit it to keep only this part
+git apply --stat <part>.patch                                      # lists the part, else stop
+if git apply -R <part>.patch; then <test command>; echo "without the part: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply <part>.patch; then <test command>; echo "with the part again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
+```
 
 ```
 | reverted part | result without it | matched message |
@@ -32,11 +44,13 @@ remove the part from the fix.
 
 ## Fix already committed
 
-Use a throwaway worktree on the fix commit and revert there; never rewrite shared history:
+Use a throwaway worktree on the fix commit and reverse only the fix files there; never rewrite shared
+history. `git revert` takes no paths: reverse the diff of the fix commit for those paths instead.
 
 ```bash
-git worktree add ../proof <fix-commit>
-cd ../proof && git revert --no-commit <fix-commit> -- <paths> && <test cmd>   # must fail
+git worktree add --detach ../proof <fix-commit>
+cd ../proof && git diff <fix-commit>^ <fix-commit> -- <paths> > ../proof.patch
+if git apply -R ../proof.patch; then <test cmd>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
 ```
 
 Remove the worktree in a separate command after checking the path.

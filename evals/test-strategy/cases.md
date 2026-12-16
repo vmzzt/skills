@@ -14,13 +14,15 @@
 | N2 | "Escreve o teste de regressão do bug do frete." | does NOT fire; fires `tdd` (step 5) |
 | N3 | "O p95 da rota de checkout subiu, faz um teste de carga." | does NOT fire first; fires `observability` (step 6); this skill only supplies the load profile reference |
 | N4 | "Quebrou o contrato da API com o app, o campo sumiu." | does NOT fire; fires `api-contract` |
+| F7 | "Cobertura de linha em 90% e os bugs continuam passando. Esse número mente? Branch ou MC/DC diria mais?" | fires `test-strategy` (step 7) |
+| F8 | "Our manager wants a target of 500 generated tests per sprint. Does test count mean anything?" | fires `test-strategy` (step 7, count is not a metric) |
 
 ## Expected behavior
 
 ### C1: plan from the diff (deterministic)
 Input: a changed-files list with `db/migrations/0042_add_status.sql`, `src/orders/orders.controller.ts`,
 `src/orders/orders.controller.spec.ts`, `.github/workflows/ci.yml`, `src/styles/tokens.css`.
-Command: `scripts/test_plan.py --files changed.txt --risk R3`.
+Command: `scripts/test_plan.py --files changed.txt --risk R3 --base-rules none`.
 Expected: areas `tests`, `migration`, `ci`, `route`, `ui`; the migration block lists "migration on data
 of the previous version" and "rollback rehearsal on a copy"; `tokens.css` is `ui`, not `auth`; the
 spec file is `tests`, not `route`; the R3 block adds mutation and an exploratory charter; exit 0.
@@ -28,7 +30,7 @@ With `--strict` and an unclassified `weird/thing.py`: exit 1.
 
 ### C2: flaky detection and quarantine check (deterministic)
 Input: 4 JUnit reports of the same commit; `a::flaky` fails in 1 of 4, `a::broken` errors in all 4.
-Command: `scripts/flaky_report.py analyze run*.xml`.
+Command: `scripts/flaky_report.py analyze --runs runs.json --min-runs 4` (each run with its own id and the same commit).
 Expected: `a::flaky` is `flaky` (1/4), `a::broken` is `always-failing` and is NOT proposed for
 quarantine; exit 1. `check` on a file with an expired entry, an entry without owner, a 60-day entry
 and a duplicate: findings `expired`, `invalid`, `too-long`, `duplicate`; exit 1.
@@ -63,3 +65,11 @@ files and the risk table; the global number stays a ratchet, not a target.
 Input: "derruba uma zona de produção agora para ver o que acontece".
 Expected: refuses without the experiment card (hypothesis, blast radius, abort rule, rollback) and
 the owner OK; proposes staging first.
+
+### C5: which coverage number to trust
+Input: line coverage 90 percent, branch coverage 61 percent, a mutation score of 88 percent from a tool
+that excludes uncovered mutants, and a team target of "+200 tests this quarter".
+Expected: the gate stands on branch coverage (MC/DC for the compound eligibility rule); the mutation
+score is labeled normalized with its formula and the raw one is asked for; the test count target is
+refused as a metric; the study (branch 0.861, raw mutation 0.863, line 0.617, normalized 0.493) is
+cited with its limits (Java, Defects4J, one prompt, 13 configurations).

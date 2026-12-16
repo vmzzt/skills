@@ -171,8 +171,8 @@ class ExternalJudgeOff(unittest.TestCase):
     def test_ask_without_consent_never_goes_out(self):
         os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
         sent = []
-        orig = be.jev.urllib.request.urlopen
-        be.jev.urllib.request.urlopen = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
+        orig = be.jev.urllib.request.OpenerDirector.open
+        be.jev.urllib.request.OpenerDirector.open = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
         try:
             with self.assertRaises(be.jev.JevError) as cm:
                 be.jev.ask({}, {}, retries=1)
@@ -188,7 +188,7 @@ class ExternalJudgeOff(unittest.TestCase):
                 be.jev.ask({}, {}, retries=1, consent=True)  # explicit flag is consent
             self.assertEqual(sent, [1])
         finally:
-            be.jev.urllib.request.urlopen = orig
+            be.jev.urllib.request.OpenerDirector.open = orig
 
 
 class JevJudge(unittest.TestCase):
@@ -236,11 +236,58 @@ class JevJudge(unittest.TestCase):
         g = be.grade(ans, rub, {1: {"quote": "Use DELETE ... remover", "reason": "met: ok", "met": True}})
         self.assertFalse(g[0]["met"])
 
+    def test_invalid_noul_or_unknown_line_is_no_verdict(self):
+        for p, choice in (("0.9", "L1"), (True, "L1"), (float("nan"), "L1"), (0.9, "L0")):
+            with self.subTest(p=p, choice=choice):
+                be.jev.ask = lambda *a, **k: ({"met_1": {"noul": p}, "line_1": {"choice": choice}}, {})
+                self.assertIsNone(be.jev_verdicts("req", ANSWER, RUBRIC[:1], "m", 0.5, 10))
+
     def test_call_error_is_none(self):
         def boom(*a, **k):
             raise be.jev.JevError("HTTP 529")
         be.jev.ask = boom
         self.assertIsNone(be.jev_verdicts("req", ANSWER, RUBRIC, "m", 0.5, 10))
+
+
+class JudgeSchema(unittest.TestCase):
+    """A verdict outside the schema is no verdict: met must be a JSON boolean."""
+
+    def test_text_false_is_not_a_verdict(self):
+        rubric = [{"n": 1, "text": "explains A", "trap": False}]
+        for bad in ('"false"', '"true"', "1", "null"):
+            raw = '{"items": [{"n": 1, "met": %s, "quote": "A", "reason": "explanation"}]}' % bad
+            self.assertIsNone(be.judge_parse(raw, rubric), bad)
+
+    def test_boolean_verdict_is_parsed(self):
+        rubric = [{"n": 1, "text": "explains A", "trap": False}]
+        got = be.judge_parse('{"items": [{"n": 1, "met": false, "quote": "A", "reason": "x"}]}', rubric)
+        self.assertIs(got[1]["met"], False)
+
+
+class Escalation(unittest.TestCase):
+    """An unsure Jev item whose escalation gives no valid verdict fails the scenario, never passes."""
+
+    def test_escalation_timeout_is_an_error(self):
+        d = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(d, "SKILL.md"), "w") as f:
+                f.write("Check the source.\n")
+            scen = {"id": "B1", "title": "demo", "input": "check the source",
+                    "rubric": [{"n": 1, "text": "Reads the source", "trap": False}]}
+            models = {"judge": "jev", "standard": "s", "mechanical": "m", "threshold": 0.5, "escalate": "m",
+                      "band": (0.2, 0.8)}
+            orig_jev, orig_claude = be.jev_verdicts, be.claude
+            be.jev_verdicts = lambda *a, **k: {1: {"n": 1, "p": 0.51, "met": True, "quote": "source",
+                                                   "reason": "met: source"}}
+            be.claude = lambda *a, **k: (None, "timeout")
+            try:
+                rec = be.run_one("demo", "quality", d, scen, models, 1, answer="read the source")
+            finally:
+                be.jev_verdicts, be.claude = orig_jev, orig_claude
+            self.assertTrue(rec.get("error"), rec)
+            self.assertFalse(any(i.get("met") for i in rec.get("items", [])))
+        finally:
+            shutil.rmtree(d)
 
 
 BEHAVIOR_MD = """# Behavior: demo
@@ -325,9 +372,67 @@ class CacheAndFlags(unittest.TestCase):
                           "--judge", "claude", *args])
         return rc, err.getvalue()
 
+    def test_input_fence_preserves_examples_of_scenario_headings(self):
+        p = os.path.join(self.d, "evals", "demo", "behavior.md")
+        with open(p, encoding="utf-8") as f:
+            current = f.read()
+        current = current.replace("```text\nthe request\n```",
+                                  "````text\n```\n## B99: example\n`````")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(current)
+        self.assertEqual(self.main("--check")[0], 0)
+        self.assertIn("## B99: example", be.parse_behavior(p)[0]["input"])
+
+    def test_empty_answer_never_reaches_the_judge_or_replaces_the_report(self):
+        calls = []
+
+        def blank(model, system, prompt, timeout):
+            calls.append(system)
+            return " \n", None
+
+        be.claude = blank
+        with open(self.out, "w") as f:
+            f.write("previous report")
+        code, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("no valid verdict", err)
+        self.assertEqual(calls, [be.RUN_SYSTEM, be.RUN_SYSTEM])
+        with open(self.out) as f:
+            self.assertEqual(f.read(), "previous report")
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "results.json")))
+
+    def test_context_symlink_is_refused_before_any_call(self):
+        ref = os.path.join(self.skill, "references")
+        os.makedirs(ref)
+        os.symlink("../SKILL.md", os.path.join(ref, "guide.md"))
+        be.claude = lambda *a: self.fail("called judge with linked input")
+        code, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", err)
+
+    def test_ambiguous_judge_reply_is_unusable(self):
+        import json
+        rubric = [{"n": 1}]
+        item = {"n": 1, "met": True, "quote": "evidence", "reason": "met"}
+        for raw in ("note " + json.dumps({"items": [item]}),
+                    json.dumps({"items": [item, item]}),
+                    '{"items":[{"n":1,"met":false,"met":true,"quote":"x","reason":"x"}]}'):
+            with self.subTest(raw=raw):
+                self.assertIsNone(be.judge_parse(raw, rubric))
+
     def test_run_then_report_only_ok(self):
         self.assertEqual(self.main()[0], 0)
         self.assertEqual(self.main("--report-only")[0], 0)
+
+    def test_report_header_names_the_judge_that_ran(self):
+        # BEHAVIOR.md records the judge each verdict came from: a run with --judge claude never
+        # describes the Jev protocol (one Noul and one evidence Choice, escalation) it did not use
+        self.assertEqual(self.main()[0], 0)
+        row = [l for l in open(self.out, encoding="utf-8") if l.startswith("| Judge")][0]
+        self.assertNotIn("Jev", row)
+        self.assertNotIn("Noul", row)
+        self.assertIn("--judge claude", row)
+        self.assertFalse([l for l in open(self.out, encoding="utf-8") if l.startswith("| Escalated items")])
 
     def test_report_only_with_no_results_fails(self):
         rc, err = self.main("--report-only")
@@ -340,6 +445,21 @@ class CacheAndFlags(unittest.TestCase):
         rc, err = self.main("--report-only")
         self.assertEqual(rc, 1)
         self.assertIn("another version", err)
+
+    def test_answer_of_an_old_text_is_not_stored_as_the_new_one(self):
+        # the SKILL.md changes while the model answers: the answer belongs to the text of its prompt,
+        # never to the key of the text on disk at the end of the call
+        inner = be.claude
+
+        def edits_during_the_answer(model, system, prompt, timeout):
+            if system == be.RUN_SYSTEM:
+                self.write_skill("version two")
+            return inner(model, system, prompt, timeout)
+        be.claude = edits_during_the_answer
+        self.main()
+        be.claude = inner
+        rc, err = self.main("--report-only")
+        self.assertEqual(rc, 1, err)
 
     def test_changed_case_text_is_not_reused(self):
         self.assertEqual(self.main()[0], 0)
@@ -416,9 +536,42 @@ class CacheAndFlags(unittest.TestCase):
             rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--judge", "jev"])
         self.assertEqual(rc, 2)
 
+    def test_report_says_scripts_are_not_covered(self):
+        # the answer sees script names only: the report says so and points to the script tests
+        self.assertEqual(self.main()[0], 0)
+        text = open(self.out, encoding="utf-8").read()
+        self.assertIn("scripts by name only", text)
+
     def test_no_escalate_is_accepted(self):
         rc, err = self.main("--no-escalate")
         self.assertEqual(rc, 0, err)
+
+
+class BelowTargetHistory(unittest.TestCase):
+    """A skill not run in this report that was below target at its last measurement stays visible,
+    with its value and date: "Below target: none" never hides it."""
+
+    def rec(self, skill, scen, date, met, n=6):
+        return {"skill": skill, "scenario": scen, "date": date, "run_model": "m", "judge_model": "j",
+                "items": [{"n": i, "met": i <= met, "trap": False, "text": "t", "reason": "r"} for i in range(1, n + 1)]}
+
+    def test_last_measured_below_target_is_shown_with_its_date(self):
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "B.md")
+        skills = {"run-now": ("workflow", d), "old-low": ("architecture", d), "old-ok": ("quality", d)}
+        current = {"run-now/B1": self.rec("run-now", "B1", "2026-12-16", 6)}
+        history = dict(current, **{
+            "old-low/B1@a": self.rec("old-low", "B1", "2026-12-01", 6),
+            "old-low/B1@b": self.rec("old-low", "B1", "2026-12-09", 5),
+            "old-low/B2@b": self.rec("old-low", "B2", "2026-12-09", 6),
+            "old-ok/B1@a": self.rec("old-ok", "B1", "2026-12-02", 4),
+            "old-ok/B1@b": self.rec("old-ok", "B1", "2026-12-08", 6)})
+        be.report(current, skills, out, 0.95, history=history)
+        row = [l for l in open(out, encoding="utf-8") if l.startswith("| Below target")][0]
+        self.assertIn("none of the 1 run", row)
+        self.assertIn("`old-low` 91.7 percent (2026-12-09)", row)
+        self.assertNotIn("old-ok", row)
+        shutil.rmtree(d)
 
 
 if __name__ == "__main__":
