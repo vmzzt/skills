@@ -5,6 +5,27 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Second adversarial round, 2026-12-16
+
+Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`); it is without credit (HTTP 402 on the
+previous run), so this record uses the local judge, the `mechanical` role (`claude-haiku-5-5`,
+`--judge claude`). The two judges are not comparable run for run.
+
+Trigger: not run again. No description and no Trigger row changed since fingerprint `d11f7c9d8dac`;
+only the Expected behavior sections of ten `cases.md` files did, which moves the fingerprint to
+`49eacc65aa16`. The record of the consolidation below still measures the same inputs of the judge.
+
+Behavior: the 21 skills whose SKILL.md or references changed (agent-defense, api-contract,
+client-sim, cloud-security, decision-record, deliver-task, delivery-pipeline, dependency-upgrade,
+design-first, fast-lane, implement, infrastructure-as-code, quality-gate, release-install, review,
+ship, spec-bdd, study, tdd, test-strategy, work-communication), one cycle: **231 of 238 items, 97.1
+percent** (`evals/BEHAVIOR.md`). Below 95 percent: `deliver-task` 8 of 11, `api-contract`, `delivery-pipeline`,
+`review` and `tdd` one item each. Every missed rule is written in the skill (cost alert at 80 percent,
+review round, registry mode, release notes, Spec and Guard axes, equivalent mutant with a reason); the
+judge notes an omission or a hedge in the answer, not a missing rule. The other 21 skills did not
+change; their result is the consolidation record below. Reproduce with
+`python3 tools/behavior-eval.py --judge claude --jobs 3 --skills <list>`.
+
 ## Consolidation of the adversarial fixes A, B and C, 2026-12-16
 
 Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`). It guided the description work and then

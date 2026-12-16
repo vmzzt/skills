@@ -5,6 +5,14 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Second adversarial round (2026-12-16): local judge, 21 changed skills, 231 of 238 items
+
+Jev without credit; `--judge claude`. One cycle on the skills whose SKILL.md or references changed.
+Misses: `deliver-task` B1 items 1 and 4, B2 item 4; `api-contract` B1 item 5; `delivery-pipeline` B1
+item 4; `review` B2 item 1; `tdd` B2 item 3. Each rule is already explicit in the skill (deliver-task
+lines on the review round and the 80 percent cost alert, api-contract registry mode, review Spec and
+Guard axes, tdd equivalent mutant with a reason); no SKILL.md change was made for them in this round.
+
 ## Consolidation cycles (2026-12-16): local judge; 455, then 459 of 470 items
 
 Jev answered HTTP 402 (billing) during the work; every cycle used `--judge claude` (`mechanical`
