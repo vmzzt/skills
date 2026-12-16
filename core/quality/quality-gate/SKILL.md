@@ -58,6 +58,8 @@ change at a time (step 4). Commands: `references/measure.md`.
 
 The check fails when:
 
+Measure with the limits of the baseline (or stricter): a count over a looser limit fails as `FAIL: measured with a looser or no limit`.
+
 Rows `FAIL: worse`, `FAIL: metric no longer measured`, `FAIL: over the limit and grew`, `FAIL: crosses the limit`, `FAIL: baseline loosened in this change`: meanings in `references/rows.md`.
 
 ## Step 4. Fix a regression or tighten

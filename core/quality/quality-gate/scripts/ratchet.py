@@ -8,8 +8,10 @@ max_module_lines, modules_over_lines, duplication_pct, warnings) is better when 
 Commands:
   check --baseline B --current C --base-baseline OLD | --introducing
       Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
-      that stops is a regression), when the scope of C (root, ext, exclude) differs from B, when a
-      module of B is missing from C while its file is still in the tree or lost its lines, when a
+      that stops is a regression), when the scope of C (root, ext, exclude) differs from B, when C
+      was measured with a limit of B missing or looser (a count over a limit compares only under
+      the same or a stricter limit), when a module of B is missing from C while its file is still
+      in the tree or lost any of its fields, when a
       module already over a limit in B grows, or when a module under the limit (or new) goes over it.
       --base-baseline (required, except with --introducing): the baseline file of the target branch,
       the trusted one; C is also checked against it (metrics, limits and modules), and the check
@@ -17,7 +19,7 @@ Commands:
       fails unless B equals the measurement C (the baseline is what the code is today, never a target).
   init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
   tighten --baseline B --current C
-      Rewrite B keeping, per metric and per module, the better of B and C. Never loosens. A metric
+      Rewrite B keeping, per metric and per module, the better of B and C, and the scope of C. Never loosens. A metric
       measured in C and absent from B (branch coverage turned on, for example) is added at its value.
 
 Every metric, limit and module value must be a finite number of 0 or more (a percent at most 100);
@@ -119,12 +121,20 @@ def compare(base, cur):
         rows.append(("measurement scope", base.get("scope"), cur.get("scope"),
                      "FAIL: measurement scope changed (root, ext or exclude); measure the same tree"))
         fails += 1
+    # a count over a limit is only comparable when the measurement used that limit or a stricter one
+    for name in sorted(base["limits"]):
+        b, c = base["limits"][name], cur["limits"].get(name)
+        if c is None or c > b:
+            rows.append((f"measurement limit {name}", b, c if c is not None else "absent",
+                         "FAIL: measured with a looser or no limit; measure with the baseline limits"))
+            fails += 1
     root = (cur.get("scope") or {}).get("root")
     for path in sorted(base["modules"]):
         if path in cur["modules"]:
-            if "lines" in base["modules"][path] and "lines" not in cur["modules"][path]:
-                rows.append((f"{path} lines", base["modules"][path]["lines"], "absent", "FAIL: metric no longer measured"))
-                fails += 1
+            for key in sorted(base["modules"][path]):
+                if key not in cur["modules"][path]:
+                    rows.append((f"{path} {key}", base["modules"][path][key], "absent", "FAIL: metric no longer measured"))
+                    fails += 1
         elif root is None or os.path.exists(os.path.join(root, path)):
             rows.append((f"{path}", "measured", "absent", "FAIL: module no longer measured"
                          + ("" if root else " (the measurement has no scope to show the file is gone)")))
@@ -204,6 +214,9 @@ def tighten(a):
         print("ratchet: not tightened; the current measurement is worse than the baseline")
         return 1
     new = {"schema": 1, "limits": base["limits"], "metrics": {}, "modules": {}}
+    scope = cur.get("scope") if cur.get("scope") is not None else base.get("scope")
+    if scope is not None:                                # the next check compares the same tree
+        new["scope"] = scope
     for name, b in base["metrics"].items():
         new["metrics"][name] = better(name, b, cur["metrics"][name])
     for path, vals in cur["modules"].items():

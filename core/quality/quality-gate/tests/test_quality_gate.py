@@ -199,5 +199,79 @@ class RatchetInventory(unittest.TestCase):
         self.assertIn("--base-baseline", out)
 
 
+class RatchetBoundToTheMeasuredState(unittest.TestCase):
+    """SKILL step 3: no metric worse than the baseline; a count is only comparable when the
+    measurement used the same scope, the same limits and every field the baseline holds."""
+
+    def measure(self, name, exclude="", ccn=None):
+        src = os.path.join(TMP, name)
+        os.makedirs(os.path.join(src, "gen"), exist_ok=True)
+        write(f"{name}/a.py", "x = 1\n" * 20)
+        write(f"{name}/gen/b.py", "y = 1\n")
+        out = os.path.join(TMP, f"{name}-{exclude}-{ccn}.json")
+        args = ["--root", src, "--ext", ".py", "--out", out] + (["--exclude", exclude] if exclude else [])
+        code, text = run(METRICS, *args)
+        self.assertEqual(code, 0, text)
+        return out
+
+    def test_tighten_keeps_the_scope_and_the_next_narrower_measurement_fails(self):
+        cur = self.measure("bind1")
+        base = json.load(open(cur))
+        del base["scope"]                       # an older baseline written before scope existed
+        bpath = write("bind1/base.json", base)
+        code, out = run(RATCHET, "tighten", "--baseline", bpath, "--current", cur)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.load(open(bpath)).get("scope"), json.load(open(cur))["scope"])
+        narrow = self.measure("bind1", exclude="gen")
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", narrow, "--base-baseline", bpath)
+        self.assertEqual(code, 1, out)
+        self.assertIn("scope", out)
+
+    def test_count_measured_with_a_looser_limit_fails(self):
+        # max_ccn stays 12; a second function grows from 9 to 11: over the limit 10 it is a new
+        # function over the ccn limit, so the same code measured with limit 12 must not pass
+        base = {"limits": {"ccn": 10, "module_lines": 300},
+                "metrics": {"max_ccn": 12, "functions_over_ccn": 1}, "modules": {}}
+        cur = {"limits": {"ccn": 12, "module_lines": 300},
+               "metrics": {"max_ccn": 12, "functions_over_ccn": 0}, "modules": {}}
+        b = write("bind2/base.json", base)
+        code, out = run(RATCHET, "check", "--baseline", b, "--current", write("bind2/cur.json", cur),
+                        "--base-baseline", b)
+        self.assertEqual(code, 1, out)
+        self.assertIn("limit ccn", out)
+
+    def test_measurement_without_the_baseline_limits_fails(self):
+        base = {"limits": {"ccn": 10}, "metrics": {"functions_over_ccn": 1}, "modules": {}}
+        cur = {"metrics": {"functions_over_ccn": 0}, "modules": {}}
+        b = write("bind3/base.json", base)
+        code, out = run(RATCHET, "check", "--baseline", b, "--current", write("bind3/cur.json", cur),
+                        "--base-baseline", b)
+        self.assertEqual(code, 1, out)
+        self.assertIn("limit ccn", out)
+
+    def test_stricter_limit_still_passes(self):
+        # a stricter limit can only count more functions over it, so a pass with it is a pass
+        base = {"limits": {"ccn": 10}, "metrics": {"functions_over_ccn": 1}, "modules": {}}
+        cur = {"limits": {"ccn": 10}, "metrics": {"functions_over_ccn": 1}, "modules": {}}
+        tight = {"limits": {"ccn": 8}, "metrics": {"functions_over_ccn": 1}, "modules": {}}
+        b = write("bind4/base.json", base)
+        self.assertEqual(run(RATCHET, "check", "--baseline", b, "--current", write("bind4/cur.json", cur),
+                             "--base-baseline", b)[0], 0)
+        code, out = run(RATCHET, "check", "--baseline", b, "--current", write("bind4/tight.json", tight),
+                        "--base-baseline", b)
+        self.assertEqual(code, 0, out)
+
+    def test_module_without_one_of_its_fields_fails(self):
+        base = {"limits": {"ccn": 10, "module_lines": 300}, "metrics": {"max_ccn": 12},
+                "modules": {"a.py": {"lines": 100, "max_ccn": 12}}}
+        cur = {"limits": {"ccn": 10, "module_lines": 300}, "metrics": {"max_ccn": 12},
+               "modules": {"a.py": {"lines": 100}}}
+        b = write("bind5/base.json", base)
+        code, out = run(RATCHET, "check", "--baseline", b, "--current", write("bind5/cur.json", cur),
+                        "--base-baseline", b)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.py max_ccn", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
