@@ -6,9 +6,10 @@ Usage:
   pr_watch.py pr.json [--since YYYY-MM-DDTHH:MM:SSZ] [--required NAME,NAME] [--head SHA]
 
 --since: the time of the last pass; reviews and comments after it are new.
---required: the required checks of the target branch (branch protection); each must be SUCCESS.
-            Without it, MERGE needs at least one check and every check SUCCESS.
---head: the head that was reviewed and gated; another headRefOid is never MERGE.
+--required: the required checks of the target branch (branch protection), by name or pinned to its
+            producer as workflow/name; every check that matches must be SUCCESS (a skipped or pending
+            twin with the same name is not proven). Without it, never MERGE.
+--head: the head that was reviewed and gated; without it, or with another headRefOid, never MERGE.
 Prints one line per action and a verdict:
   ACT    CI red, a conflict, changes requested, or a new review or comment to answer
   WAIT   checks running or review pending, nothing to do
@@ -65,12 +66,15 @@ def main(argv=None):
     if state in ("MERGED", "CLOSED"):
         print(f"verdict=DONE ({state.lower()})")
         return 0
-    acts, running, result = [], 0, {}
+    acts, running, result, checks = [], 0, {}, []
     for c in pr.get("statusCheckRollup") or []:
         name = c.get("name") or c.get("context") or "check"
         concl = (c.get("conclusion") or c.get("state") or "").upper()
         status = (c.get("status") or "").upper()
-        result[name] = concl if not status or status == "COMPLETED" else status
+        value = concl if not status or status == "COMPLETED" else status
+        keys = {name} | ({f"{c['workflowName']}/{name}"} if c.get("workflowName") else set())
+        checks.append((keys, value))
+        result[name] = value if result.get(name, value) == value else "AMBIGUOUS"
         if concl in RED:
             acts.append(f"CI red: {name} ({concl.lower()}); read its log, our diff: back to implement, not ours: register")
         elif status and status != "COMPLETED" or concl in ("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS"):
@@ -92,13 +96,21 @@ def main(argv=None):
         print(f"verdict=ACT actions={len(acts)}")
         return 1
     required = [n.strip() for n in a.required.split(",") if n.strip()]
-    if required:
-        unproven = [f"{n}={result.get(n, 'missing').lower()}" for n in required if result.get(n) != "SUCCESS"]
-    elif not result:
-        unproven = ["no check observed on the head"]
-    else:
-        unproven = [f"{n}={v.lower()}" for n, v in result.items() if v != "SUCCESS"]
-    if a.head and pr.get("headRefOid") != a.head:
+    unproven = []
+    if not required:
+        unproven.append("no --required list (the required checks of the base branch)")
+    for n in required:
+        found = [v for keys, v in checks if n in keys]  # every check with this name or workflow/name
+        if not found:
+            unproven.append(f"{n}=missing")
+        elif any(v != "SUCCESS" for v in found):
+            unproven.append(f"{n}=" + ",".join(sorted({v.lower() for v in found}))
+                            + (f" ({len(found)} checks with this name; pin it as workflow/name)" if len(found) > 1 else ""))
+    if not result:
+        unproven.append("no check observed on the head")
+    if not a.head:
+        unproven.append("no --head (the reviewed and gated sha)")
+    elif pr.get("headRefOid") != a.head:
         unproven.append(f"head {str(pr.get('headRefOid'))[:12]} is not the reviewed {a.head[:12]}")
     if running or unproven or pr.get("reviewDecision") not in ("APPROVED",) or pr.get("mergeable") != "MERGEABLE":
         why = f" unproven: {'; '.join(unproven)}" if unproven else ""

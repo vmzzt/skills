@@ -796,7 +796,8 @@ case("pr_watch new comment after the last pass", PW + [prj("cm", comments=[{"bod
      "2026-12-08T12:00:00Z"}]), "--since", "2026-12-08T10:00:00Z"], 1, "new comment", "verdict=ACT")
 case("pr_watch old comment is not new", PW + [prj("old", comments=[{"body": "why?", "createdAt":
      "2026-12-08T09:00:00Z"}]), "--since", "2026-12-08T10:00:00Z"], 0, "verdict=WAIT")
-case("pr_watch approved and green", PW + [prj("ok", reviewDecision="APPROVED")], 0, "verdict=MERGE")
+case("pr_watch approved and green", PW + [prj("ok", reviewDecision="APPROVED", headRefOid="c" * 40), "--required", "test",
+     "--head", "c" * 40], 0, "verdict=MERGE")
 case("pr_watch merged stops", PW + [prj("done", state="MERGED")], 0, "verdict=DONE")
 
 RR = [PY, script("workflow/review/scripts/review_response.py")]
