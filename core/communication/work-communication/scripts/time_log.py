@@ -11,6 +11,9 @@ HH:MM (24 h) of one day. The first row with those names is the header; other col
 Checks (each row is one delivered activity the client can audit):
   missing-card   no card id (error; --allow-no-card turns it into a warning)
   no-evidence    no evidence (commit, PR, log, file with a time) (error)
+  evidence-time  the evidence has no HH:MM time, or none inside the row: no duration beyond its evidence (error)
+  evidence-missing  the evidence names a file (a path or a name with an extension) that does not
+                 exist under --root (default: the folder of the log, or the current folder for stdin) (error)
   bad-time       time is not HH:MM, or end is not after start (error)
   overlap        two rows share minutes (error)
   internal       the activity names internal work: our own planning, own tooling, environment
@@ -23,13 +26,14 @@ With no error, prints each row in --format (fields {start} {end} {activity} {car
 then the total. Never rounds a duration up.
 
 Usage: time_log.py <file|-> [--format "{activity} ({card}) {duration}"] [--gap-min 15]
-                   [--allow-no-card] [--forbid FILE] [--json]
+                   [--allow-no-card] [--forbid FILE] [--root DIR] [--json]
 Exit: 0 no error; 1 errors; 2 usage error (missing file, no table with the five columns).
 """
 import argparse
 import csv
 import io
 import json
+import os
 import re
 import sys
 
@@ -45,6 +49,8 @@ INTERNAL = [
     "limpeza do disco", "auditoria do próprio trabalho", "levantamento interno",
 ]
 TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
+EVIDENCE_TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
+FILE_LIKE = re.compile(r"^[\w.\-/]*[\w\-]\.[A-Za-z][A-Za-z0-9]{0,5}$|^[\w.\-]+/[\w.\-/]+$")
 
 
 def fail(msg):
@@ -88,8 +94,12 @@ def main(argv=None):
     ap.add_argument("--gap-min", type=int, default=15)
     ap.add_argument("--allow-no-card", action="store_true")
     ap.add_argument("--forbid", help="file with one extra forbidden word or phrase per line")
+    ap.add_argument("--root", help="folder where evidence files are looked up")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    root = a.root or (os.path.dirname(os.path.abspath(a.file)) if a.file != "-" else os.getcwd())
+    if not os.path.isdir(root):
+        fail(f"--root {root} is not a folder")
     if a.gap_min < 1:
         fail("--gap-min must be 1 or more")
     try:
@@ -130,6 +140,14 @@ def main(argv=None):
             add(n, "warn" if a.allow_no_card else "error", "missing-card", "no card id; the client cannot trace this time")
         if not r["evidence"]:
             add(n, "error", "no-evidence", "no evidence; name the commit, PR, log or file with its time")
+        else:
+            times = [int(h) * 60 + int(m) for h, m in EVIDENCE_TIME.findall(r["evidence"])]
+            if s is not None and e is not None and e > s and not any(s <= t <= e for t in times):
+                add(n, "error", "evidence-time", "the evidence has no time inside the row; name the time of the "
+                                                 "commit, PR event, log line or file, and end the row there")
+            for tok in r["evidence"].replace(",", " ").split():
+                if "://" not in tok and FILE_LIKE.match(tok) and not os.path.exists(os.path.join(root, tok)):
+                    add(n, "error", "evidence-missing", f"{tok} does not exist under {root}; attach it or name another evidence")
         m = forbid.search(r["activity"])
         if m:
             add(n, "error", "internal", f"'{m.group(1)}' is internal work; describe what the client received, or drop the row")
