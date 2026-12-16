@@ -69,6 +69,23 @@ class BisectTags(unittest.TestCase):
         self.assertNotIn("first bad commit:", out)
         self.assertIn("ABORT", out)
 
+    def test_a_test_that_cannot_run_at_bad_is_not_the_bug(self):
+        # 127: the command was not found, 126: not executable; the bug was never observed there
+        for missing in (127, 126):
+            with self.subTest(code=missing):
+                d, s = repo([0, 0, missing])
+                code, out = bisect(d, s[0], s[2])
+                self.assertEqual(code, 1, out)
+                self.assertIn("ABORT", out)
+                self.assertNotIn("first bad commit:", out)
+
+    def test_a_ref_that_cannot_be_checked_out_is_skip_never_bad(self):
+        d, s = repo([0, 1])
+        r = subprocess.run(["bash", BISECT, "--test", 'exit "$(cat state.txt)"', "--good", "no-such-ref-x",
+                            "--bad", s[1]], cwd=d, capture_output=True, text=True, env=ENV)
+        self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("first bad commit:", r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

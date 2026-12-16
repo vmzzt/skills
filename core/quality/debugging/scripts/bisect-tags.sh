@@ -3,12 +3,13 @@
 # Runs in a temporary detached worktree; the current checkout is never touched.
 #
 # Usage: bisect-tags.sh --test "<cmd>" [--bad <ref>] [--good <ref>] [--pattern 'v*'] [--max-tags 20]
-#   --test    command run at the worktree root; exit 0 = good, 1-124/126-127 = bad, 125 = skip (cannot test)
+#   --test    command run at the worktree root; exit 0 = good, 1-124 = bad, 125 = skip (cannot test);
+#             126 and 127 (command not executable or not found) never observe the bug: skip
 #   --bad     ref where the bug exists (default HEAD)
 #   --good    ref known good; if absent, tags matching --pattern are tried from newest to oldest
 #   --pattern tag glob (default '*'); --max-tags how many tags to try (default 20)
 # Output: tag table, first bad commit, bisect log path, and the command to remove the worktree.
-# Both ends are run first: the test must fail (1-124, 126, 127) at --bad and pass at --good, else ABORT.
+# Both ends are run first: the test must fail (1-124) at --bad and pass at --good, else ABORT.
 # Exit 0 only when git bisect converged on one commit; 1 when it did not (only skipped commits left).
 set -uo pipefail
 TEST_CMD=""; BAD="HEAD"; GOOD=""; PATTERN="*"; MAX=20
@@ -19,7 +20,7 @@ while [ $# -gt 0 ]; do
     --good) GOOD="$2"; shift 2 ;;
     --pattern) PATTERN="$2"; shift 2 ;;
     --max-tags) MAX="$2"; shift 2 ;;
-    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -35,9 +36,12 @@ echo "worktree: $WT"
 # separate command the caller runs after reading the path).
 trap 'echo "remove the worktree when done: git worktree remove --force $WT"' EXIT
 
-run_at() { # $1 ref -> exit code of the test at that ref
-  git -C "$WT" checkout --quiet --detach "$1" || return 125
-  ( cd "$WT" && bash -c "$TEST_CMD" ) >>"$LOG" 2>&1
+# the test as git bisect runs it: 126 or 127 mean the command could not run, so "cannot test" (125)
+export TEST_CMD
+RUN_TEST='bash -c "$TEST_CMD"; rc=$?; if [ "$rc" = 126 ] || [ "$rc" = 127 ]; then exit 125; fi; exit "$rc"'
+run_at() { # $1 ref -> exit code of the test at that ref (125 when the ref cannot be checked out)
+  git -C "$WT" checkout --quiet --detach "$1" >>"$LOG" 2>&1 || { echo 125; return; }
+  ( cd "$WT" && bash -c "$RUN_TEST" ) >>"$LOG" 2>&1
   echo $?
 }
 
@@ -67,7 +71,7 @@ if [ "$gcode" != 0 ]; then echo "ABORT: test does not pass at --good (exit $gcod
 
 cd "$WT" || exit 2
 git bisect start "$BAD_SHA" "$GOOD_SHA" >/dev/null || { echo "bisect start failed"; exit 2; }
-git bisect run bash -c "$TEST_CMD" >"$LOG.run" 2>&1; run_rc=$?
+git bisect run bash -c "$RUN_TEST" >"$LOG.run" 2>&1; run_rc=$?
 cat "$LOG.run" >>"$LOG"
 # A first bad commit exists only when git converged: exit 0 and "is the first bad commit". Only skipped
 # candidates left (exit 125 = cannot test) or an error is inconclusive, never the --bad ref read back.
