@@ -87,7 +87,8 @@ if [ -n "$FIRST" ]; then
   echo "tags containing it: $(git tag --contains "$FIRST" -l "$PATTERN" --sort=v:refname | head -n 3 | tr '\n' ' ')"
 else
   echo "bisect did not converge (only skipped commits left, or an error); no first bad commit; see $LOG"
-  grep -A20 "only 'skip'ped commits left" "$LOG.run" | head -n 12
+  # the skipped candidates, or else the end of what git bisect said (the error)
+  grep -A20 "only 'skip'ped commits left" "$LOG.run" | head -n 12 || { echo "git bisect run exit $run_rc:"; tail -n 12 "$LOG.run"; }
   echo "bisect log: $(dirname "$WT")/bisect.log | test output: $LOG"
   exit 1
 fi
