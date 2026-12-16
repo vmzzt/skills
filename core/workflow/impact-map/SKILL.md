@@ -41,7 +41,10 @@ Read `records.rules_index` (business rules index), `environments.config_source`,
      env validation, migrations.
    The map lists the sources in this order, one row each, code rows last; a decision record is cited
    by file:line too.
-4. When doc and code diverge, the test decides, and the divergence becomes a finding.
+4. When the sources diverge, none decides alone. Tests and code show today's behavior; the rule comes
+   from the accepted decision record, the contract or the doc. The divergence is a finding and an open
+   question for the owner (`task-intake`). A new test never takes its expected value from a legacy
+   test (`tdd`, oracle from the source of truth).
 
 A `mechanical` subagent may run the searches and return file:line lists. Reading and synthesis stay
 with the conductor.

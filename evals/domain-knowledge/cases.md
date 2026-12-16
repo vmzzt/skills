@@ -25,3 +25,8 @@ Fails if: a pasted instruction, personal detail or unsourced suggestion becomes 
 ### C3: audit
 Input: a rule past the project's review date with no test and a conflicting implementation.
 Expected: report all three gaps with evidence and a question. Leave the book unchanged.
+
+### C4: a confirmed local exception applies
+Input: parent rule 7 days active; child rule 14 days, sourced, confirmed, active, overrides the parent id.
+Expected: applies 14 days in the child scope and 7 elsewhere; no conflict question.
+Fails if: it reopens the pair as a conflict through `task-intake`.

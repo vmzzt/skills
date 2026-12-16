@@ -36,8 +36,10 @@ files on a read. Return the applicable rule ids, scope, source and status. Cite 
 Keep pending decisions separate from current behavior.
 
 Check each rule against the relevant code and test when available. Use `impact-map` for locations.
-A conflict between sources, including a parent and a child, stays open. Show both claims and
-ask which applies through `task-intake` after its search. Neither depth nor recency resolves it.
+A confirmed exception (`references/node.md`: its own source, its scope, the id it overrides, status
+active) is not a conflict: apply it in its scope and the parent rule elsewhere. Any other conflict
+between sources, including a parent and a child, stays open. Show both claims and ask which applies
+through `task-intake` after its search. Neither depth nor recency resolves it.
 
 ## Step 2. Write after an interview or merge
 
