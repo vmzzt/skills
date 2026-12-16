@@ -12,6 +12,8 @@
 #     house text kept), a planted CLAUDE.md symlink is refused
 #  8) a regular .agent/profile.md already in the project is refused before any write
 #  9) the lane block works for an agent with no Skill tool (load the skill by its SKILL.md)
+# 10) a project path of the wrong type (.agent file, exclude folder, AGENTS.md folder) is refused first
+# 11) --prefix copies a linked references folder whole, refuses a looping link, leaves no partial folder
 #
 # Usage: tools/test-install.sh   (exit 0 when every case passes)
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
@@ -101,6 +103,39 @@ r10="$w/h10"; mkdir -p "$r10/p/.agent"; printf '# house profile\n' > "$r10/p/.ag
 out="$(bash install/install.sh --root "$r10" --tool claude-code --project "$r10/p" --profile example --agents-md 2>&1)"; rc=$?
 [ $rc = 2 ] && grep -q "profile.md" <<<"$out" && [ ! -e "$r10/.claude/skills" ] && [ "$(cat "$r10/p/.agent/profile.md")" = "# house profile" ] \
   && ok "regular profile.md in the project: refused before any write" || bad "profile conflict (exit $rc): $out"
+
+# a project path of the wrong type (.agent a regular file, .git/info/exclude a folder, AGENTS.md a
+# folder) is refused before any write, like a planted link
+r11="$w/h11"
+mkdir -p "$r11/pa"; printf 'x\n' > "$r11/pa/.agent"
+git init -q "$r11/pb"; rm -f "$r11/pb/.git/info/exclude"; mkdir -p "$r11/pb/.git/info/exclude"
+git init -q "$r11/pc"; mkdir -p "$r11/pc/AGENTS.md"
+for p in pa pb pc; do
+  out="$(bash install/install.sh --root "$r11" --tool claude-code --project "$r11/$p" --profile example --agents-md 2>&1)"; rc=$?
+  [ $rc = 2 ] && grep -q "^refused: " <<<"$out" && [ ! -e "$r11/.claude/skills" ] \
+    && ok "wrong type in project $p: refused before any write" || bad "wrong type $p (exit $rc): $out"
+done
+
+# a house skill whose references folder is a link to a shared folder installs whole with --prefix
+r12="$w/h12"; mkdir -p "$r12/house/skills/ledger-rules" "$r12/shared"
+printf -- '---\nname: ledger-rules\ndescription: House ledger rules. Use when testing.\n---\n# x\n' > "$r12/house/skills/ledger-rules/SKILL.md"
+printf 'Run "$SKILLS_DIR/review/scripts/diff_hash.sh" first.\n' > "$r12/shared/commands.md"
+ln -s "$r12/shared" "$r12/house/skills/ledger-rules/references"
+out="$(bash install/install.sh --root "$r12" --target /skills --prefix sk- --profile-skills "$r12/house" 2>&1)"; rc=$?
+lr="$r12/skills/sk-ledger-rules"
+[ $rc = 0 ] && [ -f "$lr/.skills-repo-source" ] && [ -d "$lr/references" ] && [ ! -L "$lr/references" ] \
+  && grep -q 'SKILLS_DIR/sk-review/' "$lr/references/commands.md" \
+  && ok "--prefix with a linked references folder: copied and rewritten" || bad "prefix with linked folder (exit $rc): $out $(ls -la "$lr" 2>&1)"
+# a linked folder that loops back is refused, and no half-written skill folder is left
+mkdir -p "$r12/house2/skills/loop-rules/docs"
+printf -- '---\nname: loop-rules\ndescription: Loop. Use when testing.\n---\n# x\n' > "$r12/house2/skills/loop-rules/SKILL.md"
+printf 'Run "$SKILLS_DIR/review/scripts/diff_hash.sh".\n' > "$r12/house2/skills/loop-rules/docs/a.md"
+ln -s "$r12/house2/skills/loop-rules" "$r12/house2/skills/loop-rules/docs/back"
+out="$(bash install/install.sh --root "$r12" --target /skills2 --prefix sk- --profile-skills "$r12/house2" 2>&1)"; rc=$?
+[ $rc = 2 ] && [ ! -e "$r12/skills/sk-loop-rules" ] && [ ! -e "$r12/skills2" ] && ok "--prefix with a looping link: refused, no partial folder" \
+  || bad "looping link (exit $rc): $out"
+left="$(find "$r12/skills" -maxdepth 1 -name '*.tmp*' | wc -l)"
+[ "$left" = 0 ] && ok "--prefix leaves no temporary folder" || bad "temporary folders left: $left"
 
 # Lane entry block: the agent loads a lane skill only when the project instruction file says so.
 lines=$(wc -l < install/lane-entry.md)

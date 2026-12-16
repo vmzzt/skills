@@ -101,6 +101,12 @@ safe_write() {  # safe_write PATH WHAT: refuse (exit 2) a write whose final path
 no_link() {  # no_link PATH WHAT: refuse (exit 2) a destination that is a symlink
   if [ -L "$1" ]; then echo "refused: $2 $1 is a symlink the kit did not create (-> $(readlink "$1"))" >&2; exit 2; fi
 }
+is_type() {  # is_type PATH d|f WHAT: an existing PATH must be a folder (d) or a regular file (f), else exit 2
+  [ -e "$1" ] || [ -L "$1" ] || return 0
+  if [ "$2" = d ] && [ ! -d "$1" ]; then echo "refused: $3 $1 exists and is not a folder (nothing was installed)" >&2; exit 2; fi
+  if [ "$2" = f ] && [ ! -f "$1" ]; then echo "refused: $3 $1 exists and is not a regular file (nothing was installed)" >&2; exit 2; fi
+  return 0
+}
 [ ${#tools[@]} -gt 0 ] || [ ${#targets[@]} -gt 0 ] || tools=(claude-code codex)
 claude_dir="${CLAUDE_CONFIG_DIR:-$base/.claude}"
 agents_dir="$base/.agents"
@@ -189,9 +195,12 @@ def text(path):
         return None
 
 
-def needs(path):  # a file or folder that names "$SKILLS_DIR/<skill>/" needs a prefixed copy
+def needs(path, seen=()):  # a file or folder that names "$SKILLS_DIR/<skill>/" needs a prefixed copy
     if os.path.isdir(path):
-        return any(needs(os.path.join(path, e)) for e in os.listdir(path))
+        real = os.path.realpath(path)
+        if real in seen:
+            return False  # a loop: copy() refuses it before anything is published
+        return any(needs(os.path.join(path, e), seen + (real,)) for e in os.listdir(path))
     t = text(path)
     return t is not None and bool(pat.search(t))
 
@@ -215,15 +224,20 @@ def skill_md(t):
     return "\n".join(out)
 
 
-def copy(s, d, top):
+def copy(s, d, top, seen=()):
+    """A folder (or a link to one) that holds a file to rewrite is copied; a linked folder is followed
+    once (a link back to a folder above is a loop and stops the install before anything is published)."""
+    real = os.path.realpath(s)
+    if real in seen:
+        sys.exit(f"prefixed install: {s} links back to {real}; a loop is not copied")
     os.makedirs(d)
     for e in sorted(os.listdir(s)):
         sp, dp = os.path.join(s, e), os.path.join(d, e)
         if top and e == "SKILL.md":
             with open(dp, "w", encoding="utf-8") as fh:
                 fh.write(rewrite(skill_md(text(sp))))
-        elif needs(sp) and os.path.isdir(sp) and not os.path.islink(sp):
-            copy(sp, dp, False)
+        elif needs(sp) and os.path.isdir(sp):
+            copy(sp, dp, False, seen + (real,))
         elif needs(sp):
             with open(dp, "w", encoding="utf-8") as fh:
                 fh.write(rewrite(text(sp)))
@@ -232,9 +246,17 @@ def copy(s, d, top):
             os.symlink(os.path.realpath(sp), dp)
 
 
-copy(src, dest, True)
-with open(os.path.join(dest, mark), "w", encoding="utf-8") as fh:
-    fh.write(os.path.realpath(src) + "\n")
+# build in a temporary folder next to dest, then publish it with one rename: a failure never leaves a
+# half-written skill folder (without the mark, a rerun would take it for a foreign folder)
+tmp = f"{dest}.tmp-{os.getpid()}"
+try:
+    copy(src, tmp, True)
+    with open(os.path.join(tmp, mark), "w", encoding="utf-8") as fh:
+        fh.write(os.path.realpath(src) + "\n")
+    os.rename(tmp, dest)
+except BaseException:
+    shutil.rmtree(tmp, ignore_errors=True)
+    raise
 PY
 }
 
@@ -249,6 +271,7 @@ if [ -n "$project" ]; then
   pre_pd="$(profile_dir "$profile")"
   [ -f "$pre_pd/profile.md" ] || { echo "profile.md not found in $pre_pd" >&2; exit 2; }
   no_link "$project/.agent" "project folder"; safe_write "$project/.agent" "project folder"
+  is_type "$project" d "project"; is_type "$project/.agent" d "project folder"
   saved=("${pskills[@]}"); pskills+=("$(readlink -f "$pre_pd")")   # the profile folder counts as ours here
   for e in profile.md skills; do
     d="$project/.agent/$e"; safe_write "$d" "project entry"
@@ -261,8 +284,11 @@ if [ -n "$project" ]; then
   if [ -d "$project/.git" ]; then
     safe_write "$project/.git/info" "git folder"; no_link "$project/.git/info" "git folder"
     no_link "$project/.git/info/exclude" "exclude file"; safe_write "$project/.git/info/exclude" "exclude file"
+    is_type "$project/.git/info" d "git folder"; is_type "$project/.git/info/exclude" f "exclude file"
   fi
-  if [ "$agents_md" = 1 ]; then no_link "$project/AGENTS.md" "AGENTS.md"; safe_write "$project/AGENTS.md" "AGENTS.md"; fi
+  if [ "$agents_md" = 1 ]; then
+    no_link "$project/AGENTS.md" "AGENTS.md"; safe_write "$project/AGENTS.md" "AGENTS.md"; is_type "$project/AGENTS.md" f "AGENTS.md"
+  fi
 fi
 
 declare -a entry_files=()
@@ -280,6 +306,19 @@ mapfile -t sources < <(skills_of "$here"/core/*; for p in "${pskills[@]}"; do sk
 dup="$(for f in "${sources[@]}"; do basename "$f"; done | sort | uniq -d)"
 mapfile -t skill_names < <(for f in "${sources[@]}"; do basename "$f"; done)
 if [ -n "$dup" ]; then echo "name collision: $dup" >&2; exit 1; fi
+if [ -n "$prefix" ]; then  # every linked folder a prefixed copy follows is checked before the first write
+  python3 -I - "${sources[@]}" <<'PY' || { echo "refused: a skill folder links back into itself (nothing was installed)" >&2; exit 2; }
+import os, sys
+def walk(p, seen):
+    real = os.path.realpath(p)
+    if real in seen:
+        print(f"loop: {p} -> {real}", file=sys.stderr)
+        return False
+    return all(walk(os.path.join(p, e), seen + (real,)) for e in os.listdir(p)
+               if os.path.isdir(os.path.join(p, e)))
+sys.exit(0 if all(walk(s, ()) for s in sys.argv[1:]) else 1)
+PY
+fi
 declare -A done_dirs=()
 for dest in "${dests[@]}"; do
   real="$(readlink -m "$dest")"
