@@ -5,7 +5,8 @@ Usage: env_parity.py <repo> <base-ref> --env NAME=PATH [--env NAME=PATH ...] [--
 
 Reads the added lines of `git diff <merge-base>..HEAD`, collects variable names read through common
 APIs (process.env, os.environ, os.getenv, getenv, env::var, GetEnvironmentVariable, config get),
-and looks for a DEFINITION of each name in every PATH (file or directory, read recursively): a line
+and looks for a DEFINITION of each name in every PATH (file or directory, read recursively, without
+example or template files such as `.env.example` or `deploy.sample.yaml`): a line
 `NAME=`, `export NAME=`, `NAME:` or `NAME =` (env, yaml, toml, tfvars), `"NAME":` (json), `- name: NAME`
 (Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;) or any other mention defines nothing.
 PATH may live in another repository (the deploy or config repo). Exit 0: every name defined in every
@@ -64,11 +65,25 @@ def names_in_diff(repo, base):
     return found
 
 
+EXAMPLE = re.compile(r"(^|[._-])(example|sample|template|dist|tmpl)([._-]|$)", re.I)
+
+
 def text_of(path):
+    """Text of the effective configuration: a file, or every file of a folder except examples and
+    templates (deploy.example.yaml, .env.example, values.sample.yaml, app.env.template, *.dist),
+    which are listed on stderr as not read: they define nothing that is deployed."""
     if os.path.isfile(path):
         paths = [path]
     else:
-        paths = [os.path.join(d, f) for d, _, fs in os.walk(path) if "/.git" not in d for f in fs]
+        paths = []
+        for d, _, fs in os.walk(path):
+            if "/.git" in d:
+                continue
+            for f in fs:
+                if EXAMPLE.search(f):
+                    print(f"env_parity: {os.path.join(d, f)} is an example or template; not read", file=sys.stderr)
+                else:
+                    paths.append(os.path.join(d, f))
     out = []
     for p in paths:
         try:

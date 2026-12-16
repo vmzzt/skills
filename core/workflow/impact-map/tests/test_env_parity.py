@@ -63,6 +63,16 @@ for sh in SCRIPTS:
     check(f"{tag}: k8s - name: KEY defines it", code == 0, out)
     code, out = run(env('{"DISPLAY_MODE": "compact"}\n', "homol.json"))
     check(f"{tag}: json \"KEY\": defines it", code == 0, out)
+    # a folder holds the effective manifest and an example: the example defines nothing deployed
+    d = tempfile.mkdtemp(prefix="env-dir-")
+    for name, text in (("deploy.yaml", "env:\n  - name: OTHER\n    value: x\n"),
+                       ("deploy.example.yaml", "env:\n  - name: DISPLAY_MODE\n    value: compact\n"),
+                       (".env.example", "DISPLAY_MODE=compact\n"), ("values.sample.yaml", "DISPLAY_MODE: x\n"),
+                       ("app.env.template", "DISPLAY_MODE=\n"), ("settings.dist", "DISPLAY_MODE=1\n")):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+    code, out = run(d)
+    check(f"{tag}: a key only in example or template files of the folder is MISSING", code == 1 and "MISSING" in out, out)
     if os.geteuid() != 0:
         p = env("DISPLAY_MODE=compact\n", "locked.env")
         os.chmod(p, 0)
