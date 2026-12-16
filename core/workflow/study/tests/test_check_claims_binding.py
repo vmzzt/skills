@@ -1,0 +1,54 @@
+#!/usr/bin/env python3
+"""check_claims.py binds the claim table to the exact text it verified (study verify-text: a row per
+factual sentence of THIS text; ship Step 2: the text that goes out is the text that was checked).
+The table carries `Text sha256: <12 hex>` of the text (`--digest`); another text, or a claim sentence
+absent from the text, fails. The text is required: a table checked against nothing proves nothing."""
+import os
+import re
+import subprocess
+import sys
+import tempfile
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "check_claims.py")
+TMP = tempfile.mkdtemp(prefix="claims-")
+fails = []
+
+
+def write(name, text):
+    p = os.path.join(TMP, name)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return p
+
+
+def run(*args):
+    r = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def check(name, ok, detail=""):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({detail.strip()[:300]})"))
+    if not ok:
+        fails.append(name)
+
+
+ROWS = "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n| 1 | \"The total is 3.\" | SUPPORTED | log-A:1 | |\n"
+text3 = write("t3.md", "The total is 3.\n")
+code, out = run("--digest", text3)
+m = re.search(r"sha256:[0-9a-f]{12}", out)
+check("--digest prints the digest of the text", code == 0 and m, out)
+dig = m.group(0) if m else "sha256:000000000000"
+table = write("claims.md", f"Text {dig}\n\n" + ROWS)
+code, out = run(table, "--text", text3)
+check("table bound to this text passes", code == 0, out)
+text8 = write("t8.md", "The total is 8. The process finished.\n")
+code, out = run(table, "--text", text8)
+check("the same table on a changed text fails (stale)", code == 1 and "stale" in out, out)
+code, out = run(write("nodig.md", ROWS), "--text", text3)
+check("a table without the text digest fails", code == 1, out)
+code, out = run(table)
+check("without --text it is a usage error", code == 2, out)
+other = write("other.md", f"Text {dig}\n\n" + ROWS.replace("The total is 3.", "The total is 4."))
+code, out = run(other, "--text", text3)
+check("a claim sentence absent from the text fails", code == 1 and "not in the text" in out, out)
+sys.exit(1 if fails else 0)

@@ -676,13 +676,15 @@ claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Corre
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
 
 CL = [PY, script("workflow/study/scripts/check_claims.py")]
-claims_ok = write("claims/ok.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+body_ok = write("claims/body-ok.md", "The export adds tax. It was tested in staging.\n")
+dig_ok = subprocess.run(CL + ["--digest", body_ok], capture_output=True, text=True).stdout.strip()
+claims_ok = write("claims/ok.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                   "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
-claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+claims_bad = write("claims/bad.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
-case("check_claims passes a supported text", CL + [claims_ok], 0, "text ready")
-case("check_claims refuses unsupported claims without correction", CL + [claims_bad], 1,
+case("check_claims passes a supported text", CL + [claims_ok, "--text", body_ok], 0, "text ready")
+case("check_claims refuses unsupported claims without correction", CL + [claims_bad, "--text", body_ok], 1,
      "row 2: UNSUPPORTED without a correction", "unsupported=1")
 case("check_claims finds forbidden words and dashes in the text", CL + [claims_ok, "--text", body_bad, "--forbid", "done"],
      1, "forbidden word 'done'", "em dash")
