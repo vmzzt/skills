@@ -151,5 +151,35 @@ class ResolvedPerRevision(unittest.TestCase):
         self.assertIn("not covered", out)
 
 
+class EveryMediaType(unittest.TestCase):
+    """Every media type of a body or response is a contract: a change in text/plain is breaking even
+    when application/json stays the same."""
+
+    def doc(self, plain_type, json_type="string", drop=None):
+        content = {"application/json": {"schema": {"type": "object", "properties": {"v": {"type": json_type}}}},
+                   "text/plain": {"schema": {"type": "object", "properties": {"v": {"type": plain_type}}}}}
+        if drop:
+            content.pop(drop)
+        return {"openapi": "3.0.3", "info": {"title": "t", "version": "1"}, "paths": {"/notes": {"get": {
+            "responses": {"200": {"description": "OK", "content": content}}}}}}
+
+    def test_retyped_field_in_a_second_media_type_is_breaking(self):
+        d = tempfile.mkdtemp(prefix="oad-mt-")
+        code, out = run(write(d, "b.json", self.doc("string")), write(d, "h.json", self.doc("integer")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("text/plain", out)
+
+    def test_removed_response_media_type_is_breaking(self):
+        d = tempfile.mkdtemp(prefix="oad-mt2-")
+        code, out = run(write(d, "b.json", self.doc("string")), write(d, "h.json", self.doc("string", drop="text/plain")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("text/plain", out)
+
+    def test_same_media_types_are_clean(self):
+        d = tempfile.mkdtemp(prefix="oad-mt3-")
+        code, out = run(write(d, "b.json", self.doc("string")), write(d, "h.json", self.doc("string")))
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

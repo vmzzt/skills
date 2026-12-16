@@ -6,7 +6,8 @@ YAML: convert first (the profile tool), or install PyYAML: .yaml/.yml are loaded
 Detects (BREAKING): removed path or operation; removed response status (2xx); new required parameter;
 parameter made required; removed or retyped response property; property newly required in request
 body; removed enum value in request; added enum value in response (unless x-extensible-enum true);
-changed security requirements; request body made required. Reports additive changes as INFO.
+changed security requirements; request body made required; a media type of a body or response removed
+(each media type is compared on its own schema). Reports additive changes as INFO.
 Resolves local $ref (#/components/...) and $ref to a file in the folder of the document or below
 (`./payload.json`, `schemas/a.yaml#/Pet`). A $ref it cannot read (missing file or pointer, URL,
 absolute path, a path that leaves the folder), a loop of $ref with no schema, a changed oneOf, anyOf
@@ -192,12 +193,25 @@ def params(doc, path_item, op):
     return res
 
 
-def json_schema(doc, content_holder):
-    c = doc.deref(content_holder).get("content", {})
-    for mt in ("application/json", "application/problem+json"):
-        if mt in c:
-            return c[mt].get("schema", {})
-    return next(iter(c.values()), {}).get("schema", {}) if c else {}
+def media_schemas(doc, content_holder):
+    """{media type: schema} of a body or response: every media type is a contract of its own."""
+    c = doc.deref(content_holder).get("content", {}) or {}
+    return {mt: (doc.deref(v) if isinstance(v, dict) else {}).get("schema", {}) for mt, v in c.items()}
+
+
+def cmp_media(bd, hd, bholder, hholder, where, out, direction):
+    """Compare the schema of each media type; a media type the base had and the head dropped breaks
+    the clients that send (request) or accept (response) it."""
+    bm, hm = media_schemas(bd, bholder), media_schemas(hd, hholder)
+    for mt, bs in bm.items():
+        if mt not in hm:
+            out.append(("BREAKING", f"{where}: media type {mt} removed"))
+            continue
+        label = where if len(bm) == 1 and len(hm) == 1 else f"{where} {mt}"
+        cmp_schema(bs, hm[mt], bd, hd, label, out, direction)
+    for mt in hm:
+        if mt not in bm:
+            out.append(("INFO", f"{where}: media type {mt} added"))
 
 
 def main():
@@ -264,14 +278,14 @@ def main():
                 brb = bd.deref(bop.get("requestBody", {}))
                 if hrb.get("required") is True and brb.get("required") is not True:
                     out.append(("BREAKING", f"{w}: request body became required"))
-                cmp_schema(json_schema(bd, bop.get("requestBody", {})), json_schema(hd, hop.get("requestBody", {})), bd, hd, f"{w} body", out, "request")
+                cmp_media(bd, hd, bop.get("requestBody", {}), hop.get("requestBody", {}), f"{w} body", out, "request")
             bres, hres = bop.get("responses", {}), hop.get("responses", {})
             for code, br in bres.items():
                 if code not in hres:
                     sev = "BREAKING" if str(code).startswith("2") else "INFO"
                     out.append((sev, f"{w}: response {code} removed"))
                     continue
-                cmp_schema(json_schema(bd, br), json_schema(hd, hres[code]), bd, hd, f"{w} {code}", out, "response")
+                cmp_media(bd, hd, br, hres[code], f"{w} {code}", out, "response")
     for path in hpaths:
         if path not in bpaths:
             out.append(("INFO", f"{path}: path added"))
