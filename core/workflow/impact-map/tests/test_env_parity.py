@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""env_parity.py (impact-map and ship copies): a variable the diff starts reading counts as present in an
+environment only when that environment DEFINES it (impact-map: config per environment; ship Step 1:
+every key exists in every environment). A comment that mentions the key defines nothing, and an
+environment file that cannot be read fails closed (exit 2), never "ok"."""
+import os
+import subprocess
+import sys
+import tempfile
+
+WF = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+SCRIPTS = [os.path.join(WF, s, "scripts", "env_parity.py") for s in ("impact-map", "ship")]
+fails = []
+
+
+def git(wt, *a):
+    subprocess.run(["git", "-C", wt, *a], check=True, capture_output=True)
+
+
+def repo():
+    wt = tempfile.mkdtemp(prefix="env-parity-")
+    git(wt, "init", "-q", "-b", "main")
+    git(wt, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "--allow-empty", "-m", "base")
+    with open(os.path.join(wt, "app.py"), "w") as f:
+        f.write('import os\nmode = os.getenv("DISPLAY_MODE")\n')
+    git(wt, "add", "-A")
+    git(wt, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-qm", "read")
+    return wt
+
+
+def env(text, name):
+    d = tempfile.mkdtemp(prefix="env-")
+    p = os.path.join(d, name)
+    with open(p, "w") as f:
+        f.write(text)
+    return p
+
+
+def check(name, ok, detail=""):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({detail.strip()[:300]})"))
+    if not ok:
+        fails.append(name)
+
+
+wt = repo()
+for sh in SCRIPTS:
+    tag = os.path.basename(os.path.dirname(os.path.dirname(sh)))
+
+    def run(path):
+        r = subprocess.run([sys.executable, "-I", sh, wt, "main~1", "--env", f"homol={path}"], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+    code, out = run(env("# DISPLAY_MODE reserved, still to define here\nOTHER=1\n", "homol.env"))
+    check(f"{tag}: a key only in a comment is MISSING", code == 1 and "MISSING" in out, out)
+    code, out = run(env("// DISPLAY_MODE later\n", "homol.js"))
+    check(f"{tag}: a key only in a // comment is MISSING", code == 1, out)
+    code, out = run(env("DISPLAY_MODE=compact\n", "homol.env"))
+    check(f"{tag}: KEY=value defines it", code == 0, out)
+    code, out = run(env("export DISPLAY_MODE=compact\n", "homol.sh"))
+    check(f"{tag}: export KEY=value defines it", code == 0, out)
+    code, out = run(env("env:\n  DISPLAY_MODE: compact\n", "homol.yaml"))
+    check(f"{tag}: yaml KEY: value defines it", code == 0, out)
+    code, out = run(env("env:\n  - name: DISPLAY_MODE\n    value: compact\n", "deploy.yaml"))
+    check(f"{tag}: k8s - name: KEY defines it", code == 0, out)
+    code, out = run(env('{"DISPLAY_MODE": "compact"}\n', "homol.json"))
+    check(f"{tag}: json \"KEY\": defines it", code == 0, out)
+    if os.geteuid() != 0:
+        p = env("DISPLAY_MODE=compact\n", "locked.env")
+        os.chmod(p, 0)
+        code, out = run(os.path.dirname(p))
+        os.chmod(p, 0o644)
+        check(f"{tag}: an unreadable environment file exits 2", code == 2, out)
+sys.exit(1 if fails else 0)

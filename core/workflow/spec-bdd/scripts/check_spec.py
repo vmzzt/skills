@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Check a spec written with spec-bdd/references/spec-template.md.
 
-Checks: every scenario has Given/When/Then/Test with a layer; every requirement of the matrix
-(REQ-1, REQ-2, ...) is covered by at least one scenario; required sections exist; the error-state table
+Checks: every scenario has Given/When/Then, a Test with path::name and a layer, and a Finish line
+(`FLn ...` or `none: reason`); every requirement of the matrix (REQ-1, REQ-2, ...) is covered by at
+least one scenario; required sections exist and have content (an empty one says "None: why" or
+"not applicable: why"); the error-state table
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--sections "A,B,..."]
@@ -67,6 +69,11 @@ def check_tests(sid, body, has_ac, used_tests, errors):
     test = tests[0].strip()
     if not re.search(r"layer:\s*(unit|integration|e2e)", test):
         errors.append(f"{sid}: test without layer (unit | integration | e2e)")
+    if not re.match(r"[^\s<>()]+::\s*[^\s<>(]", test):
+        errors.append(f"{sid}: test needs path::name before the layer")
+    fl = re.findall(r"^[ \t]*Finish line:[ \t]*(.*)$", body, re.M)
+    if not fl or not re.match(r"(FL\d+\b.*|none:\s*\S.*)$", fl[0].strip(), re.I):
+        errors.append(f"{sid}: 'Finish line: FLn step m' or 'Finish line: none: reason' missing")
     if re.search(r"works correctly|should work", test, re.I):
         errors.append(f"{sid}: test name does not state the behavior")
     if not has_ac:
@@ -106,6 +113,13 @@ def main(argv=None):
     for s in sections:
         if s not in heads:
             errors.append(f"section missing: ## {s}")
+            continue
+        m = re.search(r"^##[ \t]+" + re.escape(s) + r"[ \t]*\n(.*?)(?=^##[ \t]|\Z)", text, re.M | re.S)
+        content = m.group(1).strip() if m else ""
+        if not content:
+            errors.append(f"section empty: ## {s} (write 'None: why' or 'not applicable: why')")
+        elif re.fullmatch(r"(none|not applicable|n/a)\W*", content, re.I):
+            errors.append(f"section ## {s}: '{content}' without one line why")
 
     rules = matrix_rules(mt, errors) if mt is not None else None
     seen_rules = set()

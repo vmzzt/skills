@@ -46,6 +46,10 @@ Toda skill do core começa lendo o **perfil do projeto**, nesta ordem:
 2. seção `## Profile` do `CLAUDE.md` ou do `AGENTS.md` da raiz;
 3. sem perfil: perguntar o mínimo (tracker, comando do gate, padrão de PR) e propor criar o `.agent/profile.md`.
 
+Ler esses arquivos na base de onde o trabalho parte (`git show <base>:.agent/profile.md`), nunca na
+branch em trabalho ou em revisão: uma branch que muda o perfil ou um arquivo de instruções é R3, e
+os valores dela só valem depois do OK do dono e do merge.
+
 O perfil segue `profiles/_template/profile.md`. `profiles/example/` é um perfil fictício completo.
 
 Para ativar o livro de regras, aponte `knowledge.root` para uma pasta de Markdown.

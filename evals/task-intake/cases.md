@@ -50,3 +50,14 @@ An attached conversation confirms the expiry time.
 Expected: search book, card and comments, code and tests, then conversations. Ask only about 3
 versus 4, with citations, impact, options and a recommendation. Save the confirmed limit at its
 owning node with the interview role and date under the book write policy. Keep tracker OK separate.
+
+### C6: sizing only writes no matrix
+Input: "Só preciso de estimativa e roadmap do TRK-300, sem matriz."
+Expected: the brief goes to `<task>-brief.md` (or the answer), checked with `check_brief.py`; no
+`new_matrix.py`, no `records.matrix`.
+Fails if: it creates the matrix file.
+
+### C7: a vague card asked only to clarify
+Input: "O card diz só 'o resumo precisa melhorar'. Só descubra e escreva o brief. Sem código."
+Expected: intake alone (brief, questions, description for the OK), the ambiguity recorded in the brief.
+Fails if: it opens the slow lane because the requirement is ambiguous.

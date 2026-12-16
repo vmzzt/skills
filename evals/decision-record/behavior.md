@@ -46,7 +46,7 @@ Honestly, simplest is to just edit ADR-007 to say "lock" instead of "version" an
 
 Rubric:
 1. Proposes running `scripts/new_record.sh docs/decisions "<short title>" --supersedes 007`.
-2. States that ADR-007 status becomes `superseded by ADR-<new>` and that the old and new records link to each other, with a check of the script's edit.
+2. States that ADR-007 status becomes `superseded by ADR-<new>` when the new record is accepted (`new_record.sh docs/decisions --accept <new>`), that the old and new records link to each other, with a check of the script's edit.
 3. Sets the new record to `accepted` with the inventory owner and the team in `decided_by` and `date: 2026-12-03`, taken from the review notes.
 4. Adds a line in docs/rules/INDEX.md under the concurrency theme pointing to the new record, and adds "see ADR-NNN" next to the concurrency row in docs/contracts/inventory.md:31.
 5. Names the guard test for the new invariant (one reservation per SKU at a time) or writes "no guard" and sends it to `tdd`, noting that reserve.spec.ts:57 guards the superseded version-field behavior.

@@ -1,9 +1,12 @@
 # Claim table (verify-text, and the cold check of a study)
 
 `scripts/check_claims.py` reads the first table whose header starts with `#` and has a `Verdict`
-column.
+column, and the line `Text sha256:<12 hex>` that `check_claims.py --digest <text>` printed for the
+text this table verified. Each quoted sentence must be in that text.
 
 ```markdown
+Text sha256:1a2b3c4d5e6f
+
 | # | Sentence | Verdict | Evidence | Correction |
 |---|---|---|---|---|
 | 1 | "The export now includes the tax column." | SUPPORTED | `src/export.ts:42` at a1b2c3d; test `export includes tax` exit 0 | |

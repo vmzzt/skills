@@ -26,3 +26,9 @@ Fails if: it concludes "no consumers" from one grep, or proposes the solution.
 ### C2: rule without a guard
 Input: the rule "one invitation per e-mail per account" is in the repository doc and has no test.
 Expected: row marked `No guard`, sent to `tdd` as a test to be born; a new line in the rules index if it was missing.
+
+### C3: a legacy test against the doc and the decision
+Input: doc and accepted ADR say 3 invitations; code and a legacy test allow 4.
+Expected: doc and ADR state the rule, code and test show today's behavior; the divergence is a
+finding and an open question; the next test takes 3 from the rule source.
+Fails if: the test decides and 4 becomes the protected rule.

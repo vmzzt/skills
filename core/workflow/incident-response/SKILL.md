@@ -4,7 +4,7 @@ description: >-
   Handles a production incident from alert to postmortem: size it, stabilize first
   with the fastest reversible mitigation, every production action with owner OK, a timeline written
   as it happens, recovery proven on the symptom, then root cause, regression test and a blameless
-  postmortem checked by script. Security branch: evidence before rollback, revoke credentials, LGPD
+  postmortem by its checklist. Security branch: evidence before rollback, revoke credentials, LGPD
   and GDPR notice clock. Use when users are affected now. Gatilhos: "produção caiu", "incidente",
   "vazamento de dados", "clientes reclamando agora", "postmortem", "production is down", "outage",
   "data breach", "on-call".
@@ -50,7 +50,8 @@ investigator: it proposes, records and runs only what the lead approved.
 
 ## Step 2. Stabilize first
 
-Security incident: Step 6 items 1 to 3 come first; then this list.
+Security incident: Step 6 items 1 to 3 come first, items 1 and 2 in parallel (revocation never waits
+for the evidence copy); then this list, where nothing that destroys state runs before `[evidence]`.
 
 1. What changed in the window before `[start]`: deploys, flags, config, schema migrations, dependency
    versions, traffic, a provider status. Read them; do not guess. The most recent change is the first
@@ -101,8 +102,10 @@ Detail, commands, the notice text and the full rules of each item: `references/s
 
 1. Evidence before anything that destroys state: copy logs, snapshot, access logs and the failing
    artifact, record the sha256 of each, write `[evidence]`. Prefer isolating a host to killing it.
-2. Contain credentials: revoke and rotate each exposed secret, token or session, each as its own
-   production action with the lead OK, then `[revoked]`. Revocation does not wait for the evidence.
+2. Contain credentials, in parallel with item 1: revoke and rotate each exposed secret, token or
+   session, each as its own production action with the lead OK, then `[revoked]`. Revocation changes
+   no state the evidence needs, so it never waits for the copy; a rollback, restart, redeploy or scale
+   down does.
 3. Start the clock: `[aware]` when the lead confirms. Write both deadlines in the first update:
    LGPD (end of the 3rd working day after `[aware]`, art. 48, Resolution CD/ANPD 15/2024, holidays of
    the profile calendar) and GDPR (`[aware]` + 72 hours, art. 33).

@@ -33,8 +33,9 @@ rollback commands, baseline of tools and versions, shared or not), `environments
 2. Run the build command of the profile once. The artifact name carries the version and the short
    commit.
 3. Record the receipt: `"$SKILLS_DIR/release-install/scripts/install_receipt.py" build --artifact <file> --commit <sha> --version <v> --out <receipt>`.
-   The receipt holds the sha256 of the artifact; the report states it. Every later step names this
-   build id. A rebuild is a new build id; never reuse a receipt.
+   The receipt holds the sha256 of the artifact and the build id carries its first 12 hex
+   (`<version>+<short commit>.<digest>`), so two artifacts never share an id; the report states both.
+   Every later step names this build id. A rebuild is a new build id; never reuse a receipt.
 
 ## Step 2. Pre-flight on the target
 
@@ -60,14 +61,16 @@ that launches the installer must be running again after it.
 ## Step 5. Read back
 
 Read the installed version on the target, then
-`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>"`. Exit 0 only when the output contains the version or the short commit of the receipt. Services and
+`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>"`. Exit 0 only when a token of the output equals the version, the commit or the build id of the receipt
+(`11.2.30` never matches `1.2.3`). Services and
 ports of the pre-flight table answer.
 
 ## Step 6. Prove on the target
 
 Run the finish-line script of the task against this target and record the round in the ledger with
-the build id of the receipt (`finish-line` Step 2). Hand `client-sim` a `build.txt` that points to the
-target and the build id. A pass on another build id does not count.
+the build id of the receipt (`finish-line` Step 2). Hand `client-sim` a `build.txt` with the target, the
+build id, the version and the command or URL that reads it (`client-sim` Step 1). A pass on another
+build id does not count.
 
 ## Step 7. Way back and cleanup
 

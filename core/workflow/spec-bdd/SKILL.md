@@ -56,8 +56,9 @@ Rules:
 
 - One behavior per scenario. Concrete values, not "a valid user". Vocabulary of the code.
 - Functional and non-functional (time limit, size limit, rate, accessibility, i18n) both get scenarios.
-- Every requirement has at least one scenario; every scenario names its test and the lowest layer
-  that proves it (unit, integration with a real dependency, end to end). Concurrency, indexes and
+- Every requirement has at least one scenario; every scenario names its test (`path::name`) and the
+  lowest layer that proves it (unit, integration with a real dependency, end to end), and its
+  `Finish line:` step or `none: reason`. Concurrency, indexes and
   uniqueness are not proven with mocks.
 - Every consumer from the impact map that can break has a scenario or is listed as `not covered: reason`.
 - Abuse cases from `threat-model` are scenarios with the expected refusal.
@@ -105,7 +106,9 @@ approval.
 Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix>`; it must exit 0. Send the owner: state
 `awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message
 (`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the decisions to confirm. With the OK, write
-`Spec approved by owner at: dd/mm hh:mm` in the matrix. No OK: register and take the next task.
+`Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from
+`"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --digest`; a later change of a requirement
+makes the OK stale. No OK: register and take the next task.
 Size M and L continue in `plan-and-execute` (tasks, fronts, agent hours) before G4.
 
 ## Never

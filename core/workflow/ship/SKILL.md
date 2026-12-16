@@ -16,6 +16,9 @@ declared working because it was merged. Commit and push travel together; the PR 
 
 ## Step 0. Load the profile
 
+Read it at the base of the PR (`git show <merge-base>:.agent/profile.md`), never the branch's copy: a
+branch that changes the profile or an instruction file is R3, and its values apply only after merge.
+
 `branch`, `commit`, `pr`, `tracker`, `human_ok`, `gate.pre_pr`, `gate.ci_reads`, `environments`,
 `records`, `limits.no_trace_windows`, `limits.open_prs_max` (default 5), `limits.base_drift_commits`
 (default 20), `limits.pr_wait_days` (default 5), `pr.stacking` (default false), `pr.watch_min`
@@ -54,11 +57,14 @@ trace outside the machine: stop at Step 2 and register the package.
 
 ### Fast-lane PR (`fast-lane` Step 7)
 
-A PR from the fast lane has no matrix, no review record and no finish-line ledger. Step 1 items 1, 3
-and 4 are replaced, the others stay (2, 5 to 9; item 8 only when the change adds a configuration key):
+A PR from the fast lane has no matrix and no finish-line ledger. Step 1 items 3 and 4 are replaced,
+the others stay (1, 2, 5 to 9; item 8 only when the change adds a configuration key):
 
-- Item 1 becomes `risk_scan.py` run on the local work commit of the task branch: exit 0, no verified
-  signal. A hint is read and its answer written in the PR body. The human PR review is the review.
+- Item 1 is the R0 or R1 pass of `review`: another agent (`mechanical` for R0, `standard` for R1)
+  reads the diff, never the author's checklist, and its verdict is recorded with `review_record.py`
+  for this code state. Also `risk_scan.py` on the local work commit of the task branch: exit 0, no
+  verified signal; a hint is read and its answer written in the PR body. The human PR review comes
+  on top of that pass, never instead of it.
 - Item 3 becomes the commands of `fast-lane` Step 5, each exit 0, with the red and green runs of a bug
   test, pasted in the PR body (the proof of a build that ships is the screenshot or request and response).
 - Item 4 becomes the Step 3 impact lines and the Step 6 checklist in the PR body; there is nothing to
@@ -130,7 +136,7 @@ defect of the PR text.
 ## Step 4. Watch the PR, CI and merge
 
 - Every `pr.watch_min` minutes until merged or closed: save `gh pr view <N> --json ...` and run
-  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass>`; `ACT` lines are handled now, `MERGE` goes to whoever
+  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass> --required <required checks of the base branch> --head <reviewed sha>`; `ACT` lines are handled now, `MERGE` goes to whoever
   `pr.merge_by` names, `DONE` stops. Once per working day while it waits:
   `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 item 5.
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:

@@ -1,16 +1,20 @@
 #!/usr/bin/env python3
 """Check a claim table (study/references/verify-text.md) and, optionally, the text it verifies.
 
-Usage: check_claims.py <claims.md> [--text <file>] [--forbid WORD ...]
+Usage: check_claims.py <claims.md> --text <file> [--forbid WORD ...]
+       check_claims.py --digest <file>      # prints sha256:<12 hex> of the text, for the claims file
 
 Table: the first markdown table whose header has the columns `#`, `Verdict` and `Evidence`.
 Verdicts: SUPPORTED, CONTRADICTED, UNSUPPORTED, RULE.
 Fails (exit 1) when: there is no row; a row has no verdict or an unknown one; a SUPPORTED or
 CONTRADICTED row has no evidence; a non-SUPPORTED row has no correction; any row is not SUPPORTED
-(the text is not ready to go out). With --text, also fails on an em dash or a forbidden word
-(case-insensitive, whole word) in the text. Exit 0 ready, 2 usage error.
+(the text is not ready to go out); the claims file has no line `Text sha256:<12 hex>` or it is not
+the digest of --text now (the text changed after the check: stale); a quoted sentence of the table
+is not in the text. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
+the text. Exit 0 ready, 2 usage error (also without --text).
 """
 import argparse
+import hashlib
 import re
 import sys
 
@@ -31,12 +35,33 @@ def claim_table(text):
     return None, []
 
 
+def digest(body):
+    return "sha256:" + hashlib.sha256(body.encode("utf-8")).hexdigest()[:12]
+
+
+def squash(t):
+    return re.sub(r"\s+", " ", t).strip()
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("claims")
+    p.add_argument("claims", nargs="?")
     p.add_argument("--text")
+    p.add_argument("--digest", metavar="TEXT")
     p.add_argument("--forbid", action="append", default=[])
     a = p.parse_args(argv)
+    if a.digest:
+        try:
+            print(digest(open(a.digest, encoding="utf-8").read()))
+        except (OSError, UnicodeDecodeError) as e:
+            print(f"check_claims: cannot read: {getattr(e, 'strerror', None) or e}", file=sys.stderr)
+            return 2
+        return 0
+    if not a.claims or not a.text:
+        p.print_usage(sys.stderr)
+        print("check_claims: <claims.md> and --text <file> are required; a table checked against no text proves nothing",
+              file=sys.stderr)
+        return 2
     try:
         table = open(a.claims, encoding="utf-8").read()
         body = open(a.text, encoding="utf-8").read() if a.text else None
@@ -66,6 +91,19 @@ def main(argv=None):
                     errors.append(f"row {num}: {verdict} without a correction (rewrite or 'remove')")
                 errors.append(f"row {num}: {verdict}; fix the text before it goes out")
     if body is not None:
+        m = re.search(r"^Text\s+(sha256:[0-9a-f]{12})\b", table, re.M)
+        now = digest(body)
+        if not m:
+            errors.append(f"claims file has no 'Text {now}' line (check_claims.py --digest <text>)")
+        elif m.group(1) != now:
+            errors.append(f"claims are stale: checked {m.group(1)}, text is now {now}; check the changed text again")
+        if header is not None:
+            col = next((c for c in ("Sentence", "Claim") if c in header), None)
+            flat = squash(body)
+            for r in rows if col else []:
+                quote = squash(r[header.index(col)] if header.index(col) < len(r) else "").strip("\"'`")
+                if quote and quote not in flat:
+                    errors.append(f"row {r[0]}: sentence not in the text: {quote[:60]}")
         if "—" in body or "–" in body:
             errors.append("text: em dash or en dash")
         for w in a.forbid:

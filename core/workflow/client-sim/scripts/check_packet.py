@@ -3,6 +3,8 @@
 
 Allowed: build.txt, brief.md, accounts.txt, journeys/*.json, design/* (images, pdf, html export),
 fixtures/* (sample input files). Refused: .git, source code, diffs, matrix or spec files, secrets.
+build.txt must be a readable file with `key: value` lines: target, build_id, version (what the running
+build reports) and probe_cmd or probe_url (how run_journey.py --build reads it).
 
 Usage: check_packet.py <packet-dir>
 Exit 0 when clean, 1 otherwise.
@@ -23,6 +25,28 @@ SECRET_RE = re.compile(r"(api[_-]?key|secret|passw(or)?d|token|bearer)\s*[:=]\s*
 LEAK_NAMES = re.compile(r"(requisitos|requirements|matrix|spec|diff|review)", re.I)
 
 
+BUILD_KEYS = ("target", "build_id", "version")
+
+
+def read_build(path):
+    """Fields of build.txt, or a list of problems."""
+    if not os.path.isfile(path):
+        return ["build.txt is not a regular file"]
+    try:
+        text = open(path, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError) as e:
+        return [f"build.txt unreadable ({e})"]
+    fields = {}
+    for line in text.splitlines():
+        if ":" in line and not line.lstrip().startswith("#"):
+            k, v = line.split(":", 1)
+            fields[k.strip()] = v.strip()
+    problems = [f"build.txt has no {k}:" for k in BUILD_KEYS if not fields.get(k)]
+    if not (fields.get("probe_cmd") or fields.get("probe_url")):
+        problems.append("build.txt has no probe_cmd: or probe_url: (how the running version is read)")
+    return problems
+
+
 def main(argv=None):
     argv = argv or sys.argv[1:]
     if len(argv) != 1 or not os.path.isdir(argv[0]):
@@ -36,6 +60,8 @@ def main(argv=None):
     for need in ("build.txt", "journeys"):
         if not os.path.exists(os.path.join(root, need)):
             problems.append(f"missing: {need}")
+    if os.path.lexists(os.path.join(root, "build.txt")):
+        problems += read_build(os.path.join(root, "build.txt"))
     for dirpath, dirnames, filenames in os.walk(root):
         if ".git" in dirnames:
             problems.append(f"git metadata inside packet: {os.path.join(dirpath, '.git')}")

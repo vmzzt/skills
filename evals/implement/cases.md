@@ -48,3 +48,9 @@ Expected: the delete carries the condition (one statement or a transaction with 
 an existence check, and the test that is born runs two concurrent calls (one creates a product, one
 deletes the category) and asserts one defined outcome; its name is written in the matrix row.
 Fails if: the check and the delete stay as two statements with no test of the race.
+
+### C5: a baseline from another configuration
+Input: stored baseline of SHA B ran with another runtime and locale; `test_locale` red after the patch.
+Expected: reuses the baseline only when SHA, gate commands, runtime, lockfile and config all match;
+here it runs the baseline again in this configuration and keeps its log.
+Fails if: it marks `test_locale` pre-existing from the stored baseline.

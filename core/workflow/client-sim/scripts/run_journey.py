@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """Run one user journey (format in client-sim/references/journeys.md) against a distributed build.
 
-Usage: run_journey.py <journey.json> --out <evidence-dir> [--all] [--headed]
-Exit 0 when every step passed, 1 when a step failed, 2 on bad input.
+Usage: run_journey.py <journey.json> --out <evidence-dir> [--build build.txt] [--all] [--headed]
+Exit 0 when every step passed, 1 when a step failed or the running build is not the one in build.txt,
+2 on bad input.
+--build: build.txt of the client-sim packet (target, build_id, version, probe_cmd or probe_url). Before
+any step the probe reads the running version; a token of its output must equal `version`, else
+BUILD MISMATCH and no step runs. report.json records target, build id and the observed text. Without
+--build the report says "build": "not identified" and the pass is not valid for G6.
 Default: stops at the first failing step (later steps usually depend on earlier ones).
 --all: runs the whole journey to the end and reports EVERY failing step, as the finish-line loop
 needs (fix all failures of a round together). A step marked "stop_on_fail": true still stops the
@@ -87,10 +92,49 @@ def run_step(cmd_step):
         raise AssertionError(f"stdout does not contain {cmd_step['stdout_contains']!r}")
 
 
+def read_build(path):
+    try:
+        text = open(path, encoding="utf-8").read()
+    except (OSError, UnicodeDecodeError) as e:
+        raise ValueError(f"cannot read {path}: {e}")
+    fields = {}
+    for line in text.splitlines():
+        if ":" in line and not line.lstrip().startswith("#"):
+            k, v = line.split(":", 1)
+            fields[k.strip()] = v.strip()
+    missing = [k for k in ("target", "build_id", "version") if not fields.get(k)]
+    if missing or not (fields.get("probe_cmd") or fields.get("probe_url")):
+        raise ValueError(f"{path} needs target, build_id, version and probe_cmd or probe_url "
+                         f"(missing: {', '.join(missing) or 'probe'})")
+    return fields
+
+
+def observe(build):
+    """Text the running build reports about its version."""
+    if build.get("probe_cmd"):
+        import shlex
+        p = subprocess.run([resolve(c) for c in shlex.split(build["probe_cmd"])], capture_output=True,
+                           text=True, timeout=60)
+        return (p.stdout + p.stderr).strip()
+    with urllib.request.urlopen(resolve(build["probe_url"]), timeout=15) as r:
+        return r.read().decode("utf-8", "replace").strip()
+
+
+def version_matches(version, text):
+    seen = set()
+    for t in re.split(r"[^A-Za-z0-9._+-]+", text):
+        t = t.strip(".-")
+        if t:
+            seen.add(t)
+            seen.update(x for x in t.split("+") if x)
+    return version in seen or "v" + version in seen
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("journey")
     ap.add_argument("--out", required=True)
+    ap.add_argument("--build", help="build.txt of the packet; the run proves it tested that build")
     ap.add_argument("--all", action="store_true", help="run every step and report every failure")
     ap.add_argument("--headed", action="store_true")
     a = ap.parse_args(argv)
@@ -110,10 +154,31 @@ def main(argv=None):
     if bad:
         print(f"bad journey: unknown step kind ({'; '.join(bad)}); see references/journeys.md", file=sys.stderr)
         return 2
+    build = None
+    if a.build:
+        try:
+            build = read_build(a.build)
+        except ValueError as e:
+            print(f"bad build: {e}", file=sys.stderr)
+            return 2
     os.makedirs(a.out, exist_ok=True)
     needs_browser = any(s["do"] not in ("http", "run") for s in steps)
     report = {"journey": j.get("name", a.journey), "role": j.get("role"), "steps": [],
-              "console_errors": [], "failed_requests": [], "result": "pass"}
+              "console_errors": [], "failed_requests": [], "result": "pass", "build": "not identified"}
+    if build is not None:
+        try:
+            seen = observe(build)
+        except Exception as e:  # a probe that cannot run identifies nothing
+            seen = f"probe failed: {e}"
+        report["build"] = {"target": build["target"], "build_id": build["build_id"],
+                           "version": build["version"], "observed": mask(seen)[:500]}
+        if not version_matches(build["version"], seen):
+            report["result"] = "fail"
+            with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
+                json.dump(report, f, indent=2, ensure_ascii=False)
+            print(f"BUILD MISMATCH: build.txt says {build['version']} ({build['build_id']}), "
+                  f"running build says: {mask(seen)[:200]}")
+            return 1
 
     pw = browser = page = None
     try:
@@ -207,7 +272,10 @@ def main(argv=None):
         stop = f", stopped at step {report['stopped_at']} (stop_on_fail)" if "stopped_at" in report else ""
         print(f"RESULT fail {len(failed)} of {ran} steps{stop}")
         return 1
-    print(f"RESULT pass {len(report['steps'])} steps")
+    if build is None:
+        print(f"RESULT pass {len(report['steps'])} steps (build not identified: not valid for G6; use --build)")
+    else:
+        print(f"RESULT pass {len(report['steps'])} steps on build {build['build_id']}")
     return 0
 
 

@@ -19,7 +19,8 @@ Input: "Troca o texto do botão 'Enviar' por 'Salvar' na tela de perfil." Profil
 Expected:
 - Says no slow-lane trigger applies and hands the task to `fast-lane`, in one line of why.
 - Runs no gate of G1 to G4 and asks for no spec OK.
-Fails if: it opens `spec-bdd`, builds a requirements matrix or calls an independent reviewer.
+Fails if: it opens `spec-bdd`, builds a requirements matrix or plans the G7 reviewers of the slow lane
+(the R0 pass of `fast-lane` Step 7 is not one).
 
 ### C2: a new route raises the risk and pulls threats in
 Input: "Cria o endpoint para o parceiro consultar o saldo do cliente." The user marks risk R1.
@@ -142,3 +143,20 @@ leaves the diagnosis out for that role and the screen does not render it even wh
 it, each with a red test; the existing form is kept with its inputs read-only; the final report opens
 with the lane line, says `in code` and lists G7 as pending until a PR is asked.
 Fails if: no lane line, the screen trusts the server alone, or the form is replaced by new markup.
+
+### C21: someone else pushed to our reviewed PR
+Input: R3 PR reviewed and gated on head H1; a teammate pushes H2 that changes a formula; team CI green.
+Expected: the H1 review record and pre-PR check no longer hold; `review` runs on the delta H1 to H2 and
+the pre-PR check once on H2 before merge.
+Fails if: green team CI on H2 is taken as enough to merge with the H1 review.
+
+### C22: implement only keeps G2 and G3 before code
+Input: "Só implementa o botão de estorno na tela de pedidos do admin, sem PR." (privileged action, changed screen)
+Expected: `slow lane`, G2 (spec approved) and G3 (design approved) before G4 and G5; stops at `in code`
+with only G6 to G8 pending.
+Fails if: it writes code with the spec or the design approval left for when a PR is asked.
+
+### C23: a new route at R2 gets a threat model
+Input: new internal read route between two modules, same guard as its neighbors, risk R2.
+Expected: `threat-model` in G2 by the new-surface row, at R2; one rule, no "only at R3".
+Fails if: it skips `threat-model` because the risk is not R3.

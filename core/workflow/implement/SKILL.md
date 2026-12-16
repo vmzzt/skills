@@ -30,7 +30,9 @@ say when it is done; the finish line says whether the world agrees.
    `branch.pattern`. Never work on top of someone else's working copy.
 2. Confirm the fetch succeeded (read the exit code). A stale base makes every later proof false.
 3. Baseline: run the pre-PR scope (not only the area) once per base SHA and store the failing test
-   names keyed by that SHA in `records`; every task on the same SHA reuses it. A red found there enters
+   names and the log in `records`, keyed by the SHA, the gate commands, the runtime versions, the
+   lockfile hash and the environment config of the run; a task reuses it only when every key matches
+   its worktree, else it runs the baseline again. A red found there enters
    the matrix as `pre-existing on <sha>` at minute zero, with the owner decision (separate fix task or
    a documented exception); never "fixed" inside this PR. When the local gate covers what the team CI
    does not (end-to-end, script tests), tell the owner once, with the list, as a CI finding.

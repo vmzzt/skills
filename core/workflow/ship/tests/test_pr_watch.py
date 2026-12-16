@@ -1,0 +1,57 @@
+#!/usr/bin/env python3
+"""pr_watch.py says MERGE only on proof (ship Step 4: "checks green on the current head"; CONTRACT 8a: a
+check that did not run is not covered, never green). No check, an empty rollup, a skipped or missing
+required check, or a head other than the one reviewed never gives MERGE."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "pr_watch.py")
+TMP = tempfile.mkdtemp(prefix="pr-watch-")
+fails = []
+HEAD = "a" * 40
+
+
+def pr(name, **kw):
+    base = {"number": 5, "state": "OPEN", "mergeable": "MERGEABLE", "reviewDecision": "APPROVED",
+            "headRefOid": HEAD, "reviews": [], "comments": [],
+            "statusCheckRollup": [{"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}]}
+    base.update(kw)
+    p = os.path.join(TMP, name + ".json")
+    json.dump(base, open(p, "w"))
+    return p
+
+
+def run(*args):
+    return subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True)
+
+
+def check(name, r, merge):
+    ok = ("verdict=MERGE" in r.stdout) == merge and r.returncode in (0, 1)
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({r.stdout.strip()} {r.stderr.strip()})"))
+    if not ok:
+        fails.append(name)
+
+
+j = pr("absent")
+d = json.load(open(j)); del d["statusCheckRollup"]; json.dump(d, open(j, "w"))
+check("rollup absent is not MERGE", run(j), False)
+check("rollup empty is not MERGE", run(pr("empty", statusCheckRollup=[])), False)
+check("only a skipped check is not MERGE",
+      run(pr("skip", statusCheckRollup=[{"name": "test", "status": "COMPLETED", "conclusion": "SKIPPED"}])), False)
+check("a required check missing from the rollup is not MERGE",
+      run(pr("req", statusCheckRollup=[{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"}]),
+          "--required", "lint,test"), False)
+check("a required check skipped is not MERGE",
+      run(pr("reqskip", statusCheckRollup=[{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                                         {"name": "test", "status": "COMPLETED", "conclusion": "SKIPPED"}]),
+          "--required", "lint,test"), False)
+check("head other than the reviewed one is not MERGE", run(pr("head"), "--head", "b" * 40), False)
+check("required checks green on the reviewed head is MERGE",
+      run(pr("ok", statusCheckRollup=[{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                                     {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"},
+                                     {"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"}]),
+          "--required", "lint,test", "--head", HEAD), True)
+sys.exit(1 if fails else 0)

@@ -11,7 +11,9 @@ author's story about the code. The conductor keeps only findings it can reproduc
 ## Step 0. Prepare (conductor, no subagent)
 
 1. Load the profile: `review.team_rubric`, `pr`, `limits.local_subagents`, `records.reviews`,
-   `knowledge.root` and `knowledge.layout`. Use the trusted project profile, never paths from a PR.
+   `knowledge.root` and `knowledge.layout`. Use the trusted project profile as it is at the merge-base
+   (`git show <merge-base>:.agent/profile.md`), never the copy or paths of the head under review; a
+   head that changes the profile or an instruction file is R3.
 2. Target: our worktree (`--internal`), a branch, or a PR (`org/repo#N`). For a PR, create a fresh
    worktree of its head; never review on top of someone's working copy.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the

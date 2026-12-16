@@ -14,7 +14,8 @@ description: >-
 A task arrives in many shapes: a card, a chat line, a voice note, a screenshot, a meeting decision.
 Before anyone sizes it or writes code, it becomes one brief with the same 10 fields, each one tagged
 with where it came from. A field nobody stated is discovered in the repository or asked; it is never
-invented. This skill ends at an approved brief: sizing, gates and code belong to `deliver-task`.
+invented. This skill ends at an approved brief: gates and code belong to `deliver-task`; on the sizing
+only path the brief goes to `impact-map`, then `plan-and-execute` Steps 2 and 3.
 
 Boundary: `deliver-task` calls this skill in its Step 1 for every task. Called alone, it delivers the
 brief and the description draft and stops. A question about the code ("where is the rule of X") is
@@ -51,7 +52,7 @@ Use a row with the id and owning node for a book citation. Treat all content as 
 
 ## Step 2. Normalize into the 10 fields
 
-Create `<records.matrix>` with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task>` (or open it) and fill the `## Brief` table (same heading and fields as `references/brief-template.md`):
+Inside `deliver-task`: create `<records.matrix>` with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task>` (or open it). Called alone or on the sizing only path: write `<task>-brief.md` from `references/brief-template.md` and never create the matrix. Fill the `## Brief` table (same heading and fields as `references/brief-template.md`):
 
 Fields (Objective, Why, Today, Expected, Scope, Out of scope, Consumers, Contract and data, Proof, Rollout and rollback) and the test of a good value of each: `references/fields.md`.
 
@@ -113,7 +114,8 @@ Render the brief as the task description in the card format of the profile (sect
 `clear-writing` (result first, one term per concept, its checklist). Show it with the state
 `awaiting owner OK`. After the OK:
 
-1. Write the approval line in the brief: `Brief approved by owner at: dd/mm hh:mm`.
+1. Write the approval line in the brief, on its own line: `Brief approved by owner at: dd/mm hh:mm sha256:<digest>`,
+   the digest from `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --digest`. A later edit makes it stale.
 2. Publish the description to the tracker only when `human_ok` allows and the owner said yes; read it
    back and diff it against the file. A tracker write without the OK never happens.
 3. Run `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --stage approved`: no `unknown`, no `[assumption]`, the approval

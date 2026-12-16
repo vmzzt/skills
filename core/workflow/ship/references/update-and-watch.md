@@ -20,7 +20,7 @@ Read at `ship` Step 1 and Step 4.
 
 - Watch until merged or closed: every `pr.watch_min` minutes while you work on other tasks, save
   `gh pr view <N> --json number,state,mergeable,reviewDecision,statusCheckRollup,reviews,comments,headRefOid`
-  and run `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <time of the last pass>`. `ACT` (exit 1): handle each
+  and run `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <time of the last pass> --required <required checks of the base branch> --head <reviewed sha>`. `ACT` (exit 1): handle each
   line now (CI red, conflict, changes requested, new comment answered in `review` mode "answering
   review on our PR", conversation resolved only after the fix is pushed). `WAIT`: nothing. `MERGE`:
   tell whoever `pr.merge_by` names. `DONE`: stop. One status line per pass that acted.

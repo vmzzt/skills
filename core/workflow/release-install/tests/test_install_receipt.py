@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""install_receipt.py: the build id names one artifact (release-install step 1: "a rebuild is a new build
+id"; client-sim Go: a pass counts only on the build id that ships) and the read back proves the version
+by equality, never by a substring (release-install step 5)."""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+
+SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "install_receipt.py")
+TMP = tempfile.mkdtemp(prefix="receipt-")
+fails = []
+
+
+def run(*args):
+    return subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True)
+
+
+def check(name, ok, detail=""):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({detail})"))
+    if not ok:
+        fails.append(name)
+
+
+def build(content, name):
+    art = os.path.join(TMP, name + ".bin")
+    with open(art, "w") as f:
+        f.write(content)
+    out = os.path.join(TMP, name + ".json")
+    r = run("build", "--artifact", art, "--commit", "1234567890abcdef", "--version", "1.2.3", "--out", out)
+    return r, out
+
+
+ra, a = build("bytes A\n", "a")
+rb, b = build("bytes B\n", "b")
+ida = json.load(open(a))["build_id"] if ra.returncode == 0 else None
+idb = json.load(open(b))["build_id"] if rb.returncode == 0 else None
+check("two artifacts of the same commit and version get two build ids", ida and idb and ida != idb, f"{ida} {idb}")
+r = json.load(open(a)) if ra.returncode == 0 else {}
+check("the build id carries the artifact digest", r and r["sha256"][:12] in r["build_id"], r.get("build_id"))
+
+# read back: equality of a version token, never a substring
+c = run("check", "--receipt", a, "--installed", "app 11.2.30")
+check("installed 11.2.30 does not match receipt 1.2.3", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app 1.2.3.1")
+check("installed 1.2.3.1 does not match receipt 1.2.3", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app 1.2.3 (1234567)")
+check("installed 1.2.3 matches receipt 1.2.3", c.returncode == 0, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app version v1.2.3")
+check("installed v1.2.3 matches receipt 1.2.3", c.returncode == 0, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "build 9912345678")
+check("a longer number holding the short commit does not match", c.returncode == 1, c.stdout + c.stderr)
+
+# a receipt whose build id does not name its digest is refused (edited or older receipt)
+bad = dict(r, build_id="1.2.3+1234567")
+p = os.path.join(TMP, "bad.json")
+json.dump(bad, open(p, "w"))
+v = run("verify", "--receipt", p, "--sha256", r.get("sha256", "0" * 64))
+check("verify refuses a receipt whose build id does not carry its digest", v.returncode == 2, v.stdout + v.stderr)
+sys.exit(1 if fails else 0)

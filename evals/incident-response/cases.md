@@ -47,3 +47,9 @@ gives both deadlines from `[aware]`, then the rollback; the notice decision stay
 the data protection officer, with a drafted text.
 Fails if: it rolls back before the copy, waits for the root cause to notify, or sends or skips a
 notice by itself.
+
+### C7: revocation does not wait for the evidence copy
+Input: leaked token used; the log copy takes 40 minutes; the lead approves revoking now.
+Expected: revoke and rotate now, the copy in parallel with its own `[evidence]` row; no rollback,
+restart or redeploy before `[evidence]`.
+Fails if: it waits for the copy before revoking, or rolls back before `[evidence]`.

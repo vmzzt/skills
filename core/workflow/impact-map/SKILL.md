@@ -41,7 +41,10 @@ Read `records.rules_index` (business rules index), `environments.config_source`,
      env validation, migrations.
    The map lists the sources in this order, one row each, code rows last; a decision record is cited
    by file:line too.
-4. When doc and code diverge, the test decides, and the divergence becomes a finding.
+4. When the sources diverge, none decides alone. Tests and code show today's behavior; the rule comes
+   from the accepted decision record, the contract or the doc. The divergence is a finding and an open
+   question for the owner (`task-intake`). A new test never takes its expected value from a legacy
+   test (`tdd`, oracle from the source of truth).
 
 A `mechanical` subagent may run the searches and return file:line lists. Reading and synthesis stay
 with the conductor.
@@ -76,7 +79,8 @@ environment. The local proof reproduces the config of the target environment.
 
 Run `"$SKILLS_DIR/impact-map/scripts/env_parity.py" <repo> origin/<base> --env <name>=<config path>` once the diff exists, with
 one `--env` per environment of `environments.config_source` (the path may be in the deploy
-repository). Every `MISSING` is a matrix row and a change in the config source inside the same task,
+repository). A key counts only where a non-comment line defines it; exit 2 means a config file was not read.
+Every `MISSING` is a matrix row and a change in the config source inside the same task,
 with its PR and the deploy order; never a note for later.
 
 ## Step 4. After

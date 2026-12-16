@@ -10,6 +10,7 @@ Usage:
                                               # scope, have a State and name the test
   check_matrix.py <matrix.md> --stage code    # before the first commit
   check_matrix.py <matrix.md> --stage ship    # before the exit package
+  check_matrix.py <matrix.md> --digest        # sha256:<12 hex> of the requirement rows, for the approval line
   check_matrix.py <matrix.md> --stage close --deliveries PATH [--incidents PATH]
                                               # at close: the ship checks, "Missed by internal review: N",
                                               # the task id in records.deliveries, and in records.incidents
@@ -20,11 +21,15 @@ Options:
   --approval-label TEXT   label of the approval line (default "Spec approved by owner at")
   --profile PATH          read the label from records.matrix_approval_line of the project profile
 Label precedence: --approval-label, --profile, .agent/profile.md found from the current
-directory upward, default. The approval value must be "dd/mm hh:mm".
+directory upward, default. The approval is an own line (not quoted, not a table row):
+"<label>: dd/mm hh:mm sha256:<12 hex>", the digest that --digest prints for the ID, Source (quote),
+Requirement, Scenario(s) and How I prove columns. A change of those after the OK makes the approval
+stale; Evidence and State move freely.
 PATH of --deliveries and --incidents is a file or a folder (searched recursively for the task id, the
 text before ':' in the first '# ' heading).
 """
 import argparse
+import hashlib
 import os
 import re
 import sys
@@ -36,7 +41,9 @@ MONEY_ROWS = (("double spend", re.compile(r"double[- ]spend|parallel spends?\b",
               ("replay", re.compile(r"\breplay|idempoten", re.I), "idempotency"))
 NOT_DONE = re.compile(r"out[- ]of[- ]scope|not applicable|\bn/a\b|descoped|deferred|won'?t (do|fix)|"
                       r"fora do escopo|n[ãa]o se aplica|adiad[oa]", re.I)
-TEST_REF = re.compile(r"\btests?\b|test_|::|\.spec\.|\.test\.|Tests?\b")
+# a named test: path::name, test_name, file.spec.ts, file.test.js, name_test.go, TestName; the bare word
+# "test" names nothing
+TEST_REF = re.compile(r"\S::\S|\btest_\w|\w\.(spec|test)\.\w|\w_test\.\w|\bTest[A-Z_]\w*")
 
 
 def money_row_gaps(text):
@@ -80,7 +87,7 @@ def money_row_gaps(text):
         skip = {"how i prove", "evidence", "state"}
         return " | ".join(v for i, v in enumerate(cells[1:], 1) if i >= len(head) or head[i] not in skip)
 
-    gaps = []
+    gaps, usable = [], []
     for label, rx, kind in MONEY_ROWS:
         cands = [(c, h) for c, h in rows if rx.search(subject(c, h))]
         if not cands:
@@ -89,6 +96,10 @@ def money_row_gaps(text):
         why = [(c[0], problem(c, h, kind)) for c, h in cands]
         if all(w for _, w in why):
             gaps.append(f"REQ row for {label} not usable: " + "; ".join(f"{i} {w}" for i, w in why))
+        usable.append({i for i, w in why if not w})
+    if not gaps and len(usable) == 2 and not any(x != y for x in usable[0] for y in usable[1]):
+        gaps.append("double spend and replay need two REQ rows, each with its own test; "
+                    f"one row ({', '.join(sorted(usable[0] | usable[1]))}) cannot be both")
     return gaps
 
 
@@ -183,10 +194,39 @@ def close_errors(text, req_rows, header, a):
     return errs
 
 
+class Once(argparse.Action):
+    """A gate asks for one stage: a repeated --stage is a usage error, never 'the last one wins'."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} given twice")
+        setattr(namespace, self.dest, values)
+
+
+SPEC_COLUMNS = ("ID", "Source (quote)", "Requirement", "Scenario(s)", "How I prove")
+
+
+def spec_digest(header, req_rows):
+    idx = {name: n for n, name in enumerate(header or [])}
+    lines = ["\t".join(r[idx[c]] if c in idx and idx[c] < len(r) else "" for c in SPEC_COLUMNS) for r in req_rows]
+    return "sha256:" + hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:12]
+
+
+def approval(text, label):
+    """(time, digest) of the approval line: its own line, not quoted, not a table row."""
+    m = re.search(r"^[ \t]*" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$",
+                  text, re.M)
+    if not m:
+        return None, None
+    d = re.search(r"sha256:[0-9a-f]{12}\b", m.group(2))
+    return m.group(1), d.group(0) if d else None
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("matrix")
-    p.add_argument("--stage", choices=["spec", "code", "ship", "close"], required=True)
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--stage", choices=["spec", "code", "ship", "close"], action=Once)
+    g.add_argument("--digest", action="store_true")
     p.add_argument("--deliveries")
     p.add_argument("--incidents")
     p.add_argument("--g2-skipped", action="store_true")
@@ -206,6 +246,9 @@ def main(argv=None):
 
     header, reqs = table_rows(text, "ID")
     req_rows = [r for r in reqs if r and re.fullmatch(r"REQ-\d+", r[0])]
+    if a.digest:
+        print(spec_digest(header, req_rows))
+        return 0
     if not req_rows:
         errors.append("no requirement rows (REQ-1, REQ-2, ...)")
     else:
@@ -251,9 +294,16 @@ def main(argv=None):
     if a.stage in ("code", "ship", "close") and not a.g2_skipped:
         label, source = approval_label(a)
         label = label.rstrip().rstrip(":").rstrip()
-        m = re.search(re.escape(label) + r"\s*:?[ \t]*(\S[^\n]*)", text)
-        if not m or not re.search(r"\d{2}/\d{2}\s+\d{2}:\d{2}", m.group(1)):
-            errors.append(f"'{label}: dd/mm hh:mm' missing (label from {source}; use --g2-skipped when G2 does not apply)")
+        when, signed = approval(text, label)
+        now = spec_digest(header, req_rows)
+        if not when:
+            errors.append(f"'{label}: dd/mm hh:mm {now}' missing, an own line (label from {source}; "
+                          "use --g2-skipped when G2 does not apply)")
+        elif not signed:
+            errors.append(f"'{label}' has no digest; after the OK write '{label}: {when} {now}' (--digest)")
+        elif signed != now:
+            errors.append(f"approval is stale: approved {signed}, requirements are now {now}; "
+                          "show the change to the owner again")
 
     if errors:
         print(f"matrix NOT ready for stage '{a.stage}':")

@@ -638,8 +638,12 @@ FIELDS = ["Objective", "Why", "Today", "Expected", "Scope", "Out of scope", "Con
           "Proof", "Rollout and rollback"]
 def brief(name, values, approved=False):
     rows = "\n".join(f"| {f} | {v} | {s} |" for f, (v, s) in zip(FIELDS, values))
-    tail = "\nBrief approved by owner at: 08/12 10:30\n" if approved else "\n"
-    return write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n{tail}")
+    path = write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n\n")
+    if approved:  # the approval line carries the digest of the approved brief (check_brief.py --digest)
+        dig = subprocess.run(CB + [path, "--digest"], capture_output=True, text=True).stdout.strip()
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"Brief approved by owner at: 08/12 10:30 {dig}\n")
+    return path
 full = [("a value", "[src 1]")] * 10
 vague = [("unknown", "")] * 4 + [("a value", "[repo a.py:3]")] * 6
 case("check_brief vague task asks for discovery", CB + [brief("vague", vague), "--stage", "draft"], 1,
@@ -672,13 +676,15 @@ claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Corre
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
 
 CL = [PY, script("workflow/study/scripts/check_claims.py")]
-claims_ok = write("claims/ok.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+body_ok = write("claims/body-ok.md", "The export adds tax. It was tested in staging.\n")
+dig_ok = subprocess.run(CL + ["--digest", body_ok], capture_output=True, text=True).stdout.strip()
+claims_ok = write("claims/ok.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                   "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
-claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+claims_bad = write("claims/bad.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
-case("check_claims passes a supported text", CL + [claims_ok], 0, "text ready")
-case("check_claims refuses unsupported claims without correction", CL + [claims_bad], 1,
+case("check_claims passes a supported text", CL + [claims_ok, "--text", body_ok], 0, "text ready")
+case("check_claims refuses unsupported claims without correction", CL + [claims_bad, "--text", body_ok], 1,
      "row 2: UNSUPPORTED without a correction", "unsupported=1")
 case("check_claims finds forbidden words and dashes in the text", CL + [claims_ok, "--text", body_bad, "--forbid", "done"],
      1, "forbidden word 'done'", "em dash")

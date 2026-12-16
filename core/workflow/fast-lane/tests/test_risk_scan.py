@@ -638,5 +638,31 @@ class NotComments(Base):
                 self.assertEqual(r["minimum"], "R3")
 
 
+class ConfigReadFailsClosed(Base):
+    """A versioned risk config that exists but cannot be read is an error (exit 2, R3), never the
+    defaults: CONTRACT section 8 (a) and the fail-closed rule of main()."""
+    def test_unreadable_config_is_not_absent(self):
+        self.set_base_config('{"version": 1}', "cfg")
+        real = risk_scan.git
+
+        def broken(repo, *args):
+            if args[:1] == ("show",) and args[1].endswith(":" + CFG):
+                raise subprocess.CalledProcessError(128, ["git", "show"], "", "fatal: unable to read")
+            return real(repo, *args)
+        risk_scan.git = broken
+        try:
+            out = io.StringIO()
+            with contextlib.redirect_stdout(out):
+                code = risk_scan.main(["--repo", self.repo, "--base", "main"])
+        finally:
+            risk_scan.git = real
+        self.assertEqual(code, 2, out.getvalue())
+        self.assertEqual(json.loads(out.getvalue())["minimum"], "R3")
+
+    def test_absent_config_still_uses_defaults(self):
+        r = self.commit({"src/a.py": "x\n"})
+        self.assertEqual(r["minimum"], "R1")
+
+
 if __name__ == "__main__":
     unittest.main()

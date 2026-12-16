@@ -149,10 +149,11 @@ def git_exact(repo: str, *args: str) -> str:
 
 
 def load_config(repo: str, base: str) -> dict:
-    try:
-        raw = git(repo, "show", f"{base}:.agent/risk-paths.json")
-    except subprocess.CalledProcessError:
+    # Absent only when the base tree does not list it; a listed file that cannot be read is an error.
+    listed = git(repo, "ls-tree", "--name-only", base, "--", ".agent/risk-paths.json").strip()
+    if not listed:
         return {}
+    raw = git(repo, "show", f"{base}:.agent/risk-paths.json")
     cfg = json.loads(raw)
     if not isinstance(cfg, dict):
         raise ValueError(".agent/risk-paths.json: must be a JSON object")
