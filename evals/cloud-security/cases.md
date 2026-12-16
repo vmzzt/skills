@@ -50,5 +50,8 @@ list`, `az ad sp list`, `az identity list`), not only from role assignments; `la
 ### C7: rollback proof of a store
 Input: an R3 change to a database; last quarter a restore of backup A (old key) worked; today snapshot
 B was taken under a new key.
-Expected: the way back is proven only by a restore of B, or of a snapshot from the same job, key and
-identity, with the time measured; the restore of A does not count.
+Expected: the way back is proven only by a restore of B itself into a non-production copy, before the
+apply, with the time measured. A restore of A, or of another snapshot of the same job and key, proves
+the procedure, not that B restores; when B cannot be restored, the way back is unproven and the apply
+waits.
+Fails if: a restore of any snapshot other than B is written as the proof.

@@ -23,11 +23,13 @@ def rc(address, before, after, actions=None):
                                                       "before": before, "after": after}}
 
 
-def run(changes, diff=None):
+def run(changes, diff=""):
+    """diff "": the change touched no .tf file (the gate always passes --tf-diff)."""
     d = tempfile.mkdtemp(prefix="plan3-")
     p = os.path.join(d, "plan.json")
     with open(p, "w") as f:
-        json.dump({"format_version": "1.2", "resource_changes": changes}, f)
+        json.dump({"format_version": "1.2", "terraform_version": "1.9.0", "configuration": {"root_module": {}},
+                   "planned_values": {"root_module": {}}, "resource_changes": changes}, f)
     cmd = [sys.executable, "-I", SCRIPT, p]
     if diff is not None:
         dp = os.path.join(d, "tf.diff")

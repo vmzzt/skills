@@ -23,11 +23,15 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  created with encryption off; with --tf-diff, `prevent_destroy = true` removed
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
-Without --tf-diff the summary prints `not covered: prevent_destroy` and never "Risk: no flag;".
+Without --tf-diff the summary prints `not covered: prevent_destroy` and exits 1. An empty --tf-diff
+prints `note: ... no .tf file changed`. A file deleted in the diff keeps its own path (a block moved
+to another file of the module is no flag; a block deleted with its file is).
 
-Exit 0: no flag (open-egress alone is information). Exit 1: at least one other flag (the plan is R3 and needs the owner OK before apply) or
-the plan has errors. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
-`resource_changes` nor `planned_values`, or a change without `actions`).
+Exit 0: no flag (open-egress alone is information) and every check ran. Exit 1: at least one other
+flag (the plan is R3 and needs the owner OK before apply), the plan has errors, or a check is not
+covered. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
+`terraform_version` or `configuration`, no `resource_changes` nor `planned_values`, a change without
+`actions` or with an action Terraform does not write).
 
 Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
   --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
@@ -188,6 +192,7 @@ def safety_net(before, after, create):
     return out
 
 
+ACTIONS = {"no-op", "create", "read", "update", "delete", "forget"}
 PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
 RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
 
@@ -198,15 +203,18 @@ def tf_diff_flags(text):
     module is no flag, while an addition in another resource never offsets a removal. A line whose
     resource the diff does not show is keyed by its file and hunk (fail closed)."""
     removed, added, shown = {}, {}, {}
-    where, block, out, n = "?", None, [], 0
+    where, old, block, out, n = "?", "?", None, [], 0
     for line in text.splitlines():
+        if line.startswith("--- "):
+            old = line[4:].strip()
+            old = old[2:] if old.startswith("a/") else old
+            continue
         if line.startswith("+++ "):
             where = line[4:].strip()
-            if where.startswith("b/"):
-                where = where[2:]
+            where = where[2:] if where.startswith("b/") else where
+            if where == "/dev/null":  # a deleted file: its lines belong to the path it had
+                where = old
             block = None
-            continue
-        if line.startswith("--- "):
             continue
         if line.startswith("@@"):
             n += 1
@@ -244,6 +252,9 @@ def check_plan(plan, name):
         die(f"{name} is not a plan JSON: format_version {fv!r}, expected 1.x from `show -json <planfile>`")
     if "resource_changes" not in plan and not isinstance(plan.get("planned_values"), dict):
         die(f"{name} is not a plan JSON (no resource_changes, no planned_values); state JSON is not a plan")
+    if not isinstance(plan.get("terraform_version"), str) or not isinstance(plan.get("configuration"), dict):
+        die(f"{name} is not the output of `show -json <planfile>` (no terraform_version or configuration); "
+            "a skeleton proves no plan")
     for key in ("resource_changes", "resource_drift"):
         items = plan.get(key, [])
         if not isinstance(items, list):
@@ -255,6 +266,10 @@ def check_plan(plan, name):
             if key == "resource_changes" and (not isinstance(change, dict) or not isinstance(change.get("actions"), list)
                                               or not change["actions"]):
                 die(f"{name}: an entry of {key} has no change.actions; the plan is incomplete")
+            if key == "resource_changes":
+                bad = [x for x in change["actions"] if x not in ACTIONS]
+                if bad:
+                    die(f"{name}: {rc['address']} has unknown actions {bad}; expected {sorted(ACTIONS)}")
 
 
 def flags_for(rc):
@@ -340,6 +355,8 @@ def main():
             die(f"cannot read --tf-diff {a.tf_diff}: {e.strerror}")
         for where, why in tf_diff_flags(diff):
             r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
+        r["notes"] = [] if re.search(r"^(\+\+\+|---) ", diff, re.M) else [
+            "--tf-diff is empty: no .tf file changed (check its base if the plan changes resources)"]
     if a.json:
         json.dump(r, sys.stdout, indent=2)
         print()
@@ -353,16 +370,18 @@ def main():
             print(f"FLAG {fl['flag']:13s} {fl['address']}: {fl['detail']}")
         if r["errored"]:
             print("ERROR the plan has errors; it cannot be applied")
+        for note in r.get("notes", []):
+            print(f"note: {note}")
         for nc in r["not_covered"]:
             print(f"not covered: {nc}")
         kinds = sorted({fl["flag"] for fl in r["flags"] if fl["flag"] not in INFO})
         if kinds:
             print(f"Risk: R3 ({', '.join(kinds)}); owner OK and a proven way back before apply")
         elif r["not_covered"]:
-            print("Risk: no flag in the plan, but not every check ran; the risk of the task still applies")
+            print("Risk: not every check ran (not covered above); the gate is not passed")
         else:
             print("Risk: no flag; the risk of the task still applies")
-    return 1 if r["errored"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0
+    return 1 if r["errored"] or r["not_covered"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0
 
 
 if __name__ == "__main__":

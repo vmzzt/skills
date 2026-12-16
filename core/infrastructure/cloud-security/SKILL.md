@@ -98,8 +98,9 @@ Defaults, each proven with the adapter command (full rules: `references/controls
    copy, verify the data (row counts, a known record, the application reads it), and record the time
    to restore against the recovery time objective of the profile.
 3. Before any R3 change to a store: a fresh backup or snapshot, its id, key and restore identity
-   written in the PR. The way back is proven only by a restore of that snapshot, or of one from the
-   same job, key and identity, never by a restore of another backup.
+   written in the PR. The way back is proven only by a restore of THAT snapshot into a non-production
+   copy before the apply, time measured; a restore of another backup, even of the same job and key,
+   proves the procedure, not this way back.
 
 ## Step 7. Entitlements: what each identity can do and really uses (CIEM)
 

@@ -6,7 +6,8 @@
 2. Static scan of the code: `checkov -d infra/` and `trivy config infra/`.
 3. Plan saved, then `show -json` to `plan.json`.
 4. Scan of the plan: `checkov -f plan.json` and `conftest test plan.json -p policy/`.
-5. `plan_summary.py plan.json`: the human gate (exit 1 means owner OK before apply).
+5. `plan_summary.py plan.json --tf-diff tf.diff`: the human gate (exit 1 means owner OK before apply,
+   or a check not covered).
 
 Each step exits 0 or the pipeline stops. A scanner that was not run is not coverage.
 

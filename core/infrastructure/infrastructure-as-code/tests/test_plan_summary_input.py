@@ -18,7 +18,7 @@ import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "plan_summary.py")
 EMPTY_PLAN = {"format_version": "1.2", "terraform_version": "1.9.0", "planned_values": {"root_module": {}},
-              "applyable": False, "complete": True, "errored": False}
+              "configuration": {"root_module": {}}, "applyable": False, "complete": True, "errored": False}
 
 
 def run(plan, diff=None, raw=False):
@@ -52,12 +52,12 @@ class Structure(unittest.TestCase):
         self.assertEqual(code, 2, out)
 
     def test_resource_changes_must_be_a_list(self):
-        code, out = run({"format_version": "1.2", "resource_changes": {"a": 1}})
+        code, out = run(dict(EMPTY_PLAN, resource_changes={"a": 1}))
         self.assertEqual(code, 2, out)
         self.assertNotIn("Traceback", out)
 
     def test_change_without_actions_is_refused(self):
-        code, out = run({"format_version": "1.2", "resource_changes": [{"address": "aws_s3_bucket.b"}]})
+        code, out = run(dict(EMPTY_PLAN, resource_changes=[{"address": "aws_s3_bucket.b"}]))
         self.assertEqual(code, 2, out)
         self.assertNotIn("Traceback", out)
 
@@ -68,11 +68,51 @@ class Structure(unittest.TestCase):
         self.assertNotIn("not covered", out)
 
 
+class Skeleton(unittest.TestCase):
+    """`show -json <planfile>` always writes terraform_version and configuration; a skeleton with only a
+    format version proves no origin. Each action is one Terraform writes."""
+
+    def test_skeleton_with_format_only_is_not_a_plan(self):
+        for plan in ({"format_version": "1.2", "planned_values": {}},
+                     {"format_version": "1.2", "terraform_version": "1.9.0", "planned_values": {}}):
+            with self.subTest(plan=plan):
+                code, out = run(plan, diff="")
+                self.assertEqual(code, 2, out)
+
+    def test_unknown_action_is_refused(self):
+        plan = dict(EMPTY_PLAN, resource_changes=[{"address": "aws_s3_bucket.b", "type": "aws_s3_bucket",
+                                                   "change": {"actions": ["destroy-later"], "after": {}}}])
+        code, out = run(plan, diff="")
+        self.assertEqual(code, 2, out)
+        self.assertIn("destroy-later", out)
+
+
 class PreventDestroy(unittest.TestCase):
     def test_without_tf_diff_prevent_destroy_is_not_covered(self):
         code, out = run(EMPTY_PLAN)
+        self.assertEqual(code, 1, out)  # CONTRACT 8 (a): not covered is never a pass
         self.assertIn("not covered: prevent_destroy", out)
         self.assertNotIn("Risk: no flag;", out)
+
+    def test_empty_tf_diff_says_no_tf_file_changed(self):
+        code, out = run(EMPTY_PLAN, diff="")
+        self.assertEqual(code, 0, out)
+        self.assertIn("no .tf file changed", out)
+
+    def test_block_moved_to_another_file_of_the_module_with_the_old_file_deleted_is_no_flag(self):
+        block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
+        diff = ("--- a/modules/db/old.tf\n+++ /dev/null\n@@ -1,5 +0,0 @@\n" + "".join(f"-{l}\n" for l in block)
+                + "--- /dev/null\n+++ b/modules/db/new.tf\n@@ -0,0 +1,5 @@\n" + "".join(f"+{l}\n" for l in block))
+        code, out = run(EMPTY_PLAN, diff=diff)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("/dev/null", out)
+
+    def test_deleted_file_that_held_the_block_is_a_flag(self):
+        block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
+        diff = "--- a/modules/db/old.tf\n+++ /dev/null\n@@ -1,5 +0,0 @@\n" + "".join(f"-{l}\n" for l in block)
+        code, out = run(EMPTY_PLAN, diff=diff)
+        self.assertEqual(code, 1, out)
+        self.assertIn("modules/db/old.tf (aws_db_instance.r)", out)
 
     def test_removal_in_one_file_is_not_offset_by_addition_in_another(self):
         diff = hunk("a.tf", minus=["    prevent_destroy = true"]) + hunk("b.tf", plus=["    prevent_destroy = true"])
