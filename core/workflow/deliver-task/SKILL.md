@@ -40,7 +40,8 @@ first line; without it this skill failed.
 
 ## Step 1. Intake (before any code)
 
-1. Users harmed in production now: `incident-response` first; the fix comes back here.
+1. Users harmed in production now: `incident-response` first; the fix comes back here, incident file
+   linked in the matrix.
 2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
    the brief in 3 lines: what changes, for whom, how it is proven.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.

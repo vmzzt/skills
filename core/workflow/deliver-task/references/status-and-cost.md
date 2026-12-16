@@ -43,7 +43,7 @@ reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.
 
 ## During the task
 
-- Midpoint check at half the estimate. Deviation above `estimates.deviation_stop` (default 30%): stop,
+- Midpoint check at half the P50 (clock hours on the wave path; agent hours without a wave history). Deviation above `estimates.deviation_stop` (default 30%): stop,
   tell the owner the cause and the new number. The owner chooses: continue, cut scope to "Out of PR",
   or revise the spec.
 - Estimate details: a base change in a function the diff calls is a semantic conflict, estimated as
