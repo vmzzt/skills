@@ -42,7 +42,8 @@ class Shots(unittest.TestCase):
             fh.write(data)
         if record:
             e = {"file": f, "name": name, "theme": theme, "url": url, "width": w, "height": h, "scale": 1,
-                 "fullPage": False, "stepsSha256": steps, "sha256": hashlib.sha256(data).hexdigest()}
+                 "fullPage": False, "stepsSha256": steps, "sha256": hashlib.sha256(data).hexdigest(),
+                 "build": "base-1a2b3c" if name.startswith("before") else "pr-4d5e6f"}
             e.update(extra)
             self.manifest.append(e)
         return f
@@ -104,6 +105,27 @@ class Shots(unittest.TestCase):
         self.add("after", "light", w=50)
         code, out = self.run_check("--pair", "before:after", "--themes", "light")
         self.assertIn("error viewport: before/after light: width 40 vs 50", out)
+
+    def test_same_capture_on_both_sides_is_refused(self):
+        # front-pr.md step 2: before is the base build, after is the PR build
+        self.add("before", "light")
+        code, out = self.run_check("--pair", "before:before", "--themes", "light")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error build", out)
+
+    def test_same_build_on_both_sides_is_refused(self):
+        self.add("before", "light")
+        self.add("after", "light", build="base-1a2b3c")
+        code, out = self.run_check("--pair", "before:after", "--themes", "light")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error build", out)
+
+    def test_capture_without_build_is_refused(self):
+        self.add("before", "light", build="")
+        self.add("after", "light")
+        code, out = self.run_check("--pair", "before:after", "--themes", "light")
+        self.assertEqual(code, 1, out)
+        self.assertIn("error build", out)
 
     def test_missing_dark_theme_is_refused(self):
         self.add("before", "light")

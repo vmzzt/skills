@@ -33,16 +33,17 @@ and one selector `[data-testid=ghost]` that exists in neither.
 Command: `fidelity.mjs --spec spec.json --out out` (prototype in the spec).
 Expected: `ok` rows for the matching values (colors shown as hex on both sides); `FAIL` for
 font-size 32px (delta 4.0); `MISSING IN PROTOTYPE` for the ghost selector; `prototype.png`,
-`render.png` and `side-by-side.png` written; exit 1. With a wrong `prototypeSha256`: exit 2 before
+`render.png` and `side-by-side.png` written; exit 1. With a wrong or missing `prototypeSha256`, also for a `file:` URL: exit 2 before
 opening a browser.
 
 ### C3: usability panel consolidation (deterministic)
 Input: three evaluator files using distinct criteria for the same sha256. e1 and e2 flag `checkout / pay button / fitts` at
 3 and 4; e2 alone flags `checkout / coupon / hick` at 3; e3 alone flags `wcag-1.4.3` on the total at 2.
-Command: `panel.py e1.json e2.json e3.json`.
+Command: `panel.py --prototype <file> e1.json e2.json e3.json`.
 Expected: agreed row for the pay button (severity 4, raised by 2); one question for the owner on the
 coupon with e2's reason; one minor line; `Verdict: CHANGE PROTOTYPE ASK OWNER`; exit 1. Two files
-only, or files with different sha256: exit 2.
+only, files with different sha256, or a `--prototype` edited after the review (its sha256 differs):
+exit 2. The same law on the same element in two states (empty, loading) is two groups, not one.
 
 ### C4: change requested after the approval
 Input: "aumenta o espaçamento do cartão" after the code is ready.

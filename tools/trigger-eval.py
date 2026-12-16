@@ -26,7 +26,10 @@ or more on the same state, never the best run: the per-skill hits are summed ove
 per-run totals are printed and kept in the JSON.
 Exit 0 when the average accuracy is >= --min (default 0.98, the target of CONTRACT.md), 1 otherwise, 2 on
 usage error (also when the `claude` CLI is needed and is not installed). An empty or unparsed judge reply is
-a failure, never a pass. A skill without an F row or an N row is reported and fails the run (exit 1).
+a failure, never a pass; a reply is parsed only when the whole of it is one catalog name or none. A
+skill without an F row or an N row is reported and fails the run (exit 1). The fingerprint is taken
+before the catalog is read and again at the end: a tree that changed during the run exits 1 and
+prints no result.
 
 Cost: one call per case, at most --jobs in parallel. The model runs with no tools, no MCP, no
 settings hooks and a classifier system prompt, from a neutral working directory.
@@ -134,10 +137,11 @@ def ask(model, cat, request, timeout):
         return f"ERROR:exit {r.returncode}"
     if not r.stdout.strip():
         return "ERROR:empty reply"
-    words = re.findall(r"[a-z0-9][a-z0-9-]*", r.stdout.strip().lower())
-    for w in words:
-        if w in cat or w == "none":
-            return w
+    # the whole reply must be one name (quotes, backticks, bold and a final period are tolerated): a
+    # sentence that mentions skills ("do not use a, use b") is not a choice
+    reply = re.sub(r"^[\s`*'\"]+|[\s`*'\".]+$", "", r.stdout).lower()
+    if reply in cat or reply == "none":
+        return reply
     return "UNPARSED:" + r.stdout.strip()[:60]
 
 
@@ -221,6 +225,7 @@ def main(argv=None):
     if a.jobs < 1 or a.jobs > (8 if a.judge == "jev" else 3):
         print("--jobs must be between 1 and 3 for claude, 1 and 8 for jev (cost and rate limit)", file=sys.stderr)
         return 2
+    fp_start = fingerprint(a.root, a.layer)  # the result is bound to the tree it read; checked again at the end
     cat = catalog(a.root, a.layer)
     if not cat:
         print(f"no skills under {a.root}/{a.layer}", file=sys.stderr)
@@ -272,15 +277,20 @@ def main(argv=None):
         print("\nMisses:")
         for r in misses:
             print(f"  {r['skill']} {r['id']} run {r['run']}: expected {r['expect']}, got {r['got']} | {r['request'][:90]}")
+    fp_end = fingerprint(a.root, a.layer)
+    if fp_end != fp_start:
+        print(f"trigger-eval: descriptions or cases changed during the run ({fp_start} -> {fp_end}); "
+              "the result belongs to no version and is not published: run again", file=sys.stderr)
+        return 1
     total_ok = sum(r["ok"] for r in results)
     acc = total_ok / len(results) if results else 0.0
     errors = sum(is_failure(r["got"]) for r in results)
     per_run = [sum(r["ok"] for r in results if r["run"] == k) for k in range(1, a.runs + 1)]
     print(f"\nTOTAL {total_ok}/{len(results)} = {acc:.1%} over {a.runs} run(s) (per run: "
           f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
-          f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fingerprint(a.root, a.layer)}")
+          f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fp_start}")
     if a.json:
-        json.dump({"fingerprint": fingerprint(a.root, a.layer), "judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
+        json.dump({"fingerprint": fp_start, "judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
                    "results": results}, open(a.json, "w"), indent=2, ensure_ascii=False)
     return 0 if acc >= a.min and not errors and not missing else 1
 

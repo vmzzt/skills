@@ -9,18 +9,22 @@ Commands:
   check --baseline B --current C [--base-baseline OLD] [--introducing]
       Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
       that stops is a regression), when a module already over a limit in B grows, or when a module
-      under the limit (or new) goes over it. --base-baseline: the baseline file of the target branch;
-      fails when B loosened any metric against it. --introducing: the change that adds the gate;
+      under the limit (or new) goes over it. --base-baseline: the baseline file of the target branch,
+      the trusted one; C is also checked against it (metrics, limits and modules), and the check
+      fails when B loosened any metric or limit against it. --introducing: the change that adds the gate;
       fails unless B equals the measurement C (the baseline is what the code is today, never a target).
   init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
   tighten --baseline B --current C
       Rewrite B keeping, per metric and per module, the better of B and C. Never loosens. A metric
       measured in C and absent from B (branch coverage turned on, for example) is added at its value.
 
+Every metric, limit and module value must be a finite number of 0 or more (a percent at most 100);
+anything else (NaN, a string, a boolean) is a usage error, never a measurement.
 Exit 0 when the gate holds (or the file was written), 1 on any regression, 2 on usage error.
 """
 import argparse
 import json
+import math
 import os
 import sys
 
@@ -44,7 +48,25 @@ def load(path):
         die(f"{path}: no 'metrics' object (write it with metrics.py)")
     data.setdefault("modules", {})
     data.setdefault("limits", {})
+    if not isinstance(data["modules"], dict) or not isinstance(data["limits"], dict):
+        die(f"{path}: 'modules' and 'limits' must be objects")
+    for name, v in data["metrics"].items():
+        number(path, f"metric {name}", v, 100 if name.endswith("_pct") else None)
+    for name, v in data["limits"].items():
+        number(path, f"limit {name}", v)
+    for mod, vals in data["modules"].items():
+        if not isinstance(vals, dict):
+            die(f"{path}: module {mod} must be an object")
+        for k, v in vals.items():
+            number(path, f"module {mod} {k}", v)
     return data
+
+
+def number(path, what, v, top=None):
+    """A measurement is a finite number of 0 or more; NaN, text and booleans never compare as one."""
+    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 \
+            or (top is not None and v > top):
+        die(f"{path}: {what} = {v!r} is not a finite number" + (f" from 0 to {top}" if top else " of 0 or more"))
 
 
 def worse(name, base, cur):
@@ -99,6 +121,18 @@ def check(a):
             o, n = old["metrics"][name], base["metrics"].get(name)
             if n is None or worse(name, o, n):
                 rows.append((f"baseline {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
+                fails += 1
+        for name in sorted(old["limits"]):
+            o, n = old["limits"][name], base["limits"].get(name)
+            if n is None or n > o:
+                rows.append((f"baseline limit {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
+                fails += 1
+        # the trusted baseline of the target also judges the measurement: a baseline the change rewrote
+        # cannot hide a regression (a module that grew, a metric that dropped)
+        seen = {r[0] for r in rows if str(r[3]).startswith("FAIL")}
+        for r in compare(old, cur)[0]:
+            if str(r[3]).startswith("FAIL") and r[0] not in seen:
+                rows.append((r[0], r[1], r[2], r[3] + " (against the target baseline)"))
                 fails += 1
     if a.introducing and base["metrics"] != cur["metrics"]:
         diff = sorted(k for k in set(base["metrics"]) | set(cur["metrics"])

@@ -81,8 +81,8 @@ git diff --name-only origin/main...HEAD > changed.txt
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
 repository, external client, auth, dependency, CI, infra, mobile, tests, docs) and prints the test
-types each area requires, with the owner skill. Rules of the profile (`--rules`) extend or override
-the defaults. `--strict` exits 1 when a source file matched no area: classify it by hand.
+types each area requires, with the owner skill. Rules of the profile (`--rules`) add areas and tests,
+never remove a default test type. `--strict` exits 1 when a source file matched no area: classify it by hand.
 
 Then the `strong` role adjusts the plan with step 1 and writes it in the spec:
 `<scenario or risk> | <test type> | <layer and file> | <criterion> | <stage>`. A type the script
@@ -105,8 +105,9 @@ after the run; every test process capped in memory and time. Detail: `references
 Detect by rerunning the same commit at least 5 times with JUnit XML and
 `"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze run-*.xml`. A quarantine entry has test id, owner, tracker item, cause hypothesis,
 added date and expiry at most 14 days later; the test still runs in a non-blocking job, never
-deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>`; an
-expired entry means fix the cause now or delete the test with the owner OK, never a new expiry. A test
+deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>
+--previous <the file of the target branch>`; an expired entry means fix the cause now or delete the
+test with the owner OK, never a new expiry (a moved date fails as `renewed`). A test
 that fails every time is a defect. Steps: `references/quarantine.md`.
 
 ## Step 7. Coverage that means something (detail: `references/coverage.md`)

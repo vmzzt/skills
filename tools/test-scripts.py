@@ -220,6 +220,25 @@ write("sdir2/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. 
 case("lint accepts $SKILLS_DIR commands and bare names", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("without $SKILLS_DIR",))
 
+# lint: a malformed line of the private terms list is an error with its line, never dropped in silence
+terms_bad = write("terms/bad.txt", "# names\nFictitious Entity\n[unclosed\n")
+case("lint refuses a private terms line that is not a regex",
+     LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1, "bad.txt:3: H7: not a valid regex",
+     env={"SKILLS_PRIVATE_TERMS": terms_bad})
+terms_ok = write("terms/ok.txt", "# names\nFictitious Entity\n")
+case("lint reads a valid private terms list", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
+     "evals missing", absent=("not a valid regex", "no private terms list"), env={"SKILLS_PRIVATE_TERMS": terms_ok})
+
+# verify.sh --changed: a git command that fails never shrinks the set of checks (fail closed)
+_real_git = __import__("shutil").which("git")
+shim = write("gitshim/git", "#!/bin/sh\n"
+             "for a in \"$@\"; do [ \"$a\" = diff ] && { echo 'fatal: index read error' >&2; exit 128; }; done\n"
+             f"exec {_real_git} \"$@\"\n")
+os.chmod(shim, 0o755)
+case("verify --changed stops when git diff fails instead of skipping checks",
+     ["bash", os.path.join(ROOT, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
+     absent=("0 file(s)", "verify: ok"), env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", "")})
+
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",
@@ -538,12 +557,14 @@ case("fix_history refuses a folder that is not a git work tree",
      FH + ["--repo", os.path.join(TMP, "qg"), "--paths", "src"], 2, "fix_history.py:")
 
 # design-first: usability panel
-PN = [PY, script("design/design-first/scripts/panel.py")]
-def ev(name, issues, sha="abc123"):
+PANEL_PROTO = write("panel/p.html", "<button>Pay</button>\n")
+PANEL_SHA = __import__("hashlib").sha256(open(PANEL_PROTO, "rb").read()).hexdigest()
+PN = [PY, script("design/design-first/scripts/panel.py"), "--prototype", PANEL_PROTO]
+def ev(name, issues, sha=PANEL_SHA):
     return write(f"panel/{name}.json", json.dumps({"evaluator": name, "role": "mechanical", "prototype": "p.html",
                                                    "prototype_sha256": sha, "issues": issues}))
 def iss(el, h, sev, why="cause", law=None):
-    i = {"screen": "checkout", "element": el, "heuristic": h, "severity": sev, "fails": f"fails {el}",
+    i = {"screen": "checkout", "element": el, "state": "default", "heuristic": h, "severity": sev, "fails": f"fails {el}",
          "why": why, "alternative": f"fix {el}"}
     if law is not None:
         i["law"] = law
@@ -552,8 +573,8 @@ pe1 = ev("e1", [iss("Pay button", "fitts", 3)])
 pe2 = ev("e2", [iss("pay button", "fitts", 4), iss("coupon", "hick", 3, "seven options")])
 pe3 = ev("e3", [iss("total", "wcag-1.4.3", 2, law="none")])
 case("panel consolidates agreed, divergent and minor", PN + [pe1, pe2, pe3], 1,
-     "| checkout | pay button | fitts | fitts | 4 | 2 |",
-     "1. checkout / coupon / hick: e2 says severity 3, law hick: seven options",
+     "| checkout | pay button | default | fitts | fitts | 4 | 2 |",
+     "1. checkout / coupon / default / hick: e2 says severity 3, law hick: seven options",
      "Verdict: CHANGE PROTOTYPE ASK OWNER")
 case("panel passes a clean prototype",
      PN + [ev("c1", []), ev("c2", [iss("total", "wcag-1.4.3", 1, law="none")]), ev("c3", [])], 0, "Verdict: OK")
@@ -569,15 +590,15 @@ case("panel refuses a law outside the 20",
 case("panel groups two evaluators who name the same law under different heuristics",
      PN + [ev("g1", [iss("pay button", "fitts", 3)]),
            ev("g2", [iss("pay button", "error-prevention", 3, law="fitts")]), ev("g3", [])], 1,
-     "| checkout | pay button | error-prevention, fitts | fitts | 3 | 2 |", "divergent 0")
+     "| checkout | pay button | default | error-prevention, fitts | fitts | 3 | 2 |", "divergent 0")
 case("panel refuses law none on an issue that is not WCAG or platform",
      PN + [pe1, pe2, ev("e7", [iss("save", "error-recovery", 3, law="none")])], 2, "only for a WCAG or platform issue")
 case("panel accepts the new laws and shows the law of a Nielsen issue",
      PN + [ev("l1", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
            ev("l2", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
            ev("l3", [iss("alerts list", "von-restorff", 2)])], 1,
-     "| checkout | payment error toast | error-recovery | peak-end | 3 | 2 |",
-     "- checkout / alerts list / von-restorff (law von-restorff)", "Verdict: CHANGE PROTOTYPE")
+     "| checkout | payment error toast | default | error-recovery | peak-end | 3 | 2 |",
+     "- checkout / alerts list / default / von-restorff (law von-restorff)", "Verdict: CHANGE PROTOTYPE")
 
 # --- workflow flow (task-intake, study, release-install, time axis, review response) ---
 def gitc(d):

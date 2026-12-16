@@ -14,6 +14,10 @@ for i in 1 2 3 4 5; do <suite command with JUnit XML output to run-$i.xml> || tr
   script merges test ids across files.
 - Test id = `classname::name` from the JUnit XML (`file::name` when classname is empty).
 - A test that failed in every run is reported as `always-failing`: a defect, not a quarantine case.
+- One report per rerun: the same file or the same bytes given twice is refused (exit 2), and the
+  default minimum is 5 reports (`--min-runs`).
+- A test that ran (not skipped) in fewer reports than the minimum is `inconclusive` (exit 1): no
+  evidence, never stable.
 - JUnit files with a DOCTYPE are refused (exit 2): the parser never resolves entities.
 
 ## Quarantine file (JSON, in the repository, reviewed like code)

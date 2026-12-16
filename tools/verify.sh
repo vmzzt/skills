@@ -16,7 +16,8 @@
 #                                     only the checks the change touches: files changed against BASE
 #                                     (default: merge base with origin/main, else HEAD) plus untracked
 #                                     files. Lint, twins and gitleaks always run (seconds). With no
-#                                     commit to compare (new repository), every check runs.
+#                                     commit to compare (new repository), every check runs. A git
+#                                     command that fails stops with exit 2, never a smaller set.
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 changed=0; base=""
 if [ "${1:-}" = "--changed" ]; then changed=1; base="${2:-}"; [ "$#" -le 2 ] || set -- bad
@@ -35,7 +36,12 @@ want() { return 0; }
 if [ $changed = 1 ]; then
   [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || git rev-parse -q --verify HEAD 2>/dev/null || true)"
   if [ -n "$base" ] && git rev-parse -q --verify "$base^{commit}" >/dev/null; then
-    files="$( (git diff --name-only "$base"; git ls-files --others --exclude-standard) | sort -u)"
+    # each git command is checked on its own: a failed read never shrinks the set of checks
+    changed_files="$(git diff --name-only "$base")" ||
+      { echo "verify --changed: git diff against ${base:0:12} failed; fix it or run verify.sh with no argument" >&2; exit 2; }
+    new_files="$(git ls-files --others --exclude-standard)" ||
+      { echo "verify --changed: git ls-files failed; fix it or run verify.sh with no argument" >&2; exit 2; }
+    files="$(printf '%s\n%s\n' "$changed_files" "$new_files" | grep . | sort -u)"
     echo "verify --changed: $(grep -c . <<<"$files") file(s) against ${base:0:12}"
     want() { grep -Eq "$1" <<<"$files"; }
   else

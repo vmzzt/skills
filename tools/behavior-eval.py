@@ -21,6 +21,10 @@ For each scenario:
            once more with a note ("the quote must be literal"). When the two votes disagree a third
            call decides: the item is met only with 2 of 3 coherent votes "met" (quote rule applied to
            each vote). Items without doubt keep the first verdict.
+It measures the instructions only: the answering role sees the scripts by name, never runs them, so a
+script change does not change the answer (script behavior: tools/test-scripts.py and core/*/*/tests).
+A judge reply outside the schema (met not a JSON boolean) is unusable, and an unsure Jev item whose
+escalation gives no valid verdict makes the scenario an error, never a pass.
 Score of a skill = items met / items; of a family = the same over its skills. The report is written to
 evals/BEHAVIOR.md (by skill, by family, every missed item with the judge's reason). Raw answers and
 verdicts stay in the cache folder (outside the repository), so a rerun of some skills keeps the others.
@@ -232,9 +236,13 @@ def judge_parse(raw, rubric):
         data = json.loads(m.group(0))
     except ValueError:
         return None
-    got = {int(x.get("n")): x for x in data.get("items", []) if isinstance(x, dict) and str(x.get("n", "")).isdigit()}
+    if not isinstance(data, dict) or not isinstance(data.get("items"), list):
+        return None
+    got = {int(x.get("n")): x for x in data["items"] if isinstance(x, dict) and str(x.get("n", "")).isdigit()}
     if set(got) != {it["n"] for it in rubric}:
         return None
+    if any(not isinstance(x.get("met"), bool) for x in got.values()):
+        return None  # "false" as text is no verdict: met must be a JSON boolean
     return got
 
 
@@ -473,11 +481,13 @@ def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_mo
             if unsure and models.get("escalate"):
                 # verify and escalate: an item Jev is unsure about goes to the claude judge (same quote rule)
                 other = ask_claude("")
-                if other:
-                    for n in unsure:
-                        v = other[n]
-                        verdicts[n] = dict(v, reason=f"escalated (Jev {verdicts[n]['p']:.2f}): "
-                                                    + str(v.get("reason") or ""))
+                if not other:  # the second opinion is the verdict of an unsure item: none means no verdict
+                    last_err.append("escalation gave no valid verdict for item(s) " + ", ".join(map(str, unsure)))
+                    return None
+                for n in unsure:
+                    v = other[n]
+                    verdicts[n] = dict(v, reason=f"escalated (Jev {verdicts[n]['p']:.2f}): "
+                                                + str(v.get("reason") or ""))
             return verdicts
         prompt = jprompt + ("\n\n" + note if note else "")
         for _ in range(2):
@@ -529,7 +539,9 @@ def report(cache, skills, out_path, min_ok):
              "`evals/<skill>/behavior.md`, each with a rubric of 4 to 6 items and one trap. The `standard` role",
              "answers with the SKILL.md and its references as context (no tools); the judge (Jev of TypeSafe, or",
              "the `mechanical` role) marks each item and points to a line of the answer as the quote; a yes",
-             "whose quote is not in the answer counts as no (checked in code).",
+             "whose quote is not in the answer counts as no (checked in code). It covers the instructions:",
+             "the answer sees the SKILL.md and references, and the scripts by name only; script behavior",
+             "is proven by `tools/test-scripts.py` and `core/*/*/tests`, never by this score.",
              "Rerun: `python3 tools/behavior-eval.py --jobs 3` (see `--help`). What changed in the skills",
              "between cycles: `evals/BEHAVIOR-LOG.md`.", "",
              "| | |", "|---|---|",

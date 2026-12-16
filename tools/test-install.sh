@@ -3,12 +3,15 @@
 #  1) plain install: every core skill, _adapters and _roles.yaml linked; second run links nothing new
 #  2) the command of profiles/example/README.md (project inside --root, AGENTS.md written)
 #  3) a foreign skill named like a core skill: WARNING NAME COLLISION and exit 3
-#  4) the same folder with --prefix sk-: exit 0, sk-review has the prefix note and name sk-review
+#  4) the same folder with --prefix sk-: exit 0, sk-review has the prefix note and name sk-review,
+#     and every "$SKILLS_DIR/<skill>/" file a prefixed text runs exists under the sk- name
 #  5) --project rerun keeps the links; --dry-run writes nothing; --hooks links harness/guard.py
 #  6) symlinks planted in the project (.agent, .git, .git/info/exclude, AGENTS.md, dangling or not)
 #     are refused with exit 2 and nothing is written outside --root
 #  7) --entry: the lane block (at most 15 lines) lands in CLAUDE.md, a rerun replaces it (one block,
 #     house text kept), a planted CLAUDE.md symlink is refused
+#  8) a regular .agent/profile.md already in the project is refused before any write
+#  9) the lane block works for an agent with no Skill tool (load the skill by its SKILL.md)
 #
 # Usage: tools/test-install.sh   (exit 0 when every case passes)
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
@@ -43,6 +46,24 @@ out="$(bash install/install.sh --root "$w/h3" --target /skills --prefix sk- 2>&1
 [ $rc = 0 ] && grep -q "^name: sk-review$" "$t/sk-review/SKILL.md" && grep -q "Installed with the prefix" "$t/sk-review/SKILL.md" \
   && [ -L "$t/sk-review/scripts" ] && [ "$(cat "$t/review/SKILL.md" | sed -n 2p)" = "name: review" ] \
   && ok "--prefix sk-: generated SKILL.md, links for the rest, foreign skill untouched" || bad "prefix (exit $rc): $out"
+# every "$SKILLS_DIR/<skill>/..." file a prefixed install tells the agent to run must exist there
+missing="$(python3 -I - "$t" <<'PY'
+import os, re, sys
+t = sys.argv[1]
+pat = re.compile(r"\$SKILLS_DIR/([a-z0-9-]+/(?:scripts|references)/[A-Za-z0-9_.-]+)")
+bad = set()
+tops = [os.path.join(t, e) for e in os.listdir(t) if e.startswith("sk-") or e == "_adapters"]
+for d, _, files in (w for top in tops for w in os.walk(top, followlinks=True)):
+    for f in files:
+        if f.endswith(".md"):
+            for m in pat.finditer(open(os.path.join(d, f), encoding="utf-8", errors="replace").read()):
+                if not os.path.exists(os.path.join(t, m.group(1))):
+                    bad.add(m.group(1))
+print(" ".join(sorted(bad)[:5]))
+PY
+)"
+[ -z "$missing" ] && grep -q 'SKILLS_DIR/sk-tdd/scripts/flaky.sh' "$t/sk-tdd/SKILL.md" \
+  && ok "--prefix sk-: every \$SKILLS_DIR command points to an installed file" || bad "--prefix commands point to missing files: $missing"
 python3 -I tools/lint-skills.py --only none --path "$t/sk-review" 2>&1 | grep -q "not valid YAML" \
   && bad "prefixed SKILL.md is not valid YAML" || ok "prefixed SKILL.md frontmatter parses"
 
@@ -75,9 +96,18 @@ out="$(bash install/install.sh --root "$r6" --tool claude-code --hooks --project
 out="$(bash install/install.sh --root "$w/h7" --tool claude-code --project "$w/h7/missing" 2>&1)"; rc=$?
 [ $rc = 2 ] && [ ! -e "$w/h7/.claude/skills" ] && ok "--project without --profile: refused before any write" || bad "--project without --profile (exit $rc)"
 
+# a regular profile.md already in the project is a conflict found before the first write
+r10="$w/h10"; mkdir -p "$r10/p/.agent"; printf '# house profile\n' > "$r10/p/.agent/profile.md"
+out="$(bash install/install.sh --root "$r10" --tool claude-code --project "$r10/p" --profile example --agents-md 2>&1)"; rc=$?
+[ $rc = 2 ] && grep -q "profile.md" <<<"$out" && [ ! -e "$r10/.claude/skills" ] && [ "$(cat "$r10/p/.agent/profile.md")" = "# house profile" ] \
+  && ok "regular profile.md in the project: refused before any write" || bad "profile conflict (exit $rc): $out"
+
 # Lane entry block: the agent loads a lane skill only when the project instruction file says so.
 lines=$(wc -l < install/lane-entry.md)
 [ "$lines" -le 15 ] && ok "lane block has $lines lines (at most 15)" || bad "lane block has $lines lines"
+# an agent without a Skill tool can still comply: the block says how to load the skill by its SKILL.md
+grep -q 'SKILL.md' install/lane-entry.md && ! grep -q 'without that Skill call' install/lane-entry.md \
+  && ok "lane block: load the skill by the Skill tool or by its SKILL.md" || bad "lane block demands a Skill tool only"
 e="$w/h8/p"; mkdir -p "$e"; printf '# House rules\n\nkeep me\n' > "$e/CLAUDE.md"
 bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" >/dev/null 2>&1
 out="$(bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" 2>&1)"; rc=$?

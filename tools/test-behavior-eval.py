@@ -243,6 +243,47 @@ class JevJudge(unittest.TestCase):
         self.assertIsNone(be.jev_verdicts("req", ANSWER, RUBRIC, "m", 0.5, 10))
 
 
+class JudgeSchema(unittest.TestCase):
+    """A verdict outside the schema is no verdict: met must be a JSON boolean."""
+
+    def test_text_false_is_not_a_verdict(self):
+        rubric = [{"n": 1, "text": "explains A", "trap": False}]
+        for bad in ('"false"', '"true"', "1", "null"):
+            raw = '{"items": [{"n": 1, "met": %s, "quote": "A", "reason": "explanation"}]}' % bad
+            self.assertIsNone(be.judge_parse(raw, rubric), bad)
+
+    def test_boolean_verdict_is_parsed(self):
+        rubric = [{"n": 1, "text": "explains A", "trap": False}]
+        got = be.judge_parse('{"items": [{"n": 1, "met": false, "quote": "A", "reason": "x"}]}', rubric)
+        self.assertIs(got[1]["met"], False)
+
+
+class Escalation(unittest.TestCase):
+    """An unsure Jev item whose escalation gives no valid verdict fails the scenario, never passes."""
+
+    def test_escalation_timeout_is_an_error(self):
+        d = tempfile.mkdtemp()
+        try:
+            with open(os.path.join(d, "SKILL.md"), "w") as f:
+                f.write("Check the source.\n")
+            scen = {"id": "B1", "title": "demo", "input": "check the source",
+                    "rubric": [{"n": 1, "text": "Reads the source", "trap": False}]}
+            models = {"judge": "jev", "standard": "s", "mechanical": "m", "threshold": 0.5, "escalate": "m",
+                      "band": (0.2, 0.8)}
+            orig_jev, orig_claude = be.jev_verdicts, be.claude
+            be.jev_verdicts = lambda *a, **k: {1: {"n": 1, "p": 0.51, "met": True, "quote": "source",
+                                                   "reason": "met: source"}}
+            be.claude = lambda *a, **k: (None, "timeout")
+            try:
+                rec = be.run_one("demo", "quality", d, scen, models, 1, answer="read the source")
+            finally:
+                be.jev_verdicts, be.claude = orig_jev, orig_claude
+            self.assertTrue(rec.get("error"), rec)
+            self.assertFalse(any(i.get("met") for i in rec.get("items", [])))
+        finally:
+            shutil.rmtree(d)
+
+
 BEHAVIOR_MD = """# Behavior: demo
 
 ## B1: demo scenario
@@ -415,6 +456,12 @@ class CacheAndFlags(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
             rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--judge", "jev"])
         self.assertEqual(rc, 2)
+
+    def test_report_says_scripts_are_not_covered(self):
+        # the answer sees script names only: the report says so and points to the script tests
+        self.assertEqual(self.main()[0], 0)
+        text = open(self.out, encoding="utf-8").read()
+        self.assertIn("scripts by name only", text)
 
     def test_no_escalate_is_accepted(self):
         rc, err = self.main("--no-escalate")

@@ -28,14 +28,14 @@ def run(script, *args, stdin=None):
 
 
 def junit(name, results):
-    """results: {test_id: 'pass'|'fail'|'error'|'skip'}"""
+    """results: {test_id: 'pass'|'fail'|'error'|'skip'}; the file name stamps the suite, one report per rerun."""
     cases = []
     for tid, st in results.items():
         cls, _, n = tid.partition("::")
         body = {"pass": "", "fail": "<failure message='boom'/>", "error": "<error message='x'/>",
                 "skip": "<skipped/>"}[st]
         cases.append(f'<testcase classname="{cls}" name="{n}">{body}</testcase>')
-    return write(name, '<?xml version="1.0"?><testsuites><testsuite name="s">' + "".join(cases) + "</testsuite></testsuites>")
+    return write(name, '<?xml version="1.0"?><testsuites><testsuite name="s" timestamp="' + name + '">' + "".join(cases) + "</testsuite></testsuites>")
 
 
 class TestPlan(unittest.TestCase):
@@ -88,6 +88,35 @@ class TestPlan(unittest.TestCase):
         code, data, _ = self.plan(["src/checkout/pay.py"], "--rules", rules)
         self.assertEqual(data["plan"][0]["area"], "hot-path")
 
+    def test_profile_rule_never_drops_the_default_tests_of_a_file(self):
+        # profile rules extend the defaults; a migration keeps its migration tests (SKILL step 3)
+        rules = write("rules-b06.json", json.dumps({"areas": [
+            {"name": "docs-local", "globs": ["*"], "tests": [["review", "review", "read"]]}]}))
+        code, data, _ = self.plan(["migrations/001.sql"], "--rules", rules, "--strict")
+        types = [t["type"] for b in data["plan"] for t in b["tests"]]
+        self.assertIn("migration on data of the previous version", types)
+        self.assertIn("rollback rehearsal on a copy", types)
+
+    def test_profile_area_with_a_default_name_keeps_the_default_tests(self):
+        rules = write("rules-b06b.json", json.dumps({"areas": [
+            {"name": "migration", "globs": ["*migrations/*"], "tests": [["lock time on a copy", "data-evolution", "under 1 s"]]}]}))
+        code, data, _ = self.plan(["migrations/001.sql"], "--rules", rules)
+        types = [t["type"] for b in data["plan"] for t in b["tests"]]
+        self.assertIn("rollback rehearsal on a copy", types)
+        self.assertIn("lock time on a copy", types)
+
+    def test_profile_area_without_tests_is_refused(self):
+        rules = write("rules-b06c.json", json.dumps({"areas": [{"name": "x", "globs": ["*"], "tests": []}]}))
+        code, _, err = run(PLAN, "--files", write("h.txt", "a.py\n"), "--rules", rules)
+        self.assertEqual(code, 2)
+        self.assertIn("tests", err)
+
+    def test_repeated_risk_flag_is_refused(self):
+        # a repeated flag never lowers the risk
+        code, _, err = run(PLAN, "--files", write("r.txt", "migrations/001.sql\n"), "--risk", "R3", "--risk", "R0")
+        self.assertEqual(code, 2)
+        self.assertIn("--risk", err)
+
     def test_stdin(self):
         code, out, _ = run(PLAN, "--files", "-", stdin="README.md\n")
         self.assertEqual(code, 0)
@@ -106,7 +135,7 @@ class TestPlan(unittest.TestCase):
 class Flaky(unittest.TestCase):
     def test_flaky_and_always_failing_are_separated(self):
         r = [junit(f"run{i}.xml", {"a::stable": "pass", "a::flaky": "fail" if i == 1 else "pass",
-                                   "a::broken": "error", "a::skipped": "skip"}) for i in range(4)]
+                                   "a::broken": "error", "a::skipped": "skip"}) for i in range(5)]
         code, out, _ = run(FLAKY, "analyze", *r, "--json")
         self.assertEqual(code, 1)
         found = {x["test"]: x for x in json.loads(out)["findings"]}
@@ -114,14 +143,39 @@ class Flaky(unittest.TestCase):
         self.assertEqual(found["a::flaky"]["failed"], 1)
         self.assertEqual(found["a::broken"]["kind"], "always-failing")
         self.assertNotIn("a::stable", found)
-        self.assertNotIn("a::skipped", found)
+        self.assertEqual(found["a::skipped"]["kind"], "inconclusive")  # never ran: no evidence (CONTRACT 8a)
+
+    def test_skipped_in_every_run_is_not_clean(self):
+        # five reports where the only test was skipped are no analysis
+        r = [junit(f"sk{i}.xml", {"a::x": "skip"}) for i in range(5)]
+        code, out, err = run(FLAKY, "analyze", *r)
+        self.assertNotEqual(code, 0)
+        self.assertIn("inconclusive", out + err)
+
+    def test_same_report_twice_is_not_a_rerun(self):
+        # the same JUnit given again is not an independent rerun
+        green, red = junit("g0.xml", {"a::x": "pass"}), junit("r0.xml", {"a::x": "fail"})
+        code, _, err = run(FLAKY, "analyze", green, green, green, green, red)
+        self.assertEqual(code, 2)
+        self.assertIn("same report", err)
+        copy = write("g0-copy.xml", open(green, encoding="utf-8").read())
+        code, _, err = run(FLAKY, "analyze", green, copy, junit("g1.xml", {"a::x": "pass"}),
+                           junit("g2.xml", {"a::x": "pass"}), red)
+        self.assertEqual(code, 2)
+        self.assertIn("same report", err)
+
+    def test_default_minimum_is_five_reruns(self):
+        r = [junit(f"m{i}.xml", {"a::x": "pass"}) for i in range(4)]
+        code, _, err = run(FLAKY, "analyze", *r)
+        self.assertEqual(code, 2)
+        self.assertIn("min-runs 5", err)
 
     def test_all_stable_exits_0(self):
-        r = [junit(f"ok{i}.xml", {"a::x": "pass"}) for i in range(3)]
+        r = [junit(f"ok{i}.xml", {"a::x": "pass"}) for i in range(5)]
         self.assertEqual(run(FLAKY, "analyze", *r)[0], 0)
 
     def test_propose_writes_entries_with_expiry(self):
-        r = [junit(f"p{i}.xml", {"a::f": "fail" if i else "pass"}) for i in range(3)]
+        r = [junit(f"p{i}.xml", {"a::f": "fail" if i else "pass"}) for i in range(5)]
         code, out, _ = run(FLAKY, "analyze", *r, "--propose", "--owner", "team-a", "--tracker", "TRK-1",
                            "--today", "2026-12-01", "--days", "14")
         e = json.loads(out)["entries"][0]
@@ -135,7 +189,7 @@ class Flaky(unittest.TestCase):
 
     def test_doctype_refused(self):
         p = write("evil.xml", '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><testsuite/>')
-        code, _, err = run(FLAKY, "analyze", p, p, p)
+        code, _, err = run(FLAKY, "analyze", p, p, p, p, p)
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
 
@@ -158,6 +212,23 @@ class Flaky(unittest.TestCase):
         self.assertEqual(code, 1)
         kinds = sorted({f["kind"] for f in json.loads(out)["findings"]})
         self.assertEqual(kinds, ["duplicate", "expired", "invalid", "too-long"])
+
+    def test_future_added_date_is_invalid(self):
+        # an entry cannot start in the future to dodge the 14 day limit
+        q = self.quarantine([self.good(added="2027-12-01", expires="2027-12-15")])
+        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-15")
+        self.assertEqual(code, 1)
+        self.assertIn("future", out)
+
+    def test_renewed_entry_against_the_previous_file_fails(self):
+        # expired means fix or delete, never a new expiry (references/quarantine.md item 4)
+        prev = write("q-prev.json", json.dumps({"entries": [self.good()]}))
+        q = self.quarantine([self.good(added="2026-12-09", expires="2026-12-20")])
+        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-11", "--previous", prev)
+        self.assertEqual(code, 1)
+        self.assertIn("renewed", out)
+        code, out, _ = run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-05", "--previous", prev)
+        self.assertEqual(code, 0, out)
 
     def test_release_candidates(self):
         r = [junit(f"rc{i}.xml", {"a::f": "pass"}) for i in range(3)]

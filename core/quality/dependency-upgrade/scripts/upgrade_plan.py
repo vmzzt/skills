@@ -11,8 +11,10 @@ Options:
   --json               machine output
 
 Rules: patch = same major.minor; minor = same major; major = major changed. Below 1.0.0 a minor
-change counts as major and a patch change as minor (semver allows breaking changes in 0.x). A version
-that is not X.Y.Z (with optional leading v, pre-release or build) counts as major ("unknown").
+change counts as major and a patch change as minor (semver allows breaking changes in 0.x). Order
+follows semver 2.0 precedence (1.2.3-rc.1 is older than 1.2.3; build metadata does not order); a
+move from or to a pre-release counts as major. A version that is not X.Y.Z (with optional leading v,
+pre-release or build) counts as major ("unknown").
 Batches: 1) every patch, 2) every minor, then one batch per major (names from --first go first).
 Exit 0 with a plan, 1 when nothing is outdated, 2 on bad input.
 """
@@ -21,20 +23,34 @@ import json
 import re
 import sys
 
-SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
+SEMVER = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$")
 
 
 def parse(v):
+    """(major, minor, patch, pre-release identifiers or None); build metadata never orders (semver 10)."""
     m = SEMVER.match(str(v).strip())
-    return tuple(int(x) for x in m.groups()) if m else None
+    if not m:
+        return None
+    pre = m.group(4)
+    return tuple(int(x) for x in m.groups()[:3]) + (tuple(pre.split(".")) if pre else None,)
+
+
+def precedence(v):
+    """Sort key of semver 2.0 item 11: a pre-release is lower than its release; numeric identifiers
+    compare as numbers and are lower than alphanumeric ones; a shorter list is lower when equal so far."""
+    pre = v[3]
+    ids = () if pre is None else tuple((0, int(x), "") if x.isdigit() else (1, 0, x) for x in pre)
+    return v[:3] + ((1,) if pre is None else (0,) + ids)
 
 
 def kind(cur, tgt):
     a, b = parse(cur), parse(tgt)
     if a is None or b is None:
         return "major", "unknown version format: read the changelog"
-    if b <= a:
+    if precedence(b) <= precedence(a):
         return None, "not newer"
+    if a[3] is not None or b[3] is not None:
+        return "major", "pre-release involved: no compatibility promise (semver 9), read the changelog"
     if a[0] == 0 and b[0] == 0:
         if a[1] != b[1]:
             return "major", "0.x minor change (breaking allowed by semver)"

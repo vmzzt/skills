@@ -18,7 +18,8 @@
 //   "tolerancePx": 1,                 // allowed delta for px values
 //   "before": [ { "action": "click", "selector": "#open-panel" } ],   // optional: reach the state
 //   "prototype": "proto/settings-v3.html",   // optional (or --prototype): the APPROVED prototype
-//   "prototypeSha256": "<sha256>",           // optional: refuse a prototype that is not the approved file
+//   "prototypeSha256": "<sha256>",           // required with a prototype: the bytes opened (path, file: or
+//                                            // http URL, with or without ?state=) must have this sha256
 //   "elements": [
 //     { "name": "page title", "selector": "h1",
 //       "expect": { "font-size": "28px", "font-weight": "600", "line-height": "34px", "color": "#f2f2f2" } },
@@ -38,7 +39,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith('--') ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []),
@@ -47,16 +48,6 @@ if (!args.spec || !args.out) {
   console.error(USAGE);
   process.exit(2);
 }
-let chromium;
-try {
-  ({ chromium } = createRequire(path.join(process.cwd(), 'noop.js'))('playwright'));
-} catch {
-  try { ({ chromium } = await import('playwright')); } catch {
-    console.error('playwright not found: install it in the project or set NODE_PATH');
-    process.exit(2);
-  }
-}
-
 let spec;
 try {
   spec = JSON.parse(fs.readFileSync(args.spec, 'utf8'));
@@ -71,25 +62,46 @@ if (!Array.isArray(spec.elements) || spec.elements.length === 0) {
 const url = args.url || spec.url;
 const protoArg = args.prototype || spec.prototype;
 let protoUrl = null;
+// The prototype opened must be the approved bytes, whatever form the input takes (path, path with
+// ?state=, file: URL, http URL): the hash of the approval record is required and checked first.
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+const refuse = (msg) => { console.error(`bad input: ${msg}`); process.exit(2); };
 if (protoArg) {
-  if (/^https?:|^file:/.test(protoArg)) protoUrl = protoArg;
-  else if (fs.existsSync(protoArg)) {
-    if (spec.prototypeSha256) {
-      const sha = crypto.createHash('sha256').update(fs.readFileSync(protoArg)).digest('hex');
-      if (sha !== spec.prototypeSha256) {
-        console.error(`bad input: ${protoArg} sha256 ${sha.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`);
-        process.exit(2);
-      }
-    }
-    protoUrl = pathToFileURL(path.resolve(protoArg)).href;
+  if (!/^[0-9a-f]{64}$/i.test(String(spec.prototypeSha256 || ''))) {
+    refuse('a prototype needs "prototypeSha256" in the spec: the sha256 of the approval record');
+  }
+  let bytes;
+  if (/^https?:/.test(protoArg)) {
+    try {
+      const res = await fetch(protoArg);
+      if (!res.ok) refuse(`prototype ${protoArg} answered ${res.status}`);
+      bytes = Buffer.from(await res.arrayBuffer());
+    } catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
+    protoUrl = protoArg;
   } else {
-    console.error(`bad input: prototype ${protoArg} not found`);
-    process.exit(2);
+    const file = /^file:/.test(protoArg) ? fileURLToPath(protoArg.replace(/[?#].*$/, '')) : protoArg.replace(/[?#].*$/, '');
+    if (!fs.existsSync(file) || !fs.statSync(file).isFile()) refuse(`prototype ${protoArg} not found`);
+    bytes = fs.readFileSync(file);
+    const suffix = /^file:/.test(protoArg) ? '' : protoArg.slice(file.length);
+    protoUrl = /^file:/.test(protoArg) ? protoArg : pathToFileURL(path.resolve(file)).href + suffix;
+  }
+  const sha = sha256(bytes);
+  if (sha !== spec.prototypeSha256.toLowerCase()) {
+    refuse(`${protoArg} sha256 ${sha.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`);
   }
 }
 if (!protoUrl && spec.elements.some((el) => !el.expect)) {
   console.error('bad input: an element without "expect" needs a prototype (--prototype or spec.prototype)');
   process.exit(2);
+}
+let chromium;
+try {
+  ({ chromium } = createRequire(path.join(process.cwd(), 'noop.js'))('playwright'));
+} catch {
+  try { ({ chromium } = await import('playwright')); } catch {
+    console.error('playwright not found: install it in the project or set NODE_PATH');
+    process.exit(2);
+  }
 }
 const tol = spec.tolerancePx ?? 1;
 fs.mkdirSync(args.out, { recursive: true });

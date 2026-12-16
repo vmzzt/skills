@@ -14,10 +14,16 @@ mature tool of each language.
 Keep the fix in production files and the test in test files, both uncommitted:
 
 ```bash
-git diff -- src/ > /tmp/fix.patch                     # only the production change
+git status --short                                    # inventory: modified, staged and new (??) fix files
+git add -N <new fix files>                            # a new file enters the diff (intent to add)
+git diff HEAD -- src/ > /tmp/fix.patch                # only the production change, staged or not
+git apply --stat /tmp/fix.patch                       # must list every fix file; missing one: stop
 git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
 git apply /tmp/fix.patch     && <test command> ; echo "with fix: exit $?"     # must be 0
 ```
+
+`git diff` alone misses a staged change and an untracked file: the patch comes out short or empty
+and the red run never happens.
 
 Paste both lines in the PR. A test that passes without the fix does not prove the fix.
 

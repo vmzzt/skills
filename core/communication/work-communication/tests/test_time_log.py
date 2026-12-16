@@ -62,6 +62,21 @@ class Checks(unittest.TestCase):
         self.assertIn("overlap", r)
         self.assertIn("ASK OWNER", r["gap"]["message"])
 
+    def test_evidence_without_a_time_is_an_error(self):
+        # the docstring: evidence is a commit, PR, log or file WITH its time; no duration beyond it
+        self.assertIn("evidence-time", rules(HEAD + "| 09:00 | 09:45 | Ajuste no resumo diário do painel | TRK-1 | relatorio.md |\n"))
+
+    def test_evidence_time_outside_the_row_is_an_error(self):
+        self.assertIn("evidence-time", rules(HEAD + "| 09:00 | 09:45 | Fix of the export job in repo api | TRK-1 | commit a1 11:20 |\n"))
+
+    def test_evidence_file_that_does_not_exist_is_an_error(self):
+        d = tempfile.mkdtemp(prefix="time-log-")
+        text = HEAD + "| 09:00 | 09:45 | Ajuste no resumo diário do painel | TRK-1 | relatorio-inexistente.md 09:40 |\n"
+        self.assertIn("evidence-missing", rules(text, "--root", d))
+        with open(os.path.join(d, "relatorio-inexistente.md"), "w") as fh:
+            fh.write("x")
+        self.assertNotIn("evidence-missing", rules(text, "--root", d))
+
     def test_bad_time_and_thin(self):
         self.assertIn("bad-time", rules(HEAD + "| 10:00 | 09:00 | Fix of the export job in repo api | TRK-1 | c 1 |\n"))
         self.assertIn("thin", rules(HEAD + "| 09:00 | 10:00 | Bug fix | TRK-1 | commit c1 09:58 |\n"))

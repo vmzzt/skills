@@ -69,13 +69,15 @@ prototype with its sha256, the state screenshots, the scenarios, the heuristics 
 UX (`references/ux-laws.md`), and return JSON issues with severity 0 to 4, each citing the law it
 violates (or `none`) and the screenshot. A problem found outside the panel (by the author, the owner
 or a later check) is written the same way: element, state, law id and the screenshot of that state
-(`before-<state>-<width>.png` or `?state=<name>`), and fixed in the prototype before approval. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
+(`before-<state>-<width>.png` or `?state=<name>`), and fixed in the prototype before approval. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`
+(it refuses evaluations of another sha256); fix every
 agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:
 `references/usability-panel.md`.
 
 ## Step 5. Approval (the prototype becomes the source)
 
-Commit the approved file as `<screen>-v<n>.html` in `design.approved_dir` with a record (path, sha256,
+Commit the approved file as `<screen>-v<n>.html` in `design.approved_dir` with a record (path, sha256
+equal to the one the panel printed,
 state screenshots, approver role, date, panel verdict, answers). Nothing is coded before the record;
 early code is discarded. A later change is a new prototype version with a new record, never a direct
 code change (`references/prototype.md`).

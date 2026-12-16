@@ -51,8 +51,10 @@ Output only: {"evaluator": "<id>", "role": "<role>", "model": "<model or family>
 
 ## Reading the consolidated panel
 
-`scripts/panel.py` refuses an issue without a law (or `none`) and a law outside the 20, and groups
-issues by screen, element and heuristic; each row shows the law:
+`scripts/panel.py` refuses an issue without a state or a law (or `none`) and a law outside the 20,
+and groups issues by screen, element, state and law (the heuristic when the law is `none`). The law
+is what the problem violates; the heuristic is the lens that found it, so two heuristics that name
+the same law agree, and the same law in two states is two problems. Each row shows both:
 
 | Group | Rule | Action |
 |---|---|---|
@@ -89,9 +91,12 @@ format: `references/usability-panel.md`.
    platform conventions).
 2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
    the heuristic list. Never another evaluator's output, never the author's opinion.
-3. Each returns JSON: per issue the screen, element, heuristic, the law of UX it violates (or
+3. Each returns JSON: per issue the screen, element, state, heuristic, the law of UX it violates (or
    `none`), severity 0 to 4, what the user will fail to do, why, and the alternative.
-4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`.
+4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`.
+   An edit after the review changes the sha256 and the script refuses the old evaluations (exit 2):
+   each evaluator re-reviews only the changed rows on the new file and reissues its JSON with the
+   new sha256, keeping its other issues.
 5. Act on the verdict: every agreed issue of severity 3 or 4 is fixed in the prototype (new sha256,
    panel rerun only for those rows); every divergent group becomes a question to the owner with each
    evaluator's reason; minor issues go to the approval notes.
