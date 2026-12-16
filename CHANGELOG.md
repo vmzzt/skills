@@ -4,6 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Breaking changes (adversarial review, round 6): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `design-first` prototype layout | pages side by side in `directions/` (`a.html b.html`) and `approved/<screen>-v<n>.html`; the digest left other pages out | one folder per prototype (`directions/<name>/index.html`, `approved/v<n>/index.html`); the digest takes every file of the folder, pages included, hidden files left out; a symlink is exit 2 in `panel.py` and `fidelity.mjs` | move each page and its files to its own folder; the old layout is exit 2 with "move the page to directions/"; digest again and get the approval again |
+| `design-first` `fidelity.mjs` with a file prototype | opened by `file://`, where the browser blocks `fetch`: the prototype was measured without its data | served from the checked bytes on `http://prototype.invalid/`; a request outside them (a remote font, another server) is aborted and fails | inline or copy into the folder what the prototype loads from outside |
+| `infrastructure-as-code` `plan_summary.py --repo` | read `*.tf` only | reads `.tf.json` too (`prevent_destroy` per resource); any override file (`override.tf`, `*_override.tf`, and `.tf.json` forms) added, changed or deleted is an `override` flag (R3) | a plan with an override file needs the owner OK |
+| `quality-gate` `metrics.py --run-lizard` | an extension lizard has no reader for (`.mts`, `.svelte`, `.sh`) got `max_ccn 0` | exit 2 naming the extension | leave it out of `--ext`, or measure it with a tool that reads it |
+| `review` and `ship` `diff_hash.sh` | a submodule not initialized hashed as `uninitialized+<gitlink>` | its gitlink, the same as a clean initialized submodule at that gitlink | review records of a worktree with an uninitialized submodule are stale once |
+| Routing | a major upgrade, a public field rename or retries on an API client to do fired the specialist | a request to do them is `deliver-task` (START slow row, `fast-lane` trigger 8), which calls `dependency-upgrade`, `api-contract` or `distributed-systems`; the specialist answers the plan or the question | nothing |
+
+### Fixed (adversarial review, round 6)
+
+- `tools/lint-skills.py` checks the capitalized names quoted after a `` `ship` Step 1 `` citation, in the
+  same paragraph (the `fast-lane` items "Finish line", "Matrix ready", "Environment parity").
+- `ship`: a no-trace window still writes the Step 2 package in full; team messages use the literal
+  `<PR URL>` before the PR exists. Case C9 follows `references/update-and-watch.md` (review record,
+  pre-PR rerun when the base change touches the diff).
+- `impact-map`: a decision record known only by its id is located first, or its row says "location not
+  verified"; eval B2 gives the record path.
+
 ### Breaking changes (adversarial review, round 5): how to migrate
 
 | Change | Before | Now | Migrate |
