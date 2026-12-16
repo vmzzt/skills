@@ -3,7 +3,8 @@
 The black-box checks are HTTP tests against the built service, written in the project's own test
 framework (adapter) and kept in the repository. The JSON below is a design format: one entry per
 check, the fields each test must implement. It holds no secret: credentials are names of environment
-variables the seed fills.
+variables the seed fills. "The probe" below means those tests; no runner or coverage command ships
+with this repository.
 
 ```json
 {
@@ -93,10 +94,13 @@ variables the seed fills.
 Order matters: checks run top to bottom. Put destructive `bfla` on disposable objects, and
 `race`, `idempotency`, `resource` and `rate_limit` at the end (they spend balances and limits).
 `race` and `idempotency` need a seeded balance that one call can spend completely, and both need
-`verify`. A money operation carries `x-money: true` in the OpenAPI document (or is named with
-`--money-path`); `coverage --money --matrix <requirements.md>` then fails without `race`, `idempotency`
-with `conflict_body`, `csrf` when a cookie authenticates, and the two REQ rows (double spend, replay).
-In CI, seed, export the tokens, check that every route has its checks, then run the tests.
+`verify`. A money operation carries `x-money: true` in the OpenAPI document (or is named in the
+matrix). Its coverage is a table in the report, one row per money operation, each cell a test
+`path::name` that ran in this build: `race`, `idempotency` with `conflict_body`, `csrf` when a cookie
+authenticates, and the two REQ rows of the matrix (double spend, replay). An empty cell is `NOT
+COVERED` and blocks Go. Build the table from the OpenAPI document and the matrix (`grep -n x-money`,
+the test report of the run), not from memory. In CI, seed, export the tokens, check that every route
+has its checks, then run the tests.
 
 ## Wiring in the suite and in client-sim
 
