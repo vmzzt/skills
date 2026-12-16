@@ -9,7 +9,7 @@
 //   file, name, theme, url, build, buildUrl, buildObserved, width, height, scale, fullPage, stepsSha256,
 //   sha256, capturedAt.
 // --build names the build on screen (the commit of the base for before, of the PR for after);
-// --build-url is a page of the running app that prints its build (a version route, a page with the
+// --build-url is a page of the running app that prints its build, read with no redirect followed (a version route, a page with the
 // commit): it is read in the capture context and buildObserved records the --build value only when
 // the app reports it, else what the app said. check_shots.py refuses a pair whose two sides come from
 // the same build, or a side whose build the app did not report. --build-url, every "goto" step and the
@@ -105,8 +105,14 @@ try {
       ...(storage ? { storageState: storage } : {}),
     });
     // the build the running app reports, read where the capture happens (same session)
-    const reported = (await (await ctx.request.get(buildPage)).text()).trim();
-    const buildObserved = new Set(reported.split(/[^A-Za-z0-9._+-]+/)).has(build) ? build : reported.slice(0, 80);
+    // no redirect is followed: a /go route of the same origin that answers 3xx to another server is not
+    // what this app reports
+    const res = await ctx.request.get(buildPage, { maxRedirects: 0 });
+    const moved = res.status() >= 300 && res.status() < 400;
+    const reported = moved ? `redirect ${res.status()} to ${res.headers().location || '?'}` : (await res.text()).trim();
+    const buildObserved = !moved && new URL(res.url()).origin === origin
+      && new Set(reported.split(/[^A-Za-z0-9._+-]+/)).has(build) ? build : reported.slice(0, 80);
+    if (moved) console.error(`shot: ${buildUrl} answered a redirect (${res.status()}); pass the page that prints the build`);
     if (buildObserved !== build) console.error(`shot: the app at ${buildUrl} does not report build ${build}`);
     const page = await ctx.newPage();
     await page.goto(url, { waitUntil: 'networkidle' });

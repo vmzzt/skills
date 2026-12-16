@@ -172,6 +172,52 @@ class Shots(unittest.TestCase):
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("same origin", r.stderr)
 
+    @unittest.skipUnless(shutil.which("node") and subprocess.run(
+        ["node", "-e", "try{require('playwright')}catch{require('playwright-core')}"], capture_output=True).returncode == 0,
+        "playwright not installed (NODE_PATH)")
+    def test_a_build_page_that_redirects_is_not_the_build_of_the_app(self):
+        # the build of a side is what the app under capture reports (work-communication): a /go route on
+        # the same origin that answers 302 to another server is never that report
+        import http.server
+        import threading
+        other_dir = tempfile.mkdtemp(prefix="shots-other-")
+        with open(os.path.join(other_dir, "version"), "w") as fh:
+            fh.write("build: bbb2222\n")
+        other = http.server.ThreadingHTTPServer(("127.0.0.1", 0), lambda *a: http.server.SimpleHTTPRequestHandler(
+            *a, directory=other_dir))
+        to = f"http://127.0.0.1:{other.server_address[1]}/version"
+
+        class App(http.server.BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if self.path.startswith("/go"):
+                    self.send_response(302)
+                    self.send_header("Location", to)
+                    self.end_headers()
+                    return
+                body = b"<h1>old</h1>" if self.path == "/" else b"build: aaa1111\n"
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+        app = http.server.ThreadingHTTPServer(("127.0.0.1", 0), App)
+        for srv in (other, app):
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            r = subprocess.run(["node", os.path.join(HERE, "scripts", "shot.mjs"), "--url",
+                                f"http://127.0.0.1:{app.server_address[1]}/", "--name", "after", "--build", "bbb2222",
+                                "--build-url", "/go", "--out", self.dir, "--themes", "light"],
+                               capture_output=True, text=True, timeout=120)
+            entry = json.load(open(os.path.join(self.dir, "shots.json")))[0] if r.returncode == 0 else {}
+            self.assertNotEqual(entry.get("buildObserved"), "bbb2222", r.stdout + r.stderr)
+            self.assertIn("redirect", r.stderr)
+        finally:
+            other.shutdown()
+            app.shutdown()
+
     def test_every_capture_recipe_names_its_build(self):
         # shot.mjs exits 2 without --build and --build-url: every recipe in the skill passes both
         root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
