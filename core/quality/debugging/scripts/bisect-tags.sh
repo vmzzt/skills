@@ -8,6 +8,7 @@
 #   --good    ref known good; if absent, tags matching --pattern are tried from newest to oldest
 #   --pattern tag glob (default '*'); --max-tags how many tags to try (default 20)
 # Output: tag table, first bad commit, bisect log path, and the command to remove the worktree.
+# Both ends are run first: the test must fail (1-124, 126, 127) at --bad and pass at --good, else ABORT.
 # Exit 0 only when git bisect converged on one commit; 1 when it did not (only skipped commits left).
 set -uo pipefail
 TEST_CMD=""; BAD="HEAD"; GOOD=""; PATTERN="*"; MAX=20
@@ -43,6 +44,9 @@ run_at() { # $1 ref -> exit code of the test at that ref
 code=$(run_at "$BAD_SHA")
 echo "bad  $BAD ($BAD_SHA): exit $code"
 if [ "$code" = 0 ]; then echo "ABORT: test passes at --bad; the bug is not reproduced by this command."; exit 1; fi
+if [ "$code" = 125 ] || [ "$code" -gt 127 ]; then
+  echo "ABORT: test cannot run at --bad (exit $code); the bug must be observed there, never assumed."; exit 1
+fi
 
 if [ -z "$GOOD" ]; then
   echo; echo "| tag | exit | verdict |"; echo "|---|---|---|"
@@ -57,7 +61,9 @@ if [ -z "$GOOD" ]; then
   [ -n "$GOOD" ] || { echo "No good tag found in the last $MAX tags. Pass --good <ref>."; exit 1; }
 fi
 GOOD_SHA=$(git rev-parse --verify "$GOOD^{commit}") || exit 2
-echo; echo "good $GOOD ($GOOD_SHA)"
+gcode=$(run_at "$GOOD_SHA")  # an explicit --good is run too: both ends are observed, never assumed
+echo; echo "good $GOOD ($GOOD_SHA): exit $gcode"
+if [ "$gcode" != 0 ]; then echo "ABORT: test does not pass at --good (exit $gcode); pick a ref where it passes."; exit 1; fi
 
 cd "$WT" || exit 2
 git bisect start "$BAD_SHA" "$GOOD_SHA" >/dev/null || { echo "bisect start failed"; exit 2; }

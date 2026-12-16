@@ -54,6 +54,21 @@ class BisectTags(unittest.TestCase):
         self.assertNotIn("first bad commit:", out)
         self.assertIn("did not converge", out)
 
+    def test_bad_end_that_cannot_be_tested_is_refused(self):
+        # bisect needs the bug observed at --bad: 125 there means "cannot test", never "bad"
+        d, s = repo([0, 0, 125])
+        code, out = bisect(d, s[0], s[2])
+        self.assertNotEqual(code, 0, out)
+        self.assertNotIn("first bad commit:", out)
+        self.assertIn("ABORT", out)
+
+    def test_good_end_is_run_and_must_pass(self):
+        d, s = repo([1, 1, 1])  # the "good" ref already fails: the bug is older than it
+        code, out = bisect(d, s[0], s[2])
+        self.assertNotEqual(code, 0, out)
+        self.assertNotIn("first bad commit:", out)
+        self.assertIn("ABORT", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
