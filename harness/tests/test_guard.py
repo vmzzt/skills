@@ -32,6 +32,13 @@ BLOCK = [
     ("printenv of a token", bash("printenv GITHUB_TOKEN")),
     ("echo of a secret variable in a pipe", bash('echo "$API_KEY" | wc -c')),
     ("ssh private key", bash("cat ~/.ssh/id_ed25519")),
+    # A hook that cannot read its event fails closed (exit 2 with a reason), never exit 0 or a traceback.
+    ("not a hook event", "not json"),
+    ("truncated event", '{"tool_name":"Read"'),
+    ("tool_input is a list", {"tool_name": "Read", "tool_input": [1]}),
+    ("tool_input is a string", {"tool_name": "Bash", "tool_input": "rm -rf /"}),
+    ("event is not an object", [1, 2]),
+    ("no tool_name", {"tool_input": {"command": "ls"}}),
 ]
 PASS = [
     ("rm -rf of a build folder", bash("rm -rf ./build node_modules")),
@@ -43,7 +50,6 @@ PASS = [
     ("echo plain text with the word token", bash('echo "token rotated"')),
     ("load .env without printing it", bash("set -a; . ./.env; set +a; npm test")),
     ("Write tool on a source file", {"tool_name": "Write", "tool_input": {"file_path": "src/app.ts"}}),
-    ("not a hook event", "not json"),
 ]
 
 

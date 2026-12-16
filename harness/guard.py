@@ -8,6 +8,8 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
   - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
     variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
+  - an event it cannot read (not JSON, truncated, no tool_name, tool_input not an object): it fails
+    closed, so a malformed event never passes unchecked
 Everything else passes (exit 0). This is a seat belt for slips, not a sandbox: a determined command
 can avoid it. Install: harness/README.md.
 
@@ -115,8 +117,17 @@ def main():
     try:
         event = json.load(sys.stdin)
     except ValueError:
-        return 0  # not a hook event: never block on our own parse error
-    why = verdict(event if isinstance(event, dict) else {})
+        event = None
+    if not isinstance(event, dict):
+        why = "the hook event is not a JSON object"
+    elif not isinstance(event.get("tool_name"), str) or not event["tool_name"]:
+        why = "the hook event has no tool_name"
+    elif not isinstance(event.get("tool_input"), dict):
+        why = "the tool_input of the hook event is not an object"
+    elif not isinstance(event.get("cwd", ""), str):
+        why = "the cwd of the hook event is not text"
+    else:
+        why = verdict(event)
     if why:
         print(f"blocked by harness/guard.py: {why}. Ask the owner to run it by hand if it is intended.",
               file=sys.stderr)
