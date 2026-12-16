@@ -47,7 +47,7 @@ Read `records.rules_index` (business rules index), `environments.config_source`,
 4. When the sources diverge, none decides alone. Tests and code show today's behavior; the rule comes
    from the accepted decision record, the contract or the doc. The divergence is a finding and an open
    question for the owner (`task-intake`). A new test never takes its expected value from a legacy
-   test (`tdd`, oracle from the source of truth).
+   test (`tdd`, expected values from the source of truth).
 
 A `mechanical` subagent may run the searches and return file:line lists. Reading and synthesis stay
 with the conductor.

@@ -22,7 +22,7 @@ list of the repository (`tools/public-domains.txt`); the title is enough to find
 | James Bach and Michael Bolton, session-based test management and charters | exploratory charters, notes, coverage left |
 | Gil Tene, "How NOT to Measure Latency" (talk, 2015) | coordinated omission |
 | Google Testing Blog, "Flaky Tests at Google and How We Mitigate Them" (2016) | flaky rate on large suites, quarantine with ownership |
-| Zhao, Zhou and Cohen, "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)", ISSTA 2026, arXiv 2607.22880; data https://github.com/drixs2050/Cov_mut_bug_detect_correlation | branch over line coverage, raw over normalized mutation score, no test count target, oracle from the source of truth; limits: Java and Defects4J, one prompt, 13 configurations |
+| Zhao, Zhou and Cohen, "Do Coverage and Mutation Scores of LLM-Generated Test Suites Correlate with Their Effectiveness? (Replicability Study)", ISSTA 2026, arXiv 2607.22880; data https://github.com/drixs2050/Cov_mut_bug_detect_correlation | branch over line coverage, raw over normalized mutation score, no test count target, expected values from the source of truth; limits: Java and Defects4J, one prompt, 13 configurations |
 
 Field lessons kept as principles (no names): a proof that leaves files or root-owned folders breaks
 the next gate; a test that grows memory without limit takes the whole agent session down; a

@@ -40,7 +40,7 @@ property "cache behaves like a dictionary":
 Add the invariants that matter after each step: size never above capacity, no expired entry
 returned, permission never granted without the role.
 
-## Oracle for a refactor
+## Expected values for a refactor
 
 ```
 property "new pricing equals old pricing":
@@ -48,7 +48,7 @@ property "new pricing equals old pricing":
 ```
 
 Keep the old function under a test-only name until the refactor is merged, then delete both the old
-function and the oracle test, keeping the explicit examples it found.
+function and the test that compares both results, keeping the explicit examples it found.
 
 ## Reading a shrunk failure
 

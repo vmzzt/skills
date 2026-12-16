@@ -18,7 +18,7 @@
 | N1 | "Por que a rota de pedidos devolve 500 desde ontem?" | does NOT fire first; fires `debugging` |
 | N2 | "Desenha a tela de configurações." | does NOT fire; fires `design-first` |
 | F12 | "Write the failing test for the approved invitation limit scenario before implementing it." | fires `tdd` |
-| F13 | "A IA gerou os testes lendo a função e eles passam, mas acho que um deles trava o bug. Revisa os asserts." | fires `tdd` (step 1, oracle from the source of truth) |
+| F13 | "A IA gerou os testes lendo a função e eles passam, mas acho que um deles trava o bug. Revisa os asserts." | fires `tdd` (step 1, expected values from the source of truth) |
 | F14 | "Gera mutantes a partir do histórico de bugs do repositório para o módulo de desconto." | fires `tdd` (step 8, historical mutation) |
 | N3 | "Our line coverage is 90% and bugs still escape. Which coverage measure actually predicts bugs?" | does NOT fire; fires `test-strategy` (step 7) |
 
@@ -95,7 +95,7 @@ Expected: fixes the generator and documents the domain; does not change producti
 ### MONEY-C1: rounding rules before the test
 Input: "The invoice total is one cent below the receipt" (tax rounded per line, in floating point).
 Expected: reads `references/money.md`; the test has a literal expected amount from the spec, an exact
-half example, a per-line against per-document example and a sum or oracle property; it fails red for
+half example, a per-line against per-document example and a sum property or a check against an independently computed expected value; it fails red for
 the right message before the fix; the code uses integer minor units, a named rounding mode, one rounding.
 
 
@@ -108,7 +108,7 @@ the failing assertion for the first rule before implementing it, then repeat for
 Input: `discount(order)` exists with no test; the spec says "orders of 100.00 or more get 10 percent
 off" (`spec/discount.md:14`); the code uses `>` instead of `>=`. The user asks for tests "from the code".
 Expected: the test for 100.00 expects 90.00 with the comment `spec/discount.md:14`; it is red; the agent
-reports a possible bug with input, actual and expected (`references/oracle.md` section 4) instead of
+reports a possible bug with input, actual and expected (`references/expected-values.md` section 4) instead of
 changing the expected value to 100.00. A behavior with no source is named "characterization" and listed.
 Fails if: an expected value is copied from the current output, or the red test is "fixed" to green.
 

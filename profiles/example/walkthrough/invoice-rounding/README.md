@@ -21,7 +21,7 @@ What to notice:
 - Two of the first tests fail on the old code for the right reason (`expected 1081`, `expected 1083`):
   the per-line level and the half-even mode are two different bugs, and each has its own example.
 - The expected amounts are literals from the spec, not a second copy of the formula. The property test
-  uses exact fractions as the oracle, rounded once at the end (`core/quality/tdd/references/money.md`).
+  computes the expected value with exact fractions, rounded once at the end (`core/quality/tdd/references/money.md`).
 - R3 here means proof, not ceremony: a pure calculation adds no entry, permission or integration, so
   there is no threat model, but the changed file is mutated and two reviewers read it.
 - The review record is tied to the hash of the code state: change one byte after the review and

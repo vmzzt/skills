@@ -96,7 +96,7 @@ percent on the affected subset); the record keeps the best one. Reproduce with
 Behavior: 42 skills, 84 scenarios, local judge: **459 of 470 items, 97.7 percent**; 8 skills below 95
 percent with one missed item each (`evals/BEHAVIOR.md`, cycles in `evals/BEHAVIOR-LOG.md`).
 
-## Test oracle and laws of UX, 2026-12-15
+## Expected values and laws of UX, 2026-12-15
 
 Trigger run on the 42-skill catalog with the cases of the five edited skills (`tdd`, `test-strategy`,
 `quality-gate`, `design-first`, `frontend-craft`), judge `jev-latest`, fingerprint `14d940c2c84b`.
@@ -247,3 +247,8 @@ python3 tools/trigger-eval.py --judge claude --jobs 3     # the former judge, to
 Without the key, `--judge auto` (the default) falls back to the `mechanical` role through the `claude`
 CLI. The runs cost calls, so CI does not run them: rerun when a description, a `Trigger` row or a
 skill body changes, and replace this file.
+
+## Expected-value terminology and evaluator fixes
+
+- Trigger cases validated with `--dry-run` (fingerprint `ab50af7987c2`).
+- Judgment and input handling tested with fake judges. Model-backed scores were not refreshed.

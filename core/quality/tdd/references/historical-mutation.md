@@ -65,7 +65,7 @@ checkout never changes; compare `git status` before and after. Outcome per mutan
 ## 5. Kill with a test from the source of truth
 
 A survivor is a gap until shown otherwise. Write the test that kills it with its expected value
-taken from the requirement or contract (`references/oracle.md`), never from the mutant's or the
+taken from the requirement or contract (`references/expected-values.md`), never from the mutant's or the
 current code's output. Rerun that mutant: killed. A survivor that is equivalent gets one line why.
 A survivor the change does not close becomes a tracker item with the mutant diff and the fix that
 inspired it.

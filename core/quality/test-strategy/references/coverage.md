@@ -27,9 +27,9 @@ public summary of the paper (2026-12-15); check them against the tables of the p
 | Number of tests | close to none |
 
 Within the tests of one model the correlations were weak: the metrics compare suites, they do not
-rank tests of the same author. The main failure was the oracle, not the input: with the faulty code
+rank tests of the same author. The main failure was in the expected value. With the faulty code
 in context, the model took the bug as expected behavior and wrote assertions that protect it
-(`tdd/references/oracle.md`).
+(`tdd/references/expected-values.md`).
 
 What this repository takes from it:
 
@@ -75,4 +75,4 @@ a constant for another language or a hand-written suite.
 4. Mocking the unit under test so the lines "run".
 5. Coverage raised by deleting hard-to-test code paths from measurement.
 6. A target on the number of tests, or generated tests counted as progress.
-7. Assertions whose expected value was copied from the current output (`tdd/references/oracle.md`).
+7. Assertions whose expected value was copied from the current output (`tdd/references/expected-values.md`).

@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (risk routing, evals, design and mutation)
+
+- The `fast-lane` scan pins base, merge base and head before scanning. It refuses unreadable or
+  ambiguous input, invalid dependency manifests and worktree content it cannot inspect. A removed
+  install hook is a dependency signal. The skill checks the reported commit SHAs before using the result.
+- Evals and lint honor the marker and length of Markdown fences. Eval runners reject repeated flags,
+  links in judge inputs or result files, endpoint overrides and invalid judge replies. A run with no
+  usable verdict exits 2 and preserves the report. Role table readers reject hidden control characters
+  and compare the bytes they read with the tracked table in HEAD, independent of Git index flags.
+- The `frontend-craft` token drift check reads the diff from the repository root, counts renames as
+  deletions and additions, and fails if Git cannot produce a complete diff.
+- The `tdd` mutation helpers reject repeated options, including `--json` and the help aliases.
+  The source-of-truth method is now `references/expected-values.md`.
+
 ### Breaking changes (adversarial review, round 6): how to migrate
 
 | Change | Before | Now | Migrate |
@@ -140,9 +154,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   SKILL.md, references, case and models, not on script bytes, because the answering role never runs a
   script; script behavior is proven by `tools/test-scripts.py` and `core/*/*/tests` (stated in `evals/BEHAVIOR.md`).
 
-### Added (test oracle from the source of truth, laws of UX)
+### Added (expected values from the source of truth, laws of UX)
 
-- `tdd`: oracle from the source of truth in step 1 (`references/oracle.md`): each assertion cites its
+- `tdd`: expected values from the source of truth in step 1 (`references/expected-values.md`): each assertion cites its
   source, never the implementation; characterization tests marked and listed; the test that protects
   the bug as an anti-pattern; a red generated test triaged as a possible bug; agent prompt for test
   generation; definition of done check 10. Mutation score raw (normalized only with its formula).
@@ -154,7 +168,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `design-first`: the 20 laws of UX with symptom and test (`references/ux-laws.md`); `panel.py`
   accepts the 10 new ids and requires `law` (or `none`) on every issue. `frontend-craft`: audit fixes
   name the law or the WCAG criterion.
-- `docs/adoption/2026-12-test-oracle-and-ux-laws.md` (and `.pt-BR.md`): task auditor prompt with
+- `docs/adoption/2026-12-expected-values-and-ux-laws.md` (and `.pt-BR.md`): task auditor prompt with
   self-audit and external auditor variants. The lint pairs every `docs/adoption/*.md` with its translation.
 
 ### Changed (read before upgrading)
