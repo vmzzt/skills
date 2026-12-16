@@ -229,6 +229,16 @@ terms_ok = write("terms/ok.txt", "# names\nFictitious Entity\n")
 case("lint reads a valid private terms list", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("not a valid regex", "no private terms list"), env={"SKILLS_PRIVATE_TERMS": terms_ok})
 
+# verify.sh --changed: a git command that fails never shrinks the set of checks (fail closed)
+_real_git = __import__("shutil").which("git")
+shim = write("gitshim/git", "#!/bin/sh\n"
+             "for a in \"$@\"; do [ \"$a\" = diff ] && { echo 'fatal: index read error' >&2; exit 128; }; done\n"
+             f"exec {_real_git} \"$@\"\n")
+os.chmod(shim, 0o755)
+case("verify --changed stops when git diff fails instead of skipping checks",
+     ["bash", os.path.join(ROOT, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
+     absent=("0 file(s)", "verify: ok"), env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", "")})
+
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",
