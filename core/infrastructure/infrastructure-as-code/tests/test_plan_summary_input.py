@@ -56,6 +56,21 @@ class Structure(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertNotIn("Traceback", out)
 
+    def test_skeleton_with_empty_configuration_is_refused(self):
+        # `show -json <planfile>` always writes configuration.root_module and planned_values.root_module
+        code, out = run(dict(EMPTY_PLAN, configuration={}, planned_values={}), diff="")
+        self.assertEqual(code, 2, out)
+
+    def test_change_without_before_or_after_is_refused(self):
+        # every resource_changes entry carries change.before and change.after (null for create or delete)
+        for change in ({"actions": ["update"]}, {"actions": ["update"], "before": {"a": 1}},
+                       {"actions": ["update"], "before": None, "after": {"a": 1}},
+                       {"actions": ["create"], "before": None, "after": None}):
+            with self.subTest(change=change):
+                code, out = run(dict(EMPTY_PLAN, resource_changes=[{"address": "aws_s3_bucket.b",
+                                                                    "type": "aws_s3_bucket", "change": change}]), diff="")
+                self.assertEqual(code, 2, out)
+
     def test_change_without_actions_is_refused(self):
         code, out = run(dict(EMPTY_PLAN, resource_changes=[{"address": "aws_s3_bucket.b"}]))
         self.assertEqual(code, 2, out)

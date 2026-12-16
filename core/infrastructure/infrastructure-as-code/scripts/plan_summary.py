@@ -254,9 +254,11 @@ def check_plan(plan, name):
         die(f"{name} is not a plan JSON: format_version {fv!r}, expected 1.x from `show -json <planfile>`")
     if "resource_changes" not in plan and not isinstance(plan.get("planned_values"), dict):
         die(f"{name} is not a plan JSON (no resource_changes, no planned_values); state JSON is not a plan")
-    if not isinstance(plan.get("terraform_version"), str) or not isinstance(plan.get("configuration"), dict):
-        die(f"{name} is not the output of `show -json <planfile>` (no terraform_version or configuration); "
-            "a skeleton proves no plan")
+    if not isinstance(plan.get("terraform_version"), str) or not isinstance(plan.get("configuration"), dict) \
+            or not isinstance(plan["configuration"].get("root_module"), dict) \
+            or ("planned_values" in plan and not isinstance((plan.get("planned_values") or {}).get("root_module"), dict)):
+        die(f"{name} is not the output of `show -json <planfile>` (no terraform_version, or configuration or "
+            "planned_values without root_module); a skeleton proves no plan")
     for key in ("resource_changes", "resource_drift"):
         items = plan.get(key, [])
         if not isinstance(items, list):
@@ -272,6 +274,14 @@ def check_plan(plan, name):
                 bad = [x for x in change["actions"] if x not in ACTIONS]
                 if bad:
                     die(f"{name}: {rc['address']} has unknown actions {bad}; expected {sorted(ACTIONS)}")
+                # the values the actions change: before of what goes, after of what comes (null otherwise)
+                acts = set(change["actions"])
+                need = (["before"] if acts & {"update", "delete", "forget"} else []) + \
+                       (["after"] if acts & {"update", "create"} else [])
+                if "before" not in change or "after" not in change or \
+                        any(not isinstance(change.get(k), dict) for k in need):
+                    die(f"{name}: {rc['address']} {sorted(acts)} without change.{' and change.'.join(need or ['before'])}"
+                        " as objects; the plan is incomplete")
 
 
 def flags_for(rc):
