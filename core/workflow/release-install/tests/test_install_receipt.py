@@ -75,6 +75,36 @@ check("a JSON object with version is the canonical field", c.returncode == 0, c.
 c = run("check", "--receipt", a, "--installed", "build 9912345678")
 check("a longer number holding the short commit does not match", c.returncode == 1, c.stdout + c.stderr)
 
+# one observation, two fields: a field that contradicts the receipt fails, whatever else the text holds
+c = run("check", "--receipt", a, "--installed", "version: 1.2.3\nexpected build: " + (ida or "x"), "--sha256", sha_b)
+check("the id of A on an 'expected' line with the hash of B fails receipt A", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "version: 1.2.3\nexpected build: " + (ida or "x"))
+check("the id of A on a line that is not the build field does not identify A", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "version: 11.2.30\nexpected build: " + (ida or "x"), "--sha256", sha_a)
+check("installed 11.2.30 with the id of A on another line fails receipt 1.2.3", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "version: 1.2.3\nbuild: " + (ida or "x"))
+check("a 'build:' line with the id of A identifies A", c.returncode == 0, c.stdout + c.stderr)
+
+# a package (zip, msi) is not the file the product runs: the receipt names both digests
+import hashlib, zipfile
+binary = os.path.join(TMP, "app")
+open(binary, "wb").write(b"\x7fELF the binary")
+pkg = os.path.join(TMP, "app.zip")
+with zipfile.ZipFile(pkg, "w") as z:
+    z.write(binary, "app")
+outp = os.path.join(TMP, "pkg.json")
+rp = run("build", "--artifact", pkg, "--commit", "1234567890abcdef", "--version", "1.2.3", "--out", outp,
+         "--payload", binary)
+check("build records the package and its payload", rp.returncode == 0 and
+      json.load(open(outp)).get("payload", {}).get("app") == hashlib.sha256(open(binary, "rb").read()).hexdigest(),
+      rp.stdout + rp.stderr)
+sha_bin = hashlib.sha256(open(binary, "rb").read()).hexdigest()
+c = run("check", "--receipt", outp, "--installed", "app 1.2.3", "--sha256", sha_bin)
+check("the hash of the installed binary matches the payload of the package receipt", c.returncode == 0,
+      c.stdout + c.stderr)
+c = run("check", "--receipt", outp, "--installed", "app 1.2.3", "--sha256", sha_b)
+check("another hash matches neither the package nor its payload", c.returncode == 1, c.stdout + c.stderr)
+
 # a receipt whose build id does not name its digest is refused (edited or older receipt)
 bad = dict(r, build_id="1.2.3+1234567")
 p = os.path.join(TMP, "bad.json")

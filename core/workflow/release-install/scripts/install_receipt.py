@@ -2,18 +2,23 @@
 """Receipt of one build: what was built, from which commit, with which hash; checked on the target.
 
 Usage:
-  install_receipt.py build  --artifact FILE --commit SHA --version V --out RECEIPT.json
+  install_receipt.py build  --artifact FILE --commit SHA --version V --out RECEIPT.json [--payload FILE ...]
   install_receipt.py verify --receipt RECEIPT.json --sha256 HEX     # hash computed on the target
   install_receipt.py check  --receipt RECEIPT.json --installed TEXT [--sha256 HEX]
                                          # output of the version command, hash of the installed artifact
 
 build:  writes the receipt (build id = <version>+<short commit>.<first 12 hex of the sha256>, sha256,
         size, commit, UTC time). Two artifacts never share a build id. Refuses to overwrite an
-        existing receipt: a rebuild is a new build id.
+        existing receipt: a rebuild is a new build id. --payload (once per file): a file the package
+        (zip, msi, deb) installs and the product runs; its sha256 goes in "payload", so the hash of the
+        installed file is checked against the receipt (a package and the binary it holds never share a hash).
 verify: exit 0 when the hash read on the target equals the receipt; 1 otherwise.
-check:  exit 0 when the output names this artifact: it prints the build id, or its canonical version
-        EQUALS the receipt version (a leading "v" allowed) AND --sha256 (hash of the installed artifact,
-        read on the target after the install) equals the receipt. The canonical version is the
+check:  exit 0 when the output names this artifact: its build field ("build_id" or "build" of a JSON
+        object, one "build:" line, or a token of a one-line output) is the build id, or its canonical
+        version EQUALS the receipt version (a leading "v" allowed) AND --sha256 (hash of the installed
+        artifact, read on the target after the install) equals the artifact or a payload file of the
+        receipt. Any field that contradicts the receipt (another canonical version, another hash) fails,
+        whatever else the output holds. The canonical version is the
         "version" key of a JSON object, else the one "version: X" (or "version=X") line, else the one
         version-shaped token of a one-line output; two candidates are ambiguous and fail. A version
         alone never identifies the artifact (two builds of one commit share it). "11.2.30" never
@@ -94,6 +99,27 @@ def canonical_version(text):
     return cands.pop(), None
 
 
+BUILD_LINE = re.compile(r"^\s*build(?:[ _-]?id)?\s*[:=]\s*(\S+)\s*$", re.I)
+
+
+def build_field(text):
+    """The build id the output states as its own field: "build_id" or "build" of a JSON object, one
+    "build:" (or "build_id:") line, or any token of a one-line output. A line that only mentions an id
+    (an expectation, a diagnostic) is not that field."""
+    text = text.strip()
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        return {str(obj[k]) for k in ("build_id", "build") if isinstance(obj.get(k), str)}
+    lines = [l for l in text.splitlines() if l.strip()]
+    found = {m.group(1) for m in map(BUILD_LINE.match, lines) if m}
+    if found or len(lines) != 1:
+        return found
+    return tokens(lines[0])
+
+
 def tokens(text):
     """Version-like tokens of a version command output, split on anything but [A-Za-z0-9._+-]."""
     out = set()
@@ -113,6 +139,8 @@ def main(argv=None):
     b.add_argument("--commit", required=True)
     b.add_argument("--version", required=True)
     b.add_argument("--out", required=True)
+    b.add_argument("--payload", action="append", default=[],
+                   help="a file the package installs and the product runs (repeat per file)")
     v = sub.add_parser("verify")
     v.add_argument("--receipt", required=True)
     v.add_argument("--sha256", required=True)
@@ -133,6 +161,15 @@ def main(argv=None):
         with open(a.artifact, "rb") as f:
             for chunk in iter(lambda: f.read(1 << 20), b""):
                 h.update(chunk)
+        payload = {}
+        for f_ in a.payload:
+            if not os.path.isfile(f_):
+                return fail(f"payload file not found: {f_}")
+            name = os.path.basename(f_)
+            if name in payload:
+                return fail(f"two payload files named {name}; give each installed file once")
+            with open(f_, "rb") as fh:
+                payload[name] = hashlib.sha256(fh.read()).hexdigest()
         receipt = {
             "build_id": build_id(a.version, a.commit, h.hexdigest()),
             "version": a.version,
@@ -142,6 +179,8 @@ def main(argv=None):
             "sha256": h.hexdigest(),
             "built_at": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         }
+        if payload:
+            receipt["payload"] = payload
         os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
         with open(a.out, "w", encoding="utf-8") as f:
             json.dump(receipt, f, indent=2)
@@ -164,28 +203,37 @@ def main(argv=None):
         print(f"HASH MISMATCH for {r['build_id']}: receipt {r['sha256']}, target {got}")
         return 1
     text = a.installed
-    if r["build_id"] in tokens(text):
-        print(f"installed matches {r['build_id']} (the output prints the build id)")
-        return 0
-    got, why = canonical_version(text)
-    if got is None:
-        print(f"INSTALLED VERSION DIFFERS: no canonical version in the output ({why}): {text.strip()[:200]}")
-        return 1
-    if got not in (r["version"], "v" + r["version"]):
-        print(f"INSTALLED VERSION DIFFERS: expected {r['version']}, target says {got}")
-        return 1
+    payload = r.get("payload") or {}
+    if not isinstance(payload, dict) or not all(isinstance(v, str) for v in payload.values()):
+        return fail(f"receipt payload must map file names to sha256: {a.receipt}")
     sha = (a.sha256 or "").strip().split()[0].lower() if (a.sha256 or "").strip() else ""
     if a.sha256 is not None and not re.fullmatch(r"[0-9a-f]{64}", sha):
         return fail("--sha256 needs 64 hex characters")
+    # every field of the one observation must agree with the receipt; one that contradicts it fails,
+    # whatever else the text holds
+    got, why = canonical_version(text)
+    by_id = r["build_id"] in build_field(text)
+    if got is not None and got not in (r["version"], "v" + r["version"], r["build_id"]):
+        print(f"INSTALLED VERSION DIFFERS: expected {r['version']}, target says {got}")
+        return 1
+    known = {r["sha256"]: r["artifact"] if isinstance(r.get("artifact"), str) else "artifact"}
+    known.update({v: k for k, v in payload.items()})
+    if sha and sha not in known:
+        print(f"INSTALLED ARTIFACT DIFFERS: the installed hash {sha[:12]} is neither the artifact "
+              f"{r['sha256'][:12]} of {r['build_id']} nor a payload file of its receipt")
+        return 1
+    if by_id:
+        print(f"installed matches {r['build_id']} (the output states the build id"
+              + (f"; hash of {known[sha]})" if sha else ")"))
+        return 0
+    if got is None:
+        print(f"INSTALLED VERSION DIFFERS: no canonical version in the output ({why}): {text.strip()[:200]}")
+        return 1
     if not sha:
         print(f"VERSION {got} does not identify the artifact: two builds of one version share it; pass "
               f"--sha256 of the installed artifact read on the target, or make the product print the build id")
         return 1
-    if sha != r["sha256"]:
-        print(f"INSTALLED ARTIFACT DIFFERS: version {got} matches, but the installed hash {sha[:12]} is not "
-              f"{r['sha256'][:12]} of {r['build_id']}")
-        return 1
-    print(f"installed matches {r['build_id']} (version {got} and artifact hash)")
+    print(f"installed matches {r['build_id']} (version {got} and hash of {known[sha]})")
     return 0
 
 

@@ -36,6 +36,9 @@ rollback commands, baseline of tools and versions, shared or not), `environments
    The receipt holds the sha256 of the artifact and the build id carries its first 12 hex
    (`<version>+<short commit>.<digest>`), so two artifacts never share an id; the report states both.
    Every later step names this build id. A rebuild is a new build id; never reuse a receipt.
+   A package (zip, msi, deb, installer) holds the file the product runs: add `--payload <that file>`
+   from the build output, once per file, so Step 5 can check the installed file. An older receipt
+   without it: write a new receipt of the same artifact with `--payload` to a new path.
 
 ## Step 2. Pre-flight on the target
 
@@ -63,9 +66,10 @@ that launches the installer must be running again after it.
 Read the installed version on the target and the hash of the installed artifact (the file the product
 runs or keeps from this install), then
 `"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>" --sha256 <hash read on the target>`.
-Exit 0 only when the output prints the build id, or its one canonical version (`version` of a JSON
-object, one `version:` line, or the one version on a one-line output) equals the receipt AND the hash
-equals the receipt. A version alone never names the artifact: two builds of one commit share it.
+Exit 0 only when the build field of the output (`build_id` of a JSON object, one `build:` line, or a
+one-line output) is the build id, or its one canonical version (`version` of a JSON object, one
+`version:` line, or the one version on a one-line output) equals the receipt AND the hash equals the
+artifact or a `--payload` file of the receipt. A field that contradicts the receipt fails. A version alone never names the artifact: two builds of one commit share it.
 Services and ports of the pre-flight table answer.
 
 ## Step 6. Prove on the target
