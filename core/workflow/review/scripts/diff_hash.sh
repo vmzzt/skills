@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Hash of the code state of a worktree against a merge-base: the tree of the base, then every changed,
 # added or deleted path with its mode (100644, 100755, 120000 symlink, 160000 submodule) and the
-# object of its current content (a submodule: its HEAD, plus the hash of its own edits when dirty; not initialized: its gitlink). Same value before and after committing the same code; any change of
+# object of its current content (a submodule: its HEAD, plus the hash of its own edits when dirty; not
+# initialized: its gitlink, so a clean submodule at its gitlink hashes the same initialized or not).
+# Same value before and after committing the same code; any change of
 # content, mode or base gives a new value. A path that cannot be read exits 2 with no hash.
 # Every gitlink of the index is listed, and no `ignore` setting (.gitmodules, submodule.<name>.ignore,
 # diff.ignoreSubmodules) hides a submodule: the branch never decides what the hash sees.
@@ -45,8 +47,9 @@ for e in sys.stdin.buffer.read().split(b"\0"):
         fi
       else
         # not initialized (git worktree add leaves it empty): git -C there answers for the superproject,
-        # so the hash takes the gitlink of the index, never that HEAD and never a recursion
-        obj="uninitialized+$(git -C "$wt" ls-files -s -- "$f" | cut -d' ' -f2)" || exit 1
+        # so the hash takes the gitlink of the index, never that HEAD and never a recursion. No marker:
+        # a clean initialized submodule at that gitlink is the same code and gives the same hash
+        obj="$(git -C "$wt" ls-files -s -- "$f" | cut -d' ' -f2)" || exit 1
       fi
     elif [ -e "$p" ]; then
       [ -r "$p" ] || exit 1

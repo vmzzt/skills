@@ -179,4 +179,24 @@ for sh in SCRIPTS:
           and "level" not in before.stderr + after.stderr,
           f"{before.stdout.strip()} / {after.stdout.strip()} / {empty.stdout.strip()} {after.stderr[-200:]}")
 
+    # 9. the same commit with the submodule clean at its gitlink gives one hash whether the submodule is
+    # initialized (the author's checkout) or not (a fresh `git worktree add` of the reviewer or of ship):
+    # the code is the same, so the review record holds in both
+    task_head = git(wt, "rev-parse", "HEAD")
+    wt2 = tempfile.mkdtemp(prefix="diff-hash-wt2-")
+    os.rmdir(wt2)
+    git(app, "worktree", "add", "-q", "--detach", wt2, task_head)
+    subprocess.run(["git", "-C", wt, "-c", "protocol.file.allow=always", "submodule", "update", "-q", "--init"],
+                   check=True, capture_output=True)
+    inited = run(sh, wt, base)
+    fresh = run(sh, wt2, base)
+    check(f"{tag}: submodule clean at its gitlink: initialized and not initialized give the same hash",
+          inited.returncode == 0 and inited.stdout.strip() and inited.stdout == fresh.stdout,
+          f"{inited.stdout.strip()} vs {fresh.stdout.strip()} {inited.stderr[-200:]}")
+    with open(os.path.join(wt, "lib", "lib.sh"), "w") as f:
+        f.write("echo edited\n")
+    edited = run(sh, wt, base)
+    check(f"{tag}: an edit inside the initialized submodule still gives another hash",
+          edited.returncode == 0 and edited.stdout.strip() and edited.stdout != fresh.stdout, edited.stdout.strip())
+
 sys.exit(1 if fails else 0)
