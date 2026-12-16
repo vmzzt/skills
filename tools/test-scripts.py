@@ -747,7 +747,8 @@ case("pr_digest counts conflicts in the whole list", PG + [prs, "--now", "2026-1
 case("pr_digest no PR in the area", PG + [prs, "--paths", "docs"], 1, "no PR touched")
 
 claims_ok = write("claims/ok.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
-                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
+                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n"
+                  "| 2 | \"tested in staging\" | SUPPORTED | ledger round 3, staging, build 812, exit 0 | |\n")
 claims_bad = write("claims/bad.md", "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")
@@ -756,7 +757,8 @@ CL = [PY, script("workflow/study/scripts/check_claims.py")]
 body_ok = write("claims/body-ok.md", "The export adds tax. It was tested in staging.\n")
 dig_ok = subprocess.run(CL + ["--digest", body_ok], capture_output=True, text=True).stdout.strip()
 claims_ok = write("claims/ok.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
-                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n")
+                  "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 at abc1234 | |\n"
+                  "| 2 | \"tested in staging\" | SUPPORTED | ledger round 3, staging, build 812, exit 0 | |\n")
 claims_bad = write("claims/bad.md", f"Text {dig_ok}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
                    "| 1 | \"adds tax\" | SUPPORTED | src/x.ts:4 | |\n| 2 | \"tested in staging\" | UNSUPPORTED | | |\n")
 body_bad = write("claims/body.md", "Everything is done " + chr(0x2014) + " shipped.\n")

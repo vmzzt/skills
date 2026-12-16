@@ -98,7 +98,8 @@ Each row carries exactly one verdict. The claims file opens with `Text sha256:<1
 `"$SKILLS_DIR/study/scripts/check_claims.py" --digest <text-file>`: the table verifies that exact text,
 and any later edit makes it stale. Run `"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md> --text <text-file>
 [--forbid <word> ...]` and state its pass rule with it: exit 0 only when
-every row is `SUPPORTED` and the text has no em dash and no forbidden word. Otherwise return the table
+every row is `SUPPORTED`, every sentence of the text is a row or is listed under `## Not claims`, and
+the text has no em dash and no forbidden word. Otherwise return the table
 and a corrected text where each failing sentence is rewritten with the true value or removed. A
 forbidden status word becomes a status the profile allows; a person named becomes the role. The
 author publishes; this mode never posts.

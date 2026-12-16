@@ -10,7 +10,8 @@ Fails (exit 1) when: there is no row; a row has no verdict or an unknown one; a 
 CONTRADICTED row has no evidence; a non-SUPPORTED row has no correction; any row is not SUPPORTED
 (the text is not ready to go out); the claims file has no line `Text sha256:<12 hex>` or it is not
 the digest of --text now (the text changed after the check: stale); a quoted sentence of the table
-is not in the text. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
+is not in the text; a sentence of the text (outside code blocks and tables) is neither a row nor
+listed as `- "<sentence>"` under a `## Not claims` heading of the claims file. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
 the text. Exit 0 ready, 2 usage error (also without --text).
 """
 import argparse
@@ -62,6 +63,30 @@ def digest(body):
 
 def squash(t):
     return re.sub(r"\s+", " ", t).strip()
+
+
+def sentences(body):
+    """Sentences of the text: prose lines outside code fences, without table rows and list markers."""
+    keep, fence = [], False
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            fence = not fence
+            continue
+        if fence or s.startswith("|") or not s:
+            keep.append("\n")
+            continue
+        keep.append(re.sub(r"^(#+|[-*+]|\d+[.)])\s+", "", s))
+    out = []
+    for para in " ".join(keep).split("\n"):
+        out += [x.strip() for x in re.split(r"(?<=[.!?])\s+", squash(para)) if x.strip()]
+    return out
+
+
+def not_claims(table):
+    """Quoted sentences listed under a '## Not claims' heading (opinion, intent)."""
+    m = re.search(r"^##\s+Not claims\s*$(.*?)(?=^#|\Z)", table, re.M | re.S)
+    return [squash(q) for q in re.findall(r"^\s*[-*]\s+\"(.+)\"\s*$", m.group(1), re.M)] if m else []
 
 
 def main(argv=None):
@@ -121,10 +146,16 @@ def main(argv=None):
         if header is not None:
             col = next((c for c in ("Sentence", "Claim") if c in header), None)
             flat = squash(body)
+            quotes = []
             for r in rows if col else []:
                 quote = squash(r[header.index(col)] if header.index(col) < len(r) else "").strip("\"'`")
+                quotes.append(quote)
                 if quote and quote not in flat:
                     errors.append(f"row {r[0]}: sentence not in the text: {quote[:60]}")
+            covered = [q for q in quotes + not_claims(table) if q]
+            for sent in sentences(body):
+                if not any(q in sent or sent in q for q in covered):
+                    errors.append(f"sentence not checked: \"{sent[:80]}\" (a row, or listed under '## Not claims')")
         if "—" in body or "–" in body:
             errors.append("text: em dash or en dash")
         for w in a.forbid:
