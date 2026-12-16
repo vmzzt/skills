@@ -27,32 +27,35 @@ trace outside the machine: stop at Step 2 and register the package.
 
 ## Step 1. Preconditions (refuse without them)
 
-In this order; each holds for the exact code state that ships.
+In this order; each holds for the exact code state that ships. Cite an item by its name, never by
+its number (the lint refuses a number).
 
-1. Docs and changelog: a change a user or integrator sees updates its README or docs page and one
+1. Update on the base: once, first (fetch exit code read): rebase only when you alone committed and
+   no review started, else merge the base; then the project typecheck, the area tests of every
+   conflict or overlap file of `pr_drift.sh`, and the finish line when an overlap file is on its
+   path. Every item below runs after it, on the updated code. A later update (Step 4) runs again
+   each item whose input it changed (docs or config touched by the merge, the review record).
+   Detail: `references/update-and-watch.md`.
+2. Docs and changelog: a change a user or integrator sees updates its README or docs page and one
    changelog line in the same diff (search the docs for the old name: zero hits). Nothing visible:
    the PR body says "no user-visible change".
-2. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0
+3. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0
    for every environment of `environments.config_source`. A `MISSING` key is added in the config
    source by this task, with its deploy order, before the PR.
-3. Updated on the base once, right before items 4 and 5 (fetch exit code read): rebase only when you
-   alone committed and no review started, else merge the base; then the project typecheck, the area
-   tests of every conflict or overlap file of `pr_drift.sh`, and the finish line when an overlap file
-   is on its path. Detail: `references/update-and-watch.md`.
-4. `review` record valid for this code state:
+4. Review record: `review` record valid for this code state:
    `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>)`.
-5. Pre-PR check (`gate.pre_pr`) run once for this code state, last line read, `exit=0`. It runs the CI
+5. Pre-PR check: `gate.pre_pr` run once for this code state, last line read, `exit=0`. It runs the CI
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
    collect every fix of the round, run it again once.
 6. Ratchet: when the project has a quality baseline, `quality-gate` passes on this code state: no
    metric worse than the baseline. A PR may add code; it may not lower the bar.
-7. Finish line `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
+7. Finish line: `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
 8. Matrix ready: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --spec <spec> --base <merge-base>` exits 0
    (`--g2-skipped` only when the matrix reads R0 or R1 without G2). Table "item of the request x PR x
    state": every item not delivered is in "Out of PR" and, if it blocks the goal, on the first line of
    the status as an external blocker.
-9. Author of every commit matches the identity of this project in the profile (`commit.author_env`):
+9. Author: every commit matches the identity of this project in the profile (`commit.author_env`):
    `git log --format='%an <%ae>' <merge-base>..HEAD | sort -u`. A wrong identity is fixed before the
    push, never after.
 
@@ -126,7 +129,7 @@ defect of the PR text.
 - Every `pr.watch_min` minutes until merged or closed: save `gh pr view <N> --json ...` and run
   `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass> --required <required checks of the base branch; a commit status or another app's check pinned as name@<creator login or app slug>> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (both from `gh api repos/{owner}/{repo}/commits/<head>/statuses` and `.../check-runs`); `ACT` lines are handled now, `MERGE` goes to whoever
   `pr.merge_by` names, `DONE` stops. Once per working day while it waits:
-  `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 item 3.
+  `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 "Update on the base".
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:
   `references/update-and-watch.md`.
 - The same change in N repositories (dependency bump, header, CI rule) is one wave: one message to

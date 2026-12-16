@@ -38,7 +38,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, policy, binding, key, trust, RBAC) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
 | Dockerfile, image or Kubernetes manifest | `containers` in G5 and G7 (hadolint, trivy image and config scan, signature; `containers/references/tools.md`) |
 | Deliverable installed on a target (server, VM, device) | `release-install` in G6 before `client-sim`: one build, hash checked on the target, version read back |
-| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 item 3 update rules in G8 |
+| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 "Update on the base" rules in G8 |
 | Fixing the findings of a review round | `review` mode "answering review" in G7; one regression test per finding in G4; review on the delta only |
 | Size M or L | `plan-and-execute` first in G4: after the spec (G2) and the design (G3), before the red tests; it reads the matrix when G2 is skipped by risk |
 | A billed resource is added or resized, or the task asks how much it costs | `capacity-and-cost` in G2 (cost table, infracost on IaC: monthly cost per environment, unit cost, budget; a price needs source and `as_of`) and in G7 on the final numbers |

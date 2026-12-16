@@ -817,6 +817,41 @@ def check_steps(rep):
             rep.add("ERROR", p, f"steps: numbers not consecutive: {nums}")
 
 
+def ship_item_names(root=None):
+    """Names of the items of `ship` Step 1 (`N. Name: ...`), in order."""
+    p = os.path.join(root or ROOT, "core", "workflow", "ship", "SKILL.md")
+    text = open(p, encoding="utf-8").read()
+    step = text.split("## Step 1.", 1)[1].split("\n## ", 1)[0]
+    return [m.group(1) for m in re.finditer(r"^\d+\. ([A-Z][^:`]*):", step, re.M)]
+
+
+SHIP_NUM = re.compile(r"`?ship`? Step 1,? items? \d")
+SHIP_NAME = re.compile(r"`ship` Step 1 \"([^\"]+)\"")
+
+
+def check_ship_items(rep, root=None):
+    """`ship` Step 1 items are cited by name: a number breaks without a warning when the list is
+    reordered, and a name must be one of the items."""
+    root = root or ROOT
+    names = set(ship_item_names(root))
+    files = ([f for f, _ in repo_files()] if root == ROOT
+             else [os.path.join(dp, f) for dp, _, fs in os.walk(root) for f in fs])
+    for p in files:   # records of past runs keep the numbers of their day
+        if not p.endswith(".md") or os.path.basename(p) in ("CHANGELOG.md", "BEHAVIOR-LOG.md", "RESULTS.md", "BEHAVIOR.md"):
+            continue
+        in_ship = "/core/workflow/ship/" in p.replace(os.sep, "/")
+        lines = open(p, encoding="utf-8", errors="replace").read().split("\n")
+        for i, line in enumerate(lines, 1):
+            # "item N" in the sentence that cites `ship` Step 1 (that line and the two after it)
+            near = any("`ship` Step 1" in x for x in lines[max(0, i - 3):i])
+            if (SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
+                    or (near and re.search(r"\bitems? \d", line))):
+                rep.add("ERROR", f"{p}:{i}", "ship items: cite `ship` Step 1 items by name (\"Finish line\"), not by number")
+            for m in SHIP_NAME.finditer(line):
+                if m.group(1) not in names:
+                    rep.add("ERROR", f"{p}:{i}", f"ship items: \"{m.group(1)}\" is not an item of `ship` Step 1 {sorted(names)}")
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--only", default=",".join(LAYERS), help="comma separated layers")
@@ -853,6 +888,7 @@ def main(argv=None):
         check_translations(rep)
         check_links(rep)
         check_steps(rep)
+        check_ship_items(rep)
         check_counts(rep)
     for level, path, msg in rep.items:
         if a.quiet and level != "ERROR":

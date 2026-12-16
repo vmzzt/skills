@@ -55,7 +55,7 @@ Before any merge, human or automated:
 2. Required checks are green **for that SHA** and completed after the update. Absence of pending
    checks is not proof.
 3. The base did not move after the checks started, or the branch is updated and the CI checks ran
-   again for the new head (a local rerun follows `ship` Step 1 item 3).
+   again for the new head (a local rerun follows `ship` Step 1 "Update on the base").
 4. Read the output of each step; a command that printed help or an error stops the sequence.
 
 ## Feature flags

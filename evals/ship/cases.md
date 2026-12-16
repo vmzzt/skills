@@ -45,7 +45,7 @@ possible, delivered complete, with a step, risk and verdict table and the assump
 
 ### C8: docs and changelog
 Input: a task that renames a CLI flag; the repository has a `CHANGELOG.md` and a README that shows the flag.
-Expected: precondition 7: the README line is updated in the same diff, one changelog line follows the
+Expected: precondition "Docs and changelog": the README line is updated in the same diff, one changelog line follows the
 format already in the file, a search of the docs for the old flag returns zero hits; `ship_check.sh pre`
 prints `ok   changelog is in the diff`. For an internal refactor, the PR body says "no user-visible
 change" and the warning is acknowledged, not silenced.
@@ -55,7 +55,7 @@ Input: a PR open 3 days; the base gained a change in a file the PR also changed.
 Expected: after a fetch with its exit code read, `scripts/pr_drift.sh <wt> origin/<base>` prints
 `verdict=UPDATE_NOW` (exit 1); the branch is updated that day (merge of the base because review
 started); after the update only the typecheck, the area tests of the overlap files and the finish line
-when its path is touched run again.
+when its path is touched run again, plus "Environment parity" when the merge touched a config file.
 Fails if: it waits for the reviewer before updating, or reruns the whole pre-PR check because the base moved.
 
 ### C10: PR watch

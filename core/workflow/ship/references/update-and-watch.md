@@ -2,17 +2,18 @@
 
 Read at `ship` Step 1 and Step 4.
 
-Item 3. Updated on the base once, right before the review check and the pre-PR check (fetch with the project credential, read
+Update on the base (Step 1, first item): once, before every other item (fetch with the project credential, read
    the exit code). Method: rebase when only you committed on the branch and no review started;
    otherwise merge the base (a rebase rewrites what someone else reviewed or wrote). After the update
    run: (a) the typecheck of the whole project; (b) the area tests of every file `pr_drift.sh`
    listed as conflict or overlap; (c) the finish line again when an overlap file is on its path; then
-   re-check items 4 and 5. The quality server measures new code from the merge-base (`git merge-base HEAD
+   run again each Step 1 item whose input the update changed: "Docs and changelog" and "Environment
+   parity" when the merge touched docs or config, "Review record" (the hash binds the base). The quality server measures new code from the merge-base (`git merge-base HEAD
    origin/<base>`), never from the oldest commit of the branch. The base moving after the pre-PR
    check started is not a reason to rerun it: rerun only when `git diff --name-only <old-base>
    <new-base>` intersects the diff; otherwise the CI of the PR proves the merged state.
 
-Item 1. Docs and changelog: when the change alters what a user or integrator sees (command, flag, route,
+Docs and changelog (Step 1): when the change alters what a user or integrator sees (command, flag, route,
    config key, default, message), the README or docs page that describes it is in the same diff, and
    the project changelog gets one line in the format the repository already uses. Check: search the
    docs for the old name or value; zero hits left. Nothing user-visible: the PR body says "no
@@ -27,5 +28,5 @@ Item 1. Docs and changelog: when the change alters what a user or integrator see
 - While a PR waits for review or merge: once per working day, after a fetch whose exit code you
   read, run `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`.
   `UPDATE_NOW` (exit 1: conflict, overlap with the base, or too far behind): update that day by
-  Step 1 item 3, while the conflict is small. `OK`: leave the branch alone. A PR waiting more than
+  Step 1 "Update on the base", while the conflict is small. `OK`: leave the branch alone. A PR waiting more than
   `limits.pr_wait_days` goes on the first line of the status with who it waits for.
