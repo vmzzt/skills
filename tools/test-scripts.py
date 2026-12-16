@@ -220,6 +220,15 @@ write("sdir2/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. 
 case("lint accepts $SKILLS_DIR commands and bare names", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("without $SKILLS_DIR",))
 
+# lint: a malformed line of the private terms list is an error with its line, never dropped in silence
+terms_bad = write("terms/bad.txt", "# names\nFictitious Entity\n[unclosed\n")
+case("lint refuses a private terms line that is not a regex",
+     LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1, "bad.txt:3: H7: not a valid regex",
+     env={"SKILLS_PRIVATE_TERMS": terms_bad})
+terms_ok = write("terms/ok.txt", "# names\nFictitious Entity\n")
+case("lint reads a valid private terms list", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
+     "evals missing", absent=("not a valid regex", "no private terms list"), env={"SKILLS_PRIVATE_TERMS": terms_ok})
+
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",

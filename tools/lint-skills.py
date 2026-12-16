@@ -39,7 +39,8 @@ Repository checks (every text file except .git and ignored folders, the LICENSE 
     H5 model name outside install/roles.*.yaml, evals/RESULTS.md and evals/BEHAVIOR.md (core asks for a role: mechanical/standard/strong/frontier)
     H6 em dash or en dash
     H7 optional private terms list (companies, clients, people; one regex per line), read from
-       $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6
+       $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6; a line
+       that is not a regex is an error with its line number
     H8 a Portuguese file name the repository renamed (casos.md, trava.json, instalar.sh, ...)
 
 Usage:
@@ -196,18 +197,21 @@ class Report:
         return [i for i in self.items if i[0] == "WARN"]
 
 
-def load_terms():
+def load_terms(bad=None):
+    """(patterns, path); patterns is None when the list does not exist. A line that is not a regex is
+    appended to `bad` as (line number, message): a broken term never drops out in silence."""
     path = os.environ.get("SKILLS_PRIVATE_TERMS", os.path.expanduser("~/.config/skills-repo/private-terms.txt"))
     if not os.path.isfile(path):
         return None, path
     pats = []
-    for line in open(path, encoding="utf-8"):
+    for n, line in enumerate(open(path, encoding="utf-8"), 1):
         line = line.strip()
         if line and not line.startswith("#"):
             try:
                 pats.append(re.compile(line, re.I))
-            except re.error:
-                pass
+            except re.error as e:
+                if bad is not None:
+                    bad.append((n, str(e)))
     return pats, path
 
 
@@ -821,9 +825,12 @@ def main(argv=None):
     ap.add_argument("--quiet", action="store_true", help="only the summary and the errors")
     a = ap.parse_args(argv)
     rep = Report()
-    terms, terms_path = load_terms()
+    bad_terms = []
+    terms, terms_path = load_terms(bad_terms)
     if terms is None:
         print(f"note: no private terms list at {terms_path}; heuristics H1 to H6 still run")
+    for n, err in bad_terms:
+        rep.add("ERROR", f"{terms_path}:{n}", f"H7: not a valid regex ({err}); fix the line or the term is not checked")
     layers = [x.strip() for x in a.only.split(",") if x.strip()]
     skills = []
     for layer in layers:
