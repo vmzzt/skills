@@ -4,10 +4,15 @@
 Usage: run_journey.py <journey.json> --out <evidence-dir> [--build build.txt] [--all] [--headed]
 Exit 0 when every step passed, 1 when a step failed or the running build is not the one in build.txt,
 2 on bad input.
---build: build.txt of the client-sim packet (target, build_id, version, probe_cmd or probe_url). Before
-any step the probe reads the running version; a token of its output must equal `version`, else
-BUILD MISMATCH and no step runs. report.json records target, build id and the observed text. Without
---build the report says "build": "not identified" and the pass is not valid for G6.
+--build: build.txt of the client-sim packet (target, build_id, version, one of probe_cmd or probe_url).
+The probe is bound to the target before it runs: probe_cmd is an absolute path or a program on PATH,
+never a file of the packet, and inside the target when the target is a folder; probe_url is on the
+origin of a URL target; `run` steps on a folder target run programs inside it (else exit 2). Before
+any step the probe must exit 0 and its one canonical version (`version` of a JSON object, one
+`version:` line, or the one version of a one-line output) must equal `version`, else BUILD MISMATCH
+and no step runs. The probe runs again after the steps: another version is BUILD CHANGED (exit 1).
+report.json records target, build id and both observations. Without --build the report says
+"build": "not identified" and the pass is not valid for G6.
 Default: stops at the first failing step (later steps usually depend on earlier ones).
 --all: runs the whole journey to the end and reports EVERY failing step, as the finish-line loop
 needs (fix all failures of a round together). A step marked "stop_on_fail": true still stops the
@@ -20,8 +25,11 @@ import os
 import re
 import subprocess
 import sys
+import shlex
+import shutil
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 
 ENV_RE = re.compile(r"\$\{ENV:([A-Z0-9_]+)\}")
@@ -92,42 +100,132 @@ def run_step(cmd_step):
         raise AssertionError(f"stdout does not contain {cmd_step['stdout_contains']!r}")
 
 
+BUILD_KEYS = ("target", "build_id", "version")
+PROBE_KEYS = ("probe_cmd", "probe_url")
+VERSION_SHAPE = re.compile(r"v?\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.+-]*[0-9A-Za-z])?")
+VERSION_LINE = re.compile(r"^\s*version\s*[:=]\s*(\S+)\s*$", re.I)
+
+
 def read_build(path):
+    """Fields of build.txt; ValueError unless it names one target, one build and one probe."""
     try:
         text = open(path, encoding="utf-8").read()
     except (OSError, UnicodeDecodeError) as e:
         raise ValueError(f"cannot read {path}: {e}")
     fields = {}
-    for line in text.splitlines():
-        if ":" in line and not line.lstrip().startswith("#"):
-            k, v = line.split(":", 1)
-            fields[k.strip()] = v.strip()
-    missing = [k for k in ("target", "build_id", "version") if not fields.get(k)]
-    if missing or not (fields.get("probe_cmd") or fields.get("probe_url")):
-        raise ValueError(f"{path} needs target, build_id, version and probe_cmd or probe_url "
-                         f"(missing: {', '.join(missing) or 'probe'})")
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        k, sep, v = line.partition(":")
+        k, v = k.strip(), v.strip()
+        if not sep or k not in BUILD_KEYS + PROBE_KEYS or k in fields:
+            raise ValueError(f"{path}:{n}: unknown, repeated or malformed key {k!r} (run check_packet.py)")
+        fields[k] = v
+    missing = [k for k in BUILD_KEYS if not fields.get(k)]
+    probes = [k for k in PROBE_KEYS if fields.get(k)]
+    if missing or len(probes) != 1:
+        raise ValueError(f"{path} needs target, build_id, version and exactly one of probe_cmd or probe_url "
+                         f"(missing: {', '.join(missing) or 'one probe'})")
     return fields
 
 
-def observe(build):
-    """Text the running build reports about its version."""
+def origin(url):
+    u = urllib.parse.urlsplit(url)
+    return (u.scheme.lower(), (u.hostname or "").lower(), u.port)
+
+
+def inside(path, root):
+    path, root = os.path.realpath(path), os.path.realpath(root)
+    return path == root or path.startswith(root.rstrip(os.sep) + os.sep)
+
+
+def resolve_exe(name):
+    """Absolute path of the program a command runs, or None (a relative path is never resolved)."""
+    if os.path.isabs(name):
+        return name
+    if os.sep in name:
+        return None
+    return shutil.which(name)
+
+
+def bind_target(build, packet_dir, steps):
+    """Problems that let the probe read another build than the journey runs (empty when bound)."""
+    problems = []
+    target = build["target"]
+    target_dir = target if os.path.isabs(target) else None
     if build.get("probe_cmd"):
-        import shlex
+        argv = shlex.split(build["probe_cmd"])
+        exe = resolve_exe(resolve(argv[0])) if argv else None
+        if exe is None:
+            problems.append(f"probe_cmd {argv[0] if argv else ''!r} is not an absolute path or a program on PATH")
+        elif inside(exe, packet_dir) or (target_dir and inside(target_dir, packet_dir)):
+            problems.append(f"probe_cmd runs {exe}, a file the packet brings; the probe comes from the target "
+                            f"or the system, never from the packet")
+        elif target_dir and not inside(exe, target_dir):
+            problems.append(f"probe_cmd runs {exe}, outside the target {target_dir}")
+    else:
+        if "://" not in target or origin(resolve(build["probe_url"])) != origin(target):
+            problems.append(f"probe_url {build['probe_url']} is not on the origin of the target {target}")
+    for n, st in enumerate(steps, 1):
+        if st["do"] == "run" and target_dir:
+            exe = resolve_exe(resolve(st["cmd"][0])) if st.get("cmd") else None
+            if exe is None or not inside(exe, target_dir):
+                problems.append(f"step {n} runs {exe or st.get('cmd')}, outside the target {target_dir}")
+        if st["do"] == "http" and "://" in target and origin(resolve(st.get("url", ""))) != origin(target):
+            problems.append(f"step {n} calls {st.get('url')}, not on the origin of the target {target}")
+    return problems
+
+
+def observe(build):
+    """(ok, text): the probe ran with success and what it printed on stdout."""
+    if build.get("probe_cmd"):
         p = subprocess.run([resolve(c) for c in shlex.split(build["probe_cmd"])], capture_output=True,
                            text=True, timeout=60)
-        return (p.stdout + p.stderr).strip()
+        if p.returncode != 0:
+            return False, f"probe exit {p.returncode}: {(p.stdout + p.stderr).strip()}"
+        return True, p.stdout.strip()
     with urllib.request.urlopen(resolve(build["probe_url"]), timeout=15) as r:
-        return r.read().decode("utf-8", "replace").strip()
+        return True, r.read().decode("utf-8", "replace").strip()
 
 
-def version_matches(version, text):
-    seen = set()
-    for t in re.split(r"[^A-Za-z0-9._+-]+", text):
-        t = t.strip(".-")
-        if t:
-            seen.add(t)
-            seen.update(x for x in t.split("+") if x)
-    return version in seen or "v" + version in seen
+def canonical_version(text):
+    """(version, None) from the one canonical field of a probe output, or (None, reason)."""
+    text = text.strip()
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        v = obj.get("version")
+        return (v, None) if isinstance(v, str) and v else (None, "JSON output without a \"version\" string")
+    lines = [l for l in text.splitlines() if l.strip()]
+    found = [m.group(1) for m in map(VERSION_LINE.match, lines) if m]
+    if len(found) == 1:
+        return found[0], None
+    if len(found) > 1:
+        return None, f"{len(found)} 'version:' lines (ambiguous)"
+    if len(lines) != 1:
+        return None, "no 'version:' line and more than one line of output"
+    cands = {m.group(0) for m in VERSION_SHAPE.finditer(lines[0])}
+    if len(cands) != 1:
+        return None, f"{len(cands)} version-shaped values on the line (need exactly one)"
+    return cands.pop(), None
+
+
+def read_version(build):
+    """(version or None, text the probe returned)."""
+    try:
+        ok, seen = observe(build)
+    except Exception as e:  # a probe that cannot run identifies nothing
+        return None, f"probe failed: {e}"
+    if not ok:
+        return None, seen
+    got, why = canonical_version(seen)
+    return got, seen if got else f"{why}: {seen}"
+
+
+def version_matches(version, got):
+    return got is not None and got in (version, "v" + version)
 
 
 def main(argv=None):
@@ -166,13 +264,14 @@ def main(argv=None):
     report = {"journey": j.get("name", a.journey), "role": j.get("role"), "steps": [],
               "console_errors": [], "failed_requests": [], "result": "pass", "build": "not identified"}
     if build is not None:
-        try:
-            seen = observe(build)
-        except Exception as e:  # a probe that cannot run identifies nothing
-            seen = f"probe failed: {e}"
+        unbound = bind_target(build, os.path.dirname(os.path.abspath(a.build)), steps)
+        if unbound:
+            print("bad build: " + "; ".join(unbound), file=sys.stderr)
+            return 2
+        got, seen = read_version(build)
         report["build"] = {"target": build["target"], "build_id": build["build_id"],
                            "version": build["version"], "observed": mask(seen)[:500]}
-        if not version_matches(build["version"], seen):
+        if not version_matches(build["version"], got):
             report["result"] = "fail"
             with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
                 json.dump(report, f, indent=2, ensure_ascii=False)
@@ -260,6 +359,15 @@ def main(argv=None):
         if pw is not None:
             pw.stop()
 
+    if build is not None:  # the build read before the steps must still be the one running after them
+        got_after, seen_after = read_version(build)
+        report["build"]["observed_after"] = mask(seen_after)[:500]
+        if not version_matches(build["version"], got_after):
+            report["result"] = "fail"
+            report["steps"].append({"n": 0, "do": "probe after the steps", "status": "fail",
+                                    "error": f"BUILD CHANGED during the run: {mask(seen_after)[:200]}"})
+            print(f"BUILD CHANGED during the run: build.txt says {build['version']}, after the steps the "
+                  f"running build says: {mask(seen_after)[:200]}")
     with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
         json.dump(report, f, indent=2, ensure_ascii=False)
     failed = [s for s in report["steps"] if s["status"] == "fail"]

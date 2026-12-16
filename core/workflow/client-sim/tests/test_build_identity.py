@@ -72,4 +72,78 @@ r = run("run_journey.py", jp, "--out", os.path.join(TMP, "ev4"))
 rep = json.load(open(os.path.join(TMP, "ev4", "report.json"))) if os.path.exists(os.path.join(TMP, "ev4", "report.json")) else {}
 check("run_journey without --build says the pass is not valid for G6",
       r.returncode == 0 and "not valid for G6" in r.stdout and rep.get("build") == "not identified", r.stdout)
+
+# build.txt names one target and one probe, with a build id of the receipt of that version
+for name, text, why in (
+        ("both", GOOD + "probe_url: https://lab.example.com/version\n", "both probe_cmd and probe_url"),
+        ("dup", GOOD + "version: 1.0.0\n", "twice"),
+        ("unknown", GOOD + "probe_cmdd: echo 2.0.0\n", "unknown key"),
+        ("foreignid", GOOD.replace("build_id: 2.0.0+", "build_id: 1.9.0+"), "build_id"),
+        ("freeid", GOOD.replace("2.0.0+abcdef1.0123456789ab", "latest"), "build_id"),
+        ("spacetarget", GOOD.replace("target: lab-vm-1", "target: the lab machine"), "target")):
+    r = run("check_packet.py", packet(name, text))
+    check(f"check_packet refuses build.txt with {name}", r.returncode == 1 and why in r.stdout, r.stdout)
+
+
+def journey_run(build_text, steps=None, name="x", extra=None):
+    root = os.path.join(TMP, "rj-" + name)
+    os.makedirs(root, exist_ok=True)
+    for rel, body in (extra or {}).items():
+        path = os.path.join(root, rel)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(body)
+        os.chmod(path, 0o755)
+    jp = os.path.join(root, "j.json")
+    with open(jp, "w") as f:
+        json.dump({"name": "j", "steps": steps or [{"do": "run", "cmd": ["true"]}]}, f)
+    bp = os.path.join(root, "build.txt")
+    with open(bp, "w") as f:
+        f.write(build_text.replace("@ROOT@", root))
+    return run("run_journey.py", jp, "--out", os.path.join(root, "ev"), "--build", bp), root
+
+
+# a probe that fails identifies nothing, even when its message names the expected version
+r, _ = journey_run(GOOD.replace("echo app 2.0.0", "sh -c 'echo cannot reach 2.0.0 >&2; exit 3'"), name="n04")
+check("run_journey: a probe that exits 3 naming 2.0.0 is BUILD MISMATCH, no step runs",
+      r.returncode == 1 and "BUILD MISMATCH" in r.stdout and "RESULT pass" not in r.stdout, r.stdout + r.stderr)
+# the version comes from one canonical field
+r, _ = journey_run(GOOD.replace("echo app 2.0.0", "printf 'installed: 1.0.0\\nlatest: 2.0.0\\n'"), name="diag")
+check("run_journey: a diagnostic naming 2.0.0 next to the installed 1.0.0 is BUILD MISMATCH",
+      r.returncode == 1 and "BUILD MISMATCH" in r.stdout, r.stdout + r.stderr)
+# the probe never runs a file the packet brings (the work under test controls the packet)
+r, root = journey_run(GOOD.replace("echo app 2.0.0", "./probe.sh"), name="n15",
+                      extra={"probe.sh": "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\necho app 2.0.0\n"})
+check("run_journey: a probe_cmd that is a file of the packet is refused before it runs",
+      r.returncode == 2 and not os.path.exists(os.path.join(root, "ran")), r.stdout + r.stderr)
+r, root = journey_run(GOOD.replace("echo app 2.0.0", "@ROOT@/probe.sh"), name="n15abs",
+                      extra={"probe.sh": "#!/bin/sh\ntouch \"$(dirname \"$0\")/ran\"\necho app 2.0.0\n"})
+check("run_journey: an absolute probe_cmd inside the packet is refused before it runs",
+      r.returncode == 2 and not os.path.exists(os.path.join(root, "ran")), r.stdout + r.stderr)
+# with an installed folder as target, the probe and the journey run the same install
+inst = os.path.join(TMP, "install-2")
+os.makedirs(os.path.join(inst, "bin"))
+with open(os.path.join(inst, "bin", "app"), "w") as f:
+    f.write("#!/bin/sh\necho app 2.0.0\n")
+os.chmod(os.path.join(inst, "bin", "app"), 0o755)
+TB = (f"target: {inst}\nbuild_id: 2.0.0+abcdef1.0123456789ab\nversion: 2.0.0\nprobe_cmd: {inst}/bin/app --version\n")
+r, _ = journey_run(TB, steps=[{"do": "run", "cmd": ["sh", "-c", "echo app 1.0.0"]}], name="a04")
+check("run_journey: a step that runs a program outside the target folder fails before any step",
+      r.returncode == 2 and "outside the target" in (r.stdout + r.stderr), r.stdout + r.stderr)
+r, _ = journey_run(TB, steps=[{"do": "run", "cmd": [f"{inst}/bin/app"], "stdout_contains": "2.0.0"}], name="a04ok")
+check("run_journey: probe and steps on the same installed folder pass", r.returncode == 0, r.stdout + r.stderr)
+# the build read before the steps is read again after them; a swap during the run fails
+state = os.path.join(TMP, "swap-state")
+swap = os.path.join(inst, "bin", "swap")
+with open(swap, "w") as f:
+    f.write(f"#!/bin/sh\nif [ -e {state} ]; then echo app 1.0.0; else touch {state}; echo app 2.0.0; fi\n")
+os.chmod(swap, 0o755)
+r, _ = journey_run(TB.replace("bin/app --version", "bin/swap"), steps=[{"do": "run", "cmd": [f"{inst}/bin/app"]}],
+                   name="swap")
+check("run_journey: a build that changes during the run fails (BUILD CHANGED)",
+      r.returncode == 1 and "BUILD CHANGED" in r.stdout, r.stdout + r.stderr)
+r, _ = journey_run(GOOD.replace("probe_cmd: echo app 2.0.0", "probe_url: https://other.example.com/version")
+                   .replace("target: lab-vm-1", "target: https://lab.example.com"), name="origin")
+check("run_journey: a probe_url on another origin than the target is refused", r.returncode == 2
+      and "origin" in (r.stdout + r.stderr), r.stdout + r.stderr)
 sys.exit(1 if fails else 0)

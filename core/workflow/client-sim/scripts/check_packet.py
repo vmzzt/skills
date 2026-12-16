@@ -3,8 +3,9 @@
 
 Allowed: build.txt, brief.md, accounts.txt, journeys/*.json, design/* (images, pdf, html export),
 fixtures/* (sample input files). Refused: .git, source code, diffs, matrix or spec files, secrets.
-build.txt must be a readable file with `key: value` lines: target, build_id, version (what the running
-build reports) and probe_cmd or probe_url (how run_journey.py --build reads it).
+build.txt must be a readable file with `key: value` lines, each key once: target (URL, absolute path or
+host name), build_id (the release-install receipt id of that version), version (what the running build
+reports) and exactly one of probe_cmd or probe_url (how run_journey.py --build reads it).
 
 Usage: check_packet.py <packet-dir>
 Exit 0 when clean, 1 otherwise.
@@ -26,24 +27,44 @@ LEAK_NAMES = re.compile(r"(requisitos|requirements|matrix|spec|diff|review)", re
 
 
 BUILD_KEYS = ("target", "build_id", "version")
+PROBE_KEYS = ("probe_cmd", "probe_url")
+TARGET_RE = re.compile(r"[a-z][a-z0-9+.-]*://\S+|/\S*|[A-Za-z0-9][A-Za-z0-9._:-]*")
 
 
 def read_build(path):
-    """Fields of build.txt, or a list of problems."""
+    """Problems of build.txt (empty list when it names one target, one build and one probe)."""
     if not os.path.isfile(path):
         return ["build.txt is not a regular file"]
     try:
         text = open(path, encoding="utf-8").read()
     except (OSError, UnicodeDecodeError) as e:
         return [f"build.txt unreadable ({e})"]
-    fields = {}
-    for line in text.splitlines():
-        if ":" in line and not line.lstrip().startswith("#"):
-            k, v = line.split(":", 1)
-            fields[k.strip()] = v.strip()
-    problems = [f"build.txt has no {k}:" for k in BUILD_KEYS if not fields.get(k)]
-    if not (fields.get("probe_cmd") or fields.get("probe_url")):
+    fields, problems = {}, []
+    for n, line in enumerate(text.splitlines(), 1):
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if ":" not in line:
+            problems.append(f"build.txt:{n}: not a 'key: value' line")
+            continue
+        k, v = (x.strip() for x in line.split(":", 1))
+        if k not in BUILD_KEYS + PROBE_KEYS:
+            problems.append(f"build.txt:{n}: unknown key {k!r}")
+        elif k in fields:
+            problems.append(f"build.txt:{n}: {k} given twice")
+        else:
+            fields[k] = v
+    problems += [f"build.txt has no {k}:" for k in BUILD_KEYS if not fields.get(k)]
+    probes = [k for k in PROBE_KEYS if fields.get(k)]
+    if not probes:
         problems.append("build.txt has no probe_cmd: or probe_url: (how the running version is read)")
+    elif len(probes) == 2:
+        problems.append("build.txt has both probe_cmd and probe_url (one probe reads the build)")
+    if fields.get("target") and not TARGET_RE.fullmatch(fields["target"]):
+        problems.append(f"build.txt target {fields['target']!r} is not a URL, an absolute path or a host name")
+    v, bid = fields.get("version"), fields.get("build_id")
+    if v and bid and not re.fullmatch(re.escape(v) + r"\+[0-9a-f]{7,40}\.[0-9a-f]{12}", bid):
+        problems.append(f"build.txt build_id {bid!r} is not the receipt id of version {v} "
+                        f"(<version>+<short commit>.<12 hex>, release-install)")
     return problems
 
 

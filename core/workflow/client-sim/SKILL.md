@@ -21,9 +21,10 @@ Create an empty sandbox folder outside any repository with only:
 
 ```
 packet/
-  build.txt          # key: value lines. target (staging URL, installer path, package, test channel, target name),
+  build.txt          # key: value lines, each once. target (URL, install folder or host name),
                      # build_id (of the release-install receipt), version (what the running build reports),
-                     # probe_cmd or probe_url (how to read that version)
+                     # ONE of probe_cmd (installed program or system tool, never a packet file) or
+                     # probe_url (same origin as the target)
   journeys/*.json    # one file per journey, format in references/journeys.md
   design/*           # approved screens (images or exported pages) for side-by-side comparison
   accounts.txt       # env var NAMES per role (never values)
@@ -56,8 +57,10 @@ If it does, the client saw what it should not; discard the run and rebuild the p
 ## Step 3. Run and explore
 
 For each journey: `"$SKILLS_DIR/client-sim/scripts/run_journey.py" journeys/<j>.json --out evidence/<build id>/<j> --build packet/build.txt --all` (exit 0
-only if the running build reports the version of `build.txt` and every step passed; a screenshot per
-step; console errors and failed requests recorded; `report.json` names the build id and what the probe read).
+only if the probe exits 0 and its one canonical version equals `build.txt` before and after the steps,
+and every step passed; a screenshot per step; console errors and failed requests recorded;
+`report.json` names the build id and what the probe read). Exit 2 when the probe or a step is not bound
+to the target: fix `build.txt`, never the check.
 
 Then exploratory passes, each one time-boxed, screenshot on every anomaly:
 
