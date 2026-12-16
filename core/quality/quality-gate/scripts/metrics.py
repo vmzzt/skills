@@ -21,6 +21,7 @@ Exit 0 on success, 2 on usage error (missing file, unreadable report).
 import argparse
 import csv
 import json
+import math
 import os
 import re
 import sys
@@ -66,7 +67,20 @@ def lizard(path, root):
         rel = os.path.relpath(os.path.abspath(file), os.path.abspath(root)).replace(os.sep, "/")
         per_file[rel] = max(per_file.get(rel, 0), ccn)
         values.append(ccn)
+    if not values:  # an empty or broken report is no measurement, never "max CCN 0"
+        die(f"{path}: no function row (lizard --csv expected); a tree with no function omits --lizard")
     return per_file, values
+
+
+def rate(path, name, text):
+    """A Cobertura rate is a finite number from 0 to 1; NaN, inf or 1.5 is a broken report."""
+    try:
+        v = float(text)
+    except ValueError:
+        die(f"{path}: line-rate or branch-rate is not a number")
+    if not math.isfinite(v) or not 0 <= v <= 1:
+        die(f"{path}: {name}={text!r} is not a number from 0 to 1")
+    return round(v * 100, 2)
 
 
 def coverage(path):
@@ -77,23 +91,23 @@ def coverage(path):
             root = ET.fromstring(text)
         except ET.ParseError as e:
             die(f"{path}: not valid XML ({e})")
-        rate = root.get("line-rate")
-        if rate is None:
+        rate_text = root.get("line-rate")
+        if rate_text is None:
             die(f"{path}: no line-rate attribute on the root (Cobertura or coverage.py XML expected)")
         branch, valid = root.get("branch-rate"), (root.get("branches-valid") or "").strip()
-        try:
-            line_pct = round(float(rate) * 100, 2)
-            # measured only when the report counts its branches: a bare branch-rate="0" is "not measured"
-            has_branches = branch is not None and valid.isdigit() and int(valid) > 0
-            return line_pct, (round(float(branch) * 100, 2) if has_branches else None)
-        except ValueError:
-            die(f"{path}: line-rate or branch-rate is not a number")
+        line_pct = rate(path, "line-rate", rate_text)
+        # measured only when the report counts its branches: a bare branch-rate="0" is "not measured"
+        has_branches = branch is not None and valid.isdigit() and int(valid) > 0
+        return line_pct, (rate(path, "branch-rate", branch) if has_branches else None)
     found = sum(int(m) for m in re.findall(r"^LF:(\d+)", text, re.M))
     hit = sum(int(m) for m in re.findall(r"^LH:(\d+)", text, re.M))
     if not found:
         die(f"{path}: no LF/LH lines (lcov expected) and not XML")
+    bad = hit > found
     bfound = sum(int(m) for m in re.findall(r"^BRF:(\d+)", text, re.M))
     bhit = sum(int(m) for m in re.findall(r"^BRH:(\d+)", text, re.M))
+    if bad or bhit > bfound:
+        die(f"{path}: more lines or branches hit than found (LH over LF or BRH over BRF)")
     return round(100.0 * hit / found, 2), (round(100.0 * bhit / bfound, 2) if bfound else None)
 
 
