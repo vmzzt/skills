@@ -67,7 +67,8 @@ cp "$a/module-exceptions.example.json" "$d/module-exceptions.json"
   reads every `<Product>.*` project of `SolutionFile` (test projects excluded) and fails, by name, on
   each one this build does not load. Assemblies come from the project references of the build
   (`<test assembly>.deps.json`), so an old DLL with a product name in the output folder covers nothing. A project whose assembly name differs from its project name
-  is renamed or listed by hand.
+  is renamed or listed by hand. The gate always builds: never `--no-build`, which would judge the
+  output folder of an earlier build, its `deps.json` included.
 - Namespace match is by prefix: avoid module names that are prefixes of each other (`Pay` and
   `Payments`).
 

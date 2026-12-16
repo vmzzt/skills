@@ -158,6 +158,13 @@ class CSharpInventory(unittest.TestCase):
         self.assertIn(".deps.json", self.SRC)
         self.assertNotIn('ProductPrefix + "*.dll"', self.SRC)
 
+    def test_the_architecture_gate_always_builds(self):
+        # deps.json binds the rule to the build only when the gate builds: --no-build reads an old output
+        text = open(os.path.join(ADAPTERS, "csharp", "README.md"), encoding="utf-8").read()
+        gate = [l for l in text.splitlines() if l.startswith("- Gate:")]
+        self.assertTrue(gate and "--no-build" not in gate[0], gate)
+        self.assertIn("never `--no-build`", text)
+
     def test_readme_names_the_solution_setting(self):
         text = open(os.path.join(ADAPTERS, "csharp", "README.md"), encoding="utf-8").read()
         self.assertIn("SolutionFile", text)
