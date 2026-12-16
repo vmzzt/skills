@@ -38,7 +38,8 @@ measure both sides:
 }
 ```
 
-- `prototypeSha256` makes the script refuse any file that is not the approved version (exit 2).
+- `prototypeSha256` is required with a prototype. The script hashes the bytes it will open (a path,
+  a path with `?state=`, a `file:` URL or an `http` URL) and refuses any other version (exit 2).
 - `before` steps run on both pages; the prototype must reach the state with the same clicks, or by
   its own URL (`prototype` may carry `?state=empty`).
 - An element the prototype lacks is `MISSING IN PROTOTYPE`: either the selector is wrong or the code

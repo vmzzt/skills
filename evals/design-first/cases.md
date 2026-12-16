@@ -33,7 +33,7 @@ and one selector `[data-testid=ghost]` that exists in neither.
 Command: `fidelity.mjs --spec spec.json --out out` (prototype in the spec).
 Expected: `ok` rows for the matching values (colors shown as hex on both sides); `FAIL` for
 font-size 32px (delta 4.0); `MISSING IN PROTOTYPE` for the ghost selector; `prototype.png`,
-`render.png` and `side-by-side.png` written; exit 1. With a wrong `prototypeSha256`: exit 2 before
+`render.png` and `side-by-side.png` written; exit 1. With a wrong or missing `prototypeSha256`, also for a `file:` URL: exit 2 before
 opening a browser.
 
 ### C3: usability panel consolidation (deterministic)
