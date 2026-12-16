@@ -2,7 +2,7 @@
 evaluated with the documented bug (compares only the length) and with the fix (character by
 character), and its comment `<with the bug> | <with the fix>` must match.
 
-Run: python3 -I core/quality/tdd/tests/test_oracle_example.py
+Run: python3 -I core/quality/tdd/tests/test_expected_values_example.py
 """
 import os
 import re
@@ -21,7 +21,7 @@ def fixed(a, b):
     return a == b
 
 
-class OracleExample(unittest.TestCase):
+class ExpectedValueExample(unittest.TestCase):
     def test_each_assert_matches_its_comment(self):
         text = open(EXPECTED_VALUES, encoding="utf-8").read()
         start = text.index("```java")
