@@ -28,16 +28,37 @@ class Once(argparse.Action):
         if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
             parser.error(f"{option_string} must be a finite number, got {values}")
         setattr(namespace, "_seen_" + self.dest, True)
-        setattr(namespace, self.dest, values)
+        setattr(namespace, self.dest, values if self.nargs != 0 else True)
 
 
 class OnceParser(argparse.ArgumentParser):
-    """ArgumentParser whose value options (action store) each accept one occurrence."""
+    """Every option accepts one occurrence, including aliases for help."""
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+        add_help = kwargs.pop("add_help", True)
+        super().__init__(*args, add_help=False, allow_abbrev=False, **kwargs)
         self.register("action", None, Once)
         self.register("action", "store", Once)
+        if add_help:
+            self.add_argument("-h", "--help", action=Once, nargs=0, help="show this help message and exit")
+
+    def parse_args(self, args=None, namespace=None):
+        # Required arguments apply to a run, but still validate all supplied options for help.
+        required = [action for action in self._actions if action.required]
+        for action in required:
+            action.required = False
+        try:
+            parsed = super().parse_args(args, namespace)
+        finally:
+            for action in required:
+                action.required = True
+        if getattr(parsed, "help", False):
+            self.print_help()
+            self.exit()
+        missing = [action.option_strings[0] for action in required if getattr(parsed, action.dest) is None]
+        if missing:
+            self.error(f"required arguments: {', '.join(missing)}")
+        return parsed
 
 
 def plan(mutants, test_seconds, budget_min, workers=1, files=None):
@@ -81,7 +102,7 @@ def main(argv=None):
     p.add_argument("--budget-min", type=float, required=True)
     p.add_argument("--workers", type=int, default=1)
     p.add_argument("--files", type=int)
-    p.add_argument("--json", action="store_true")
+    p.add_argument("--json", action=Once, nargs=0)
     a = p.parse_args(argv)
     try:
         r = plan(a.mutants, a.test_seconds, a.budget_min, a.workers, a.files)
