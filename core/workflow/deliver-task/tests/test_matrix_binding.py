@@ -258,6 +258,9 @@ class CloseRecipeOfTheSkill(unittest.TestCase):
         put(os.path.join(d, "README.md"), "x\n")
         base = commit(d, "base")
         text, _ = matrix_text()
+        # G2 is out of the plan only at R0 or R1 (SKILL.md Step 2): the fixture is an R1 plan
+        text = "\n".join("Size: S   Risk: R1   Gates: G0 G1 G4 G5 G7 G8" if l.startswith("Size:") else l
+                         for l in text.splitlines()) + "\n"
         task = __import__("re").search(r"^#\s+([^:\n]+):", text, __import__("re").M).group(1).strip()
         m = put(os.path.join(d, "req.md"), text + "\nMissed by internal review: 0\n")
         deliveries = put(os.path.join(d, "deliveries.md"), f"{task}: estimated 2 h, real 2 h\n")
@@ -267,6 +270,66 @@ class CloseRecipeOfTheSkill(unittest.TestCase):
         cmd = [args.get(x, x) for x in cmd]
         code, out = run(*cmd, cwd=d)
         self.assertEqual(code, 0, out)
+
+
+class G2SkippedFollowsThePlan(unittest.TestCase):
+    """SKILL.md Step 2: G2 is skipped only at R0 and R1; gate-selection.md: money is R3 and its two
+    rows do not pass G2 without the spec. So --g2-skipped holds only when the matrix itself reads
+    Risk R0 or R1, its Gates line does not list G2, and the change moves no money."""
+
+    def matrix(self, risk_line, extra=""):
+        text, _ = matrix_text()
+        text = "\n".join(l if not l.startswith("Size:") else risk_line for l in text.splitlines()) + "\n"
+        d = tempfile.mkdtemp(prefix="cm-g2-")
+        m = put(os.path.join(d, "req.md"), text + extra + "\nMissed by internal review: 0\n")
+        task = __import__("re").search(r"^#\s+([^:\n]+):", text, __import__("re").M).group(1).strip()
+        dl = put(os.path.join(d, "deliveries.md"), f"{task}: estimated 2 h, real 2 h\n")
+        return m, dl
+
+    def stages(self, m, dl, *extra):
+        out = []
+        for st in ("code", "ship", "close"):
+            more = ["--deliveries", dl, "--incidents", dl] if st == "close" else []
+            out.append((st,) + run(m, "--stage", st, "--g2-skipped", *more, *extra))
+        return out
+
+    def test_money_refuses_g2_skipped(self):
+        m, dl = self.matrix("Size: M   Risk: R3   Gates: G0 G1 G2 G4 G5 G7 G8 (money)")
+        for st, code, out in self.stages(m, dl, "--money"):
+            self.assertEqual(code, 2, (st, out))
+            self.assertIn("--money", out)
+
+    def test_risk_r2_or_r3_refuses_g2_skipped(self):
+        for risk in ("R2", "R3"):
+            m, dl = self.matrix(f"Size: M   Risk: {risk}   Gates: G0 G1 G4 G5 G7 G8")
+            for st, code, out in self.stages(m, dl):
+                self.assertEqual(code, 1, (risk, st, out))
+                self.assertIn("G2", out)
+
+    def test_g2_in_the_plan_refuses_g2_skipped_at_any_risk(self):
+        m, dl = self.matrix("Size: S   Risk: R1   Gates: G0 G1 G2 G4 G5 G7 G8 (threat-model: new route)")
+        for st, code, out in self.stages(m, dl):
+            self.assertEqual(code, 1, (st, out))
+            self.assertIn("G2", out)
+
+    def test_matrix_without_a_risk_refuses_g2_skipped(self):
+        for line in ("Size: S", "Size: S|M|L   Risk: R0|R1|R2|R3   Gates: <base gates>"):
+            m, dl = self.matrix(line)
+            for st, code, out in self.stages(m, dl):
+                self.assertEqual(code, 1, (line, st, out))
+                self.assertIn("Risk", out)
+
+    def test_r1_without_g2_in_the_plan_passes(self):
+        m, dl = self.matrix("Size: S   Risk: R1   Gates: G0 G1 G4 G5 G7 G8")
+        for st, code, out in self.stages(m, dl):
+            self.assertEqual(code, 0, (st, out))
+
+    def test_the_missing_approval_message_names_the_rule(self):
+        m, _ = self.matrix("Size: M   Risk: R3   Gates: G0 G1 G2 G4 G5 G7 G8")
+        code, out = run(m, "--stage", "code", "--spec", put(os.path.join(os.path.dirname(m), "spec.md"), SPEC))
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("use --g2-skipped when G2 does not apply", out)
+        self.assertIn("R0 or R1", out)
 
 
 if __name__ == "__main__":

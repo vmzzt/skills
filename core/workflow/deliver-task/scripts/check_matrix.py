@@ -18,7 +18,9 @@ Usage:
                                               # when a row came from QA or after G2, or N > 0
 Options:
   --money                 the change moves money (slow lane): check the two required rows
-  --g2-skipped            G2 was not selected (risk R0 or R1): no spec approval line is required
+  --g2-skipped            G2 was not selected: no spec approval line is required. Holds only when the
+                          matrix reads `Risk: R0` or `R1`, its `Gates:` line does not list G2, and
+                          --money is absent (money is R3); otherwise exit 1 (exit 2 with --money)
   --approval-label TEXT   label of the approval line (default "Spec approved by owner at")
   --base REV              read records.matrix_approval_line of the profile as REV has it, in the
                           order of deliver-task Step 0: REV:.agent/profile.md; the private profile
@@ -160,6 +162,24 @@ def label_from_text(text):
         return None
     value = next((g for g in m.groups()[1:] if g is not None), "").strip()
     return value or None
+
+
+def g2_skip_errors(text):
+    """Why the matrix itself forbids skipping G2 (SKILL.md Step 2: G2 is skipped only at R0 and R1).
+    The highest filled `Risk: Rn` wins; a template placeholder (`R0|R1|...`) is no risk."""
+    risks = [m.group(1) for m in re.finditer(r"\bRisk:[ \t]*(R[0-3])\b(?![ \t]*\|)", text)]
+    errs = []
+    if not risks:
+        errs.append("--g2-skipped needs a filled 'Risk: R0' or 'Risk: R1' line in the matrix (none found)")
+    elif max(risks) > "R1":
+        errs.append(f"--g2-skipped with Risk {max(risks)}: G2 is skipped only at R0 or R1; "
+                    "give --spec and the owner approval line")
+    for line in text.splitlines():
+        m = re.search(r"\bGates:(.*)", line)
+        if m and re.search(r"\bG2\b", m.group(1)):
+            errs.append("--g2-skipped but the Gates line lists G2: the plan of gates needs the spec approval")
+            break
+    return errs
 
 
 def git_out(*args):
@@ -331,6 +351,8 @@ def main(argv=None):
         return 2
     if a.profile and a.base:
         return usage("give --base or --profile, not both")
+    if a.g2_skipped and a.money:
+        return usage("--g2-skipped with --money: a money change is R3 and G2 applies; give --spec")
     if a.profile and inside_worktree(a.profile):
         return usage(f"{a.profile} is inside the repository: read the profile of the base with --base <base>")
     needs_spec = a.digest or (a.stage in ("code", "ship", "close") and not a.g2_skipped)
@@ -393,6 +415,9 @@ def main(argv=None):
     if a.stage == "close":
         errors.extend(close_errors(text, req_rows, header, a))
 
+    if a.g2_skipped and a.stage in ("code", "ship", "close"):
+        errors.extend(g2_skip_errors(text))
+
     if a.stage in ("code", "ship", "close") and not a.g2_skipped:
         try:
             label, source = approval_label(a)
@@ -403,7 +428,7 @@ def main(argv=None):
         now = spec_digest(header, req_rows, spec_text)
         if not when:
             errors.append(f"'{label}: dd/mm hh:mm {now}' missing, an own line (label from {source}; "
-                          "use --g2-skipped when G2 does not apply)")
+                          "--g2-skipped only when the matrix reads Risk R0 or R1 and its Gates line has no G2)")
         elif count > 1:
             errors.append(f"'{label}' appears {count} times; keep one approval line (the current OK)")
         elif not signed:
