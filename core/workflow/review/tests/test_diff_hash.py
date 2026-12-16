@@ -104,4 +104,21 @@ for sh in SCRIPTS:
     git(wt, "commit", "-qm", "link")
     check(f"{tag}: the link with a newline hashes the same after commit", run(sh, wt, base).stdout == newline)
 
+    # 6. a submodule is what runs from it: its HEAD and, when its tree is dirty, the edits inside it
+    sub = repo()
+    commit(sub, "lib.sh", "echo 1\n", "lib")
+    wt = repo()
+    base = commit(wt, "a.txt", "1\n", "base")
+    subprocess.run(["git", "-C", wt, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "vendor"],
+                   check=True, capture_output=True)
+    clean = run(sh, wt, base).stdout
+    with open(os.path.join(wt, "vendor", "lib.sh"), "w") as f:
+        f.write("echo 2\n")
+    dirty = run(sh, wt, base).stdout
+    check(f"{tag}: an edit inside a submodule with the same HEAD gives another hash",
+          clean.strip() and dirty.strip() and clean != dirty, f"{clean.strip()} vs {dirty.strip()}")
+    with open(os.path.join(wt, "vendor", "new.sh"), "w") as f:
+        f.write("echo 3\n")
+    check(f"{tag}: a new file inside a submodule gives another hash", run(sh, wt, base).stdout not in (dirty, ""))
+
 sys.exit(1 if fails else 0)
