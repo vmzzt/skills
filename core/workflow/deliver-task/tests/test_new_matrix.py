@@ -124,5 +124,25 @@ class NewMatrixAtTheBase(unittest.TestCase):
             self.assertIn("--base", r.stderr)
 
 
+class OneRecipe(unittest.TestCase):
+    """deliver-task Step 1 item 7 and task-intake Step 2 create the same file: every recipe of
+    new_matrix.py in the skills reads records.matrix of the profile at the base (--base <base>), so two
+    skills never write the matrix in two places."""
+
+    def test_every_new_matrix_recipe_reads_the_profile_at_the_base(self):
+        import re
+        core = os.path.dirname(os.path.dirname(HERE))
+        bad = []
+        for dp, _, fs in os.walk(core):
+            for f in fs:
+                if not f.endswith(".md"):
+                    continue
+                path = os.path.join(dp, f)
+                for cmd in re.findall(r"`([^`]*new_matrix\.py[^`]*)`", open(path, encoding="utf-8").read()):
+                    if "<task" in cmd and "--base <base>" not in cmd:
+                        bad.append(f"{os.path.relpath(path, core)}: {cmd}")
+        self.assertEqual(bad, [])
+
+
 if __name__ == "__main__":
     unittest.main()
