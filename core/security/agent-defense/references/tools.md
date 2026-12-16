@@ -28,7 +28,7 @@ base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" \
 git rev-parse -q --verify "$base^{commit}" >/dev/null || { echo "not covered: no ref $base (git fetch origin)"; exit 2; }
 changed="$(git diff --name-only "$base"...)" || { echo "not covered: git diff against $base failed"; exit 2; }
 # the same files as the fast-lane risk scan (trigger T7): instructions, profile, agent and editor config
-printf '%s\n' "$changed" | grep -E '(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|SKILL\.md$|(^|/)\.mcp\.json$|^\.(claude|cursor|gemini|codex|vscode|devcontainer|agents?)/|^\.agent-guard\.json$|^scripts/agent_guard/|(^|/)prompts/|^\.github/(copilot-instructions\.md|instructions/|prompts/|agents/)'
+printf '%s\n' "$changed" | grep -E '(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|SKILL\.md$|^skills/|(^|/)\.mcp\.json$|^\.(claude|cursor|gemini|codex|vscode|devcontainer|agents?)/|^\.agent-guard\.json$|^scripts/agent_guard/|(^|/)prompts/|^\.github/(copilot-instructions\.md|instructions/|prompts/|agents/)'
 echo "grep exit $?"   # 0 instruction files listed, 1 none, 2 error
 grep -nP '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]' <changed files>
 gitleaks dir <folder> --redact

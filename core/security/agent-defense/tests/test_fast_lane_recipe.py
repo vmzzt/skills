@@ -109,5 +109,28 @@ class SameListAsTheFastLane(unittest.TestCase):
         self.assertEqual((missing_recipe, missing_scan), ([], []))
 
 
+class SamePathSetAsTheRiskScan(unittest.TestCase):
+    """One predicate: every agent instruction glob of fast-lane risk_scan.py T7 (the agent and harness
+    config it protects, skills and prompts) is matched by the grep of this recipe."""
+
+    def test_every_instruction_glob_of_t7_is_matched_by_the_recipe(self):
+        import importlib.util
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(TOOLS)))))
+        spec = importlib.util.spec_from_file_location(
+            "risk_scan", os.path.join(root, "core", "workflow", "fast-lane", "scripts", "risk_scan.py"))
+        rs = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(rs)
+        globs = (rs.PROTECTED | {"skills/**", "**/prompts/**"}) - {".github/**"}
+        self.assertTrue(globs <= set(rs.DEFAULTS["T7"]), globs - set(rs.DEFAULTS["T7"]))
+        rx = re.search(r"grep -E '([^']+)'", recipe()).group(1)
+        missed = []
+        for g in sorted(globs):
+            for sample in {g.replace("**/", "").replace("**", "a/b.md"), g.replace("**/", "x/y/").replace("**", "a/b.md")}:
+                sample = sample.replace("*", "f")
+                if not re.search(rx, sample):
+                    missed.append(f"{g} -> {sample}")
+        self.assertEqual(missed, [])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
