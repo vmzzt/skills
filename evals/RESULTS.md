@@ -5,6 +5,24 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Fourth adversarial round, 2026-12-16
+
+Judge: Jev is without credit; both evals use the local judge, the `mechanical` role
+(`claude-haiku-5-5`, `--judge claude`). Not comparable run for run with a Jev record.
+
+Trigger, fingerprint `94c49c9344ca`, 402 cases, 3 runs: **1163 of 1206, 96.4 percent** (per run 386,
+387, 390), 1 unparsed reply. Below the 98 percent target, level with the consolidation record (96.3
+percent with the same judge). New routing: "fix the review comments on our PR" goes to `deliver-task`
+(`deliver-task` 27 of 27, `review` 30 of 30, its N5 included). The misses are the known ones: a
+specialist picked over the slow lane on its own words (`data-evolution` for N3, N7 and N20,
+`supply-chain` for N13, `software-architecture` for N15, `deliver-task` for a CVE fix of
+`dependency-upgrade` and `vulnerability-management`), `fast-lane` F12 to `api-contract`, and
+`impact-map` against `domain-knowledge` or `study` on "where is the rule".
+
+Behavior: the 12 skills whose SKILL.md, references or rubric changed, local judge: **136 of 136 items**
+(`evals/BEHAVIOR.md`); `deliver-task` 11 of 11 in 3 cycles, each with its own cache. Cycles and rubric
+changes: `evals/BEHAVIOR-LOG.md`.
+
 ## Second adversarial round, 2026-12-16
 
 Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`); it is without credit (HTTP 402 on the
