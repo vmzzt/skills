@@ -4,15 +4,16 @@
 added lines prove. Ids are the row numbers of Step 2 with a `T` (`T3` is row 3). `T6` from `pii_paths` is a
 `hint` (floor R1): a personal data file was touched; read who sees it and where it goes.
 
-Output: JSON with `signals`, `warnings`, `lines_changed`, `incomplete` and `minimum` (`R0` to `R3`).
+Output: JSON with `base_sha`, `merge_base_sha`, `head_sha`, `signals`, `warnings`, `lines_changed`,
+`incomplete` and `minimum` (`R0` to `R3`).
 Each signal has an `origin`:
 - `verified`: proven from paths or added lines. It raises `minimum`.
 - `hint`: a path or line that often holds the trigger. It never raises `minimum`. Read the change
   and confirm it or rule it out.
 
-Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the work is not fully committed (counts as R3).
-Uncommitted changes to tracked files, and untracked files that are not docs, make the scan incomplete
-(exit 3). Untracked docs only warn. A local work commit on the task branch is enough to scan; it
+Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the scan is incomplete (counts as R3).
+Uncommitted tracked changes, untracked code, hidden index entries and binary diff content make the
+scan incomplete. Untracked docs only warn. A local work commit on the task branch is enough to scan; it
 is amended or squashed later.
 
 | Row | Forces | Scan |
@@ -68,7 +69,7 @@ itself a row 7 signal.
 - `version`: 1. Any other key, a wrong type, or a glob with braces or a leading `/` or `./` fails the
   scan with exit 2. Globs support `**`, `*` and `?`; brackets are literal, so `app/[id]/**` works.
   List each path instead of `{a,b}`.
-- Binary files are not counted in lines; the scan lists them in `warnings`.
+- Binary content outside the line-count exclusions is listed in `warnings` and routes to the slow lane.
 
 ## Default sensitive paths
 
@@ -88,8 +89,7 @@ A glob matches a changed file when it matches the path or any folder above it, s
 
 Line checks (rows 13 and 14) skip docs, lockfiles and generated files: a runbook that quotes
 `DROP TABLE` is not a change to data. In test files row 13 is only a hint, because a fixture string does not
-touch real data but a script under `tests/` can. Row 14 reads them. The scan pins the diff format (prefixes, no external diff, no path
-quoting) and reads it byte for byte, splitting only on newlines, so neither user git config nor a
+touch real data but a script under `tests/` can. Row 14 reads them. The scan pins the diff format (prefixes, no external diff and consistent Git path quoting) and reads it byte for byte, splitting only on newlines, so neither user git config nor a
 form feed, a lone carriage return or a Unicode line separator can hide a line. A header it cannot
 read fails the scan.
 
@@ -103,6 +103,6 @@ signal, never that the change is safe, and the rows of fast-lane Step 2 are stil
 1. Never commit, revert or stash that edit.
 2. Open a fresh worktree at the task's WIP commit with a detached HEAD:
    `git worktree add --detach <path> <WIP sha>` (git refuses a second worktree of a branch in use).
-3. Scan there: `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base> --repo <path>`.
+3. Scan there: `python3 -I "$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base "refs/remotes/origin/<base>" --repo <path>`.
 4. Remove that worktree after the scan.
 5. The task and the foreign edit share a file: stop and ask the owner.

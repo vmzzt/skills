@@ -44,7 +44,7 @@ Any line true sends the task to `deliver-task`. Check each against the task text
 | 13 | Hard to reverse | a backfill or transformation of stored data, `DROP`, `TRUNCATE`, a mass `DELETE`, retention or purge changed, a mass send outside |
 | 14 | A test or check gets weaker | a test file removed; a new skip, `xfail`, `.only`, `.todo` or `@Disabled`; a new `noqa`, `type: ignore`, `ts-ignore` or `eslint-disable`; a lower coverage threshold |
 
-With a diff, first run `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base>` on a local
+With a diff, first run `python3 -I "$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base "refs/remotes/origin/<base>"` on a local
 WIP commit of the task branch (never pushed, no owner OK, hooks on, profile author; amended into the
 exit package before the approved push). A verified signal is the trigger of its row, never argued
 away; a hint is confirmed by reading the change or stays a trigger (a `pii_paths` file: who sees it
@@ -52,8 +52,9 @@ and where it goes, row 6).
 
 | Exit | Do |
 |---|---|
-| 0 | read the signals and hints, then every row of the table |
+| 0 | require valid JSON with the base and head commit SHAs you meant to scan. Read the signals and hints, then every row of the table. Missing output, invalid JSON or a SHA mismatch goes to the slow lane |
 | 2 (scan failed) | slow lane |
+| 3 (content could not be scanned) | if the resulting diff has unscannable files or an index that hides paths, use the slow lane |
 | 3 (work not committed) | commit only the task's files as the WIP, scan again; remove or gitignore stray files (build output, scratch, logs) |
 | 3 again, from someone else's edit that must stay | never commit, revert or stash it: scan a detached worktree of the WIP commit (`references/risk-paths.md` "Scan beside a foreign edit"); a file shared with the task: ask the owner |
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import subprocess
 import sys
@@ -36,7 +37,7 @@ class OnceParser(argparse.ArgumentParser):
     """ArgumentParser whose value options (action store) each accept one occurrence."""
 
     def __init__(self, *args, **kwargs):
-        super().__init__(*args, **kwargs)
+        super().__init__(*args, allow_abbrev=False, **kwargs)
         self.register("action", None, Once)
         self.register("action", "store", Once)
 
@@ -156,27 +157,56 @@ def matches(path: str, patterns: list[str]) -> str | None:
     return None
 
 
+def git_run(repo: str, *args: str) -> subprocess.CompletedProcess:
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, LC_ALL="C")
+    return subprocess.run(["git", "--no-replace-objects", "-c", "advice.graftFileDeprecated=false",
+                           "-c", "core.fsmonitor=false", "-C", repo, *args],
+                          check=True, capture_output=True, env=env)
+
+
 def git(repo: str, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-C", repo, *args], check=True, capture_output=True, text=True
-    ).stdout
+    return git_run(repo, *args).stdout.decode("utf-8", "surrogateescape")
 
 
-def git_exact(repo: str, *args: str) -> str:
-    """Output decoded byte for byte: no newline translation, so a lone CR stays inside its line."""
-    out = subprocess.run(["git", "-C", repo, *args], check=True, capture_output=True).stdout
-    return out.decode("utf-8", "surrogateescape")
+def commit_sha(repo: str, ref: str) -> str:
+    result = git_run(repo, "-c", "core.warnAmbiguousRefs=true", "rev-parse", "--verify",
+                     "--end-of-options", f"{ref}^{{commit}}")
+    if result.stderr:
+        raise ValueError("ambiguous or invalid commit reference")
+    return result.stdout.decode("ascii").strip()
+
+
+def show(repo: str, ref: str, path: str) -> str | None:
+    entry = git(repo, "ls-tree", "-z", ref, "--", f":(literal){path}")
+    if not entry:
+        return None
+    mode, kind, _ = entry.split("\t", 1)[0].split()
+    if kind != "blob" or mode not in ("100644", "100755"):
+        raise ValueError(f"{path}: expected a regular file")
+    return git(repo, "show", f"{ref}:{path}")
+
+
+def json_object(text: str) -> dict:
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("duplicate JSON key")
+            result[key] = value
+        return result
+
+    data = json.loads(text, object_pairs_hook=unique)
+    if not isinstance(data, dict):
+        raise ValueError("expected a JSON object")
+    return data
 
 
 def load_config(repo: str, base: str) -> dict:
-    # Absent only when the base tree does not list it; a listed file that cannot be read is an error.
-    listed = git(repo, "ls-tree", "--name-only", base, "--", ".agent/risk-paths.json").strip()
-    if not listed:
+    raw = show(repo, base, ".agent/risk-paths.json")
+    if raw is None:
         return {}
-    raw = git(repo, "show", f"{base}:.agent/risk-paths.json")
-    cfg = json.loads(raw)
-    if not isinstance(cfg, dict):
-        raise ValueError(".agent/risk-paths.json: must be a JSON object")
+    cfg = json_object(raw)
     if set(cfg) - CONFIG_KEYS:
         raise ValueError(f".agent/risk-paths.json: unknown keys {sorted(set(cfg) - CONFIG_KEYS)}")
     if cfg.get("version", 1) != 1:
@@ -213,9 +243,12 @@ def check_globs(name: str, globs: object) -> None:
                              " which this scan does not support; list each path")
 
 
-def changed(repo: str, base: str, head: str) -> list[tuple[str, int | None]]:
-    mb = git(repo, "merge-base", base, head).strip()
-    out = git(repo, "diff", "--numstat", "--no-renames", "-z", f"{mb}..{head}")
+DIFF_FLAGS = ("--no-ext-diff", "--no-textconv", "--no-relative", "--no-renames",
+              "--ignore-submodules=none")
+
+
+def changed(repo: str, mb: str, head: str) -> list[tuple[str, int | None]]:
+    out = git(repo, "diff", *DIFF_FLAGS, "--numstat", "-z", f"{mb}..{head}")
     files = []
     for rec in out.split("\0"):
         if not rec:
@@ -226,15 +259,14 @@ def changed(repo: str, base: str, head: str) -> list[tuple[str, int | None]]:
     return files
 
 
-def changed_lines(repo: str, base: str, head: str) -> list[tuple[str, str, str]]:
+def changed_lines(repo: str, mb: str, head: str) -> list[tuple[str, str, str]]:
     """(path, '+' or '-', text) of every changed line in the diff, without the sign.
 
     Prefixes and quoting are pinned so user config (diff.noprefix, core.quotepath) cannot hide
     a file. A header the parser does not understand raises, which fails the scan closed.
     """
-    mb = git(repo, "merge-base", base, head).strip()
-    out = git_exact(repo, "-c", "core.quotepath=off", "diff", "-U0", "--no-renames", "--no-color",
-                    "--no-ext-diff", "--src-prefix=a/", "--dst-prefix=b/", f"{mb}..{head}")
+    out = git(repo, "-c", "core.quotepath=on", "diff", *DIFF_FLAGS, "-U0", "--no-color",
+              "--src-prefix=a/", "--dst-prefix=b/", f"{mb}..{head}")
     return list(diff_lines(out))
 
 
@@ -243,7 +275,7 @@ def unquote(name: str) -> str:
     if not (name.startswith('"') and name.endswith('"')):
         return name
     raw = name[1:-1].encode("latin-1", "backslashreplace").decode("unicode_escape")
-    return raw.encode("latin-1").decode("utf-8")
+    return raw.encode("latin-1").decode("utf-8", "surrogateescape")
 
 
 def diff_lines(out: str):
@@ -309,14 +341,19 @@ def spec_version(ver: object) -> str:
     return ""
 
 
-def parse_deps(kind: str, text: str) -> dict[str, str]:
+def parse_deps(kind: str, text: str | None) -> dict[str, str]:
     """Dependency name -> version spec of one manifest. Unknown layout raises (fail closed)."""
     deps: dict[str, str] = {}
+    if text is None:
+        return deps
     if kind == "npm":
-        data = json.loads(text or "{}")
+        data = json_object(text)
         for key in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies"):
-            for name, ver in (data.get(key) or {}).items():
-                deps[name.lower()] = str(ver)
+            table = data.get(key, {})
+            if not isinstance(table, dict) or any(not isinstance(v, str) for v in table.values()):
+                raise ValueError(f"package.json: invalid {key} table")
+            for name, ver in table.items():
+                deps[name.lower()] = ver
     elif kind == "requirements":
         for line in text.splitlines():
             line = line.split("#", 1)[0].strip()
@@ -382,39 +419,36 @@ def risky_change(old: str | None, new: str | None) -> bool:
 INSTALL_SCRIPTS = ("preinstall", "install", "postinstall", "prepare", "prepublish")
 
 
-def npm_install_scripts(text: str) -> dict[str, str]:
-    data = json.loads(text or "{}")
-    scripts = data.get("scripts") or {}
-    return {k: str(v) for k, v in scripts.items() if k in INSTALL_SCRIPTS}
+def npm_install_scripts(text: str | None) -> dict[str, str]:
+    if text is None:
+        return {}
+    scripts = json_object(text).get("scripts", {})
+    if not isinstance(scripts, dict) or any(not isinstance(v, str) for v in scripts.values()):
+        raise ValueError("package.json: invalid scripts table")
+    return {k: v for k, v in scripts.items() if k in INSTALL_SCRIPTS}
 
 
-def show(repo: str, ref: str, path: str) -> str:
-    try:
-        return git(repo, "show", f"{ref}:{path}")
-    except subprocess.CalledProcessError:
-        return ""
-
-
-def dependency_changes(repo: str, base: str, head: str,
+def dependency_changes(repo: str, mb: str, head: str,
                        files: list[tuple[str, int | None]]) -> list[tuple[str, str, str]]:
     """(path, name, 'new' | 'major') for each added or major-bumped dependency in a manifest."""
-    mb = git(repo, "merge-base", base, head).strip()
     found: list[tuple[str, str, str]] = []
     for path, _ in files:
         kind = dep_kind(path)
         if not kind:
             continue
-        before = parse_deps(kind, show(repo, mb, path))
-        after = parse_deps(kind, show(repo, head, path))
+        old_text, new_text = show(repo, mb, path), show(repo, head, path)
+        before = parse_deps(kind, old_text)
+        after = parse_deps(kind, new_text)
         for name, ver in after.items():
             if name not in before:
                 found.append((path, name, "new"))
             elif risky_change(before[name], ver):
                 found.append((path, name, "major"))
         if kind == "npm":
-            old = npm_install_scripts(show(repo, mb, path))
-            for name, cmd in npm_install_scripts(show(repo, head, path)).items():
-                if old.get(name) != cmd:
+            old = npm_install_scripts(old_text)
+            new = npm_install_scripts(new_text)
+            for name in sorted(old.keys() | new.keys()):
+                if old.get(name) != new.get(name):
                     found.append((path, f"scripts.{name}", "install"))
     return found
 
@@ -423,15 +457,20 @@ DEP_LABEL = {"new": "new dependency", "major": "major version or source change",
              "install": "install script changed, runs on every install"}
 
 
-def deleted(repo: str, base: str, head: str) -> list[str]:
-    mb = git(repo, "merge-base", base, head).strip()
-    out = git(repo, "diff", "--name-only", "-z", "--no-renames", "--diff-filter=D", f"{mb}..{head}")
+def deleted(repo: str, mb: str, head: str) -> list[str]:
+    out = git(repo, "diff", *DIFF_FLAGS, "--name-only", "-z", "--diff-filter=D", f"{mb}..{head}")
     return [p for p in out.split("\0") if p]
 
 
 def scan(repo: str, base: str, head: str) -> dict:
-    cfg = load_config(repo, base)
-    files = changed(repo, base, head)
+    if not repo or not base or not head:
+        raise ValueError("--repo, --base and --head must be nonempty")
+    repo = git(repo, "rev-parse", "--show-toplevel").rstrip("\n")
+    base_sha, head_sha = commit_sha(repo, base), commit_sha(repo, head)
+    checks_worktree = head == "HEAD" or head_sha == commit_sha(repo, "HEAD")
+    mb = git(repo, "merge-base", base_sha, head_sha).strip()
+    cfg = load_config(repo, base_sha)
+    files = changed(repo, mb, head_sha)
     signals = []
     dropped = set(cfg.get("exclude_defaults", []))
     verified = {k: [g for g in v if g not in dropped] for k, v in DEFAULTS.items()}
@@ -475,36 +514,36 @@ def scan(repo: str, base: str, head: str) -> dict:
                                         " own contact field is not"})
 
     skip_content = LOCKFILES + DOCS + list(cfg.get("generated", []))
-    for path, sign, text in changed_lines(repo, base, head):
+    for path, sign, text in changed_lines(repo, mb, head_sha):
         if matches(path, skip_content):
             continue
         in_test = matches(path, TESTS)  # a fixture string in a test does not touch real data
         if sign == "-":
             if in_test and TEST_DEF.search(text):
                 signals.append({"trigger": "T14", "origin": "hint",
-                                "evidence": f"{path}: test removed: {text.strip()[:70]}: confirm it"
-                                            " moved or was replaced, not dropped"})
+                                "evidence": f"{path}: test declaration removed; confirm where it moved"
+                                            " or what replaced it"})
             continue
         if THRESHOLD.search(text):
             signals.append({"trigger": "T14", "origin": "hint",
-                            "evidence": f"{path}: {text.strip()[:70]}: confirm the threshold did not go down"})
+                            "evidence": f"{path}: coverage threshold changed; confirm the threshold did not go down"})
         sql_statement = matches(path, ["**/*.sql"]) and SQL_TRUNCATE.match(text)
         sql_words = IRREVERSIBLE.search(text) or TRUNCATE_IN_STRING.search(text) or sql_statement
         flag = DATA_LOSS_FLAG.search(text)
         irreversible = sql_words or flag
         if not in_test and (flag or (sql_words and not COMMENT_LINE.match(text))):
             signals.append({"trigger": "T13", "origin": "verified",
-                            "evidence": f"{path}: {text.strip()[:80]}"})
+                            "evidence": f"{path}: destructive statement or flag added"})
         elif irreversible or BULK_DELETE.search(text) or TRUNCATE_HINT.search(text):
             signals.append({"trigger": "T13", "origin": "hint",
-                            "evidence": f"{path}: {text.strip()[:80]}: confirm it removes stored data"})
+                            "evidence": f"{path}: possible deletion; confirm whether it removes stored data"})
         if WEAKEN.search(text):
             signals.append({"trigger": "T14", "origin": "verified",
-                            "evidence": f"{path}: {text.strip()[:80]}"})
-    for path, name, kind in dependency_changes(repo, base, head, files):
+                            "evidence": f"{path}: test or check exemption added"})
+    for path, name, kind in dependency_changes(repo, mb, head_sha, files):
         signals.append({"trigger": "T8", "origin": "verified",
                         "evidence": f"{path}: {name} ({DEP_LABEL[kind]})"})
-    for path in deleted(repo, base, head):
+    for path in deleted(repo, mb, head_sha):
         if matches(path, TESTS):
             signals.append({"trigger": "T14", "origin": "verified",
                             "evidence": f"{path}: test file removed"})
@@ -530,12 +569,16 @@ def scan(repo: str, base: str, head: str) -> dict:
         incomplete = True
         warnings.append("empty diff: nothing committed between the merge-base and head; commit the"
                         " work first, or this is triage and the scan does not apply")
-    if head == "HEAD":
-        if git(repo, "status", "--porcelain", "--untracked-files=no").strip():
+    if checks_worktree:
+        flags = git(repo, "ls-files", "-v", "-z").split("\0")
+        if any(f.startswith("S ") or f[:1].islower() for f in flags):
+            incomplete = True
+            warnings.append("index has assume-unchanged or skip-worktree paths; scan cannot verify the worktree")
+        if git(repo, "status", "--porcelain", "--ignore-submodules=none", "--untracked-files=no").strip():
             incomplete = True
             warnings.append("uncommitted changes to tracked files are NOT scanned; commit them and"
                             " scan again")
-        untracked = git(repo, "ls-files", "--others", "--exclude-standard").split("\n")
+        untracked = git(repo, "ls-files", "-z", "--others", "--exclude-standard").split("\0")
         untracked = [u for u in untracked if u]
         code_files = [u for u in untracked if not matches(u, DOCS)]
         if code_files:
@@ -545,14 +588,20 @@ def scan(repo: str, base: str, head: str) -> dict:
         elif untracked:
             warnings.append(f"{len(untracked)} untracked file(s) are NOT scanned:"
                             f" {', '.join(untracked[:5])}; commit them if they belong to the work")
+        if commit_sha(repo, "HEAD") != head_sha:
+            incomplete = True
+            warnings.append("HEAD changed during the scan; scan again")
     if counted > SPLIT_LINES:
         warnings.append(f"{counted} changed lines > {SPLIT_LINES}: split the work before review")
     if binaries:
-        warnings.append(f"{len(binaries)} binary file(s) not counted in lines: {', '.join(binaries[:5])}")
+        incomplete = True
+        warnings.append(f"{len(binaries)} binary file(s) could not be scanned: {', '.join(binaries[:5])}")
     return {
         "base": base,
         "head": head,
-        "head_sha": git(repo, "rev-parse", head).strip(),
+        "base_sha": base_sha,
+        "merge_base_sha": mb,
+        "head_sha": head_sha,
         "files": len(files),
         "lines_changed": counted,
         "binary_files": len(binaries),
@@ -574,13 +623,13 @@ def main(argv: list[str] | None = None) -> int:
         result = scan(a.repo, a.base, a.head)
     except Exception as e:  # fail closed on anything: a broken scan must never read as low risk
         if isinstance(e, subprocess.CalledProcessError):
-            detail = (e.stderr or "").strip() or str(e)
+            detail = f"Git could not read the requested snapshot (exit {e.returncode})"
         else:
             detail = f"{type(e).__name__}: {e}"
         print(json.dumps({"error": detail, "minimum": "R3",
                           "note": "scan failed: treat as unknown, which counts as the highest level"}))
         return 2
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    print(json.dumps(result, indent=2))
     return 3 if result["incomplete"] else 0
 
 
