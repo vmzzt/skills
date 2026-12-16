@@ -12,6 +12,9 @@ build:  writes the receipt (build id = <version>+<short commit>.<first 12 hex of
         existing receipt: a rebuild is a new build id. --payload (once per file): a file the package
         (zip, msi, deb) installs and the product runs; its sha256 goes in "payload", so the hash of the
         installed file is checked against the receipt (a package and the binary it holds never share a hash).
+        Each payload must be a member of the package with the same bytes: zip, tar (any compression),
+        deb (its data.tar) and msi (members listed by msiextract when installed) are opened here; a
+        payload not inside, or a package whose members cannot be listed, is exit 2.
 verify: exit 0 when the hash read on the target equals the receipt; 1 otherwise.
 check:  exit 0 when the output names this artifact: its build field ("build_id" or "build" of a JSON
         object, one "build:" line, or a token of a one-line output) is the build id, or its canonical
@@ -65,6 +68,66 @@ def load(path):
         return json.load(open(path, encoding="utf-8"))
     except (OSError, ValueError) as e:
         return None if not isinstance(e, OSError) else e
+
+
+class CannotList(Exception):
+    pass
+
+
+def _tar_hashes(fileobj):
+    import tarfile
+    out = set()
+    try:
+        with tarfile.open(fileobj=fileobj, mode="r:*") as t:
+            for m in t:
+                if m.isfile():
+                    out.add(hashlib.sha256(t.extractfile(m).read()).hexdigest())
+    except (tarfile.TarError, OSError, EOFError, ValueError) as e:
+        raise CannotList(f"tar member unreadable: {e}")
+    return out
+
+
+def member_hashes(path):
+    """sha256 of every file the package holds, read from the package itself (never a side file)."""
+    import io
+    import shutil
+    import subprocess
+    import tarfile
+    import tempfile
+    import zipfile
+    with open(path, "rb") as f:
+        head = f.read(8)
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as z:
+            return {hashlib.sha256(z.read(i)).hexdigest() for i in z.infolist() if not i.is_dir()}
+    if head == b"!<arch>\n":  # deb: an ar archive whose data.tar.* holds the installed files
+        data = open(path, "rb").read()
+        pos, out, seen = 8, set(), False
+        while pos + 60 <= len(data):
+            name = data[pos:pos + 16].decode("ascii", "replace").strip().rstrip("/")
+            try:
+                size = int(data[pos + 48:pos + 58].decode("ascii").strip())
+            except ValueError:
+                raise CannotList("malformed ar header")
+            body = data[pos + 60:pos + 60 + size]
+            if name.startswith("data.tar"):
+                out |= _tar_hashes(io.BytesIO(body))
+                seen = True
+            pos += 60 + size + (size % 2)
+        if not seen:
+            raise CannotList("ar archive without data.tar")
+        return out
+    if tarfile.is_tarfile(path):
+        with open(path, "rb") as f:
+            return _tar_hashes(f)
+    if head.startswith(b"\xd0\xcf\x11\xe0") and shutil.which("msiextract"):
+        with tempfile.TemporaryDirectory(prefix="receipt-msi-") as d:
+            r = subprocess.run(["msiextract", "-C", d, path], capture_output=True)
+            if r.returncode != 0:
+                raise CannotList("msiextract failed")
+            return {hashlib.sha256(open(os.path.join(w, n), "rb").read()).hexdigest()
+                    for w, _, ns in os.walk(d) for n in ns}
+    raise CannotList("not a zip, tar, deb, or msi with msiextract installed")
 
 
 def build_id(version, commit, digest):
@@ -170,6 +233,16 @@ def main(argv=None):
                 return fail(f"two payload files named {name}; give each installed file once")
             with open(f_, "rb") as fh:
                 payload[name] = hashlib.sha256(fh.read()).hexdigest()
+        if payload:
+            try:
+                members = member_hashes(a.artifact)
+            except CannotList as e:
+                return fail(f"cannot list the members of {a.artifact} ({e}); a payload is checked "
+                            "against the package, never trusted as given")
+            outside = sorted(n for n, d in payload.items() if d not in members)
+            if outside:
+                return fail(f"payload not inside {os.path.basename(a.artifact)} with the same bytes: "
+                            f"{', '.join(outside)}; pass the file the package installs")
         receipt = {
             "build_id": build_id(a.version, a.commit, h.hexdigest()),
             "version": a.version,

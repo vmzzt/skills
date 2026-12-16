@@ -105,6 +105,48 @@ check("the hash of the installed binary matches the payload of the package recei
 c = run("check", "--receipt", outp, "--installed", "app 1.2.3", "--sha256", sha_b)
 check("another hash matches neither the package nor its payload", c.returncode == 1, c.stdout + c.stderr)
 
+# a payload is a file the package installs: it must be a member of the package, with the same bytes
+# (release-install Step 1: "a package holds the file the product runs"); an outside file never enters
+import io, tarfile
+old_bin = os.path.join(TMP, "app-old")
+open(old_bin, "wb").write(b"\x7fELF the OLD binary")
+
+
+def receipt_of(art, payload, name):
+    out = os.path.join(TMP, name + ".json")
+    return run("build", "--artifact", art, "--commit", "1234567890abcdef", "--version", "1.2.3", "--out", out,
+               "--payload", payload)
+
+
+rz = receipt_of(pkg, old_bin, "zip-outside")
+check("zip: a payload that is not a member of the package is refused", rz.returncode == 2
+      and "not inside" in rz.stderr, rz.stdout + rz.stderr)
+tgz = os.path.join(TMP, "app.tar.gz")
+with tarfile.open(tgz, "w:gz") as t:
+    t.add(binary, "usr/bin/app")
+check("tar.gz: a payload that is a member passes", receipt_of(tgz, binary, "tgz-in").returncode == 0)
+rt = receipt_of(tgz, old_bin, "tgz-outside")
+check("tar.gz: a payload that is not a member is refused", rt.returncode == 2, rt.stdout + rt.stderr)
+
+
+def ar_member(name, data):
+    return (f"{name + '/':<16}{0:<12}{0:<6}{0:<6}{'100644':<8}{len(data):<10}`\n").encode() + data + (b"\n" if len(data) % 2 else b"")
+
+
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode="w:gz") as t:
+    t.add(binary, "./usr/bin/app")
+deb = os.path.join(TMP, "app.deb")
+open(deb, "wb").write(b"!<arch>\n" + ar_member("debian-binary", b"2.0\n") + ar_member("data.tar.gz", buf.getvalue()))
+check("deb: a payload in data.tar passes", receipt_of(deb, binary, "deb-in").returncode == 0)
+rd = receipt_of(deb, old_bin, "deb-outside")
+check("deb: a payload outside data.tar is refused", rd.returncode == 2, rd.stdout + rd.stderr)
+unknown = os.path.join(TMP, "setup.exe")
+open(unknown, "wb").write(b"MZ an installer the script cannot open")
+ru = receipt_of(unknown, binary, "exe")
+check("a package whose members the script cannot list refuses --payload (exit 2, never trusted)",
+      ru.returncode == 2 and "cannot list" in ru.stderr, ru.stdout + ru.stderr)
+
 # a receipt whose build id does not name its digest is refused (edited or older receipt)
 bad = dict(r, build_id="1.2.3+1234567")
 p = os.path.join(TMP, "bad.json")
