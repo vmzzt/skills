@@ -5,8 +5,9 @@ Measured here (no tool needed):
   module size: non-blank lines per source file under --root with the given extensions.
 Read from tool reports (each optional; a metric not given is simply absent):
   --run-lizard     runs `lizard --csv` itself on exactly the measured modules (lizard on PATH, else
-                   exit 2): cyclomatic complexity (CCN) per function, any language; every measured
-                   module gets its max_ccn, 0 for a module lizard read and found no function in
+                   exit 2): cyclomatic complexity (CCN) per function; every measured module gets its
+                   max_ccn, 0 for a module lizard read and found no function in. An extension of
+                   --ext that lizard has no reader for (.mts, .svelte, .sh...) is exit 2
   --lizard FILE    a `lizard --csv` report made elsewhere: every line is a function row (a broken line
                    is exit 2); an empty report is exit 2 unless --no-functions says the tree has no
                    function (then max_ccn 0). The report does not say which files it read, so a module
@@ -87,6 +88,26 @@ def module_sizes(root, exts, exclude):
     return sizes
 
 
+def no_reader(exe, exts):
+    """Extensions lizard has no language reader for. Asked of lizard itself: walking a folder, it lists
+    only the files it has a reader for (a file passed by name is read as C instead)."""
+    import tempfile
+    with tempfile.TemporaryDirectory(prefix="lizard-probe-") as d:
+        names = {}
+        for i, e in enumerate(exts, 1):
+            names[e] = f"probe{i}{e}"
+            with open(os.path.join(d, names[e]), "w") as f:
+                f.write("\n" * i)          # distinct bytes: lizard skips duplicate files by hash
+        try:
+            r = subprocess.run([exe, d], capture_output=True, text=True)
+        except OSError as e:
+            die(f"--run-lizard: cannot run lizard: {e.strerror}")
+        if r.returncode != 0:
+            die(f"--run-lizard: lizard exited {r.returncode} on the extension probe: {r.stderr.strip()[:200]}")
+        read = {line.rstrip().rsplit(os.sep, 1)[-1] for line in r.stdout.splitlines()}
+        return [e for e in exts if names[e] not in read]
+
+
 def run_lizard(root, modules):
     """`lizard --csv` on exactly the measured modules (absolute paths); its output is the report."""
     exe = shutil.which("lizard")
@@ -95,6 +116,11 @@ def run_lizard(root, modules):
     files = [os.path.abspath(os.path.join(root, m)) for m in sorted(modules)]
     if not files:
         return ""
+    unread = no_reader(exe, sorted({os.path.splitext(m)[1] for m in modules}))
+    if unread:
+        die(f"--run-lizard: lizard has no reader for {', '.join(unread)} (given a file by name it reads it "
+            "as C and finds no function, so max_ccn would be 0 unmeasured); leave the extension out of --ext "
+            "or measure those modules with a tool that reads them")
     try:
         r = subprocess.run([exe, "--csv", *files], capture_output=True, text=True)
     except OSError as e:

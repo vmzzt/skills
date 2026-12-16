@@ -18,7 +18,8 @@ except `baseline.json`):
    <report> --jscpd .quality/jscpd-report.json --warnings <n> --max-ccn <limit> --max-lines <limit>
    --out .quality/current.json`.
 
-With `--run-lizard`, a module with no function row has no function (`max_ccn` 0): lizard read it. A
+With `--run-lizard`, a module with no function row has no function (`max_ccn` 0): lizard read it. An
+extension of `--ext` that lizard has no reader for (`.mts`, `.svelte`, `.sh`) is exit 2: leave it out. A
 report file (`--lizard`) does not say what it read: a module with no row gets no `max_ccn`, and an empty
 report needs `--no-functions`; any line that is not a function row is exit 2. Keep `--root`, `--ext` and `--exclude` of the baseline: the measurement records them and the
 ratchet fails on another scope or on a file still in the tree that the measurement left out.

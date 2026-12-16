@@ -324,6 +324,20 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
         self.assertEqual(data["metrics"]["max_ccn"], 4, data)
         self.assertEqual(sorted(data["modules"]), ["a.py"])
 
+    def test_run_lizard_refuses_an_extension_lizard_has_no_reader_for(self):
+        # SKILL: max_ccn 0 holds for "a module lizard read". lizard reads a file of an unknown extension
+        # as C and finds no TypeScript function there: CCN 12 would be measured as 0. Refused, exit 2
+        src = os.path.join(TMP, "noreader", "src")
+        write("noreader/src/a.py", "def f():  # ccn 4\n    return 1\n")
+        write("noreader/src/job.mts", "export function f(a: number): number { return 0 }\n")
+        code, out = run_lizard("--root", src, "--ext", ".py,.mts", "--run-lizard",
+                               "--out", os.path.join(TMP, "noreader", "cur.json"))
+        self.assertEqual(code, 2, out)
+        self.assertIn(".mts", out)
+        self.assertFalse(os.path.exists(os.path.join(TMP, "noreader", "cur.json")))
+        code, out = run_lizard("--root", src, "--ext", ".py", "--run-lizard", "--out", os.path.join(TMP, "noreader", "ok.json"))
+        self.assertEqual(code, 0, out)
+
     def test_run_lizard_without_lizard_is_not_measured(self):
         src = os.path.join(TMP, "nolz", "src")
         write("nolz/src/a.py", "A = 1\n")
@@ -334,9 +348,15 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
 
 
 FAKE_LIZARD = """#!/usr/bin/env python3
-# stand-in for lizard --csv: one row per line with "def ", CCN from a "# ccn N" comment (default 1)
-import re, sys
-assert sys.argv[1] == "--csv", sys.argv
+# stand-in for lizard --csv: one row per line with "def ", CCN from a "# ccn N" comment (default 1).
+# Given a folder (no --csv), it lists the files it has a reader for, like the real file table: .py only
+import os, re, sys
+if sys.argv[1] != "--csv":
+    for root, _, files in os.walk(sys.argv[1]):
+        for f in files:
+            if f.endswith(".py"):
+                print(f"      0       0.0     0.0        0.0         0     {os.path.join(root, f)}")
+    sys.exit(0)
 for path in sys.argv[2:]:
     for n, line in enumerate(open(path), 1):
         if line.lstrip().startswith("def "):
