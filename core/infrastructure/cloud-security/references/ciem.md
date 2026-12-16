@@ -19,7 +19,22 @@ Never put a key secret, a token or a password in the inventory: key ids and date
 | `just_in_time` | elevation through a break-glass role or a temporary elevation tool | Privileged Access Manager grants | Privileged Identity Management eligible assignments |
 | `last_reviewed` | record of the access review of the owner (tracker or review tool) | same | Entra access reviews history |
 
-The exact commands per provider live in `../_adapters/cloud/<provider>.md`, row `identity`.
+## Export commands (read-only, one per field)
+
+Policy reads of the adapter row `identity` (`../_adapters/cloud/<provider>.md`) do not list every
+identity nor its last use: an identity with no direct assignment never shows there. Export each field
+from its own source:
+
+| Field | AWS | Google Cloud | Azure and Entra ID |
+|---|---|---|---|
+| human and machine identities | `aws iam get-account-authorization-details > auth.json` (users, groups, roles, trust policies); `aws identitystore list-users --identity-store-id <id>` | `gcloud iam service-accounts list --format=json`; users and groups from the Directory API `users.list` (Workspace or Cloud Identity admin, read-only scope); `gcloud projects get-iam-policy <project> --format=json` | `az ad user list -o json` (members and guests, `userType`); `az ad sp list --all -o json`; `az identity list -o json`; `az role assignment list --all -o json` |
+| `last_activity`, `mfa`, `keys` | `aws iam generate-credential-report` then `aws iam get-credential-report --query Content --output text \| base64 -d > creds.csv` (`password_last_used`, `mfa_active`, key age and last use); `RoleLastUsed` in `auth.json` | `gcloud policy-intelligence query-activity --activity-type=serviceAccountLastAuthentication --project=<project>`; `gcloud iam service-accounts keys list --iam-account=<sa> --format=json`; `isEnrolledIn2Sv` from `users.list` | `az rest --url "https://graph.microsoft.com/v1.0/users?\$select=userPrincipalName,signInActivity"` (needs `AuditLog.Read.All` and a licence that keeps sign-in activity); `az rest --url "https://graph.microsoft.com/v1.0/reports/authenticationMethods/userRegistrationDetails"`; `az ad app list --all --query "[].{app:appId,secrets:passwordCredentials,certs:keyCredentials}"` |
+| `grants[].last_used` | `aws iam generate-service-last-accessed-details --arn <arn>` then `get-service-last-accessed-details --job-id <id>`; `aws accessanalyzer list-findings-v2 --analyzer-arn <unused-access-analyzer>` | `gcloud recommender recommendations list --project=<project> --location=global --recommender=google.iam.policy.Recommender` | Activity Log per resource provider (`az monitor activity-log list --caller <id> --offset 90d`) |
+| `just_in_time`, `last_reviewed` | the elevation tool's export; the review record | `gcloud pam grants list --entitlement=<e> --location=global --project=<project>`; the review record | `az rest --url "https://graph.microsoft.com/v1.0/roleManagement/directory/roleEligibilitySchedules"`; access review history |
+
+A field whose export fails or returns nothing for lack of permission, licence or log retention is
+`not covered: <field>, <reason>` in the inventory and in the review, never an empty value read as "no
+login" or "no key". The review states which findings it could not judge because of it.
 
 ## Window and evidence
 

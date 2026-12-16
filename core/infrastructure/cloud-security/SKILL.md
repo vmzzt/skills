@@ -95,7 +95,9 @@ Defaults, each proven with the adapter command (full rules: `references/controls
 2. **A backup that was never restored is not a backup.** Restore on a schedule into a non-production
    copy, verify the data (row counts, a known record, the application reads it), and record the time
    to restore against the recovery time objective of the profile.
-3. Before any R3 change to a store: a fresh backup or snapshot, its id written in the PR.
+3. Before any R3 change to a store: a fresh backup or snapshot, its id, key and restore identity
+   written in the PR. The way back is proven only by a restore of that snapshot, or of one from the
+   same job, key and identity, never by a restore of another backup.
 
 ## Step 7. Entitlements: what each identity can do and really uses (CIEM)
 
@@ -103,8 +105,8 @@ Step 2 decides a policy when it is written; this step finds the access that pile
 monthly, before an audit, and after an incident or a team change.
 
 1. Inventory every identity, human and machine, with its owner, last use, keys and the accounts that
-   trust it (export commands per provider: `references/ciem.md`); an export older than 7 days is
-   exported again.
+   trust it (one export command per field and provider: `references/ciem.md`); an export older than 7
+   days is exported again; a field no export delivers is `not covered: <field>`, never empty.
 2. Run the provider analyzer (unused access, external access) and Prowler; findings to handle: no
    owner, unused identity or permission, standing admin, machine admin, human without MFA, human key,
    old or unused key, cross-account trust outside the allowed list or without a condition, review

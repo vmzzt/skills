@@ -3,7 +3,7 @@
 // Gate:
 //   npx depcruise src --config .dependency-cruiser.cjs
 //   npx depcruise src --config .dependency-cruiser.cjs --output-type json | node stale-exceptions.mjs   (EX-3)
-const { ROOT, prefixOf, loadExceptions } = require('./module-layout.cjs');
+const { ROOT, TEST_FILE, prefixOf, loadExceptions } = require('./module-layout.cjs');
 
 const exceptions = loadExceptions();
 const API = `^${ROOT}/modules/([^/]+)/api/`;
@@ -12,11 +12,16 @@ const ANY_API = `^${ROOT}/modules/[^/]+/api/`;
 const ANY_IMPL = `^${ROOT}/modules/[^/]+/impl/`;
 const KERNEL = `^${ROOT}/kernel/`;
 const APP = prefixOf('app');
-const CLASSIFIED = `(${ANY_API}|${ANY_IMPL}|${KERNEL}|${APP.slice(1)})`;
+const TEST_SUPPORT = prefixOf('test-support');
+const CLASSIFIED = `(${ANY_API}|${ANY_IMPL}|${KERNEL}|${APP.slice(1)}|${TEST_SUPPORT.slice(1)})`;
 
 const base = [
-  { name: 'MR-0-unclassified', comment: 'Every source file belongs to a module side (api, impl, kernel, app).',
-    from: { path: `^${ROOT}/`, pathNot: [CLASSIFIED, '\\.(spec|test)\\.[cm]?[jt]sx?$'] }, to: {} },
+  // A test file is classified by its folder like any file (module-rule.md: tests follow the rules of
+  // the module they test); a test outside every module is unclassified.
+  { name: 'MR-0-unclassified', comment: 'Every source file belongs to a module side (api, impl, kernel, app, test-support).',
+    from: { path: `^${ROOT}/`, pathNot: [CLASSIFIED] }, to: {} },
+  { name: 'MR-0-test-support-only-tests', comment: 'Only test files and test-support use the fakes of test-support.',
+    from: { path: `^${ROOT}/`, pathNot: [TEST_FILE, TEST_SUPPORT] }, to: { path: TEST_SUPPORT } },
   { name: 'MR-1-no-circular', comment: 'No dependency cycles.', from: {}, to: { circular: true } },
   { name: 'MR-2-api-no-other-api', comment: 'An api module does not depend on another api.',
     from: { path: API }, to: { path: ANY_API, pathNot: `^${ROOT}/modules/$1/api/` } },
@@ -25,7 +30,7 @@ const base = [
   { name: 'MR-4-api-no-impl', comment: 'An api never knows its implementations or the root.',
     from: { path: ANY_API }, to: { path: [ANY_IMPL, APP] } },
   { name: 'MR-5-kernel-only-kernel', comment: 'Kernel depends only on kernel.',
-    from: { path: KERNEL }, to: { path: `^${ROOT}/`, pathNot: KERNEL } },
+    from: { path: KERNEL }, to: { path: `^${ROOT}/`, pathNot: [KERNEL, TEST_SUPPORT] } },
   { name: 'MR-6-no-root', comment: 'Nothing depends on the composition root.',
     from: { pathNot: APP }, to: { path: APP } },
 ];

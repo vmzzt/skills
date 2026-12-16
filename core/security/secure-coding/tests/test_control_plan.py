@@ -64,5 +64,31 @@ class Themes(unittest.TestCase):
                 self.assertIn(t, data["themes"], f"trait {trait} names unknown theme {t}")
 
 
+class ConflictingInput(unittest.TestCase):
+    """SKILL.md step 1: the ASVS level follows the risk of the change. Two values for one option are a
+    conflict the script cannot resolve, so it is a usage error (AGENTS.md: exit 2, no traceback), never a
+    silent pick of the last one (R3 then R1 used to plan ASVS level 1)."""
+
+    def run_cli(self, *args):
+        return subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True)
+
+    def test_repeated_risk_is_a_usage_error(self):
+        r = self.run_cli("--risk", "R3", "--risk", "R1", "--themes", "input")
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertIn("--risk", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+    def test_repeated_themes_or_traits_is_a_usage_error(self):
+        for opt, a, b in (("--themes", "input", "authz"), ("--traits", "money", "auth")):
+            with self.subTest(opt=opt):
+                r = self.run_cli("--risk", "R2", opt, a, opt, b)
+                self.assertEqual(r.returncode, 2, r.stdout)
+
+    def test_single_risk_still_plans(self):
+        r = self.run_cli("--risk", "R3", "--themes", "input")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout)["asvs_level"], 3)
+
+
 if __name__ == "__main__":
     unittest.main()

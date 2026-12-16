@@ -7,7 +7,8 @@ Usage:
 Worst case assumes every attempt times out and every sleep hits its cap (full jitter upper bound).
 --layers N: nested retrying layers (client, SDK, gateway); calls downstream multiply.
 --sample SEED prints one full-jitter schedule with a seeded RNG (for test fixtures).
-Exit 1 when worst case exceeds the deadline or layers > 1.
+Exit 1 when worst case exceeds the deadline or layers > 1. Exit 2 on a usage error: attempts, per-try,
+deadline or layers below 1, or a negative base or cap.
 """
 import argparse
 import random
@@ -24,8 +25,11 @@ def main():
     p.add_argument("--layers", type=int, default=1)
     p.add_argument("--sample", type=int)
     a = p.parse_args()
-    if a.attempts < 1:
-        print("attempts must be >= 1", file=sys.stderr)
+    bad = [f"--{k} must be >= {m}" for k, v, m in (
+        ("attempts", a.attempts, 1), ("per-try-ms", a.per_try_ms, 1), ("base-ms", a.base_ms, 0),
+        ("cap-ms", a.cap_ms, 0), ("deadline-ms", a.deadline_ms, 1), ("layers", a.layers, 1)) if v < m]
+    if bad:
+        print("retry_budget: " + "; ".join(bad) + " (a time is never negative)", file=sys.stderr)
         return 2
     sleeps = [min(a.cap_ms, a.base_ms * 2 ** i) for i in range(a.attempts - 1)]
     worst = a.attempts * a.per_try_ms + sum(sleeps)

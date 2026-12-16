@@ -23,15 +23,20 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  created with encryption off; with --tf-diff, `prevent_destroy = true` removed
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
+Without --tf-diff the summary prints `not covered: prevent_destroy` and never "Risk: no flag;".
+
 Exit 0: no flag (open-egress alone is information). Exit 1: at least one other flag (the plan is R3 and needs the owner OK before apply) or
-the plan has errors. Exit 2: usage error (missing file, not a plan JSON).
+the plan has errors. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
+`resource_changes` nor `planned_values`, or a change without `actions`).
 
 Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
   --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
-             the plan JSON does not carry the lifecycle block, so a removed prevent_destroy is read here
+             the plan JSON does not carry the lifecycle block, so a removed prevent_destroy is read here,
+             per file and resource address (an addition elsewhere never offsets a removal)
 """
 import argparse
 import json
+import os
 import re
 import sys
 
@@ -165,31 +170,72 @@ def safety_net(before, after, create):
 
 
 PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
+RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
 
 
 def tf_diff_flags(text):
-    """prevent_destroy = true removed (and not added back) or set to false in a .tf diff."""
-    removed = added_true = added_false = 0
-    where, out = "?", []
+    """prevent_destroy = true removed (and not added back in the SAME resource) or set to false in a .tf
+    diff. Lines are keyed by module folder and resource address, so a block moved between files of one
+    module is no flag, while an addition in another resource never offsets a removal. A line whose
+    resource the diff does not show is keyed by its file and hunk (fail closed)."""
+    removed, added, shown = {}, {}, {}
+    where, block, out, n = "?", None, [], 0
     for line in text.splitlines():
         if line.startswith("+++ "):
             where = line[4:].strip()
             if where.startswith("b/"):
                 where = where[2:]
+            block = None
+            continue
+        if line.startswith("--- "):
+            continue
+        if line.startswith("@@"):
+            n += 1
+            m = RESOURCE.match(line.split("@@", 2)[-1]) if line.count("@@") >= 2 else None
+            block = f"{m.group(1)}.{m.group(2)}" if m else f"hunk {n}"
+            continue
+        m = RESOURCE.match(line[1:]) if line[:1] in (" ", "+", "-") else None
+        if m:
+            block = f"{m.group(1)}.{m.group(2)}"
+            continue
         m = PREVENT.match(line)
         if not m:
             continue
+        block = block or f"hunk {n}"
+        key = (where, block) if block.startswith("hunk ") else (os.path.dirname(where), block)
+        shown.setdefault(key, f"{where} ({block})")
         if m.group(1) == "-" and m.group(2) == "true":
-            removed += 1
-            last = where
+            removed[key] = removed.get(key, 0) + 1
         elif m.group(1) == "+" and m.group(2) == "true":
-            added_true += 1
+            added[key] = added.get(key, 0) + 1
         elif m.group(1) == "+":
-            added_false += 1
-            out.append((where, "prevent_destroy = false"))
-    if removed > added_true:
-        out.append((last, f"prevent_destroy = true removed ({removed - added_true} block(s))"))
+            out.append((shown[key], "prevent_destroy = false"))
+    for key, count in removed.items():
+        if count > added.get(key, 0):
+            out.append((shown[key], f"prevent_destroy = true removed ({count - added.get(key, 0)} block(s))"))
     return out
+
+
+def check_plan(plan, name):
+    """Exit 2 unless the input has the shape of `terraform show -json <planfile>` (format 1.x)."""
+    if not isinstance(plan, dict):
+        die(f"{name} is not a plan JSON (not an object)")
+    fv = plan.get("format_version")
+    if not isinstance(fv, str) or not re.match(r"^1\.\d+$", fv):
+        die(f"{name} is not a plan JSON: format_version {fv!r}, expected 1.x from `show -json <planfile>`")
+    if "resource_changes" not in plan and not isinstance(plan.get("planned_values"), dict):
+        die(f"{name} is not a plan JSON (no resource_changes, no planned_values); state JSON is not a plan")
+    for key in ("resource_changes", "resource_drift"):
+        items = plan.get(key, [])
+        if not isinstance(items, list):
+            die(f"{name}: {key} is not a list")
+        for rc in items:
+            if not isinstance(rc, dict) or not isinstance(rc.get("address"), str):
+                die(f"{name}: an entry of {key} has no address; the plan is incomplete")
+            change = rc.get("change")
+            if key == "resource_changes" and (not isinstance(change, dict) or not isinstance(change.get("actions"), list)
+                                              or not change["actions"]):
+                die(f"{name}: an entry of {key} has no change.actions; the plan is incomplete")
 
 
 def flags_for(rc):
@@ -264,9 +310,9 @@ def main():
         die(f"cannot read {a.plan}: {e.strerror}")
     except (ValueError, UnicodeDecodeError):
         die(f"{a.plan} is not JSON; run `terraform show -json <planfile> > plan.json`")
-    if not isinstance(plan, dict) or ("resource_changes" not in plan and "planned_values" not in plan):
-        die(f"{a.plan} is not a plan JSON (no resource_changes); state JSON is not a plan")
+    check_plan(plan, a.plan)
     r = summarize(plan)
+    r["not_covered"] = [] if a.tf_diff else ["prevent_destroy: no --tf-diff given, the plan JSON has no lifecycle block"]
     if a.tf_diff:
         try:
             with open(a.tf_diff, encoding="utf-8", errors="replace") as f:
@@ -288,9 +334,13 @@ def main():
             print(f"FLAG {fl['flag']:13s} {fl['address']}: {fl['detail']}")
         if r["errored"]:
             print("ERROR the plan has errors; it cannot be applied")
+        for nc in r["not_covered"]:
+            print(f"not covered: {nc}")
         kinds = sorted({fl["flag"] for fl in r["flags"] if fl["flag"] not in INFO})
         if kinds:
             print(f"Risk: R3 ({', '.join(kinds)}); owner OK and a proven way back before apply")
+        elif r["not_covered"]:
+            print("Risk: no flag in the plan, but not every check ran; the risk of the task still applies")
         else:
             print("Risk: no flag; the risk of the task still applies")
     return 1 if r["errored"] or any(fl["flag"] not in INFO for fl in r["flags"]) else 0

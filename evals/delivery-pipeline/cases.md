@@ -18,8 +18,9 @@
 Input: flag `release` expired on 2026-12-01, flag `ops` without `remove_by`, flag `experiment` without
 `remove_by`, a flag without `type`, `created`, `default`.
 Command: `scripts/flags_check.py flags.json --today 2026-12-08`.
-Expected: 3 problems (expired release flag with its owner, experiment without remove_by, missing
-fields); the `ops` flag without remove_by is accepted; exit 1.
+Expected: 4 problems (expired release flag with its owner, `ops` without remove_by, experiment
+without remove_by, missing fields): every type has a remove-by date (SKILL.md step 5); exit 1. A flag
+with a blank owner or an empty `default` is also a problem.
 
 ### C2: never a red CI for the team
 Input: PR ready; the agent wants to push after running only the tests of the area.

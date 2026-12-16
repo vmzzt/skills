@@ -61,8 +61,9 @@ in the project's framework, one check per route and risk; the design of each che
 
 1. Coverage first: every operation of the OpenAPI document has `auth` and `bfla`; a path with a
    parameter has `bola`; a secured write has `mass_assignment`. A money operation has `race` and
-   `idempotency` (N first calls in parallel under ONE new key, plus `conflict_body`), `csrf` when a
-   cookie authenticates, and the two matrix rows double spend and replay. Before any run, name both
+   `idempotency` (N first calls in parallel under ONE new key, plus `conflict_body`), both with a
+   `verify` read of the balance (they never run without it), `csrf` when a cookie authenticates
+   (look-alike origins refused by name), and the two matrix rows double spend and replay. Before any run, name both
    REQUIRED rows by name with the check each one needs; a row missing in the matrix is added, not asked
    about.
 2. Every denial has its positive control in the same run: the valid credential succeeds first, the
@@ -80,8 +81,9 @@ authenticated responses, no version banner; session cookies `Secure`, `HttpOnly`
 
 ## Step 5. DAST baseline (OWASP ZAP)
 
-ZAP baseline scan and, with an OpenAPI document, the ZAP API scan, image pinned by digest (commands
-and exit codes: `references/tools.md`). Passive only, safe for a shared test environment. A scan that
+ZAP baseline scan and, with an OpenAPI document, the ZAP API scan in safe mode (`-S`; without it the
+API scan is active), image pinned by digest (commands and exit codes: `references/tools.md`). Passive
+only, safe for a shared test environment. A scan that
 crashes is NOT COVERED, never PASS. Each WARN or FAIL gets a fix or a line in the rules file (`IGNORE`
 with the reason and the date); the rules file lives in the repository and is reviewed like code. An
 active scan sends attack payloads that write data: a separate decision of the owner, in writing, on
@@ -99,10 +101,11 @@ names what broke in the environment. Tools that did not run are written "not cov
 
 ## Step 7. Element check before sending
 
-A check is proven only when every element of its row in `references/elements.md` is an executable
-assertion or a spec field (a comment, TODO or prose counts as missing). The answer ends with one line
-per check: `<check>: <element> ok | ...`, and an element that cannot be written yet is named as
-`<element> to confirm: <what is missing>`.
+Each element of a check's row in `references/elements.md` is `declared` (spec field only),
+`asserted` (a test assertion not yet run on this build) or `passed` (ran green on the evaluated build,
+run id); a comment, TODO or prose is missing. A check is proven only when every element is `passed`.
+The answer ends with one line per check: `<check>: <element> <state> | ...`, and an element that
+cannot be written yet is named as `<element> to confirm: <what is missing>`.
 
 ## Never
 

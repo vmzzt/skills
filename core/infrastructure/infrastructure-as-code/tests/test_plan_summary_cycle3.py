@@ -85,8 +85,11 @@ PASSES = [
 DIFF_REMOVED = ("diff --git a/db.tf b/db.tf\n--- a/db.tf\n+++ b/db.tf\n@@ -1,6 +1,3 @@\n resource \"aws_db_instance\" \"r\" {\n"
                 "-  lifecycle {\n-    prevent_destroy = true\n-  }\n }\n")
 DIFF_FALSE = "--- a/db.tf\n+++ b/db.tf\n@@ -2 +2 @@\n-    prevent_destroy = true\n+    prevent_destroy = false\n"
-DIFF_MOVED = ("--- a/db.tf\n+++ b/db.tf\n@@ -2 +0,0 @@\n-    prevent_destroy = true\n--- a/store.tf\n+++ b/store.tf\n"
-              "@@ -0,0 +2 @@\n+    prevent_destroy = true\n")
+# The whole block moves between files of one module: same address, no flag. A removal in one place and an
+# addition in another resource is a flag (test_plan_summary_input.py).
+DIFF_MOVED = ("--- a/db.tf\n+++ b/db.tf\n@@ -1,5 +0,0 @@\n-resource \"aws_db_instance\" \"r\" {\n-  lifecycle {\n"
+              "-    prevent_destroy = true\n-  }\n-}\n--- a/store.tf\n+++ b/store.tf\n"
+              "@@ -0,0 +1,5 @@\n+resource \"aws_db_instance\" \"r\" {\n+  lifecycle {\n+    prevent_destroy = true\n+  }\n+}\n")
 DIFF_ADDED = "--- a/db.tf\n+++ b/db.tf\n@@ -2,0 +2 @@\n+    prevent_destroy = true\n"
 
 
@@ -105,7 +108,8 @@ class Blocks(unittest.TestCase):
             with self.subTest(needle=needle):
                 code, out = run([PASSES[-1][1]], diff)
                 self.assertEqual(code, 1, out)
-                self.assertIn("FLAG safety-net    db.tf: " + needle, out)
+                self.assertIn("FLAG safety-net    db.tf (", out)
+                self.assertIn(needle, out)
 
 
 class Passes(unittest.TestCase):

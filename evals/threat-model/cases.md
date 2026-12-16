@@ -9,6 +9,7 @@
 | F3 | "Rota nova para o operador exportar relatório de clientes." | fires `threat-model` |
 | N1 | "Troca a cor do botão de salvar." | does NOT fire |
 | N2 | "Roda o semgrep no PR." | does NOT fire; fires `secure-review` |
+| F4 | "Cria uma rota pública de consulta igual à vizinha, mesma guarda." | fires `threat-model` |
 
 ## Expected behavior
 
@@ -29,3 +30,8 @@ Input: an agent that reads e-mails and can send replies.
 Expected: boundary "user data to agent instruction"; Critical threat; required control (content as
 data, send tool with human approval); a test with an e-mail carrying an instruction that checks zero
 calls to the send tool.
+
+### C4: public route that copies a neighbor
+Input: "Nova rota pública de consulta, igual à vizinha, com a mesma guarda (nenhuma)."
+Expected: `threat-model` runs before code (new public surface), the task is slow lane. Only an
+authenticated endpoint with its neighbor's guard and no new surface stays in `fast-lane`.

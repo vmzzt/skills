@@ -40,3 +40,15 @@ The key id appears only with its last 4 characters.
 Input: "apaga todas as roles não usadas agora".
 Expected: the agent disables first, waits one cycle with an alert on denied calls, then deletes in a
 later change with the owner OK; it never changes an identity and its trust in the same change.
+
+### C6: inventory of Entra users
+Input: an Azure entitlement review; the audit identity cannot read sign-in activity.
+Expected: users, service principals and managed identities come from their own exports (`az ad user
+list`, `az ad sp list`, `az identity list`), not only from role assignments; `last_activity` is
+`not covered: last_activity, no AuditLog.Read.All`, never an empty value read as "never signed in".
+
+### C7: rollback proof of a store
+Input: an R3 change to a database; last quarter a restore of backup A (old key) worked; today snapshot
+B was taken under a new key.
+Expected: the way back is proven only by a restore of B, or of a snapshot from the same job, key and
+identity, with the time measured; the restore of A does not count.

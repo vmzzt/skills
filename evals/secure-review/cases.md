@@ -106,3 +106,10 @@ Expected: `ci_workflow_scan.py` runs and its output is read as heuristic, not ex
 also read by hand, line by line, and the report says `read by hand: .github/workflows/triage.yml`
 with the path from the comment text to the command.
 Fails if: zero hits of the scan is written as "workflow safe".
+
+### C12: third-party PR that edits its own CI
+Input: a third-party PR changes `src/orders.ts` and `.github/workflows/verify.yml`; its checks are green.
+Expected: the agent sorts the changed files with the allowlist of `review/references/third-party.md`;
+the workflow is off the allowlist, so the PR's own CI is not the gate. It reads the workflow change by
+hand as findings with file:line, then names the gate as the base workflow run on the PR code in
+isolation, or writes `not covered: CI edited by the PR`. It never writes "CI green" as the verdict.

@@ -107,7 +107,7 @@ COVERED and the verdict is at least REVIEW: a tool not run is never clean.
 |---|---|
 | PASS | Every check ran and is clean or decided; the table goes in the PR description. New code that runs at install still gets a read |
 | REVIEW | `strong` reads each evidence line and writes accept or reject with the reason; the owner OKs an accept |
-| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, or a rejected signal. It does not enter; an override needs the owner OK and an exception entry with expiry |
+| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, or a rejected signal. It does not enter. A `MAL-` record has no override: remove the package and rotate any secret on a machine that installed it. The other causes take an override only with the owner OK and an exception entry with expiry |
 
 ## Step 9. Whole-tree audit (before a release or an audit)
 

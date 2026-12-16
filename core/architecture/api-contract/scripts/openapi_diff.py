@@ -6,8 +6,11 @@ YAML: convert first (the profile tool), or install PyYAML: .yaml/.yml are loaded
 Detects (BREAKING): removed path or operation; removed response status (2xx); new required parameter;
 parameter made required; removed or retyped response property; property newly required in request
 body; removed enum value in request; added enum value in response (unless x-extensible-enum true);
-changed security requirements. Reports additive changes as INFO.
-Resolves local $ref (#/components/...). Exit 1 on any BREAKING, 0 otherwise, 2 on bad input.
+changed security requirements; request body made required. Reports additive changes as INFO.
+Resolves local $ref (#/components/...) and $ref to a file in the folder of the document or below
+(`./payload.json`, `schemas/a.yaml#/Pet`). A $ref it cannot read (missing file or pointer, URL,
+absolute path, a path that leaves the folder) is printed `not covered` and never counts as clean.
+Exit 1 on any BREAKING or not covered, 0 otherwise, 2 on bad input.
 """
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
     print(__doc__)
@@ -31,19 +34,79 @@ def load(p):
     return json.loads(text)
 
 
+MISSING = object()
+
+
+def pointer(doc, ptr):
+    """JSON pointer ('' or '/a/b') into doc; MISSING when a part is absent."""
+    cur = doc
+    for part in [p for p in ptr.split("/")[1:]] if ptr else []:
+        part = part.replace("~1", "/").replace("~0", "~")
+        if isinstance(cur, dict) and part in cur:
+            cur = cur[part]
+        elif isinstance(cur, list) and part.isdigit() and int(part) < len(cur):
+            cur = cur[int(part)]
+        else:
+            return MISSING
+    return cur
+
+
+def inline_external(node, here, root, main, nc, cache, stack=()):
+    """Replace every $ref to another file by its content (recursively, relative to the file that holds
+    the ref). A local '#/' ref of the main document stays for Doc.deref. What cannot be read goes to nc."""
+    if isinstance(node, list):
+        return [inline_external(v, here, root, main, nc, cache, stack) for v in node]
+    if not isinstance(node, dict):
+        return node
+    ref = node.get("$ref")
+    if not isinstance(ref, str):
+        return {k: inline_external(v, here, root, main, nc, cache, stack) for k, v in node.items()}
+    target, _, ptr = ref.partition("#")
+    if not target and here == main:
+        return node
+    if "://" in target or target.startswith("/") or (target[1:2] == ":"):
+        nc.append(f"{ref}: only files in the folder of the spec are read")
+        return {}
+    path = (here.parent / target).resolve() if target else here
+    if path != root and root not in path.parents:
+        nc.append(f"{ref}: leaves the folder of the spec")
+        return {}
+    if path not in cache:
+        try:
+            cache[path] = load(path)
+        except (OSError, ValueError) as e:
+            nc.append(f"{ref}: cannot read ({e.__class__.__name__})")
+            return {}
+    key = (path, ptr)
+    if key in stack:
+        return {}
+    found = pointer(cache[path], ptr)
+    if found is MISSING:
+        nc.append(f"{ref}: pointer not found")
+        return {}
+    if path == main and ptr.startswith("/"):
+        return {"$ref": "#" + ptr}
+    return inline_external(found, path, root, main, nc, cache, stack + (key,))
+
+
 class Doc:
-    def __init__(self, d):
+    def __init__(self, d, nc=None):
         self.d = d
+        self.nc = nc if nc is not None else []
 
     def deref(self, node, seen=()):
         while isinstance(node, dict) and "$ref" in node:
             ref = node["$ref"]
-            if ref in seen or not ref.startswith("#/"):
+            if ref in seen:
+                return {}
+            if not isinstance(ref, str) or not ref.startswith("#/"):
+                self.nc.append(f"{ref}: not resolved")
                 return {}
             seen = seen + (ref,)
-            cur = self.d
-            for part in ref[2:].split("/"):
-                cur = cur.get(part.replace("~1", "/").replace("~0", "~"), {})
+            cur = pointer(self.d, ref[1:])
+            if cur is MISSING:
+                self.nc.append(f"{ref}: pointer not found")
+                return {}
             node = cur
         return node or {}
 
@@ -131,7 +194,14 @@ def main():
     if not isinstance(b, dict) or not isinstance(h, dict):
         print("bad input: both documents must be JSON objects", file=sys.stderr)
         return 2
-    bd, hd = Doc(b), Doc(h)
+    nc = []
+    docs = []
+    for arg, d in ((sys.argv[1], b), (sys.argv[2], h)):
+        main_path = pathlib.Path(arg).resolve()
+        d = inline_external(d, main_path, main_path.parent, main_path, nc, {main_path: d})
+        docs.append(d)
+    b, h = docs
+    bd, hd = Doc(b, nc), Doc(h, nc)
     out = []
     if b.get("security") != h.get("security"):
         out.append(("BREAKING", f"global security changed {b.get('security')} -> {h.get('security')}"))
@@ -167,7 +237,8 @@ def main():
                     out.append(("INFO", f"{w}: parameter {key[1]} removed (server must ignore it if sent)"))
             if "requestBody" in bop or "requestBody" in hop:
                 hrb = hd.deref(hop.get("requestBody", {}))
-                if "requestBody" not in bop and hrb.get("required"):
+                brb = bd.deref(bop.get("requestBody", {}))
+                if hrb.get("required") is True and brb.get("required") is not True:
                     out.append(("BREAKING", f"{w}: request body became required"))
                 cmp_schema(json_schema(bd, bop.get("requestBody", {})), json_schema(hd, hop.get("requestBody", {})), bd, hd, f"{w} body", out, "request")
             bres, hres = bop.get("responses", {}), hop.get("responses", {})
@@ -183,8 +254,11 @@ def main():
     breaking = [x for x in out if x[0] == "BREAKING"]
     for sev, msg in sorted(out):
         print(f"{sev}: {msg}")
-    print(f"openapi_diff: {len(breaking)} breaking, {len(out) - len(breaking)} info")
-    return 1 if breaking else 0
+    gaps = sorted(set(nc))
+    for g in gaps:
+        print(f"not covered: {g}")
+    print(f"openapi_diff: {len(breaking)} breaking, {len(out) - len(breaking)} info, {len(gaps)} not covered")
+    return 1 if breaking or gaps else 0
 
 
 if __name__ == "__main__":

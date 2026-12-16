@@ -68,7 +68,8 @@ data; keep all errors and slow requests, sample the rest (`references/signals.md
 ## Step 5. Alerts that deserve a human
 
 Page only on SLO burn rate, multiwindow and multi-burn-rate (for 30 days: 14.4x over 1 h and 6x over
-6 h page, 1x over 3 days opens a ticket; thresholds from `"$SKILLS_DIR/observability/scripts/burn_rate.py"`). Causes go to dashboards.
+6 h page, 1x over 3 days opens a ticket; thresholds from `"$SKILLS_DIR/observability/scripts/burn_rate.py"`; exit 1 marks a row that can never
+fire at that SLO: adjust the policy or record the row as not covered). Causes go to dashboards.
 Every alert has owner, severity, runbook and dashboard links; an alert that needed no action is
 fixed or deleted within the week; alerts go to the on-call route, never a broad list
 (`references/signals.md`).

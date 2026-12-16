@@ -62,11 +62,17 @@ hand; `state mv`, `state rm` and `import` only after a state backup, reviewed li
 
 1. `fmt -check`, `validate` and the policy scan (Step 5) exit 0 before a plan.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the environment, `show -json` and
-   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json` pasted in the PR; the plan file is stored like a secret.
+   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --tf-diff tf.diff` pasted in the PR
+   (`tf.diff` = `git diff <base> -- '*.tf'`; without it `prevent_destroy` is `not covered`; a
+   `prevent_destroy` added on another resource never offsets one removed); the plan
+   file is stored like a secret. Record its identity: commit, pipeline run, environment, state serial
+   and `sha256` of `tf.plan`.
 3. Read the plan: every `replace` says why, every destroy is named in the PR, an unexpected change is
    drift (Step 6).
-4. Apply exactly the reviewed plan (`apply tf.plan`); never re-plan on apply, `-auto-approve` on an
-   unsaved plan, or routine `-target`; moved code or state means a new plan and review.
+4. Apply exactly the reviewed plan (`apply tf.plan`): the apply job recomputes the `sha256` of
+   `tf.plan` and checks commit, run and environment against the approval; any mismatch stops the
+   apply. Never re-plan on apply, `-auto-approve` on an unsaved plan, or routine `-target`; moved code
+   or state means a new plan and review.
 5. Apply only in the pipeline with a protected environment (`delivery-pipeline` step 7), OIDC, one
    apply per state; never from a laptop to production. After apply a second plan is empty and the
    path is smoked from where the client stands. Detail: `references/state-and-environments.md`.

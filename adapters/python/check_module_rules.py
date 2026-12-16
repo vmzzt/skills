@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Complements import-linter with the rules it does not have natively.
 
-EX-1/EX-2: every `ignore_imports` entry in pyproject.toml carries a trailing comment
-       `# reason: <text>; until: YYYY-MM-DD` and the date is not in the past.
+EX-1/EX-2: every `ignore_imports` entry in pyproject.toml (read with the TOML parser, so escapes and
+       other string forms count) is a one-line string alone on its line with a trailing comment
+       `# reason: <text>; until: YYYY-MM-DD`, and the date is not in the past.
 MR-0:    every package under <root>/modules/<name>/ is `api` or `impl` (plus __init__.py), and the
        top level of the root package only has `modules`, `kernel` and the composition root.
 (EX-3, unused exceptions, is native: `unmatched_ignore_imports_alerting = "error"`.)
@@ -17,43 +18,63 @@ import pathlib
 import re
 import sys
 
-ENTRY = re.compile(r"""^\s*(["'])[^"']+->[^"']+\1\s*,?\s*(#.*)?$""")
-ANY_ENTRY = re.compile(r"""(["'])[^"']+->[^"']+\1""")
+try:
+    import tomllib
+except ImportError:  # Python < 3.11
+    tomllib = None
+
+ENTRY = re.compile(r"""^\s*(?P<tok>"(?:[^"\\]|\\.)*"|'[^']*')\s*,?\s*(?P<note>#.*)?$""")
 NOTE = re.compile(r"#\s*reason:\s*(?P<reason>[^;]+\S)\s*;\s*until:\s*(?P<until>\d{4}-\d{2}-\d{2})\s*$")
 
 
-def check_exceptions(text, today):
-    """EX-1/EX-2 over every ignore_imports list: one entry per line, each with reason and a future date."""
-    problems, inside = [], False
+def toml_entries(data):
+    """Every ignore_imports value as import-linter reads it (decoded TOML), contract by contract."""
+    out = []
+    contracts = data.get("tool", {}).get("importlinter", {}).get("contracts", [])
+    for c in contracts if isinstance(contracts, list) else []:
+        values = c.get("ignore_imports", []) if isinstance(c, dict) else []
+        out += [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+    return out
+
+
+def check_exceptions(text, today, entries):
+    """EX-1/EX-2: each entry import-linter will read (`entries`, from the TOML parser) sits on its own
+    line as a one-line string with '# reason: <text>; until: YYYY-MM-DD', and the date is not past."""
+    problems, inside, seen = [], False, []
     for no, line in enumerate(text.splitlines(), 1):
         opener = re.match(r"^\s*ignore_imports\s*=\s*\[(?P<rest>.*)$", line)
         if opener:
-            rest = opener["rest"]
-            if ANY_ENTRY.search(rest):
-                problems.append(f"EX-1 line {no}: write one ignore_imports entry per line, each with "
-                                "'# reason: <text>; until: YYYY-MM-DD'")
-            inside = "]" not in rest.split("#")[0]
+            inside = "]" not in opener["rest"].split("#")[0]
             continue
         if inside and re.match(r"^\s*\]", line):
             inside = False
             continue
-        if inside and line.lstrip().startswith("#"):
-            continue  # a commented-out entry is not an exception
-        if inside and ANY_ENTRY.search(line):
-            if not ENTRY.match(line):
-                problems.append(f"EX-1 line {no}: one entry per line")
-                continue
-            m = NOTE.search(line)
-            if not m:
-                problems.append(f"EX-1 line {no}: ignore_imports entry needs '# reason: <text>; until: YYYY-MM-DD'")
-                continue
-            try:
-                until = dt.date.fromisoformat(m["until"])
-            except ValueError:
-                problems.append(f"EX-1 line {no}: until is not a valid date: {m['until']}")
-                continue
-            if until < today:
-                problems.append(f"EX-2 line {no}: exception expired on {m['until']}")
+        m = ENTRY.match(line) if inside else None
+        if not m:
+            continue
+        try:
+            value = tomllib.loads("v = " + m["tok"])["v"]
+        except tomllib.TOMLDecodeError:
+            continue
+        seen.append(value)
+        note = NOTE.search(m["note"] or "")
+        if not note:
+            problems.append(f"EX-1 line {no}: ignore_imports entry needs '# reason: <text>; until: YYYY-MM-DD'")
+            continue
+        try:
+            until = dt.date.fromisoformat(note["until"])
+        except ValueError:
+            problems.append(f"EX-1 line {no}: until is not a valid date: {note['until']}")
+            continue
+        if until < today:
+            problems.append(f"EX-2 line {no}: exception expired on {note['until']}")
+    left = list(seen)
+    for value in entries:
+        if value in left:
+            left.remove(value)
+        else:
+            problems.append(f"EX-1 entry '{value}': write it alone on one line as a one-line string with "
+                            "'# reason: <text>; until: YYYY-MM-DD'")
     return problems
 
 
@@ -85,7 +106,10 @@ def main():
     ap.add_argument("--today", default=dt.date.today().isoformat())
     a = ap.parse_args()
     try:
-        text = pathlib.Path(a.pyproject).read_text()
+        if tomllib is None:
+            raise ValueError("needs Python 3.11 or later (tomllib)")
+        text = pathlib.Path(a.pyproject).read_text(encoding="utf-8")
+        data = tomllib.loads(text)
         pkg = pathlib.Path(a.package_dir)
         today = dt.date.fromisoformat(a.today)
         if not pkg.is_dir():
@@ -93,7 +117,7 @@ def main():
     except (OSError, ValueError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
-    problems = check_exceptions(text, today) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
+    problems = check_exceptions(text, today, toml_entries(data)) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
     for p in problems:
         print(p)
     print(f"FAIL: {len(problems)} problem(s)" if problems else "OK: exceptions dated and layout classified")

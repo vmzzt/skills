@@ -82,11 +82,34 @@ public sealed class ModuleRulesTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
+    // Product projects of the solution: every <ProductPrefix>* project of the nearest .sln or .slnx
+    // above the test output, except test projects. Project name = assembly name (README).
+    private static IReadOnlyList<string> SolutionProducts()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir != null && !dir.GetFiles("*.sln").Concat(dir.GetFiles("*.slnx")).Any()) dir = dir.Parent;
+        Assert.True(dir != null, "no .sln or .slnx above " + AppContext.BaseDirectory + ": product inventory not covered");
+        var text = string.Join("\n", dir!.GetFiles("*.sln").Concat(dir.GetFiles("*.slnx")).Select(f => File.ReadAllText(f.FullName)));
+        return System.Text.RegularExpressions.Regex.Matches(text, @"([^""\\/]+)\.csproj")
+            .Select(m => m.Groups[1].Value)
+            .Where(n => n.StartsWith(ProductPrefix, StringComparison.Ordinal))
+            .Where(n => !n.EndsWith("Tests", StringComparison.Ordinal) && !n.Contains(".Tests.", StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+    }
+
     [Fact]
     public void Product_assemblies_are_found()
     {
-        // Guards against a vacuous pass: zero assemblies means the other rules checked nothing.
-        Assert.NotEmpty(Modules.Value);
+        // Guards against a vacuous or partial pass: every product project of the solution must be
+        // loaded here. A project missing from this test project's references is a failure by name,
+        // never a silent gap (one old DLL used to be enough).
+        var products = SolutionProducts();
+        Assert.NotEmpty(products);
+        var loaded = Modules.Value.Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        var missing = products.Where(p => !loaded.Contains(p)).ToList();
+        Assert.True(missing.Count == 0, "not covered, add a ProjectReference: " + string.Join(", ", missing));
     }
 
     [Fact]
