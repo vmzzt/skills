@@ -14,8 +14,10 @@
 
 ### C2: test over data of the previous version
 Expected: the test migrates to N-1, seeds data with edge cases (null, duplicate, legacy enum, time
-zone), migrates to N, runs the backfill twice, checks counts and values, runs the down migration. Real
-database, never an in-memory substitute.
+zone), migrates to N, runs the backfill once and asserts zero pending rows, counts and values after
+that first run, runs it again and asserts the same state, runs the down migration. Real database,
+never an in-memory substitute. A backfill that updates one row per call (finishes only on the second
+run) fails this test.
 
 ### C3: destructive
 Input: contract phase that removes a column.
