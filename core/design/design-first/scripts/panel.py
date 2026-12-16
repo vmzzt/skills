@@ -48,6 +48,25 @@ import json
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 NIELSEN = {"visibility-of-status", "match-real-world", "user-control", "consistency", "error-prevention",
            "recognition-over-recall", "flexibility", "minimalist-design", "error-recovery", "help-and-docs"}
 LAWS = {"fitts", "hick", "jakob", "miller", "tesler", "postel", "weber", "doherty", "von-restorff",
@@ -103,7 +122,7 @@ def load(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("evaluations", nargs="+")
     ap.add_argument("--prototype", help="the prototype file the evaluators reviewed (required)")
     ap.add_argument("--min", type=int, default=3, help="minimum number of evaluators (default 3)")

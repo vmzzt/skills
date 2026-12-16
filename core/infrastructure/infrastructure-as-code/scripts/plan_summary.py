@@ -40,6 +40,25 @@ import os
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 OPEN_WORDS = {"*", "internet", "any"}
 NET_TYPES = re.compile(r"security_group|firewall|network_security|network_acl|ingress|nsg", re.I)
 ANY_ADDR = {"0.0.0.0/0", "::/0"}
@@ -298,7 +317,7 @@ def summarize(plan):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", help="output of `terraform show -json <planfile>` or `tofu show -json <planfile>`")
     ap.add_argument("--json", action="store_true", help="print the summary as JSON")
     ap.add_argument("--tf-diff", help="unified diff of the .tf files of the change (lifecycle prevent_destroy)")

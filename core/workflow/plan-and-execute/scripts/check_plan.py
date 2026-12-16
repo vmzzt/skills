@@ -15,6 +15,25 @@ import json
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 TASK_RE = re.compile(r"^###\s+(T\d+)\s*:\s*(.+)$")
 SCEN_RE = re.compile(r"^###\s+(S\d+)\s*:")
 FIELD_RE = re.compile(r"^(Scenarios|Files|Command|Expected|Done when|Hours|Waits on|Depends on|Owner)\s*:\s*(.*)$")
@@ -125,7 +144,7 @@ def check(plan_text, spec_text=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("plan")
     p.add_argument("--spec")
     p.add_argument("--json", action="store_true")

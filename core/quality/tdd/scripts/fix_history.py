@@ -27,6 +27,25 @@ import re
 import subprocess
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 FAULT = ["fix", "fixes", "fixed", "bug", "crash", "overflow", "underflow", "off-by-one", "off by one",
          "race", "deadlock", "leak", "null", "nil", "regression", "wrong", "incorrect", "broken", "hang",
          "corrupt", "cve", "boundary", "uninitialized", "double"]
@@ -66,7 +85,7 @@ def git(repo, *args):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--paths", required=True, help="comma list of files or folders")
     ap.add_argument("--repo", default=".")
     ap.add_argument("--since")

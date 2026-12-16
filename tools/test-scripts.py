@@ -252,6 +252,34 @@ case("verify --changed stops when git diff fails instead of skipping checks",
 case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "tools", "verify.sh")], 2,
      "already running", absent=("ok   lint",), env={"SKILLS_VERIFY_ACTIVE": "1"})
 
+# an option given twice is a usage error in every script, never "the last one wins" (a repeated --envs
+# replaced the gate list of environments and let a registry without staging pass)
+import ast as _ast
+_once_missing = []
+for _dir in ("core", "adapters"):
+    for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _dir)):
+        for _f in _fn:
+            if not _f.endswith(".py") or "/tests" in _dp or "/test" in _f[:5]:
+                continue
+            _src = open(os.path.join(_dp, _f), encoding="utf-8").read()
+            if "import argparse" not in _src:
+                continue
+            _tree = _ast.parse(_src)
+            _plain = [n.lineno for n in _ast.walk(_tree) if isinstance(n, _ast.Call)
+                      and _ast.unparse(n.func) == "argparse.ArgumentParser"]
+            _once = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "OnceParser"]
+            if _plain or not _once:
+                _once_missing.append(f"{os.path.relpath(os.path.join(_dp, _f), ROOT)}:{_plain or 'no OnceParser'}")
+case("every argparse script refuses a repeated option (OnceParser)", [PY, "-c",
+     f"import sys; m = {_once_missing!r}; print(*m, sep=chr(10)); sys.exit(1 if m else 0)"], 0)
+_fl = write("flags/reg.json", json.dumps({"flags": [{"name": "x", "type": "release", "owner": "team", "created":
+            "2026-11-01", "remove_by": "2027-01-15", "default": {"production": False}}]}))
+case("flags_check refuses --envs given twice (the second list would drop staging)",
+     [PY, script("architecture/delivery-pipeline/scripts/flags_check.py"), _fl, "--today", "2026-12-01",
+      "--envs", "production,staging", "--envs", "production"], 2, "more than once")
+case("burn_rate refuses --slo given twice", [PY, script("architecture/observability/scripts/burn_rate.py"),
+     "--slo", "99.9", "--slo", "90", "--window-days", "30"], 2, "more than once")
+
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",

@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """Validate a feature flag registry (deterministic).
 
-Usage: flags_check.py FLAGS.json [--today YYYY-MM-DD] [--code-dir DIR] [--envs production,staging]
+Usage: flags_check.py FLAGS.json --envs production,staging [--today YYYY-MM-DD] [--code-dir DIR]
 FLAGS.json: {"flags": [{"name": "new-checkout", "type": "release|ops|experiment|permission",
   "owner": "team-or-role", "created": "2026-11-01", "remove_by": "2027-01-15",
   "default": {"production": false, "staging": true}}]}
 One policy for every type (delivery-pipeline step 5): name and owner are non-blank text; created and
-remove_by are dates; default is a non-empty object of environment to true or false (with --envs, each
-listed environment is there). Fails (exit 1) when: a field is missing or blank; type unknown; default
+remove_by are dates; default is a non-empty object of environment to true or false, naming each
+environment of --envs (required, given once: the gate never runs on a shorter list). Fails (exit 1) when: a field is missing or blank; type unknown; default
 empty or not boolean; remove_by is before created; a flag is past remove_by (release and experiment:
 remove it; ops and permission: the owner renews the date or removes it); with --code-dir, a
 registered flag is not referenced in code (stale).
@@ -18,6 +18,25 @@ import datetime as dt
 import json
 import pathlib
 import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 REQUIRED = ("name", "type", "owner", "created", "remove_by", "default")
 TYPES = {"release", "ops", "experiment", "permission"}
@@ -34,13 +53,18 @@ def date(s):
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("registry")
     p.add_argument("--today")
     p.add_argument("--code-dir")
-    p.add_argument("--envs", default="", help="environments every default must name, comma separated")
+    p.add_argument("--envs", required=True,
+                   help="environments of the profile every default must name, comma separated (once)")
     a = p.parse_args()
     envs = [e.strip() for e in a.envs.split(",") if e.strip()]
+    if not envs:
+        print("bad input: --envs needs the environments of the profile (for example production,staging)",
+              file=sys.stderr)
+        return 2
     today = date(a.today) if a.today else dt.date.today()
     if today is None:
         print(f"bad input: --today {a.today} is not YYYY-MM-DD", file=sys.stderr)

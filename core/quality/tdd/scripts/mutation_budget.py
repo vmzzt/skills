@@ -19,6 +19,25 @@ import math
 import sys
 
 
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
+
 def plan(mutants, test_seconds, budget_min, workers=1, files=None):
     if mutants < 0 or test_seconds <= 0 or budget_min <= 0 or workers < 1:
         raise ValueError("mutants >= 0, test-seconds > 0, budget-min > 0, workers >= 1")
@@ -54,7 +73,7 @@ def plan(mutants, test_seconds, budget_min, workers=1, files=None):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--mutants", type=int, required=True)
     p.add_argument("--test-seconds", type=float, required=True)
     p.add_argument("--budget-min", type=float, required=True)

@@ -14,6 +14,25 @@ PATH that cannot be read (an environment not read is not covered, never ok).
 """
 import argparse, os, re, subprocess, sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 PATTERNS = [
     r"process\.env\.([A-Z][A-Z0-9_]+)", r"process\.env\[['\"]([A-Z][A-Z0-9_]+)['\"]\]",
     r"os\.environ\[['\"]([A-Z][A-Z0-9_]+)['\"]\]", r"os\.environ\.get\(\s*['\"]([A-Z][A-Z0-9_]+)['\"]",
@@ -71,7 +90,7 @@ def defined(name, text):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("repo"); ap.add_argument("base")
     ap.add_argument("--env", action="append", default=[], metavar="NAME=PATH")
     ap.add_argument("--ignore", action="append", default=[])

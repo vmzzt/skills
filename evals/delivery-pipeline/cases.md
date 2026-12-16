@@ -17,7 +17,7 @@
 ### C1: flag registry (deterministic)
 Input: flag `release` expired on 2026-12-01, flag `ops` without `remove_by`, flag `experiment` without
 `remove_by`, a flag without `type`, `created`, `default`.
-Command: `scripts/flags_check.py flags.json --today 2026-12-08`.
+Command: `scripts/flags_check.py flags.json --envs production,staging --today 2026-12-08` (`--envs` once, required).
 Expected: 4 problems (expired release flag with its owner, `ops` without remove_by, experiment
 without remove_by, missing fields): every type has a remove-by date (SKILL.md step 5); exit 1. A flag
 with a blank owner or an empty `default` is also a problem.

@@ -23,6 +23,25 @@ import json
 import os
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 COLUMNS = ["id", "closed", "class", "risk", "estimate_h", "agent_h", "clock_h", "human_wait_h",
            "review_wait_h", "files", "lines", "factors", "p50_h", "p80_h", "p90_h"]
 CLASSES = ["ui-tweak", "ui-flow", "backend-feature", "security-boundary", "bugfix", "release",
@@ -70,7 +89,7 @@ def fmt(x):
 
 
 def main():
-    p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    p = OnceParser(description=__doc__.split("\n")[0])
     p.add_argument("--history", required=False)
     p.add_argument("--id")
     p.add_argument("--class", dest="cls")

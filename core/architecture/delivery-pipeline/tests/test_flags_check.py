@@ -19,12 +19,15 @@ GOOD = {"name": "new-routing", "type": "ops", "owner": "platform", "created": "2
         "remove_by": "2027-05-01", "default": {"production": False, "staging": True}}
 
 
-def run(registry, *extra):
+def run(registry, *extra, envs=("--envs", "production,staging")):
+    """Runs the gate as step 5 does (--envs of the profile) unless the test passes its own --envs."""
+    if "--envs" in extra:
+        envs = ()
     d = tempfile.mkdtemp(prefix="flags-")
     p = os.path.join(d, "flags.json")
     with open(p, "w", encoding="utf-8") as f:
         json.dump(registry, f)
-    r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--today", "2026-12-15", *extra],
+    r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--today", "2026-12-15", *envs, *extra],
                        capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -63,6 +66,19 @@ class Fields(unittest.TestCase):
                 code, out = run(reg)
                 self.assertEqual(code, 2, out)
                 self.assertNotIn("Traceback", out)
+
+    def test_gate_needs_the_environment_list(self):
+        """Step 5 runs with --envs <environments>; without it a default naming only production passes."""
+        for extra in ((), ("--envs", ""), ("--envs", " , ")):
+            with self.subTest(extra=extra):
+                code, out = run({"flags": [dict(GOOD, default={"production": False})]}, *extra, envs=())
+                self.assertEqual(code, 2, out)
+                self.assertIn("--envs", out)
+
+    def test_repeated_envs_is_a_usage_error(self):
+        code, out = run({"flags": [dict(GOOD, default={"production": False})]},
+                        "--envs", "production,staging", "--envs", "production")
+        self.assertEqual(code, 2, out)
 
     def test_good_flag_passes(self):
         code, out = run({"flags": [GOOD]}, "--envs", "production,staging")

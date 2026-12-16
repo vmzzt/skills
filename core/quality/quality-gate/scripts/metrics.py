@@ -27,6 +27,25 @@ import re
 import sys
 import xml.etree.ElementTree as ET
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 SKIP = {".git", "node_modules", "target", "bin", "obj", "dist", "build", ".venv", "venv", "__pycache__",
         ".quality", "coverage", ".next", "vendor"}
 
@@ -120,7 +139,7 @@ def jscpd(path):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", required=True)
     ap.add_argument("--ext", required=True, help="comma list of extensions, for example .py or .ts,.tsx")
     ap.add_argument("--exclude", default="", help="comma list of folder names to skip")

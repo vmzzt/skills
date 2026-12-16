@@ -17,17 +17,26 @@ import json
 import os
 import sys
 
-HERE = os.path.dirname(os.path.abspath(__file__))
-
 
 class Once(argparse.Action):
-    """An option given twice is a conflict (R3 then R1 would plan level 1), never a silent last pick."""
+    """An option given twice is a usage error, never a silent "the last one wins"."""
 
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, "_seen_" + self.dest, False):
             parser.error(f"{option_string} given more than once; pass one value")
         setattr(namespace, "_seen_" + self.dest, True)
         setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 
 def load(path):
@@ -63,7 +72,7 @@ def plan(data, risk, themes, traits):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--risk", action=Once)
     ap.add_argument("--themes", default="", action=Once)
     ap.add_argument("--traits", default="", action=Once)

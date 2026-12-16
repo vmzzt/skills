@@ -19,7 +19,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
       third-party actions or images, no `continue-on-error` hiding failures, no skipped tests.
 - [ ] Required checks unchanged or tightened; nothing removed to make a PR pass.
 - [ ] Merge evidence refers to the current head SHA.
-- [ ] Flags: `flags_check.py` clean; no expired release flag.
+- [ ] Flags: `flags_check.py --envs <environments of the profile>` clean; no expired release flag.
 - [ ] Notifications and schedules: no new broad notification, no schedule without OK.
 - [ ] No long-lived cloud key added to CI secrets; `id-token: write` only on the deploy job; deploy verifies provenance before release.
 

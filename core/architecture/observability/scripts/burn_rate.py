@@ -12,6 +12,25 @@ unreachable alert is not coverage); 0 otherwise.
 import argparse
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 POLICY = [  # (severity, budget fraction consumed, long window hours, short window minutes)
     ("page", 0.02, 1, 5),
     ("page", 0.05, 6, 30),
@@ -24,7 +43,7 @@ def fmt_h(hours):
 
 
 def main():
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("--slo", type=float, required=True, help="target in percent, e.g. 99.9")
     p.add_argument("--window-days", type=float, default=30)
     a = p.parse_args()

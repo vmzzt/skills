@@ -34,6 +34,25 @@ import os
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 DISCOVERY_IDS = [f"D{i}" for i in range(1, 12)]
 DEFAULT_LABEL = "Spec approved by owner at"
 
@@ -194,14 +213,6 @@ def close_errors(text, req_rows, header, a):
     return errs
 
 
-class Once(argparse.Action):
-    """A gate asks for one stage: a repeated --stage is a usage error, never 'the last one wins'."""
-    def __call__(self, parser, namespace, values, option_string=None):
-        if getattr(namespace, self.dest, None) is not None:
-            parser.error(f"{option_string} given twice")
-        setattr(namespace, self.dest, values)
-
-
 SPEC_COLUMNS = ("ID", "Source (quote)", "Requirement", "Scenario(s)", "How I prove")
 
 
@@ -222,7 +233,7 @@ def approval(text, label):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("matrix")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--stage", choices=["spec", "code", "ship", "close"], action=Once)

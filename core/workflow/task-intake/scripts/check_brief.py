@@ -22,6 +22,25 @@ import hashlib
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 FIELDS = ["Objective", "Why", "Today", "Expected", "Scope", "Out of scope", "Consumers",
           "Contract and data", "Proof", "Rollout and rollback"]
 CRITICAL = {"Objective", "Expected", "Scope", "Proof"}
@@ -69,15 +88,8 @@ def approval(text, label):
     return m.group(1), d.group(0) if d else None
 
 
-class Once(argparse.Action):
-    def __call__(self, parser, namespace, values, option_string=None):
-        if getattr(namespace, self.dest, None) is not None:
-            parser.error(f"{option_string} given twice")
-        setattr(namespace, self.dest, values)
-
-
 def main(argv=None):
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("brief")
     g = p.add_mutually_exclusive_group(required=True)
     g.add_argument("--stage", choices=["draft", "approved"], action=Once)

@@ -14,6 +14,25 @@ import argparse
 import re
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 SECTIONS = ["Scenarios", "Error states", "Changes per file", "Tests that are born", "Contract",
             "Env per environment", "Migration and data", "Rollout and rollback", "Observability",
             "Out of scope", "Decisions to confirm"]
@@ -92,7 +111,7 @@ def check_tests(sid, body, has_ac, used_tests, errors):
 
 
 def main(argv=None):
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("spec")
     p.add_argument("--matrix")
     p.add_argument("--sections", help="comma separated section names, in order")

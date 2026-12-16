@@ -15,8 +15,27 @@ import random
 import sys
 
 
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
+
 def main():
-    p = argparse.ArgumentParser()
+    p = OnceParser()
     p.add_argument("--attempts", type=int, required=True, help="total attempts including the first")
     p.add_argument("--per-try-ms", type=int, required=True)
     p.add_argument("--base-ms", type=int, required=True)

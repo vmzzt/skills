@@ -32,6 +32,25 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 ENV_RE = re.compile(r"\$\{ENV:([A-Z0-9_]+)\}")
 SECRETS = set()
 
@@ -229,7 +248,7 @@ def version_matches(version, got):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser()
+    ap = OnceParser()
     ap.add_argument("journey")
     ap.add_argument("--out", required=True)
     ap.add_argument("--build", help="build.txt of the packet; the run proves it tested that build")

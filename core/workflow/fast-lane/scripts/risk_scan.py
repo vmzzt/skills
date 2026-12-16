@@ -19,6 +19,25 @@ import re
 import subprocess
 import sys
 
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
 LEVELS = ["R0", "R1", "R2", "R3"]
 
 DEFAULTS: dict[str, list[str]] = {
@@ -545,7 +564,7 @@ def scan(repo: str, base: str, head: str) -> dict:
 
 
 def main(argv: list[str] | None = None) -> int:
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap = OnceParser(description=__doc__.splitlines()[0])
     ap.add_argument("--base", required=True, help="base ref, e.g. origin/homol")
     ap.add_argument("--head", default="HEAD")
     ap.add_argument("--repo", default=".")
