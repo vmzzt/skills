@@ -5,6 +5,20 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Fourth adversarial round (2026-12-16): local judge, 12 changed skills
+
+Jev without credit; every run used `--judge claude` (`mechanical` role), and `evals/BEHAVIOR.md` now
+names that judge in its header. The report covers the 12 skills whose SKILL.md, references or rubric
+changed in this round: 136 of 136 items.
+
+| Skill | Cycle | Missed | Change |
+|---|---|---|---|
+| `deliver-task` | 3 cycles on the shorter SKILL.md (1,385 words), each with its own cache | none: 11 of 11 three times | route table and one line per step; review round, status block and gate rules in references |
+| `plan-and-execute` (first run) | 1 and 2 | B1 items 2 to 4 | rubric too narrow: item 3 asked a landing clock time that the skill forbids without `estimates.wave_history`; items 2 and 4 asked numbers a run without tools cannot compute. Items now follow the skill (no time from agent hours; P50 to P90 from `estimate.py`, run or named) |
+| `release-install` | 1 and 2 | B2 item 3: the sha256 of the receipt not said | Step 1 item 3: every plan and report states the sha256 and the build id |
+
+Cycle 3 of both: 100 percent. The other 10 skills: 100 percent in cycle 1.
+
 ## Third adversarial round (2026-12-16): local judge, 13 changed skills, then deliver-task cycles
 
 The outside judge (Jev) has no credit; every run used `--judge claude` (`mechanical` role). Cycle 1
