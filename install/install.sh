@@ -299,7 +299,7 @@ if [ -n "$entry" ]; then
     case "$t" in claude-code) entry_files+=("$entry/CLAUDE.md") ;; codex) entry_files+=("$entry/AGENTS.md") ;; esac
   done
   [ ${#entry_files[@]} -gt 0 ] || entry_files=("$entry/AGENTS.md")
-  for f in "${entry_files[@]}"; do no_link "$f" "entry file"; safe_write "$f" "entry file"; done
+  for f in "${entry_files[@]}"; do no_link "$f" "entry file"; safe_write "$f" "entry file"; is_type "$f" f "entry file"; done
 fi
 
 mapfile -t sources < <(skills_of "$here"/core/*; for p in "${pskills[@]}"; do skills_of "$p/skills"; done)

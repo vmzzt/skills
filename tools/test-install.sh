@@ -151,5 +151,9 @@ out="$(bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" 2>
 e9="$w/h9/p"; mkdir -p "$e9" "$w/h9-out"; ln -s "$w/h9-out/C.md" "$e9/CLAUDE.md"
 out="$(bash install/install.sh --root "$w/h9" --tool claude-code --entry "$e9" 2>&1)"; rc=$?
 [ $rc = 2 ] && [ ! -e "$w/h9-out/C.md" ] && [ ! -e "$w/h9/.claude/skills" ] && ok "--entry: planted CLAUDE.md symlink refused" || bad "--entry symlink (exit $rc): $out"
+# a CLAUDE.md that is a folder: refused before any write, so no skill is left installed
+e10="$w/h10/repo"; mkdir -p "$e10/CLAUDE.md"
+out="$(bash install/install.sh --root "$w/h10" --tool claude-code --entry "$e10" 2>&1)"; rc=$?
+[ $rc = 2 ] && [ ! -e "$w/h10/.claude/skills" ] && ok "--entry: CLAUDE.md folder refused before install" || bad "--entry folder (exit $rc): $out"
 
 [ $fails = 0 ] && echo "test-install: ok" || { echo "test-install: $fails failed"; exit 1; }
