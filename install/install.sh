@@ -29,7 +29,9 @@
 #   --prefix P                         install every skill as P<name> (for example --prefix sk- gives
 #                                      sk-review). Use it when the skills folder already has a skill
 #                                      with a core name. Each installed SKILL.md is then a generated
-#                                      copy that says the prefix; rerun the installer after git pull
+#                                      copy that says the prefix, and every file that runs
+#                                      "$SKILLS_DIR/<skill>/..." (SKILL.md, references, _adapters) is a
+#                                      copy with "$SKILLS_DIR/P<skill>/"; rerun the installer after git pull
 #   --roles claude-code|codex          with --target: which role table to link as _roles.yaml
 #   --allow-collision                  finish with exit 0 even when a name is taken by a foreign skill
 #
@@ -151,34 +153,89 @@ link() {  # link SRC DEST
       n_new=$((n_new+1)); return
     fi
     echo "  skip $dest: exists and did not come from this repository"; n_skip=$((n_skip+1))
-    [ "$track" = 1 ] && collisions+=("$dest"); return
+    if [ "$track" = 1 ]; then collisions+=("$dest"); fi
+    return 0
   fi
   if [ "$dry" = 1 ]; then echo "  link $(basename "$dest") -> $src"
   else mkdir -p "$(dirname "$dest")"; ln -s "$src" "$dest"; fi
   n_new=$((n_new+1))
 }
 
-prefixed() {  # prefixed SRC DEST: a real folder with links to every entry of SRC and a SKILL.md copy
-  local src="$1" dest="$2" e name
+prefixed() {  # prefixed SRC DEST: a real folder that mirrors SRC; files that name "$SKILLS_DIR/<skill>/"
+  # are copied with the prefix (P<skill>), the rest are links; SKILL.md also gets the prefix note
+  local src="$1" dest="$2"
   if [ -e "$dest" ] || [ -L "$dest" ]; then
     if [ -d "$dest" ] && [ ! -L "$dest" ] && [ -f "$dest/$MARK" ] && from_us "$dest"; then
       [ "$dry" = 1 ] || rm -rf "$dest"
     elif from_us "$dest"; then [ "$dry" = 1 ] || rm "$dest"
-    else echo "  skip $dest: exists and did not come from this repository"; n_skip=$((n_skip+1)); collisions+=("$dest"); return; fi
+    else echo "  skip $dest: exists and did not come from this repository"; n_skip=$((n_skip+1)); collisions+=("$dest"); return 0; fi
   fi
   n_new=$((n_new+1))
-  if [ "$dry" = 1 ]; then echo "  generate $(basename "$dest") from $src"; return; fi
-  mkdir -p "$dest"; printf '%s\n' "$(readlink -f "$src")" > "$dest/$MARK"
-  for e in "$src"/* "$src"/.[!.]*; do
-    [ -e "$e" ] || continue; name="$(basename "$e")"
-    [ "$name" = SKILL.md ] || ln -s "$(readlink -f "$e")" "$dest/$name"
-  done
-  awk -v p="$prefix" 'NR==1 && /^---/ {fm=1; print; next}
-    fm && /^name:[ ]*/ {sub(/^name:[ ]*/, "name: " p); print; next}
-    fm && /^---/ {fm=0; print; print ""; print "> Installed with the prefix `" p "`: every skill this text names (for example `review`) is"
-      print "> installed as `" p "<name>` (`" p "review`), and a path `<skill>/scripts/<file>` is"
-      print "> `../" p "<skill>/scripts/<file>` from this folder. Generated copy: edit the repository, not this file."; next}
-    {print}' "$src/SKILL.md" > "$dest/SKILL.md"
+  if [ "$dry" = 1 ]; then echo "  generate $(basename "$dest") from $src"; return 0; fi
+  python3 -I - "$src" "$dest" "$prefix" "$MARK" "${skill_names[@]}" <<'PY'
+import os, re, shutil, sys
+src, dest, prefix, mark, *names = sys.argv[1:]
+pat = re.compile(r"\$SKILLS_DIR/(" + "|".join(re.escape(n) for n in sorted(names, key=len, reverse=True)) + r")/")
+NOTE = ["> Installed with the prefix `{p}`: every skill this text names (for example `review`) is",
+        "> installed as `{p}<name>` (`{p}review`), and a path `<skill>/scripts/<file>` is",
+        "> `../{p}<skill>/scripts/<file>` from this folder. Generated copy: edit the repository, not this file."]
+
+
+def text(path):
+    try:
+        with open(path, encoding="utf-8") as fh:
+            return fh.read()
+    except (UnicodeDecodeError, OSError):
+        return None
+
+
+def needs(path):  # a file or folder that names "$SKILLS_DIR/<skill>/" needs a prefixed copy
+    if os.path.isdir(path):
+        return any(needs(os.path.join(path, e)) for e in os.listdir(path))
+    t = text(path)
+    return t is not None and bool(pat.search(t))
+
+
+def rewrite(t):
+    return pat.sub(lambda m: "$SKILLS_DIR/" + prefix + m.group(1) + "/", t)
+
+
+def skill_md(t):
+    out, fm = [], False
+    for i, line in enumerate(t.split("\n")):
+        if i == 0 and line.startswith("---"):
+            fm = True
+        elif fm and re.match(r"^name:[ ]*", line):
+            line = re.sub(r"^name:[ ]*", "name: " + prefix, line)
+        elif fm and line.startswith("---"):
+            fm = False
+            out += [line, ""] + [n.format(p=prefix) for n in NOTE]
+            continue
+        out.append(line)
+    return "\n".join(out)
+
+
+def copy(s, d, top):
+    os.makedirs(d)
+    for e in sorted(os.listdir(s)):
+        sp, dp = os.path.join(s, e), os.path.join(d, e)
+        if top and e == "SKILL.md":
+            with open(dp, "w", encoding="utf-8") as fh:
+                fh.write(rewrite(skill_md(text(sp))))
+        elif needs(sp) and os.path.isdir(sp) and not os.path.islink(sp):
+            copy(sp, dp, False)
+        elif needs(sp):
+            with open(dp, "w", encoding="utf-8") as fh:
+                fh.write(rewrite(text(sp)))
+            shutil.copymode(sp, dp)
+        else:
+            os.symlink(os.path.realpath(sp), dp)
+
+
+copy(src, dest, True)
+with open(os.path.join(dest, mark), "w", encoding="utf-8") as fh:
+    fh.write(os.path.realpath(src) + "\n")
+PY
 }
 
 # Every destination check runs here, before the first write: a refused project or hooks folder
@@ -196,6 +253,9 @@ if [ -n "$project" ]; then
   for e in profile.md skills; do
     d="$project/.agent/$e"; safe_write "$d" "project entry"
     if [ -L "$d" ] && ! from_us "$d"; then no_link "$d" "project entry"; fi
+    if [ -e "$pre_pd/$e" ] && [ -e "$d" ] && [ ! -L "$d" ]; then
+      echo "refused: $d exists and did not come from this repository; move it aside and rerun (nothing was installed)" >&2; exit 2
+    fi
   done
   pskills=("${saved[@]}")
   if [ -d "$project/.git" ]; then
@@ -218,6 +278,7 @@ fi
 
 mapfile -t sources < <(skills_of "$here"/core/*; for p in "${pskills[@]}"; do skills_of "$p/skills"; done)
 dup="$(for f in "${sources[@]}"; do basename "$f"; done | sort | uniq -d)"
+mapfile -t skill_names < <(for f in "${sources[@]}"; do basename "$f"; done)
 if [ -n "$dup" ]; then echo "name collision: $dup" >&2; exit 1; fi
 declare -A done_dirs=()
 for dest in "${dests[@]}"; do
@@ -229,7 +290,7 @@ for dest in "${dests[@]}"; do
   for f in "${sources[@]}"; do
     if [ -n "$prefix" ]; then prefixed "$f" "$dest/$prefix$(basename "$f")"; else link "$f" "$dest/$(basename "$f")"; fi
   done
-  link "$here/adapters" "$dest/_adapters"
+  if [ -n "$prefix" ]; then prefixed "$here/adapters" "$dest/_adapters"; else link "$here/adapters" "$dest/_adapters"; fi
   r="${dest_roles[$dest]:-}"; [ -n "$r" ] && link "$here/install/roles.$r.yaml" "$dest/_roles.yaml"
   echo "$dest: $n_new $(verb), $n_same already linked, $n_skip skipped (not from this repository)"; track=0
   done_dirs[$real]="$dest"

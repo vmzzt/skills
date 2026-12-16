@@ -28,7 +28,8 @@ the skills folder of the tool. Paths inside a skill are relative to its own fold
 Stable names: a skill calls another by its core name (`review`, `tdd`), never by a path, and cites a
 file of a sibling as `<skill>/scripts/<file>` or `<skill>/references/<file>`, which means
 `../<skill>/...` from its own folder (siblings once installed). Installed with `--prefix P`, every
-folder is `P<name>` and each generated `SKILL.md` opens with a note that maps the names. Commands that
+folder is `P<name>`, each generated `SKILL.md` opens with a note that maps the names, and every file
+that runs `$SKILLS_DIR/<skill>/` is copied with `$SKILLS_DIR/P<skill>/`. Commands that
 run from the user's project use `$SKILLS_DIR`, the skills folder the installer prints
 (`"$SKILLS_DIR/<skill>/scripts/<file>"`). The lint fails a SKILL.md, reference or template that runs
 `scripts/<file>` or `<skill>/scripts/<file>` without it: in a code block, in inline code (also when it

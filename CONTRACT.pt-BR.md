@@ -28,8 +28,8 @@ instalada: `../_adapters/<linguagem>/README.md` é o adaptador, `../_roles.yaml`
 Nomes estáveis: uma skill chama outra pelo nome do núcleo (`review`, `tdd`), nunca por caminho, e
 cita arquivo de uma irmã como `<skill>/scripts/<arquivo>` ou `<skill>/references/<arquivo>`, que
 quer dizer `../<skill>/...` a partir da própria pasta (irmãs depois de instaladas). Instalado com
-`--prefix P`, cada pasta vira `P<nome>` e cada `SKILL.md` gerado abre com uma nota que mapeia os
-nomes. Comando que roda no projeto do usuário usa `$SKILLS_DIR`, a pasta de skills que o instalador
+`--prefix P`, cada pasta vira `P<nome>`, cada `SKILL.md` gerado abre com uma nota que mapeia os
+nomes, e todo arquivo que roda `$SKILLS_DIR/<skill>/` é copiado com `$SKILLS_DIR/P<skill>/`. Comando que roda no projeto do usuário usa `$SKILLS_DIR`, a pasta de skills que o instalador
 imprime (`"$SKILLS_DIR/<skill>/scripts/<arquivo>"`). O lint reprova SKILL.md, reference ou template que roda
 `scripts/<arquivo>` ou `<skill>/scripts/<arquivo>` sem ela: em bloco de código, em código inline
 (também quebrado em várias linhas ou dentro de `$( )`), depois de "run" ou "with", ou depois de um
