@@ -36,10 +36,10 @@ A screenshot is evidence. It must come from the running app, in the state the bo
 3. Capture both sides, both themes, same viewport:
    ```bash
    S=$SKILLS_DIR/work-communication/scripts
-   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name before --out shots \
+   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name before --build "$(git rev-parse --short HEAD)" --out shots \
      --steps steps.json --storage-state auth.json --width 1440 --height 900 --themes light,dark
    # switch to the PR branch, restart the app, then:
-   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name after --out shots \
+   node $S/shot.mjs --url http://localhost:3000/stock/alerts --name after --build "$(git rev-parse --short HEAD)" --out shots \
      --steps steps.json --storage-state auth.json --width 1440 --height 900 --themes light,dark
    ```
    One capture name per state: `before-empty`, `after-empty`, `before-error`, `after-error`.
@@ -52,7 +52,8 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    - `edited`: a file changed after capture;
    - `size`: a crop or a resize;
    - `viewport`, `state`, `theme`: the two sides differ in viewport, in path, query or steps file,
-     or a theme is missing.
+     or a theme is missing;
+   - `build`: the same capture on both sides, a capture without `--build`, or both sides from one build.
 5. Build each board from the checked files:
    ```bash
    node $S/board.mjs --dir shots --out shots/board-1.png --title "1. Stock alerts: limit per category" \

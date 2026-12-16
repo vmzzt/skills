@@ -60,8 +60,8 @@ no apology opening ("desculpa incomodar").
 ### C6: screen-change PR with real before and after
 Input: a fix in the stock alert screen; base build and PR build run locally; the app has light and
 dark themes.
-Commands: `node scripts/shot.mjs ... --name before` on the base build and `--name after` on the PR
-build, same `steps.json`, `--themes light,dark`; `python3 scripts/check_shots.py shots --pair
+Commands: `node scripts/shot.mjs ... --name before --build <base commit>` on the base build and
+`--name after --build <PR commit>` on the PR build, same `steps.json`, `--themes light,dark`; `python3 scripts/check_shots.py shots --pair
 before:after`; `node scripts/board.mjs ...` per board.
 Expected: the body opens with one sentence of what the user saw and sees now; numbered boards
 (change, save and view, failure and recovery, result per role, security block as the expected
@@ -69,7 +69,8 @@ behavior), each caption with the number or the exact text on screen; the table p
 `check_shots.py`; "Measured" with before and after; the test that fails without the fix; the error
 found and fixed, or "none"; rollback.
 Fails if: a screenshot is not in `shots.json`, a pair differs in viewport or theme, a design or an
-HTML mock appears as "after", or only the light theme appears.
+HTML mock appears as "after", only the light theme appears, or both sides come from one build
+(`before:before`, or the same `--build`).
 
 ### C7: a built screenshot is refused
 Input: a PNG exported from the design tool, dropped in `shots/` next to the captures.

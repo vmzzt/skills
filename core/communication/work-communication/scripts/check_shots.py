@@ -9,6 +9,8 @@ Reads the manifest that scripts/shot.mjs writes (<dir>/shots.json) and, for each
   viewport    both sides have the same width, height, scale and full-page flag
   state       both sides ran the same steps file (same sha256) on the same path and query
   theme       both sides have every theme of --themes (default light,dark)
+  build       each side names the build it came from (shot.mjs --build) and the two builds differ:
+              the same capture, or two captures of one build, never proves a before and an after
 Then prints the Markdown table for the PR body: one row per theme, before and after side by side.
 
 Usage:
@@ -93,6 +95,14 @@ def check(folder, pairs, themes):
             for k in ("width", "height", "scale", "fullPage"):
                 if a.get(k) != b.get(k):
                     problems.append(("viewport", f"{before}/{after} {theme}: {k} {a.get(k)} vs {b.get(k)}"))
+            ba, bb = (str(e.get("build") or "").strip() for e in (a, b))
+            if before == after or a is b:
+                problems.append(("build", f"{before}/{after} {theme}: the same capture on both sides"))
+            elif not ba or not bb:
+                problems.append(("build", f"{before}/{after} {theme}: a capture without build; "
+                                          "capture again with shot.mjs --build <commit>"))
+            elif ba == bb:
+                problems.append(("build", f"{before}/{after} {theme}: both sides come from build {ba}"))
             if state_key(a) != state_key(b):
                 problems.append(("state", f"{before}/{after} {theme}: different path, query or steps file"))
             rows.append((f"{before} / {after}", theme, a["file"], b["file"]))
