@@ -191,5 +191,83 @@ class MoneyRows(unittest.TestCase):
         self.assertIn("probe", out)
 
 
+class ProfileSectionAtTheBase(unittest.TestCase):
+    """deliver-task Step 0: .agent/profile.md, else `## Profile` in the root CLAUDE.md or AGENTS.md,
+    as the base has them. The CLI reads the same sources in the same order."""
+
+    def case(self, name):
+        d = repo()
+        put(os.path.join(d, name), "# Agents\n\n## Profile\n\n```yaml\nrecords:\n"
+            '  matrix_approval_line: "Owner accepted at"\n```\n\n## Other\n\nx\n')
+        base = commit(d, "base")
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        spec = put(os.path.join(d, "spec.md"), SPEC)
+        signed(m, "Owner accepted at", spec)
+        return run(m, "--stage", "code", "--spec", spec, "--base", base, cwd=d)
+
+    def test_profile_section_of_agents_md_at_the_base(self):
+        code, out = self.case("AGENTS.md")
+        self.assertEqual(code, 0, out)
+
+    def test_profile_section_of_claude_md_at_the_base(self):
+        code, out = self.case("CLAUDE.md")
+        self.assertEqual(code, 0, out)
+
+
+class IndentedApprovalIsCode(unittest.TestCase):
+    """An approval line is its own line, never in a code block; 4 spaces after a blank line is one."""
+
+    def test_indented_code_block_line_does_not_count(self):
+        d = tempfile.mkdtemp(prefix="cm-indent-")
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        spec = put(os.path.join(d, "spec.md"), SPEC)
+        code, digest = run(m, "--digest", "--spec", spec)
+        with open(m, "a", encoding="utf-8") as f:
+            f.write(f"\nSome paragraph.\n\n    Spec approved by owner at: 07/12 16:40 {digest.strip()}\n")
+        code, out = run(m, "--stage", "code", "--spec", spec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("missing", out)
+
+
+class MoneyTestIdentity(unittest.TestCase):
+    def test_same_test_written_with_dot_slash_is_one_test(self):
+        same = [MONEY_OK[0].replace("tests/transfer/race.spec.ts::", "tests/transfer/x.spec.ts::"),
+                MONEY_OK[1].replace("tests/transfer/idem.spec.ts::one effect per key",
+                                    "./tests/transfer/x.spec.ts::one debit for 10 parallel spends")]
+        code, out = run(money_matrix(same), "--stage", "spec", "--money")
+        self.assertEqual(code, 1, out)
+        self.assertIn("same test", out)
+
+
+class CloseRecipeOfTheSkill(unittest.TestCase):
+    """SKILL.md Step 5 writes the close command for both plans of gates: with G2 (--spec) and
+    without it (--g2-skipped, no spec to invent). Each one written there runs on its fixture."""
+
+    def recipes(self):
+        import re
+        text = open(os.path.join(HERE, "SKILL.md"), encoding="utf-8").read()
+        return [c for c in re.findall(r"`([^`]*check_matrix\.py[^`]*--stage close[^`]*)`", text)]
+
+    def test_a_close_recipe_without_g2_exists_and_runs(self):
+        rec = [c for c in self.recipes() if "--g2-skipped" in c]
+        self.assertTrue(rec, self.recipes())
+        self.assertNotIn("--spec", rec[0])
+        d = repo()
+        put(os.path.join(d, "README.md"), "x\n")
+        base = commit(d, "base")
+        text, _ = matrix_text()
+        task = __import__("re").search(r"^#\s+([^:\n]+):", text, __import__("re").M).group(1).strip()
+        m = put(os.path.join(d, "req.md"), text + "\nMissed by internal review: 0\n")
+        deliveries = put(os.path.join(d, "deliveries.md"), f"{task}: estimated 2 h, real 2 h\n")
+        incidents = put(os.path.join(d, "incidents.md"), "none\n")
+        cmd = rec[0].replace('"$SKILLS_DIR/deliver-task/scripts/check_matrix.py"', "").split()
+        args = {"<matrix>": m, "<base>": base, "<records.deliveries>": deliveries, "<records.incidents>": incidents}
+        cmd = [args.get(x, x) for x in cmd]
+        code, out = run(*cmd, cwd=d)
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

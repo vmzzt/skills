@@ -20,9 +20,10 @@ Options:
   --money                 the change moves money (slow lane): check the two required rows
   --g2-skipped            G2 was not selected (risk R0 or R1): no spec approval line is required
   --approval-label TEXT   label of the approval line (default "Spec approved by owner at")
-  --base REV              read records.matrix_approval_line of the profile as REV has it
-                          (git show REV:.agent/profile.md); when the installer linked .agent to a
-                          private folder outside the repository, that profile. Never the branch copy.
+  --base REV              read records.matrix_approval_line of the profile as REV has it, in the
+                          order of deliver-task Step 0: REV:.agent/profile.md; the private profile
+                          the installer linked at .agent outside the repository; the `## Profile`
+                          section of REV:CLAUDE.md, then REV:AGENTS.md. Never the branch copy.
   --profile PATH          a profile file OUTSIDE the repository (a path inside it is exit 2: use --base)
   --spec FILE             the spec of G2; required by --digest and by stages code, ship and close
                           unless --g2-skipped
@@ -76,6 +77,15 @@ TEST_REF = re.compile(r"\S::\S|\btest_\w|\w\.(spec|test)\.\w|\w_test\.\w|\bTest[
 TEST_NAME = re.compile(r"[\w./-]+::[^;(|]+|[\w./-]+\.(?:spec|test)\.\w+|\btest_\w+|\w+_test\.\w+|\bTest[A-Z_]\w*")
 
 
+def same_test(name):
+    """One identity per test: './a/../tests/x.py::t' and 'tests/x.py::t' name the same test."""
+    name = name.strip()
+    path, sep, rest = name.partition("::")
+    if "/" in path or sep or "." in path:
+        path = os.path.normpath(path)
+    return path + sep + rest.strip()
+
+
 def money_row_gaps(text):
     """The two required money rows (double spend, replay) of a requirements matrix. A row counts only
     when it is in scope (no 'out of scope', 'not applicable', 'deferred'), its State is filled when the
@@ -116,7 +126,7 @@ def money_row_gaps(text):
     def tests_of(cells, head):
         prove = " | ".join(cells[i] for i, h in enumerate(head or []) if h in ("how i prove", "evidence")
                            and i < len(cells)) if head else " | ".join(cells[1:])
-        return {t.strip() for t in TEST_NAME.findall(prove)}
+        return {same_test(t) for t in TEST_NAME.findall(prove)}
 
     def subject(cells, head):  # what the row is about: not the proof columns
         if not head:
@@ -165,9 +175,17 @@ def inside_worktree(path):
     return real == top or real.startswith(top + os.sep)
 
 
+def profile_section(text):
+    """The `## Profile` section of a CLAUDE.md or AGENTS.md, or None."""
+    m = re.search(r"^##[ \t]+Profile[ \t]*$(.*?)(?=^##[ \t]|\Z)", text, re.M | re.S)
+    return m.group(1) if m else None
+
+
 def profile_at_base(base):
-    """(text, source) of the trusted profile: .agent/profile.md as the base has it; else, when the
-    installer linked .agent to a private folder outside the repository, that file; else (None, why)."""
+    """(text, source) of the trusted profile, in the order of deliver-task Step 0: .agent/profile.md
+    as the base has it; else, when the installer linked .agent to a private folder outside the
+    repository, that file; else the `## Profile` section of the root CLAUDE.md, then AGENTS.md, as
+    the base has them; else (None, why)."""
     if git_out("rev-parse", "-q", "--verify", base + "^{commit}") is None:
         raise ValueError(f"--base {base} is not a commit of this repository")
     text = git_out("show", f"{base}:.agent/profile.md")
@@ -177,6 +195,11 @@ def profile_at_base(base):
     local = os.path.join(top, ".agent", "profile.md")
     if os.path.isfile(local) and not inside_worktree(local):
         return open(local, encoding="utf-8").read(), "private profile linked at .agent/profile.md"
+    for name in ("CLAUDE.md", "AGENTS.md"):
+        text = git_out("show", f"{base}:{name}")
+        section = profile_section(text) if text is not None else None
+        if section is not None:
+            return section, f"{base}:{name} (## Profile)"
     return None, "no profile at the base"
 
 
@@ -260,8 +283,8 @@ def spec_digest(header, req_rows, spec_text):
 
 def approval(text, label):
     """(time, digest, count) of the approval line: its own line, not quoted, not a table row, not inside
-    a fenced code block or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
-    rx = re.compile(r"^[ \t]*" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
+    a fenced or indented code block (4 spaces or a tab) or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
+    rx = re.compile(r"^ {0,3}" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
     found, fence, comment = [], None, False
     for line in text.splitlines():
         s = line.strip()

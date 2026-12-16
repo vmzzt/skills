@@ -93,5 +93,31 @@ class NewMatrix(unittest.TestCase):
         self.assertIn("already exists", r.stderr)
 
 
+class NewMatrixAtTheBase(unittest.TestCase):
+    """START.md section 3 and deliver-task Step 0: the profile is read as the base has it; the
+    matrix of a task goes where the base profile says, never where the branch moved it."""
+
+    def test_records_matrix_comes_from_the_base_not_the_branch(self):
+        GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        with tempfile.TemporaryDirectory() as d:
+            subprocess.run(GIT + ["init", "-q", d], check=True)
+            os.makedirs(os.path.join(d, ".agent"))
+            prof = os.path.join(d, ".agent", "profile.md")
+            open(prof, "w").write('records:\n  matrix: "A/<task>.md"\n')
+            subprocess.run(GIT + ["-C", d, "add", "-A"], check=True)
+            subprocess.run(GIT + ["-C", d, "commit", "-qm", "base"], check=True)
+            base = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            open(prof, "w").write('records:\n  matrix: "B/<task>.md"\n')
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "T10", "--base", base], cwd=d,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertTrue(os.path.isfile(os.path.join(d, "A", "T10.md")))
+            self.assertFalse(os.path.exists(os.path.join(d, "B")))
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "T11", "--profile", prof], cwd=d,
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertIn("--base", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

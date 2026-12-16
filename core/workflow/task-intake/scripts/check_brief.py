@@ -82,8 +82,8 @@ def digest(rows):
 
 def approval(text, label):
     """(time, digest, count) of the approval line: its own line, not quoted, not a table row, not inside
-    a fenced code block or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
-    rx = re.compile(r"^[ \t]*" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
+    a fenced or indented code block (4 spaces or a tab) or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
+    rx = re.compile(r"^ {0,3}" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
     found, fence, comment = [], None, False
     for line in text.splitlines():
         s = line.strip()
