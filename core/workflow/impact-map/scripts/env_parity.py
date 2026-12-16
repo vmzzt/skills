@@ -8,8 +8,9 @@ APIs (process.env, os.environ, os.getenv, getenv, env::var, GetEnvironmentVariab
 and looks for a DEFINITION of each name in every PATH (file or directory, read recursively, without
 example or template files such as `.env.example` or `deploy.sample.yaml`): a line
 `NAME=`, `export NAME=`, `NAME:` or `NAME =` (env, yaml, toml, tfvars), `"NAME":` (json), `- name: NAME`
-(Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;), the text of a YAML block scalar
-(`note: |`) or any other mention defines nothing.
+(Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;), text that spans lines (a YAML
+block scalar `note: |` with or without a tag or anchor, a quoted string over several lines in YAML or
+.env, a TOML multi-line string) or any other mention defines nothing.
 PATH may live in another repository (the deploy or config repo). Exit 0: every name defined in every
 environment. Exit 1: a name is missing somewhere (table printed). Exit 2: usage error or a file under
 PATH that cannot be read (an environment not read is not covered, never ok).
@@ -93,9 +94,10 @@ def text_of(path):
         except OSError as e:
             print(f"env_parity: cannot read {p}: {e.strerror}; that environment is not covered", file=sys.stderr)
             sys.exit(2)
-    return "\n".join(out)
+    return SEP.join(out)
 
 
+SEP = "\n\0file\0\n"  # between two files: a string left open in one never swallows the next
 COMMENT = re.compile(r"^\s*(#|//|;)")
 
 
@@ -107,23 +109,65 @@ def defined(name, text):
     return any(rx.search(line) for line in config_lines(text) if not COMMENT.match(line))
 
 
-BLOCK = re.compile(r"""^(\s*)(?:-\s+)?[^\s#][^#]*:\s*[|>][-+0-9]*\s*(?:#.*)?$""")
+BLOCK = re.compile(r"""^(\s*)(?:-\s+)*(?:(?:"[^"]*"|'[^']*'|[^\s#'"-][^#]*?|-[^\s#][^#]*?)\s*:\s*)?"""
+                   r"""(?:(?:!\S*|&\S+)\s+)*[|>][-+0-9]*\s*(?:#.*)?$""")
+OPENS = re.compile(r"""(?:[:=]\s*|^\s*(?:-\s+)+)("{3}|'{3}|"|')""")
+
+
+def open_quote(line):
+    """The quote a value of this line opens and leaves open at its end, or None."""
+    m = OPENS.search(line)
+    if not m:
+        return None
+    return None if closes(line[m.end():], m.group(1)) else m.group(1)
+
+
+def closes(rest, q):
+    """True when `rest` holds the end of a string opened by q (backslash escapes in "", '' in '')."""
+    if len(q) == 3:
+        return q in rest
+    i = 0
+    while i < len(rest):
+        c = rest[i]
+        if q == '"' and c == "\\":
+            i += 2
+            continue
+        if c == q:
+            if q == "'" and rest[i + 1:i + 2] == "'":
+                i += 2
+                continue
+            return True
+        i += 1
+    return False
 
 
 def config_lines(text):
-    """Lines that can define config: the text of a YAML block scalar (`key: |` or `key: >`, the more
-    indented lines under it) is data such as an annotation, never a key."""
-    out, block = [], None
+    """Lines that can define config. Text that spans lines is data such as an annotation, never a key:
+    a YAML block scalar (`key: |`, `key: !!str >-`, `key: &a |`, `- |`: the more indented lines under
+    it) and a string left open at the end of its line (YAML or .env quotes, TOML triple quotes: the
+    lines up to its end)."""
+    out, block, quote = [], None, None
     for line in text.splitlines():
+        if line == "\0file\0":
+            block = quote = None
+            continue
+        if quote is not None:
+            if closes(line, quote):
+                quote = None
+            continue
         indent = len(line) - len(line.lstrip())
         if block is not None:
             if not line.strip() or indent > block:
                 continue
             block = None
+        out.append(line)
+        if COMMENT.match(line):
+            continue
         m = BLOCK.match(line)
         if m:
             block = len(m.group(1))
-        out.append(line)
+            continue
+        quote = open_quote(line)
     return out
 
 

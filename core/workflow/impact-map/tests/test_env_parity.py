@@ -69,6 +69,22 @@ for sh in SCRIPTS:
     check(f"{tag}: a key inside a yaml block scalar is MISSING", code == 1 and "MISSING" in out, out)
     code, out = run(env("note: >-\n  text\nenv:\n  DISPLAY_MODE: compact\n", "homol2.yaml"))
     check(f"{tag}: a key after a block scalar ends still defines it", code == 0, out)
+    # every text that spans lines (a block scalar with a tag or an anchor, a block scalar of a list item,
+    # a quoted string over several lines in yaml or .env, a toml multi-line string) is data, never a key
+    for label, text, name in (
+            ("block scalar with a tag", "metadata:\n  annotations:\n    note: !!str |\n      DISPLAY_MODE: later\n", "a.yaml"),
+            ("block scalar with an anchor", "note: &n >-\n  DISPLAY_MODE: later\n", "b.yaml"),
+            ("block scalar of a list item", "notes:\n  - |\n    DISPLAY_MODE: later\n", "c.yaml"),
+            ("double-quoted yaml over lines", 'note: "pending:\n  DISPLAY_MODE: later"\n', "d.yaml"),
+            ("single-quoted yaml over lines", "note: 'it''s pending\n  DISPLAY_MODE: later'\n", "e.yaml"),
+            ("quoted .env value over lines", 'NOTE="pending\nDISPLAY_MODE=later"\n', "f.env"),
+            ("toml multi-line string", 'note = """\nDISPLAY_MODE = 1\n"""\n', "g.toml")):
+        code, out = run(env(text, name))
+        check(f"{tag}: a key inside a {label} is MISSING", code == 1 and "MISSING" in out, out)
+    code, out = run(env('note: "one line"\nDISPLAY_MODE: compact\n', "h.yaml"))
+    check(f"{tag}: a key after a closed one-line string still defines it", code == 0, out)
+    code, out = run(env('note: "pending:\n  more"\nDISPLAY_MODE: compact\n', "i.yaml"))
+    check(f"{tag}: a key after a closed multi-line string still defines it", code == 0, out)
     # a folder holds the effective manifest and an example: the example defines nothing deployed
     d = tempfile.mkdtemp(prefix="env-dir-")
     for name, text in (("deploy.yaml", "env:\n  - name: OTHER\n    value: x\n"),
