@@ -79,7 +79,8 @@ the package will hold is not a package):
 
 - branch name (matches `branch.pattern`), commit list (Conventional Commits, `commit.language`);
 - PR title (`pr.title`) and the full body in the order of `pr.body_sections` (defaults in
-  `references/pr-body.md`);
+  `references/pr-body.md`; a key the profile lacks takes its default, and the text is written now,
+  never deferred);
 - tracker comment (opens with `tracker.comment_opens_with`, for example external blockers), status
   change from `tracker.card_states`;
 - team message drafts in the profile style, with full PR URLs, 2 to 4 lines each (drafted now, in the

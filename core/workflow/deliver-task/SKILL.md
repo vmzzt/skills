@@ -188,8 +188,16 @@ Open PRs: <n> of max <limits.open_prs_max>
 Tested in: <environment of each green run>
 ```
 
-Then the options when a stop applies. Never "done", "almost", "just missing"; "tested" always says
-where.
+When a stop applies, the options follow, each with its cost:
+
+```text
+1. Continue: <hours> more, total <n>
+2. Cut <scope> to "Out of PR": <hours>
+3. Revise the spec: <hours> plus a new owner OK
+Recommendation: <number>, because <reason>
+```
+
+Never "done", "almost", "just missing"; "tested" always says where.
 
 ## Step 5. Close
 
