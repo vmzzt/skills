@@ -1,13 +1,12 @@
 ---
 name: dependency-upgrade
 description: >-
-  Upgrades existing dependencies, runtimes and frameworks without surprises: inventory from the
-  package manager, batch plan by script (patches together, minors together, each major alone),
-  release notes read first, usages mapped, lockfile by the tool, gate green and rollback per batch.
-  Use for version bumps and bot upgrade PRs. Not a CVE fix, nor a provider SDK or external API major
-  (base URL, auth or calls change): deliver-task, which calls this. Gatilhos: "atualiza as
-  dependências", "sobe a versão do framework", "bump", "PR do Dependabot", "Renovate", "upgrade
-  dependencies", "major upgrade".
+  Upgrades dependencies, runtimes and frameworks without surprises: inventory from the package
+  manager, batch plan by script (each major alone), release notes first, usages mapped, lockfile by
+  the tool, gate and rollback per batch. Use for patch and minor bumps, their bot PRs, and the plan
+  of a major. A major to DO, a CVE fix, or an SDK or external API major is deliver-task, which calls
+  this. Gatilhos: "atualiza as dependências", "plano do major", "bump", "PR do Dependabot",
+  "Renovate", "upgrade dependencies".
 ---
 
 # dependency-upgrade

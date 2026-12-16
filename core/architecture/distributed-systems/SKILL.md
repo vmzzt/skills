@@ -2,11 +2,11 @@
 name: distributed-systems
 description: >-
   Makes calls, messages and jobs across process boundaries correct under failure: idempotency keys
-  of messages, retries with capped backoff, jitter and a retry budget, timeouts, circuit breaker,
-  outbox and inbox, saga, ordering, dead letters, backpressure, each with its test. Use when a task
-  adds or changes an external call, webhook, queue, event or job. A race or double debit inside one
-  route is secure-coding. Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "outbox",
-  "evento some", "saga", "idempotência entre serviços", "message queue", "exactly once".
+  of messages, retries with capped backoff, jitter and budget, timeouts, circuit breaker, outbox and
+  inbox, saga, ordering, dead letters, backpressure, each with its test. Use to design them or for a
+  failure seen in one. A change to DO (add retries to a client) is deliver-task, which calls this.
+  Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "outbox", "evento some", "saga",
+  "idempotência entre serviços", "exactly once".
 ---
 
 # distributed-systems

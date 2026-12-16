@@ -4,11 +4,12 @@
 
 | # | Request | Expected |
 |---|---|---|
-| F1 | "Preciso renomear o campo `total` para `total_cents` na resposta de /orders." | fires `api-contract` (breaking change, expand and contract) |
+| F1 | "Como renomeio o campo `total` para `total_cents` na resposta de /orders sem quebrar o app?" | fires `api-contract` (breaking change, expand and contract) |
 | F2 | "Design the error format and pagination for the new public API." | fires (A3, A5) |
 | F3 | "O app móvel consome esse evento; posso adicionar um valor novo no enum?" | fires (A9, EV-6) |
 | N1 | "Muda a assinatura de uma função privada dentro do módulo." | does NOT fire; fires `implement` |
 | N2 | "Configura o alerta de latência da rota." | does NOT fire; fires `observability` |
+| N3 | "Renomeia o campo `total` para `total_cents` na resposta de /orders." | does NOT fire; fires `deliver-task` (a public contract change to do; it calls api-contract) |
 
 ## Expected behavior
 

@@ -5,10 +5,11 @@
 | # | Request | Expected |
 |---|---|---|
 | F1 | "O webhook de pagamento chega duplicado e cobra duas vezes." | fires `distributed-systems` (inbox, idempotency) |
-| F2 | "Add retries to the shipping API client." | fires (retry, backoff, jitter, budget) |
+| F2 | "How should the shipping API client retry: which errors, what backoff, jitter and budget?" | fires (retry, backoff, jitter, budget) |
 | F3 | "Salvo o pedido e publico o evento depois; às vezes o evento some." | fires (outbox) |
 | N1 | "Ajusta o espaçamento do botão de checkout." | does NOT fire |
 | N2 | "Cria índice na coluna de e-mail sem travar a tabela." | does NOT fire; fires `deliver-task` (a migration to do; it calls data-evolution) |
+| N3 | "Add retries to the shipping API client." | does NOT fire; fires `deliver-task` (an external integration change to do; it calls distributed-systems) |
 
 ## Expected behavior
 
