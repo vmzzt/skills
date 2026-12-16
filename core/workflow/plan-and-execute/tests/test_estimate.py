@@ -25,6 +25,7 @@ COLS = ["id", "closed", "class", "risk", "estimate_h", "agent_h", "clock_h", "hu
 def run(*args, env=None):
     e = dict(os.environ)
     e.pop("TYPESAFE_API_KEY", None)
+    e.pop("SKILLS_EXTERNAL_JUDGE", None)  # an opt-in in the caller's shell must not leak into a case
     if env:
         e.update(env)
     p = subprocess.run([sys.executable, "-I", *args], capture_output=True, text=True, env=e)
