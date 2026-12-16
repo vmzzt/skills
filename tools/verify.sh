@@ -11,6 +11,7 @@
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
 #   install        tools/test-install.sh (throwaway folders, never the real HOME)
 #   gitleaks       secrets in the working tree, when gitleaks is installed (not installed = said so)
+# Every check runs with no git identity and no global git config, as in CI.
 #
 # Usage: tools/verify.sh              every check
 #        tools/verify.sh --changed [BASE]
@@ -52,6 +53,13 @@ if [ $changed = 1 ]; then
     echo "verify --changed: no commit to compare; every check runs"
   fi
 fi
+
+# the checks run with no git identity and no global or system git config, like a CI runner: a test that
+# commits in a throwaway repo must set its own identity (CONTRIBUTING). useConfigOnly stops git from
+# guessing a name from the host, so a missing identity fails here and not only in CI.
+unset GIT_AUTHOR_NAME GIT_AUTHOR_EMAIL GIT_COMMITTER_NAME GIT_COMMITTER_EMAIL EMAIL
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0=true
 
 step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles

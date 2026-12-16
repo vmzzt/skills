@@ -12,6 +12,10 @@ SKILL = os.path.dirname(HERE)
 SCRIPTS = [os.path.join(SKILL, "scripts", "diff_hash.sh"),
            os.path.join(os.path.dirname(SKILL), "ship", "scripts", "diff_hash.sh")]
 fails = []
+# every commit in a throwaway repo, submodule clones included, carries its own identity: a runner with
+# no global user.name (CI) must give the same result as a developer machine
+os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                  GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
 
 
 def git(wt, *args):

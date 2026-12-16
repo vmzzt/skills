@@ -13,6 +13,10 @@ Thank you for helping. A change here changes how agents work, so every change ca
    judge (Jev of TypeSafe) is an opt-in: set `SKILLS_EXTERNAL_JUDGE=jev` and `TYPESAFE_API_KEY` (load the key
    with `set -a; . <file>; set +a`, never paste it); a key alone changes nothing. `SKILLS_EXTERNAL_JUDGE=off`
    blocks the outside service, even for an explicit `--judge jev`.
+   A test that commits in a throwaway repo (submodule clones too) sets its own identity
+   (`GIT_AUTHOR_*` and `GIT_COMMITTER_*`, or `git -c user.name=... -c user.email=...`). `verify.sh`
+   runs with no git identity and no global git config, as a CI runner does, so a test that leans on your
+   `user.name` fails on your machine first.
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:` ...), with no AI marks
    (`Co-Authored-By` of a tool, "Generated with"), no em dash, no company or person name, no model
    name outside `install/roles.*.yaml`, `evals/RESULTS.md` and `evals/BEHAVIOR.md` (lint H5), no secret. The lint catches e-mails, private IPs, personal
