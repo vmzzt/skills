@@ -23,19 +23,27 @@ issue that breaks no law (a pure contrast or label failure, for example). Requir
 heuristic is not itself a law; when the heuristic is a law, law may be left out or must be the same id.
 severity: 0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task (Nielsen scale).
 
-Grouping key: screen, element and law, lowercased (screen, element and heuristic when the law is
-"none"), so two evaluators who name the same law under different heuristics agree. Per group:
+state: the state of the screen the problem shows in (default, empty, loading, error, ...); required.
+
+Grouping key: screen, element, state and law, lowercased (heuristic in place of the law when the law
+is "none"): the law is what the problem violates, the heuristic is the lens that found it, so two
+evaluators who name the same law under different heuristics agree, and the same law in two states is
+two problems. Per group:
   agreed     raised by 2 or more evaluators and severities within 1 point
   divergent  raised by 1 evaluator with severity 3 or more, or severities 2 or more points apart:
              becomes a question to the owner, with each evaluator's reason
   minor      raised by 1 evaluator with severity 2 or less: listed, no action required
 
-Usage: panel.py <evaluator.json> ... [--min 3] [--out panel.md]
+Usage: panel.py --prototype <file reviewed> <evaluator.json> ... [--min 3] [--out panel.md]
+--prototype is the file under review: its sha256 must equal the prototype_sha256 of every evaluator,
+so a verdict never outlives an edit of the prototype. The report prints the full sha256 for the
+approval record.
 Exit 0 when nothing blocks (no agreed issue of severity 3 or 4, no divergent group); 1 when the
 prototype must change or the owner must answer; 2 on usage error (bad file, fewer than --min
-evaluators, different prototype versions, evaluator names repeated).
+evaluators, different prototype versions or a version other than --prototype, evaluator names repeated).
 """
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -46,7 +54,7 @@ LAWS = {"fitts", "hick", "jakob", "miller", "tesler", "postel", "weber", "dohert
         "aesthetic-usability", "peak-end", "serial-position", "goal-gradient", "pareto", "occam", "proximity",
         "similarity", "common-region", "continuity", "closure"}
 WCAG = re.compile(r"^wcag-\d\.\d{1,2}\.\d{1,2}$")
-FIELDS = ("screen", "element", "heuristic", "severity", "fails", "why", "alternative")
+FIELDS = ("screen", "element", "state", "heuristic", "severity", "fails", "why", "alternative")
 
 
 def die(msg):
@@ -68,7 +76,9 @@ def load(path):
         if not data.get(k):
             die(f"{path}: missing '{k}'")
     for i, it in enumerate(data["issues"], 1):
-        miss = [k for k in FIELDS if it.get(k) in (None, "")]
+        if not isinstance(it, dict):
+            die(f"{path}: issue {i} is not an object")
+        miss = [k for k in FIELDS if it.get(k) is None or (isinstance(it.get(k), str) and not it[k].strip())]
         if miss:
             die(f"{path}: issue {i} misses {', '.join(miss)}")
         h = str(it["heuristic"]).lower()
@@ -95,9 +105,17 @@ def load(path):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("evaluations", nargs="+")
+    ap.add_argument("--prototype", help="the prototype file the evaluators reviewed (required)")
     ap.add_argument("--min", type=int, default=3, help="minimum number of evaluators (default 3)")
     ap.add_argument("--out")
     a = ap.parse_args()
+    if not a.prototype:
+        die("--prototype <file> is required: the verdict is tied to the bytes reviewed")
+    try:
+        with open(a.prototype, "rb") as f:
+            proto_sha = hashlib.sha256(f.read()).hexdigest()
+    except OSError as e:
+        die(f"cannot read --prototype {a.prototype}: {e.strerror}")
     evals = [load(p) for p in a.evaluations]
     if len(evals) < a.min:
         die(f"{len(evals)} evaluation(s); the panel needs at least {a.min}")
@@ -107,6 +125,9 @@ def main():
     shas = {e["prototype_sha256"] for e in evals}
     if len(shas) != 1:
         die("evaluators reviewed different prototype versions: " + ", ".join(sorted(shas)))
+    if shas != {proto_sha}:
+        die(f"evaluators reviewed {next(iter(shas))[:12]}, but {a.prototype} is now {proto_sha[:12]}: "
+            "the prototype changed after the review; run the panel again on this version")
 
     groups = {}
     for e in evals:
@@ -114,7 +135,7 @@ def main():
             if it["severity"] == 0:
                 continue
             third = str(it["heuristic"]).lower() if it["law"] == "none" else it["law"]
-            key = (it["screen"].strip().lower(), it["element"].strip().lower(), third)
+            key = (it["screen"].strip().lower(), it["element"].strip().lower(), str(it["state"]).strip().lower(), third)
             groups.setdefault(key, []).append((e["evaluator"], it))
 
     agreed, divergent, minor = [], [], []
@@ -129,25 +150,25 @@ def main():
             minor.append((key, items))
 
     blocking = [g for g in agreed if max(it["severity"] for _, it in g[1]) >= 3]
-    lines = [f"Usability panel: {len(evals)} evaluators ({', '.join(names)}), prototype sha256 {shas.pop()[:12]}",
-             "", "## Agreed", "", "| screen | element | heuristic | law | severity | raised by | will fail | alternative |",
-             "|---|---|---|---|---|---|---|---|"]
-    for (s, el, h), items in agreed:
+    lines = [f"Usability panel: {len(evals)} evaluators ({', '.join(names)}), prototype sha256 {proto_sha}",
+             "", "## Agreed", "", "| screen | element | state | heuristic | law | severity | raised by | will fail | alternative |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for (s, el, st, h), items in agreed:
         top = max(items, key=lambda x: x[1]["severity"])[1]
         heur = ", ".join(sorted({str(i["heuristic"]).lower() for _, i in items}))
         laws = ", ".join(sorted({i["law"] for _, i in items}))
-        lines.append(f"| {s} | {el} | {heur} | {laws} | {max(i['severity'] for _, i in items)} | {len(items)} | "
+        lines.append(f"| {s} | {el} | {st} | {heur} | {laws} | {max(i['severity'] for _, i in items)} | {len(items)} | "
                      f"{top['fails']} | {top['alternative']} |")
     lines += ["", "## Questions for the owner (divergent)", ""]
-    for n, ((s, el, h), items) in enumerate(divergent, 1):
-        lines.append(f"{n}. {s} / {el} / {h}: " + "; ".join(
+    for n, ((s, el, st, h), items) in enumerate(divergent, 1):
+        lines.append(f"{n}. {s} / {el} / {st} / {h}: " + "; ".join(
             f"{w} says severity {i['severity']}, law {i['law']}: {i['why']} (alternative: {i['alternative']})"
             for w, i in items))
     if not divergent:
         lines.append("none")
     lines += ["", "## Minor (one evaluator, severity 2 or less)", ""]
-    lines += [f"- {s} / {el} / {h} (law {items[0][1]['law']}): {items[0][1]['fails']}"
-              for (s, el, h), items in minor] or ["none"]
+    lines += [f"- {s} / {el} / {st} / {h} (law {items[0][1]['law']}): {items[0][1]['fails']}"
+              for (s, el, st, h), items in minor] or ["none"]
     verdict = ("CHANGE PROTOTYPE" if blocking else "") + (" ASK OWNER" if divergent else "")
     lines += ["", f"Verdict: {verdict.strip() or 'OK'} | agreed {len(agreed)} (blocking {len(blocking)}) | "
                   f"divergent {len(divergent)} | minor {len(minor)}"]

@@ -1,0 +1,81 @@
+"""Tests of scripts/panel.py: the verdict is tied to the bytes of the prototype under review
+(SKILL.md steps 4 and 5: evaluators get the prototype with its sha256; the approval records it), and
+two problems in different states are two problems (references/usability-panel.md prompt asks the state).
+
+Run: python3 -I core/design/design-first/tests/test_panel.py
+"""
+import hashlib
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+PANEL = os.path.join(HERE, "scripts", "panel.py")
+TMP = tempfile.mkdtemp(prefix="panel-")
+
+
+def write(name, text):
+    p = os.path.join(TMP, name)
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(text)
+    return p
+
+
+PROTO = write("p.html", "<button>Save</button>\n")
+SHA = hashlib.sha256(open(PROTO, "rb").read()).hexdigest()
+
+
+def ev(name, issues, sha=SHA):
+    return write(f"{name}.json", json.dumps({"evaluator": name, "role": "mechanical", "prototype": "p.html",
+                                             "prototype_sha256": sha, "issues": issues}))
+
+
+def iss(state, heuristic, sev=3, law="fitts"):
+    return {"screen": "settings", "element": "save", "state": state, "heuristic": heuristic, "law": law,
+            "severity": sev, "fails": f"cannot save in {state}", "why": "small target", "alternative": "bigger"}
+
+
+def panel(*args):
+    r = subprocess.run([sys.executable, "-I", PANEL, *args], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+class PanelBoundToPrototype(unittest.TestCase):
+    def test_clean_panel_on_the_reviewed_file_passes(self):
+        code, out = panel("--prototype", PROTO, ev("a1", []), ev("a2", []), ev("a3", []))
+        self.assertEqual(code, 0, out)
+        self.assertIn(SHA, out)
+
+    def test_verdict_is_refused_after_the_prototype_changed(self):
+        edited = write("edited.html", "<p>no button</p>\n")
+        code, out = panel("--prototype", edited, ev("b1", []), ev("b2", []), ev("b3", []))
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("Verdict: OK", out)
+
+    def test_prototype_is_required(self):
+        code, out = panel(ev("c1", []), ev("c2", []), ev("c3", []))
+        self.assertEqual(code, 2, out)
+        self.assertIn("--prototype", out)
+
+
+class PanelGroupsByState(unittest.TestCase):
+    def test_same_law_in_two_states_is_two_problems(self):
+        code, out = panel("--prototype", PROTO, ev("d1", [iss("empty", "error-prevention")]),
+                          ev("d2", [iss("loading", "user-control")]), ev("d3", []))
+        self.assertEqual(code, 1, out)
+        self.assertIn("divergent 2", out)
+        self.assertNotIn("agreed 1", out)
+
+    def test_issue_without_state_is_refused(self):
+        bad = iss("x", "fitts")
+        del bad["state"]
+        code, out = panel("--prototype", PROTO, ev("f1", [bad]), ev("f2", []), ev("f3", []))
+        self.assertEqual(code, 2, out)
+        self.assertIn("state", out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
