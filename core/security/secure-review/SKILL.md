@@ -41,9 +41,12 @@ pre-commit and as required CI jobs; locally run only what the diff touches.
 | CI workflow file | zizmor and actionlint, plus the rules W1 to W11 of `references/ci-workflows.md` read by hand |
 | Dockerfile, IaC, manifests | hadolint, trivy config, checkov (`containers`, `infrastructure-as-code`) |
 
-Third-party PR: the gate is the CI read of the PR; never run a scanner, install, build or test with
-the PR checkout as working directory on the owner's machine (`review/references/third-party.md`
-section 1). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
+Third-party PR: first sort the changed files with the allowlist of `review/references/third-party.md`
+section 1. All on the allowlist: the gate is the CI read of the PR. Any file off it (a workflow,
+script, runner config, manifest, new test): the PR's own CI is never the gate; read each such file by
+hand, then the gate is the BASE workflow run on the PR code in isolation, or `not covered: CI edited
+by the PR`. Never run a scanner, install, build or test with the PR checkout as working directory on
+the owner's machine. A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
 Semgrep rules never come from the checkout: a rules path inside the repository is read from the
 merge base, and a change to it is a blocking finding. CodeQL: read its results when configured; run
 it locally for high risk (auth, money, input parsing) in a supported language.
