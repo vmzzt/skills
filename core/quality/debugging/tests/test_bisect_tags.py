@@ -17,7 +17,9 @@ ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.test", G
 def repo(states):
     """One commit per state; state.txt holds the exit code the test command returns there."""
     d = tempfile.mkdtemp(prefix="bisect-")
-    git = lambda *a: subprocess.run(["git", "-C", d, *a], check=True, capture_output=True, env=ENV)  # noqa: E731
+
+    def git(*a):
+        subprocess.run(["git", "-C", d, *a], check=True, capture_output=True, env=ENV)
     git("init", "-q")
     shas = []
     for i, code in enumerate(states):
