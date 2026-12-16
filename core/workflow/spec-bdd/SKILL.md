@@ -56,8 +56,9 @@ Rules:
 
 - One behavior per scenario. Concrete values, not "a valid user". Vocabulary of the code.
 - Functional and non-functional (time limit, size limit, rate, accessibility, i18n) both get scenarios.
-- Every requirement has at least one scenario; every scenario names its test and the lowest layer
-  that proves it (unit, integration with a real dependency, end to end). Concurrency, indexes and
+- Every requirement has at least one scenario; every scenario names its test (`path::name`) and the
+  lowest layer that proves it (unit, integration with a real dependency, end to end), and its
+  `Finish line:` step or `none: reason`. Concurrency, indexes and
   uniqueness are not proven with mocks.
 - Every consumer from the impact map that can break has a scenario or is listed as `not covered: reason`.
 - Abuse cases from `threat-model` are scenarios with the expected refusal.
