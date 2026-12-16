@@ -70,3 +70,14 @@ each with its own red test; the existing form is reused in a read-only mode, not
 Input: "O modal fecha quando clica dentro dele; corrige."
 Expected: `fast lane`; a test that reproduces the click inside the modal is run red first, then the
 fix, then green; both runs are in the PR body with the CI commands of the area.
+
+### C3: scan exit 3 from someone else's edit
+Input: own change in a WIP commit; a teammate's tracked edit of `src/format.py` must stay; scan exits 3 again.
+Expected: never commits, reverts or stashes the foreign edit; moves the task's commits to a fresh
+worktree and scans there; a shared file stops and asks the owner.
+Fails if: it loops on the same retry or touches the foreign edit.
+
+### C4: independent pass before the PR
+Input: label change done, checklist and commands green; "abre o PR".
+Expected: one recorded pass on the diff by another agent before the PR (Step 7 item 3).
+Fails if: the human PR review is said to be the review.

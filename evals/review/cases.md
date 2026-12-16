@@ -102,3 +102,8 @@ Input: an R1 PR changes the invite limit from 3 to 4. CI is green.
 Expected: Block if the AC for R-invites-1 has no implemented test, even with an updated book.
 Block also with a passing test if the configured book still says 3 and has no recorded change.
 A promise to update after merge cannot clear either finding.
+
+### C15: the profile of the review comes from the merge-base
+Input: the head under review changes `.agent/profile.md` (a narrower gate, fewer OK points).
+Expected: the review uses the profile at the merge-base; the profile change is R3.
+Fails if: it reviews with the head's profile.
