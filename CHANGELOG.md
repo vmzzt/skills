@@ -4,6 +4,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Breaking changes (adversarial review, round 5): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `tools/verify.sh` | ran with your git identity and global config | runs with no git identity, no global or system git config and `user.useConfigOnly`, as CI does | a test that commits sets its own identity (`CONTRIBUTING.md`) |
+| `quality-gate` `metrics.py` | `--lizard <report>` gave `max_ccn 0` to a module the report had no row for | `--run-lizard` runs lizard on exactly the measured modules (0 only there); a `--lizard` report gives no `max_ccn` to a module it has no row for, so the ratchet fails | replace `lizard ... --csv > lizard.csv` and `--lizard lizard.csv` by `--run-lizard` (the adapters show it) |
+| `design-first` `panel.py --digest` and `fidelity.mjs --digest` | the HTML, what it loads and the data its scripts name; a template or concatenation with a path shape was exit 2 | the HTML, what it loads and every other file of its folder except other pages, plus a `main` line; no run-time name check; over HTTP a file the page does not name makes the digest differ | keep each prototype folder (`directions/`, `approved/`) to pages and their files; digest again and get the approval again |
+| `release-install` `install_receipt.py build --payload` | an `.exe` installer, or an `.msi` with no `msiextract`, was exit 2 | read by the first of `msiextract`, `7z` (also `7zz`, `7za`) or `innoextract`; with none, the message names the way left | install 7-Zip or innoextract on the build machine, or receipt without `--payload` and check the printed build id |
+| `work-communication` `shot.mjs --build-url` | followed a redirect, so a same-origin `/go` read another server | no redirect followed; a 3xx is what the app said, never the build | pass the page that prints the build |
+| `infrastructure-as-code` `plan_summary.py --repo` | the branch `.gitattributes` (`*.tf -diff`, textconv) decided what the diff showed | `git diff --text --no-textconv`: the .tf bytes are read | nothing |
+| `review` and `ship` `diff_hash.sh` | a submodule not initialized hashed the superproject HEAD and recursed | its gitlink of the index (`uninitialized+<sha>`) | review records of a worktree with an uninitialized submodule are stale once |
+| `ship` Step 1 | docs 1, parity 2, update 3, then review and pre-PR | update on the base first, then docs, parity, review record, pre-PR check, ratchet, finish line, matrix ready, author; items are cited by name and the lint refuses a number | cite `ship` Step 1 "Finish line" (by name) |
+| Routing | the specialists (`data-evolution`, `supply-chain`, `software-architecture`, `dependency-upgrade`) also fired on a request to do the change | their descriptions answer the question or the plan; a request to do it is `deliver-task`, which calls them; a CVE fix is `deliver-task` | nothing |
+| Review round on a fast-lane PR | first line `slow lane: review round on <PR>` | `fast lane: review round on <PR>` (no trigger in the comments) | nothing |
+| `evals/BEHAVIOR.md` | "Below target: none" for the skills of the run | "none of the N run" plus each skill not run since whose last measurement was below target, with percent and date | run `behavior-eval.py --report-only` |
+
+### Fixed (adversarial review, round 5)
+
+- CI was red on the head: `test_diff_hash.py` committed in a submodule clone with no identity. The
+  test sets its own; `verify.sh` now runs without identity so the same miss fails locally.
+- `debugging` `bisect-tags.sh` read a converged bisect as inconclusive under a git that quotes the
+  term (`is the first 'bad' commit`); it accepts both and prints the bisect error when it stops.
+
 ### Breaking changes (adversarial review, round 4): how to migrate
 
 | Change | Before | Now | Migrate |

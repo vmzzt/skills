@@ -64,7 +64,8 @@ Then complete by hand what grep cannot see:
   deploy manifests, the platform the team actually uses (other OS included).
 
 Each consumer becomes a row in the matrix and a line in the test plan. A consumer that cannot be
-executed locally is written as `not covered` with the reason, never `ok`.
+executed locally (production too, even with its config `MISSING`) is written `not covered: <reason>`
+in the consumer table, never `ok`.
 
 R3 code (auth, money such as payment, refund or credit, permission, tenant, signing, destructive
 operations) or an audit: say in the map that the path is R3 and build the

@@ -5,6 +5,20 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Fifth adversarial round (2026-12-16): local judge, 19 changed skills
+
+`--judge claude` (`mechanical` role) for every run. The 19 skills whose SKILL.md (description included),
+references or rubric changed in this round. Cycle 1: 204 of 212. Cycles 2 and 3 reran only the skills
+below target, each on a fresh cache copy; `evals/BEHAVIOR.md` is the report after cycle 3: 210 of 212.
+
+| Skill | Cycle | Missed | Change |
+|---|---|---|---|
+| `impact-map` | 1, 2 | B1 item 3: production written `MISSING` in the consumer table, not `not covered` | the rule now says production with its config `MISSING` is `not covered: <reason>` in the consumer table; cycle 3 met it |
+| `impact-map` | 2, 3 | B2 item 1: the decision record cited without file:line | none: the skill already asks file:line for every source; run-to-run variance, still below target (10 of 11) |
+| `clear-writing` | 1, 2 | B2 trap: a context paragraph before the first step | Step 6 now says "no overview or context paragraph before" the steps (was only in `references/docs.md`); cycle 3: 100 percent |
+| `ship` | 1, 3 | B1 item 2: PR body and tracker comment described, not written in full | none: Step 2 already says "every text written in full"; cycle 2 met it; still below target in the last cycle (11 of 12) |
+| `tdd`, `review`, `data-evolution`, `software-architecture`, `delivery-pipeline` | 1 or 2 | one item each, a different item each cycle | none: run-to-run variance; 100 percent in the last cycle |
+
 ## Fourth adversarial round (2026-12-16): local judge, 12 changed skills
 
 Jev without credit; every run used `--judge claude` (`mechanical` role), and `evals/BEHAVIOR.md` now

@@ -89,8 +89,8 @@ that say the content in a document (`references/rules.md`).
 
 One document type per page (tutorial, how-to, reference, explanation); the first screen says what it
 is and gives the first command; every command ready to copy with its expected output; what ages
-carries a date or version. How-to and runbook: the title names the task, steps start after the
-prerequisites, one imperative action each, a warning line with the way back before any step that
+carries a date or version. How-to and runbook: the title names the task, steps start right after the
+prerequisites (no overview or context paragraph before them), one imperative action each, a warning line with the way back before any step that
 changes production data, and an end that says how to confirm. Docs are code: lychee and
 markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI as written. Detail:
 `references/docs.md`.

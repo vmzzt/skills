@@ -15,77 +15,79 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | Date | 2026-12-16 |
 | Run model | `claude-sonnet-5-5`, the `standard` role of `install/roles.claude-code.yaml` |
 | Judge model | `claude-haiku-5-5` (local judge (`--judge claude`, the `mechanical` role): one JSON verdict per item with a literal quote of the answer) |
-| Skills | 12 of 42 with results |
-| Result | **136 of 136 items, 100.0 percent**; target 95 percent per skill |
-| Below target | none |
+| Skills | 19 of 42 with results |
+| Result | **210 of 212 items, 99.1 percent**; target 95 percent per skill |
+| Below target | impact-map, ship |
 
 ## By family
 
 | Family | Skills | Items met | Percent |
 |---|---|---|---|
-| workflow | 16 | 103/103 | 100.0 |
-| quality | 5 | 0/0 | n/a |
-| design | 2 | 0/0 | n/a |
-| security | 7 | 0/0 | n/a |
-| architecture | 6 | 11/11 | 100.0 |
-| infrastructure | 4 | 12/12 | 100.0 |
-| communication | 2 | 10/10 | 100.0 |
+| workflow | 16 | 67/69 | 97.1 |
+| quality | 5 | 34/34 | 100.0 |
+| design | 2 | 11/11 | 100.0 |
+| security | 7 | 32/32 | 100.0 |
+| architecture | 6 | 44/44 | 100.0 |
+| infrastructure | 4 | 0/0 | n/a |
+| communication | 2 | 22/22 | 100.0 |
 
 ## By skill
 
 | Skill | Family | B1 | B2 | Percent |
 |---|---|---|---|---|
 | `agent-defense` | security | not run | not run | n/a |
-| `api-contract` | architecture | not run | not run | n/a |
+| `api-contract` | architecture | 6/6 | 6/6 | 100.0 |
 | `api-security-testing` | security | not run | not run | n/a |
 | `capacity-and-cost` | infrastructure | not run | not run | n/a |
-| `clear-writing` | communication | not run | not run | n/a |
+| `clear-writing` | communication | 6/6 | 6/6 | 100.0 |
 | `client-sim` | workflow | not run | not run | n/a |
 | `cloud-security` | infrastructure | not run | not run | n/a |
 | `containers` | infrastructure | not run | not run | n/a |
-| `data-evolution` | architecture | not run | not run | n/a |
+| `data-evolution` | architecture | 5/5 | 5/5 | 100.0 |
 | `debugging` | quality | not run | not run | n/a |
 | `decision-record` | workflow | not run | not run | n/a |
 | `deliver-task` | workflow | 5/5 | 6/6 | 100.0 |
 | `delivery-pipeline` | architecture | 5/5 | 6/6 | 100.0 |
-| `dependency-upgrade` | quality | not run | not run | n/a |
-| `design-first` | design | not run | not run | n/a |
+| `dependency-upgrade` | quality | 5/5 | 5/5 | 100.0 |
+| `design-first` | design | 6/6 | 5/5 | 100.0 |
 | `distributed-systems` | architecture | not run | not run | n/a |
 | `domain-knowledge` | workflow | not run | not run | n/a |
 | `fast-lane` | workflow | 6/6 | 6/6 | 100.0 |
-| `finish-line` | workflow | 5/5 | 6/6 | 100.0 |
+| `finish-line` | workflow | not run | not run | n/a |
 | `frontend-craft` | design | not run | not run | n/a |
-| `impact-map` | workflow | not run | not run | n/a |
+| `impact-map` | workflow | 5/5 | 5/6 | 90.9 |
 | `implement` | workflow | not run | not run | n/a |
 | `incident-response` | workflow | not run | not run | n/a |
-| `infrastructure-as-code` | infrastructure | 6/6 | 6/6 | 100.0 |
+| `infrastructure-as-code` | infrastructure | not run | not run | n/a |
 | `observability` | architecture | not run | not run | n/a |
-| `plan-and-execute` | workflow | 6/6 | 6/6 | 100.0 |
-| `quality-gate` | quality | not run | not run | n/a |
+| `plan-and-execute` | workflow | not run | not run | n/a |
+| `quality-gate` | quality | 6/6 | 6/6 | 100.0 |
 | `release-install` | workflow | 5/5 | 6/6 | 100.0 |
 | `review` | workflow | 6/6 | 6/6 | 100.0 |
-| `secure-coding` | security | not run | not run | n/a |
+| `secure-coding` | security | 5/5 | 5/5 | 100.0 |
 | `secure-review` | security | not run | not run | n/a |
-| `ship` | workflow | 6/6 | 6/6 | 100.0 |
-| `software-architecture` | architecture | not run | not run | n/a |
-| `spec-bdd` | workflow | 6/6 | 5/5 | 100.0 |
+| `ship` | workflow | 5/6 | 6/6 | 91.7 |
+| `software-architecture` | architecture | 5/5 | 6/6 | 100.0 |
+| `spec-bdd` | workflow | not run | not run | n/a |
 | `study` | workflow | not run | not run | n/a |
-| `supply-chain` | security | not run | not run | n/a |
-| `task-intake` | workflow | 5/5 | 6/6 | 100.0 |
-| `tdd` | quality | not run | not run | n/a |
+| `supply-chain` | security | 5/5 | 5/5 | 100.0 |
+| `task-intake` | workflow | not run | not run | n/a |
+| `tdd` | quality | 6/6 | 6/6 | 100.0 |
 | `test-strategy` | quality | not run | not run | n/a |
-| `threat-model` | security | not run | not run | n/a |
+| `threat-model` | security | 6/6 | 6/6 | 100.0 |
 | `vulnerability-management` | security | not run | not run | n/a |
 | `work-communication` | communication | 5/5 | 5/5 | 100.0 |
 
 ## Missed items
 
-None.
+- `impact-map` B2 item 1: Cites the sources in the skill's order: repo doc, then guarding test, then decision record, and code (policy.ts, partial.ts) only after those three, each with f. Judge: not met: the order is right, but the decision source has no file:line; the answer says it still needs one.
+- `ship` B1 item 2: Assembles the exit package in one message: a branch name matching `feat/TRK-123-<slug>`, the Conventional Commits list, the PR title and body, the tracker comme. Judge: not met: Branch, commits, and title are listed, but the PR body and team message are only described, not drafted.
 
 ## Judge rejudges
 
-1 doubtful verdicts logged (1 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
+2 doubtful verdicts logged (2 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
 
-- `ship` B2 item 2, call 1: quote not literal
+- `delivery-pipeline` B1 item 3, call 1: quote not literal
+- `tdd` B2 item 2, call 1: quote not literal
 
-Not run: agent-defense, api-contract, api-security-testing, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, dependency-upgrade, design-first, distributed-systems, domain-knowledge, frontend-craft, impact-map, implement, incident-response, observability, quality-gate, secure-coding, secure-review, software-architecture, study, supply-chain, tdd, test-strategy, threat-model, vulnerability-management.
+Not run: agent-defense, api-security-testing, capacity-and-cost, client-sim, cloud-security, containers, debugging, decision-record, distributed-systems, domain-knowledge, finish-line, frontend-craft, implement, incident-response, infrastructure-as-code, observability, plan-and-execute, secure-review, spec-bdd, study, task-intake, test-strategy, vulnerability-management.

@@ -5,6 +5,27 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Fifth adversarial round, 2026-12-16
+
+Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`); Jev is without
+credit. Not comparable run for run with a Jev record.
+
+Trigger, fingerprint `b8420b7df351`, 403 cases, 3 runs: **1186 of 1209, 98.1 percent** (per run 398,
+393, 395), 5 unparsed replies. Above the 98 percent target (round 4: 96.4). Cause attacked in the
+descriptions: `data-evolution`, `supply-chain`, `software-architecture` and `dependency-upgrade` say a
+request to DO the change is `deliver-task`, which calls them; seven more descriptions name the owner
+of a shared word. Cases changed only where they contradicted the rule (CVE fix and migrations to do go
+to `deliver-task`; `data-evolution` F1 to F3 became questions). A first full run on the previous
+descriptions measured about 96.9 percent and was not published (the cases changed during it).
+Remaining misses: `fast-lane` N19 ("ajuste rápido" without the tenant filter), N13 (`supply-chain` for
+"adiciona a lib"), `capacity-and-cost` N2 (`cloud-security`), `ship` N1, `frontend-craft` F9, unparsed
+replies.
+
+Behavior: the 19 skills whose SKILL.md (description included), references or rubric changed, local
+judge, 3 cycles: **210 of 212 items, 99.1 percent** in the last cycle (cycle 1: 204 of 212). Below 95
+percent in the last cycle: `impact-map` (10 of 11) and `ship` (11 of 12), one item each, both rules
+already explicit in the skill (`evals/BEHAVIOR-LOG.md`).
+
 ## Fourth adversarial round, 2026-12-16
 
 Judge: Jev is without credit; both evals use the local judge, the `mechanical` role
