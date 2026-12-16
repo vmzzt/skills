@@ -127,18 +127,46 @@ def load(path):
     return data
 
 
-REF_HTML = re.compile(r"""(?:src|href)\s*=\s*["']([^"']+)["']""", re.I)
+TAG = re.compile(r"<([a-zA-Z][\w-]*)\b([^>]*)>", re.S)
+ATTR = re.compile(r"""(?<![\w-])(src|href|poster|data|srcset)\s*=\s*["']([^"']+)["']""", re.I)
+NAV = {"a", "area", "base", "form"}   # their href is where a click goes, never a file the render loads
 REF_CSS = re.compile(r"""url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']""", re.I)
+LITERAL = re.compile(r"""["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]""")
+SCANNED = (".html", ".htm", ".css", ".js", ".mjs")
+
+
+def html_refs(text):
+    """What the page loads: src, poster, srcset, object data and link href; never a or area href."""
+    out = []
+    for tag, attrs in TAG.findall(text):
+        tag = tag.lower()
+        for name, value in ATTR.findall(attrs):
+            name = name.lower()
+            if (name == "href" and tag in NAV) or (name == "data" and tag != "object"):
+                continue
+            out += [x.split()[0] for x in value.split(",") if x.strip()] if name == "srcset" else [value]
+    return out
 
 
 def bundle_digest(main):
-    """Digest of the prototype as rendered: the HTML and every local file it loads (src, href, CSS url()
-    and @import, followed through CSS and HTML), resolved inside its folder. A file with no reference
-    keeps its plain sha256. Same algorithm as fidelity.mjs bundleDigest. ValueError on a missing file
-    or a reference that leaves the folder."""
+    """Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
+    object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), plus
+    every local file a script or the page names in a string literal ('data/labels.json': data the
+    script may load), resolved inside its folder. A navigation link (a or area href) is not a load.
+    A file with no reference keeps its plain sha256. Same algorithm as fidelity.mjs bundleDigest.
+    ValueError on a missing loaded file or a loaded reference that leaves the folder."""
     main = os.path.abspath(main)
     root = os.path.dirname(main)
     files, remote, todo = {}, set(), [main]
+
+    def inside(q):
+        return q == root or q.startswith(root + os.sep)
+
+    def resolve(r, base):
+        r = r.split("#")[0].split("?")[0]
+        if not r:
+            return None
+        return os.path.normpath(os.path.join(root, r.lstrip("/")) if r.startswith("/") else os.path.join(base, r))
     while todo:
         p = todo.pop()
         if p in files:
@@ -149,25 +177,32 @@ def bundle_digest(main):
         except OSError as e:
             raise ValueError(f"{os.path.relpath(p, root)}: {e.strerror}")
         files[p] = hashlib.sha256(data).hexdigest()
-        if not p.lower().endswith((".html", ".htm", ".css")) and p != main:
+        low = p.lower()
+        if not low.endswith(SCANNED) and p != main:
             continue
         text = data.decode("utf-8", "replace")
-        refs = [] if p.lower().endswith(".css") else REF_HTML.findall(text)
-        refs += [a or b for a, b in REF_CSS.findall(text)]
+        refs = [] if low.endswith((".css", ".js", ".mjs")) else html_refs(text)
+        refs += [] if low.endswith((".js", ".mjs")) else [a or b for a, b in REF_CSS.findall(text)]
         for r in refs:
             r = r.strip()
             if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
                 if not re.match(r"^(data|mailto|tel|javascript|about):", r, re.I):
                     remote.add(r)
                 continue
-            r = r.split("#")[0].split("?")[0]
-            if not r:
+            q = resolve(r, os.path.dirname(p))
+            if q is None:
                 continue
-            q = os.path.normpath(os.path.join(root, r.lstrip("/")) if r.startswith("/") else
-                                 os.path.join(os.path.dirname(p), r))
-            if q != root and not q.startswith(root + os.sep):
+            if not inside(q):
                 raise ValueError(f"{r}: leaves the folder of the prototype")
             todo.append(q)
+        if low.endswith((".css",)):
+            continue
+        for r in LITERAL.findall(text):          # a name in a script: followed only when the file exists
+            if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
+                continue
+            for q in {resolve(r, os.path.dirname(p)), resolve(r, root)} - {None}:
+                if inside(q) and os.path.isfile(q):
+                    todo.append(q)
     if len(files) == 1 and not remote:
         return files[main]
     lines = sorted(f"{os.path.relpath(k, root).replace(os.sep, '/')}\t{v}\n" for k, v in files.items())

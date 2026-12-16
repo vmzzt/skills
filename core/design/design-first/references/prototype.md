@@ -51,7 +51,7 @@ design/<screen>/
 | Same ids as code | every selector of the fidelity spec exists in the prototype (`fidelity.mjs` reports `MISSING IN PROTOTYPE` otherwise) |
 | Every state reachable | each row of the state table opens with `?state=<name>`; the panel screenshots come from these URLs |
 | Real copy | no "Lorem", "John Doe", "Item 1"; `grep -nE "Lorem|John Doe|Item [0-9]" <file>` finds nothing |
-| Frozen when approved | `panel.py --digest approved/<screen>-v<n>.html` (the HTML and the local files it loads) equals the hash in `approval.md` |
+| Frozen when approved | `panel.py --digest approved/<screen>-v<n>.html` (the HTML, the local files it loads and the local data its scripts name; a navigation link is not a load) equals the hash in `approval.md` |
 
 ## Serving
 

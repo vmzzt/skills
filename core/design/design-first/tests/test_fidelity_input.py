@@ -118,6 +118,60 @@ class PrototypeBundle(unittest.TestCase):
         finally:
             srv.shutdown()
 
+    def test_navigation_link_and_script_data_digest_like_the_panel(self):
+        import sys
+        d = tempfile.mkdtemp(prefix="fidelity-nav-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<a href="/orders">Orders</a><button id="b"></button><script src="app.js"></script>\n')
+        with open(os.path.join(d, "app.js"), "w") as f:
+            f.write("fetch('data/labels.json')\n")
+        os.makedirs(os.path.join(d, "data"))
+        with open(os.path.join(d, "data", "labels.json"), "w") as f:
+            f.write('{"save": "Save"}\n')
+        py = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                            capture_output=True, text=True)
+        js = subprocess.run([NODE, FIDELITY, "--digest", p], capture_output=True, text=True)
+        self.assertEqual((py.returncode, js.returncode), (0, 0), py.stderr + js.stderr)
+        self.assertEqual(py.stdout.strip(), js.stdout.strip())
+
+    def test_http_state_query_is_part_of_what_is_checked(self):
+        # the server answers /p.html and /p.html?state=empty with different pages: the approved bytes
+        # are the file, so the state the browser would open must be that file, or it is refused
+        import http.server
+        import sys
+        import threading
+        p = self.bundle()
+        dig = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                             capture_output=True, text=True).stdout.strip()
+        root = os.path.dirname(p)
+
+        class H(http.server.SimpleHTTPRequestHandler):
+            def __init__(self, *a, **k):
+                super().__init__(*a, directory=root, **k)
+
+            def log_message(self, *a):
+                pass
+
+            def do_GET(self):
+                if "state=empty" in self.path:
+                    body = b"<h1>Nothing here</h1>"
+                    self.send_response(200)
+                    self.send_header("Content-Type", "text/html")
+                    self.send_header("Content-Length", str(len(body)))
+                    self.end_headers()
+                    self.wfile.write(body)
+                    return
+                super().do_GET()
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/p.html"
+            code, out = run(url + "?state=empty", sha=dig)
+            self.assertIn("not the approved prototype", out)
+        finally:
+            srv.shutdown()
+
     def test_edit_of_a_loaded_css_is_refused(self):
         import sys
         p = self.bundle()

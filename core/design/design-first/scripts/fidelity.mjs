@@ -21,7 +21,9 @@
 //   "prototype": "proto/settings-v3.html",   // optional (or --prototype): the APPROVED prototype
 //   "prototypeSha256": "<digest>",           // required with a prototype: `panel.py --digest` (or
 //                                            // `fidelity.mjs --digest`) of the HTML and the local files it
-//                                            // loads; the browser opens a snapshot of exactly those bytes
+//                                            // loads; the browser opens a snapshot of exactly those bytes.
+//                                            // An HTTP prototype is fetched with its query (?state=...);
+//                                            // a request outside the checked bytes is aborted and FAILS
 //   "elements": [
 //     { "name": "page title", "selector": "h1",
 //       "expect": { "font-size": "28px", "font-weight": "600", "line-height": "34px", "color": "#f2f2f2" } },
@@ -45,35 +47,71 @@ import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
-// Digest of the prototype as rendered: the HTML and every local file it loads (src, href, CSS url() and
-// @import, followed through CSS and HTML) inside its folder; a file with no reference keeps its plain
-// sha256. Same algorithm as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP).
-const REF_HTML = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+// Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
+// object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), plus every
+// local file a script or the page names in a string literal (data the script may load), inside its
+// folder; a navigation link (a or area href) is not a load. A file with no reference keeps its plain
+// sha256. Same algorithm as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP);
+// tryRead(abs) returns null when there is no such file.
+const TAG = /<([a-zA-Z][\w-]*)\b([^>]*)>/gs;
+const ATTR = /(?<![\w-])(src|href|poster|data|srcset)\s*=\s*["']([^"']+)["']/gi;
+const NAV = new Set(['a', 'area', 'base', 'form']);
 const REF_CSS = /url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']/gi;
-async function bundleDigest(main, read, sep = path.sep, join = path.join, dirname = path.dirname, normalize = path.normalize) {
+const LITERAL = /["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]/g;
+const SCANNED = /\.(html?|css|js|mjs)$/;
+const htmlRefs = (text) => {
+  const out = [];
+  for (const [, tag0, attrs] of text.matchAll(TAG)) {
+    const tag = tag0.toLowerCase();
+    for (const [, name0, value] of attrs.matchAll(ATTR)) {
+      const name = name0.toLowerCase();
+      if ((name === 'href' && NAV.has(tag)) || (name === 'data' && tag !== 'object')) continue;
+      if (name === 'srcset') out.push(...value.split(',').filter((x) => x.trim()).map((x) => x.trim().split(/\s+/)[0]));
+      else out.push(value);
+    }
+  }
+  return out;
+};
+const REMOTE = /^[a-z][a-z0-9+.-]*:/i;
+async function bundleDigest(main, read, sep = path.sep, join = path.join, dirname = path.dirname, normalize = path.normalize,
+  tryRead = async (p) => { try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } }) {
   const root = dirname(main);
-  const files = new Map(); const bytes = new Map(); const remote = new Set(); const todo = [main];
+  const files = new Map(); const bytes = new Map(); const remote = new Set(); const todo = [[main, null]];
+  const inside = (q) => q === root || q.startsWith(root + sep);
+  const resolve = (r0, base) => {
+    const r = r0.split('#')[0].split('?')[0];
+    if (!r) return null;
+    return normalize(r.startsWith('/') ? join(root, r.replace(/^\/+/, '')) : join(base, r));
+  };
   while (todo.length) {
-    const p = todo.pop();
+    const [p, known] = todo.pop();
     if (files.has(p)) continue;
-    const data = await read(p);
+    const data = known || await read(p);
     files.set(p, sha256(data)); bytes.set(p, data);
     const low = p.toLowerCase();
-    if (!/\.(html?|css)$/.test(low) && p !== main) continue;
+    if (!SCANNED.test(low) && p !== main) continue;
     const text = data.toString('utf8');
-    const refs = low.endsWith('.css') ? [] : [...text.matchAll(REF_HTML)].map((m) => m[1]);
-    refs.push(...[...text.matchAll(REF_CSS)].map((m) => m[1] || m[2]));
+    const refs = /\.(css|js|mjs)$/.test(low) ? [] : htmlRefs(text);
+    if (!/\.(js|mjs)$/.test(low)) refs.push(...[...text.matchAll(REF_CSS)].map((m) => m[1] || m[2]));
     for (let r of refs) {
       r = r.trim();
-      if (/^[a-z][a-z0-9+.-]*:/i.test(r) || r.startsWith('//')) {
+      if (REMOTE.test(r) || r.startsWith('//')) {
         if (!/^(data|mailto|tel|javascript|about):/i.test(r)) remote.add(r);
         continue;
       }
-      r = r.split('#')[0].split('?')[0];
-      if (!r) continue;
-      const q = normalize(r.startsWith('/') ? join(root, r.replace(/^\/+/, '')) : join(dirname(p), r));
-      if (q !== root && !q.startsWith(root + sep)) throw new Error(`${r}: leaves the folder of the prototype`);
-      todo.push(q);
+      const q = resolve(r, dirname(p));
+      if (q === null) continue;
+      if (!inside(q)) throw new Error(`${r}: leaves the folder of the prototype`);
+      todo.push([q, null]);
+    }
+    if (low.endsWith('.css')) continue;
+    for (const [, r] of text.matchAll(LITERAL)) {  // a name in a script: followed only when the file exists
+      if (REMOTE.test(r) || r.startsWith('//')) continue;
+      for (const q of new Set([resolve(r, dirname(p)), resolve(r, root)])) {
+        if (q === null || !inside(q) || files.has(q)) continue;
+        const got = await tryRead(q);
+        if (got) todo.push([q, got]);
+      }
     }
   }
   if (files.size === 1 && remote.size === 0) return { digest: files.get(main), bytes, root };
@@ -122,17 +160,24 @@ if (protoArg) {
   }
   let checked;
   if (/^https?:/.test(protoArg)) {
-    const main = protoArg.replace(/[?#].*$/, '');
+    // the page the browser opens is the URL with its query (?state=empty may be another page on the
+    // server): those bytes are fetched, digested under the path of the approved file, and served
+    const opened = protoArg.replace(/#.*$/, '');
+    const main = opened.replace(/\?.*$/, '');
+    const types = new Map();
     const readUrl = async (u) => {
-      const res = await fetch(u);
+      const res = await fetch(u === main ? opened : u);
       if (!res.ok) throw new Error(`${u} answered ${res.status}`);
+      types.set(u === main ? opened : u, res.headers.get('content-type') || '');
       return Buffer.from(await res.arrayBuffer());
     };
+    const tryUrl = async (u) => { try { return await readUrl(u); } catch { return null; } };
     const urlJoin = (a, b) => new URL(b, a.endsWith('/') ? a : `${a}/`).href;
     const urlDir = (u) => u.slice(0, u.lastIndexOf('/'));
-    try { checked = await bundleDigest(main, readUrl, '/', urlJoin, urlDir, (u) => u); }
+    try { checked = await bundleDigest(main, readUrl, '/', urlJoin, urlDir, (u) => u, tryUrl); }
     catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
-    protoRoutes = checked.bytes;
+    protoRoutes = new Map([...checked.bytes].map(([u, b]) => [u === main ? opened : u, b]));
+    protoRoutes.types = types;
     protoUrl = protoArg;
   } else {
     const file = /^file:/.test(protoArg) ? fileURLToPath(protoArg.replace(/[?#].*$/, '')) : protoArg.replace(/[?#].*$/, '');
@@ -192,6 +237,7 @@ const context = await browser.newContext({
 const page = await context.newPage();
 const rows = [];
 let failures = 0;
+const unverified = new Set();
 const reach = async (pg) => {
   for (const step of spec.before || []) {
     if (step.action === 'click') await pg.click(step.selector);
@@ -213,8 +259,16 @@ try {
     const proto = await context.newPage();
     if (protoRoutes) {  // serve the checked bytes, never a second fetch of the server
       await proto.route('**/*', (route) => {
-        const u = route.request().url().replace(/[?#].*$/, '');
-        return protoRoutes.has(u) ? route.fulfill({ body: protoRoutes.get(u) }) : route.continue();
+        const full = route.request().url().replace(/#.*$/, '');
+        const u = protoRoutes.has(full) ? full : full.replace(/\?.*$/, '');
+        if (protoRoutes.has(u)) {
+          const type = protoRoutes.types.get(u);
+          return route.fulfill({ body: protoRoutes.get(u), ...(type ? { contentType: type } : {}) });
+        }
+        // a request the digest did not check (data a script builds the URL of, another page): the
+        // render would no longer be the approved bytes
+        unverified.add(full);
+        return route.abort();
       });
     }
     await proto.goto(protoUrl, { waitUntil: 'networkidle' });
@@ -231,6 +285,10 @@ try {
       }
       el.expect = { ...(await measure(loc, el.state, props)), ...(el.expect || {}) };
       if (el.state) await proto.mouse.move(0, 0);
+    }
+    for (const u of unverified) {
+      rows.push(['prototype request', u, '(not in the checked bytes)', 'served from the digest', 'ABORTED', '', 'FAIL']);
+      failures++;
     }
     await proto.close();
   }

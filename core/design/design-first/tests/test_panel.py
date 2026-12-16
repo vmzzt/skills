@@ -92,6 +92,34 @@ class PanelBoundToTheRenderedBundle(unittest.TestCase):
         code, out = panel("--digest", p)
         self.assertEqual(code, 2, out)
 
+    def test_a_navigation_link_is_not_a_loaded_resource(self):
+        # <a href="/orders"> opens another page when clicked; the render never loads it
+        d = tempfile.mkdtemp(prefix="panel-nav-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<nav><a href="/orders">Orders</a><a href="details.html#x">More</a></nav><h1>T</h1>\n')
+        code, dig = panel("--digest", p)
+        self.assertEqual((code, dig.strip()), (0, hashlib.sha256(open(p, "rb").read()).hexdigest()), dig)
+
+    def test_data_a_script_reads_is_part_of_the_digest(self):
+        # a static script fills the button label from labels.json: an edit of the JSON changes the render
+        d = tempfile.mkdtemp(prefix="panel-js-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<button id="b"></button><script src="app.js"></script>\n')
+        with open(os.path.join(d, "app.js"), "w") as f:
+            f.write("fetch('data/labels.json').then(r => r.json()).then(j => { b.textContent = j.save })\n")
+        os.makedirs(os.path.join(d, "data"))
+        with open(os.path.join(d, "data", "labels.json"), "w") as f:
+            f.write('{"save": "Save"}\n')
+        code, before = panel("--digest", p)
+        self.assertEqual(code, 0, before)
+        with open(os.path.join(d, "data", "labels.json"), "w") as f:
+            f.write('{"save": "Delete"}\n')
+        code, after = panel("--digest", p)
+        self.assertEqual(code, 0, after)
+        self.assertNotEqual(before, after)
+
     def test_self_contained_file_digest_is_its_sha256(self):
         code, dig = panel("--digest", PROTO)
         self.assertEqual((code, dig.strip()), (0, SHA))
