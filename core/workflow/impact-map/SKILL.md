@@ -76,7 +76,8 @@ environment. The local proof reproduces the config of the target environment.
 
 Run `"$SKILLS_DIR/impact-map/scripts/env_parity.py" <repo> origin/<base> --env <name>=<config path>` once the diff exists, with
 one `--env` per environment of `environments.config_source` (the path may be in the deploy
-repository). Every `MISSING` is a matrix row and a change in the config source inside the same task,
+repository). A key counts only where a non-comment line defines it; exit 2 means a config file was not read.
+Every `MISSING` is a matrix row and a change in the config source inside the same task,
 with its PR and the deploy order; never a note for later.
 
 ## Step 4. After

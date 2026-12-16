@@ -5,9 +5,12 @@ Usage: env_parity.py <repo> <base-ref> --env NAME=PATH [--env NAME=PATH ...] [--
 
 Reads the added lines of `git diff <merge-base>..HEAD`, collects variable names read through common
 APIs (process.env, os.environ, os.getenv, getenv, env::var, GetEnvironmentVariable, config get),
-and searches each name as a whole word in every PATH (file or directory, read recursively).
-PATH may live in another repository (the deploy or config repo). Exit 0: every name found in every
-environment. Exit 1: a name is missing somewhere (table printed). Exit 2: usage error.
+and looks for a DEFINITION of each name in every PATH (file or directory, read recursively): a line
+`NAME=`, `export NAME=`, `NAME:` or `NAME =` (env, yaml, toml, tfvars), `"NAME":` (json), `- name: NAME`
+(Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;) or any other mention defines nothing.
+PATH may live in another repository (the deploy or config repo). Exit 0: every name defined in every
+environment. Exit 1: a name is missing somewhere (table printed). Exit 2: usage error or a file under
+PATH that cannot be read (an environment not read is not covered, never ok).
 """
 import argparse, os, re, subprocess, sys
 
@@ -50,9 +53,21 @@ def text_of(path):
         try:
             with open(p, errors="ignore") as fh:
                 out.append(fh.read())
-        except OSError:
-            pass
+        except OSError as e:
+            print(f"env_parity: cannot read {p}: {e.strerror}; that environment is not covered", file=sys.stderr)
+            sys.exit(2)
     return "\n".join(out)
+
+
+COMMENT = re.compile(r"^\s*(#|//|;)")
+
+
+def defined(name, text):
+    """True when a non-comment line defines the name (assignment, key, k8s env name, Dockerfile ENV)."""
+    n = re.escape(name)
+    rx = re.compile(rf"^\s*(?:export\s+)?{n}\s*[=:]|(?:^|[{{,])\s*[\"']{n}[\"']\s*:|"
+                    rf"^\s*-?\s*name\s*:\s*[\"']?{n}[\"']?\s*$|^\s*ENV\s+{n}(?:[\s=]|$)")
+    return any(rx.search(line) for line in text.splitlines() if not COMMENT.match(line))
 
 
 def main():
@@ -81,7 +96,7 @@ def main():
     for v in names:
         row = []
         for _, txt in envs:
-            ok = re.search(rf"(?<![A-Z0-9_]){re.escape(v)}(?![A-Z0-9_])", txt) is not None
+            ok = defined(v, txt)
             missing += not ok
             row.append("ok" if ok else "MISSING")
         print(f"| {v} | " + " | ".join(row) + " |")
