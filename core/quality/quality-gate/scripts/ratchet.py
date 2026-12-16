@@ -6,10 +6,12 @@ branch_coverage_pct are better when higher; every other metric (max_ccn, functio
 max_module_lines, modules_over_lines, duplication_pct, warnings) is better when lower.
 
 Commands:
-  check --baseline B --current C [--base-baseline OLD] [--introducing]
+  check --baseline B --current C --base-baseline OLD | --introducing
       Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
-      that stops is a regression), when a module already over a limit in B grows, or when a module
-      under the limit (or new) goes over it. --base-baseline: the baseline file of the target branch,
+      that stops is a regression), when the scope of C (root, ext, exclude) differs from B, when a
+      module of B is missing from C while its file is still in the tree or lost its lines, when a
+      module already over a limit in B grows, or when a module under the limit (or new) goes over it.
+      --base-baseline (required, except with --introducing): the baseline file of the target branch,
       the trusted one; C is also checked against it (metrics, limits and modules), and the check
       fails when B loosened any metric or limit against it. --introducing: the change that adds the gate;
       fails unless B equals the measurement C (the baseline is what the code is today, never a target).
@@ -67,6 +69,9 @@ def load(path):
         die(f"{path}: no 'metrics' object (write it with metrics.py)")
     data.setdefault("modules", {})
     data.setdefault("limits", {})
+    scope = data.get("scope")
+    if scope is not None and not (isinstance(scope, dict) and isinstance(scope.get("root"), str)):
+        die(f"{path}: 'scope' must be an object with root, ext and exclude (write it with metrics.py)")
     if not isinstance(data["modules"], dict) or not isinstance(data["limits"], dict):
         die(f"{path}: 'modules' and 'limits' must be objects")
     for name, v in data["metrics"].items():
@@ -108,6 +113,20 @@ def compare(base, cur):
         bad = worse(name, b, c)
         fails += bad
         rows.append((name, b, c, "FAIL: worse" if bad else ("better" if c != b else "same")))
+    if base.get("scope") is not None and cur.get("scope") != base.get("scope"):
+        rows.append(("measurement scope", base.get("scope"), cur.get("scope"),
+                     "FAIL: measurement scope changed (root, ext or exclude); measure the same tree"))
+        fails += 1
+    root = (cur.get("scope") or {}).get("root")
+    for path in sorted(base["modules"]):
+        if path in cur["modules"]:
+            if "lines" in base["modules"][path] and "lines" not in cur["modules"][path]:
+                rows.append((f"{path} lines", base["modules"][path]["lines"], "absent", "FAIL: metric no longer measured"))
+                fails += 1
+        elif root is None or os.path.exists(os.path.join(root, path)):
+            rows.append((f"{path}", "measured", "absent", "FAIL: module no longer measured"
+                         + ("" if root else " (the measurement has no scope to show the file is gone)")))
+            fails += 1
     limits = {"lines": base["limits"].get("module_lines"), "max_ccn": base["limits"].get("ccn")}
     for path in sorted(cur["modules"]):
         for key, limit in limits.items():
@@ -132,6 +151,8 @@ def print_rows(rows):
 
 
 def check(a):
+    if not a.base_baseline and not a.introducing:
+        die("check needs --base-baseline (the baseline of the target branch); only --introducing runs without it")
     base, cur = load(a.baseline), load(a.current)
     rows, fails = compare(base, cur)
     if a.base_baseline:

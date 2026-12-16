@@ -66,7 +66,7 @@ class RatchetValidValues(unittest.TestCase):
     def check(self, value):
         base = write("case2/base.json", {"metrics": {"coverage_pct": 90.0}})
         cur = write("case2/cur.json", '{"metrics": {"coverage_pct": %s}}' % value)
-        return run(RATCHET, "check", "--baseline", base, "--current", cur)
+        return run(RATCHET, "check", "--baseline", base, "--current", cur, "--base-baseline", base)
 
     def test_nan_coverage_is_refused(self):
         code, out = self.check("NaN")
@@ -100,6 +100,103 @@ class MetricsEmptyLizard(unittest.TestCase):
             code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", write("case5/liz.csv", text))
             self.assertEqual(code, 2, out)
             self.assertIn("no function row", out)
+
+
+LIZ_ROW = "2,1,8,0,2,f@1-2@{f},{f},f,f( ),1,2\n"
+
+
+class MetricsLizardRows(unittest.TestCase):
+    """SKILL step 1: a metric comes from the tool report, never typed by hand; a report with a broken
+    row is no measurement (a partial count would publish a smaller max)."""
+
+    def test_valid_row_plus_corrupt_row_is_refused(self):
+        src = os.path.join(TMP, "case6src")
+        os.makedirs(src, exist_ok=True)
+        f = write("case6src/a.py", "def f():\n    return 2\n")
+        text = LIZ_ROW.format(f=f) + "12,NaN,40,1,12,g line 1,x.py,g,g( ),1,12\n"
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", write("case6/liz.csv", text))
+        self.assertEqual(code, 2, out)
+        self.assertIn("line 2", out)
+
+    def test_tree_with_no_function_is_measured_as_zero_when_declared(self):
+        src = os.path.join(TMP, "case7src")
+        os.makedirs(src, exist_ok=True)
+        write("case7src/a.py", "A = 1\n")
+        empty = write("case7/liz.csv", "")
+        cur = os.path.join(TMP, "case7", "cur.json")
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", empty, "--no-functions", "--out", cur)
+        self.assertEqual(code, 0, out)
+        m = json.load(open(cur))["metrics"]
+        self.assertEqual((m.get("max_ccn"), m.get("functions_over_ccn")), (0, 0), m)
+        base = json.load(open(cur))
+        base["metrics"]["max_ccn"] = 1
+        b = write("case7/base.json", base)
+        code, out = run(RATCHET, "check", "--baseline", b, "--current", cur, "--base-baseline", b)
+        self.assertEqual(code, 0, out)
+
+    def test_no_functions_with_a_function_row_is_refused(self):
+        src = os.path.join(TMP, "case8src")
+        os.makedirs(src, exist_ok=True)
+        f = write("case8src/a.py", "def f():\n    return 2\n")
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard",
+                        write("case8/liz.csv", LIZ_ROW.format(f=f)), "--no-functions")
+        self.assertEqual(code, 2, out)
+
+
+class RatchetInventory(unittest.TestCase):
+    """SKILL step 3: a measurement that stops is a regression; that holds per module too."""
+
+    def measure(self, name, exclude=""):
+        src = os.path.join(TMP, name)
+        os.makedirs(os.path.join(src, "gen"), exist_ok=True)
+        write(f"{name}/a.py", "x = 1\n" * 350)
+        write(f"{name}/gen/b.py", "y = 1\n")
+        out = os.path.join(TMP, name + (exclude or "") + ".json")
+        args = ["--root", src, "--ext", ".py", "--out", out] + (["--exclude", exclude] if exclude else [])
+        code, text = run(METRICS, *args)
+        self.assertEqual(code, 0, text)
+        return out, json.load(open(out))
+
+    def test_module_in_the_tree_dropped_from_the_measurement_fails(self):
+        bpath, base = self.measure("inv1")
+        cur = json.loads(json.dumps(base))
+        del cur["modules"]["a.py"]
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", write("inv1/cur.json", cur),
+                        "--base-baseline", bpath)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.py", out)
+
+    def test_module_without_its_lines_fails(self):
+        bpath, base = self.measure("inv2")
+        cur = json.loads(json.dumps(base))
+        del cur["modules"]["a.py"]["lines"]
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", write("inv2/cur.json", cur),
+                        "--base-baseline", bpath)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.py lines", out)
+
+    def test_narrower_scope_fails(self):
+        bpath, _ = self.measure("inv3")
+        cpath, _ = self.measure("inv3", exclude="gen")
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", cpath, "--base-baseline", bpath)
+        self.assertEqual(code, 1, out)
+        self.assertIn("scope", out)
+
+    def test_deleted_module_is_not_a_regression(self):
+        bpath, base = self.measure("inv4")
+        os.remove(os.path.join(TMP, "inv4", "gen", "b.py"))
+        cpath, _ = self.measure("inv4b")
+        cur = json.loads(json.dumps(base))
+        del cur["modules"]["gen/b.py"]
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", write("inv4/cur.json", cur),
+                        "--base-baseline", bpath)
+        self.assertEqual(code, 0, out)
+
+    def test_check_needs_the_trusted_baseline(self):
+        bpath, _ = self.measure("inv5")
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", bpath)
+        self.assertEqual(code, 2, out)
+        self.assertIn("--base-baseline", out)
 
 
 if __name__ == "__main__":

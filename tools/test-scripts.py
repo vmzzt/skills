@@ -515,7 +515,7 @@ QW = os.path.join(TMP, "qg", "worse.json")
 subprocess.run([PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--lizard", qg_liz, "--coverage",
                 qg_cov2, "--warnings", "3", "--out", QW], capture_output=True, cwd=qg_src)
 case("ratchet check blocks lower coverage and a big file that grew",
-     [PY, script(QG + "ratchet.py"), "check", "--baseline", QB, "--current", QW], 1,
+     [PY, script(QG + "ratchet.py"), "check", "--baseline", QB, "--current", QW, "--base-baseline", QB], 1,
      "coverage_pct | 80.0 | 79.0 | FAIL: worse", "big.py lines | 320 | 321 | FAIL: over the limit 300 and grew",
      "ratchet: FAIL 3 regression(s)")
 case("ratchet tighten refuses a worse measurement", [PY, script(QG + "ratchet.py"), "tighten", "--baseline", QB,
@@ -550,7 +550,7 @@ case("metrics refuses a branch rate that is not a number",
      absent=("Traceback",))
 bbase = write("qg/bbase.json", json.dumps({"metrics": {"branch_coverage_pct": 60.0}, "modules": {}, "limits": {}}))
 case("ratchet blocks lower branch coverage even when line coverage is higher",
-     [PY, script(QG + "ratchet.py"), "check", "--baseline", bbase, "--current", QBR], 1,
+     [PY, script(QG + "ratchet.py"), "check", "--baseline", bbase, "--current", QBR, "--base-baseline", bbase], 1,
      "branch_coverage_pct | 60.0 | 55.0 | FAIL: worse")
 lbase = write("qg/lbase.json", json.dumps({"metrics": {"coverage_pct": 85.0}, "modules": {}, "limits": {}}))
 case("ratchet tighten adds branch coverage when it starts being measured",

@@ -37,7 +37,9 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 Save every report under `.quality/` (only `baseline.json` tracked): complexity (`lizard`), coverage
 (the adapter command, lcov or Cobertura), duplication (`jscpd`), warnings (adapter count), then
 normalize with `"$SKILLS_DIR/quality-gate/scripts/metrics.py"` into `.quality/current.json`. A tool not installed makes the metric
-`not measured`; never a number typed by hand. Commands: `references/measure.md`.
+`not measured`; never a number typed by hand. A lizard run that exits 0 with no function row (a tree
+with no function) is `--no-functions`, never an omitted report. Measure the same root, extensions
+and excludes as the baseline. Commands: `references/measure.md`.
 
 ## Step 2. Introduce the gate (its own change)
 

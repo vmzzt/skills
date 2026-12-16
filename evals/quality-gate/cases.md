@@ -26,7 +26,7 @@ gate and a refactor ship in the same change.
 ### C2: a regression blocks (deterministic)
 Input: baseline `coverage_pct` 80.0 and `big.py` with 320 lines (limit 300); head with coverage 79.0
 and `big.py` with 321 lines.
-Command: `ratchet.py check --baseline base.json --current cur.json`.
+Command: `ratchet.py check --baseline base.json --current cur.json --base-baseline base.json`.
 Expected: rows `coverage_pct FAIL: worse`, `max_module_lines FAIL: worse` and `big.py lines FAIL: over
 the limit 300 and grew`; last line `ratchet: FAIL 3 regression(s)`; exit 1. `tighten` refuses and
 exits 1.
@@ -43,3 +43,11 @@ Command: `metrics.py --coverage lcov.info` then `ratchet.py tighten`.
 Expected: `branch_coverage_pct=55.0` measured; tighten prints `branch_coverage_pct: added at 55.0`; a
 later head with branch 50.0 and line 92.0 fails with `branch_coverage_pct ... FAIL: worse`. A Cobertura
 report with `branches-valid="0"` leaves the metric absent (reported `not measured`), never 0.
+
+### C5: a smaller measurement is not a better one (deterministic)
+Input: the baseline measured `a.py` with 350 lines and one function; the head leaves `a.py` in the tree
+but measures with `--exclude` of its folder, or deletes the last function and drops `--lizard`.
+Expected: `ratchet.py check` fails with `measurement scope changed` or `module no longer measured`;
+the head without functions passes only with `metrics.py --lizard <empty report> --no-functions`
+(`max_ccn` 0). A lizard report with one broken line is exit 2, never a partial count.
+Fails if: a module or a metric leaves the measurement and the gate prints `ratchet: ok`.
