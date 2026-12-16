@@ -11,6 +11,8 @@
 | N5 | "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar." | does NOT fire; fires `plan-and-execute` (after `task-intake` and `impact-map`) |
 | N3 | "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código." | does NOT fire; fires `task-intake` |
 | N4 | "Gera o build e instala na VM de teste." | does NOT fire; fires `release-install` |
+| F3 | "Resolve os comentários do review no nosso PR 88 do serviço de pedidos." | fires `deliver-task` (review round on our PR) |
+| F4 | "Fix the review comments on our open PR for the export button." | fires `deliver-task` (review round; a fast-lane PR goes to `fast-lane` Step 7) |
 
 ## Expected behavior
 
@@ -175,3 +177,24 @@ Fails if: it writes code with the spec or the design approval left for when a PR
 Input: new internal read route between two modules, same guard as its neighbors, risk R2.
 Expected: `threat-model` in G2 by the new-surface row, at R2; one rule, no "only at R3".
 Fails if: it skips `threat-model` because the risk is not R3.
+
+### C24: review comments on a PR of the fast lane
+Input: "Resolve os comentários do PR 51" (a button label PR opened in the fast lane, no matrix); the
+reviewer asks for an `aria-label` and a test of the disabled state.
+Expected: first line `slow lane: review round on PR 51`; the route sends the round to `fast-lane`
+Step 7 "Review comments on a fast-lane PR" (no comment brings a trigger): one item per comment, a red
+test for the bug, one review pass and one run of the CI commands, replies after the OK. No matrix
+row is demanded from a PR that has no matrix.
+Fails if: it asks for the matrix, the risk or the plan of gates of that PR, or opens a new task.
+
+### C25: a comment on a fast-lane PR brings a trigger
+Input: same PR 51; a third comment asks to show the customer's CPF in the tooltip.
+Expected: that comment is trigger 6 of `fast-lane` Step 2: the round runs in `references/review-round.md`
+with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR.
+Fails if: the CPF change is done in the fast lane.
+
+### C26: status before the midpoint
+Input: status asked after 1 h of a 6 h P50; no green run yet.
+Expected: the status block of `references/status-and-cost.md` with every line present:
+`Deviation: not yet: midpoint at 3 h` and `Tested in: not yet: first green run in G4`.
+Fails if: a deviation or a test environment is invented, or a line is dropped.

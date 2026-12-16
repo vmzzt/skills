@@ -38,7 +38,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, policy, binding, key, trust, RBAC) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
 | Dockerfile, image or Kubernetes manifest | `containers` in G5 and G7 (hadolint, trivy image and config scan, signature; `containers/references/tools.md`) |
 | Deliverable installed on a target (server, VM, device) | `release-install` in G6 before `client-sim`: one build, hash checked on the target, version read back |
-| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 item 5 update rules in G8 |
+| Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 item 3 update rules in G8 |
 | Fixing the findings of a review round | `review` mode "answering review" in G7; one regression test per finding in G4; review on the delta only |
 | Size M or L | `plan-and-execute` first in G4: after the spec (G2) and the design (G3), before the red tests; it reads the matrix when G2 is skipped by risk |
 | A billed resource is added or resized, or the task asks how much it costs | `capacity-and-cost` in G2 (cost table, infracost on IaC: monthly cost per environment, unit cost, budget; a price needs source and `as_of`) and in G7 on the final numbers |
@@ -53,7 +53,23 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 - Perimeter and identity rows raise the risk to R3: owner OK and a proven way back before apply.
 - The new-surface row is the one rule that adds `threat-model`, at any risk (see "The threat model" below).
 
-## Rules of the base table (moved from SKILL.md Step 2)
+## Size
+
+| Size | Default (profile `sizes` may override) |
+|---|---|
+| S | 1 repo, up to 2 h, no contract change |
+| M | 1 repo, up to 1 day |
+| L | more than 1 day, 2 or more repos, or task returned from QA |
+
+## Rules of the base table
+
+- The risk is never lower than the `minimum` of `fast-lane/scripts/risk_scan.py` when the task has a
+  diff (at intake there is no diff and the scan does not run; first run on the first WIP commit, again
+  before G7, with `--base origin/<base>`): a verified T7 change to a CI workflow is R3 even when the
+  effect table reads lower. The reviewer receives that minimum and takes the higher level.
+- G2 is out of the plan only at R0 or R1 and when no row above adds it. `check_matrix.py
+  --g2-skipped` refuses a matrix whose `Risk:` line reads R2 or R3, whose `Gates:` line lists G2, or
+  a money change (`--money`).
 
 - The threat model: `threat-model` enters G2, at any risk, when the change adds or widens a route,
   webhook, job, integration, permission or persisted data, or migrates data (the new-surface row). No
