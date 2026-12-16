@@ -310,5 +310,69 @@ class PreventDestroy(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class TerraformJsonAndOverrides(unittest.TestCase):
+    """Terraform reads *.tf.json as well as *.tf, and merges override files (override.tf,
+    *_override.tf, and their .tf.json forms) over the module (Terraform docs, Override Files). A
+    removal of prevent_destroy written in JSON, or any override file the branch adds or changes, is R3."""
+
+    def repo(self, base_files, new_files):
+        wt = tempfile.mkdtemp(prefix="plan-json-")
+        subprocess.run(GIT + ["init", "-q", wt], check=True)
+        for rel, text in base_files.items():
+            with open(os.path.join(wt, rel), "w") as f:
+                f.write(text)
+        subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+        subprocess.run(GIT + ["-C", wt, "commit", "-qm", "base"], check=True)
+        base = subprocess.run(["git", "-C", wt, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        for rel, text in new_files.items():
+            if text is None:
+                os.remove(os.path.join(wt, rel))
+            else:
+                with open(os.path.join(wt, rel), "w") as f:
+                    f.write(text)
+        p = os.path.join(wt, "..", os.path.basename(wt) + "-plan.json")
+        with open(p, "w") as f:
+            json.dump(EMPTY_PLAN, f)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", wt, "--base", base], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    DB = 'resource "aws_db_instance" "main" {\n  lifecycle {\n    prevent_destroy = true\n  }\n}\n'
+
+    def test_override_json_that_turns_prevent_destroy_off_is_r3(self):
+        code, out = self.repo({"db.tf": self.DB}, {
+            "db_override.tf.json": '{"resource":{"aws_db_instance":{"main":{"lifecycle":{"prevent_destroy":false}}}}}\n'})
+        self.assertEqual(code, 1, out)
+        self.assertIn("db_override.tf.json (aws_db_instance.main): prevent_destroy = false", out)
+        self.assertIn("Risk: R3", out)
+
+    def test_prevent_destroy_removed_from_a_tf_json_file_is_a_flag(self):
+        before = {"resource": {"aws_s3_bucket": {"logs": [{"lifecycle": [{"prevent_destroy": True}]}]}}}
+        after = {"resource": {"aws_s3_bucket": {"logs": [{"bucket": "logs"}]}}}
+        code, out = self.repo({"main.tf.json": json.dumps(before)}, {"main.tf.json": json.dumps(after)})
+        self.assertEqual(code, 1, out)
+        self.assertIn("main.tf.json (aws_s3_bucket.logs): prevent_destroy = true removed", out)
+
+    def test_block_moved_from_tf_to_tf_json_of_the_same_module_is_no_flag(self):
+        code, out = self.repo({"db.tf": self.DB}, {
+            "db.tf": None,
+            "db.tf.json": '{"resource":{"aws_db_instance":{"main":{"lifecycle":{"prevent_destroy":true}}}}}\n'})
+        self.assertEqual(code, 0, out)
+
+    def test_any_override_file_added_or_changed_is_r3(self):
+        for name in ("main_override.tf", "override.tf", "net_override.tf.json"):
+            with self.subTest(name=name):
+                body = ('{"resource":{"aws_db_instance":{"main":{"tags":{"a":"1"}}}}}\n' if name.endswith(".json")
+                        else 'resource "aws_db_instance" "main" {\n  tags = { a = "1" }\n}\n')
+                code, out = self.repo({"db.tf": self.DB}, {name: body})
+                self.assertEqual(code, 1, out)
+                self.assertIn(f"FLAG override", out)
+                self.assertIn(name, out)
+
+    def test_tf_json_that_is_not_json_is_not_read_as_clean(self):
+        code, out = self.repo({"db.tf": self.DB}, {"extra.tf.json": "{not json\n"})
+        self.assertEqual(code, 1, out)
+        self.assertIn("extra.tf.json", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

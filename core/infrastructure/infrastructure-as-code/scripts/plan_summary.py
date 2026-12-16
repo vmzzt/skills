@@ -21,6 +21,9 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  encryption, audit or access logging, or TLS turned off or removed; a retention, backup
                  or key deletion window made shorter; HTTPS listener moved to HTTP; a new disk or store
                  created with encryption off; with --repo and --base, `prevent_destroy = true` removed
+                 or set to false, in a .tf or a .tf.json file (a .tf.json that is not JSON is a flag too)
+  override       with --repo and --base, an override file (override.tf, *_override.tf, and their
+                 .tf.json forms) added, changed or deleted: Terraform merges it over the module
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
 Without --repo and --base the summary prints `not covered: prevent_destroy` and exits 1. When the
@@ -37,7 +40,7 @@ create with no after value, with nothing unknown until apply: the entry does not
 Usage: plan_summary.py PLAN.json [--json] [--repo WT --base REV]
   --repo, --base  the worktree of the change and the base it is compared with: the script runs
              `git diff --text --no-textconv <base> -- '*.tf'` itself (plus the untracked .tf files; no
-             .gitattributes hides a hunk), since the plan JSON
+             .gitattributes hides a hunk) and reads both sides of each changed .tf.json, since the plan JSON
              does not carry the lifecycle block; a removed prevent_destroy is read there, per file and
              resource address (an addition elsewhere never offsets a removal). A diff file is never
              taken: one from another revision would hide the removal. --tf-diff is exit 2.
@@ -204,9 +207,30 @@ PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
 RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
 
 
+OVERRIDE = re.compile(r"(^|_)override\.tf(\.json)?$")
+
+
+def json_prevent(data):
+    """(resource address, prevent_destroy value) of a Terraform JSON configuration: resource -> type ->
+    name -> body (object or list of objects) -> lifecycle (object or list) -> prevent_destroy."""
+    out = []
+    objs = lambda v: [x for x in (v if isinstance(v, list) else [v]) if isinstance(x, dict)]
+    for res in objs(data.get("resource", {}) if isinstance(data, dict) else {}):
+        for rtype, names in res.items():
+            for named in objs(names):
+                for name, bodies in named.items():
+                    for body in objs(bodies):
+                        for lc in objs(body.get("lifecycle", [])):
+                            if "prevent_destroy" in lc:
+                                out.append((f"{rtype}.{name}", lc["prevent_destroy"]))
+    return out
+
+
 def tf_diff_of(repo, base):
     """The unified diff of the .tf files between `base` and the worktree, untracked .tf files included,
-    read here from git (never from a file someone gives). A git failure is exit 2."""
+    read here from git (never from a file someone gives), plus the same lines written from the
+    prevent_destroy values of each changed .tf.json file, a list of (path, detail) for a .tf.json that
+    is not JSON, and every changed Terraform path. A git failure is exit 2."""
     def git(*args, ok=(0,)):
         try:
             r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
@@ -223,7 +247,40 @@ def tf_diff_of(repo, base):
         if f:
             out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--text", "--no-textconv", "--",
                        "/dev/null", f, ok=(0, 1))
-    return out
+    # Terraform reads *.tf.json too: its prevent_destroy values become diff lines of the same form, so a
+    # block moved between a .tf and a .tf.json of one module is no flag and a removal is
+    names = git("diff", "--no-renames", "--name-only", "-z", base, "--", "*.tf", "*.tf.json").split("\0")
+    names += git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf", "*.tf.json").split("\0")
+    changed = sorted({n for n in names if n})
+    broken = []
+    for f in (n for n in changed if n.endswith(".tf.json")):
+        in_base = subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{base}:{f}"], capture_output=True).returncode == 0
+        here = os.path.join(repo, f)
+        sides = []
+        for text in (git("show", f"{base}:{f}") if in_base else None,
+                     open(here, encoding="utf-8", errors="replace").read() if os.path.isfile(here) else None):
+            try:
+                sides.append(json_prevent(json.loads(text)) if text is not None else [])
+            except ValueError:
+                broken.append((f, "not JSON; Terraform reads every .tf.json, so read the lifecycle by hand"))
+                sides = None
+                break
+        if sides is None:
+            continue
+        old, new = sides
+        lines = [f"--- a/{f}", f"+++ b/{f}"]
+        old_false = {a for a, v in old if v is False}
+        for a, v in old:
+            if v is True:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "-  prevent_destroy = true"]
+        for a, v in new:
+            if v is True:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = true"]
+            elif a not in old_false:
+                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = false"]
+        if len(lines) > 2:
+            out += "\n".join(lines) + "\n"
+    return out, broken, changed
 
 
 def tf_diff_flags(text):
@@ -402,11 +459,15 @@ def main():
     r = summarize(plan)
     r["not_covered"] = [] if a.repo else ["prevent_destroy: no --repo and --base, the plan JSON has no lifecycle block"]
     if a.repo:
-        diff = tf_diff_of(a.repo, a.base)
-        for where, why in tf_diff_flags(diff):
+        diff, broken, changed = tf_diff_of(a.repo, a.base)
+        for where, why in tf_diff_flags(diff) + broken:
             r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
-        r["notes"] = [] if re.search(r"^(\+\+\+|---) ", diff, re.M) else [
-            f"no .tf file changed against {a.base} (check the base if the plan changes resources)"]
+        for f in changed:
+            if OVERRIDE.search(os.path.basename(f)):
+                r["flags"].append({"flag": "override", "address": f, "detail": "override file added, changed or "
+                                   "deleted: Terraform merges it over the module (lifecycle included); review the merge"})
+        r["notes"] = [] if changed else [
+            f"no .tf file changed (.tf.json included) against {a.base} (check the base if the plan changes resources)"]
     if a.json:
         json.dump(r, sys.stdout, indent=2)
         print()

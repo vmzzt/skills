@@ -63,7 +63,7 @@ hand; `state mv`, `state rm` and `import` only after a state backup, reviewed li
 1. `fmt -check`, `validate` and the policy scan (Step 5) exit 0 before a plan.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the environment, `show -json` and
    `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --repo <wt> --base <base>` pasted in the PR
-   (it runs `git diff <base> -- '*.tf'` on the worktree itself; never a saved diff file; without them
+   (it reads `.tf` and `.tf.json` against `<base>` on the worktree itself, and any override file changed is R3; never a saved diff file; without them
    `prevent_destroy` is `not covered` and the exit is 1; a `prevent_destroy` added on another resource never offsets one removed); the plan
    file is stored like a secret. Record its identity: commit, pipeline run, environment, state serial
    and `sha256` of `tf.plan`.
