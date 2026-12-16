@@ -14,7 +14,8 @@ description: >-
 A task arrives in many shapes: a card, a chat line, a voice note, a screenshot, a meeting decision.
 Before anyone sizes it or writes code, it becomes one brief with the same 10 fields, each one tagged
 with where it came from. A field nobody stated is discovered in the repository or asked; it is never
-invented. This skill ends at an approved brief: sizing, gates and code belong to `deliver-task`.
+invented. This skill ends at an approved brief: gates and code belong to `deliver-task`; on the sizing
+only path the brief goes to `impact-map`, then `plan-and-execute` Steps 2 and 3.
 
 Boundary: `deliver-task` calls this skill in its Step 1 for every task. Called alone, it delivers the
 brief and the description draft and stops. A question about the code ("where is the rule of X") is

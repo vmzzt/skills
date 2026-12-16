@@ -119,8 +119,8 @@ Answer each line with `ok`, `n/a` or the fix made. One `no` that the task cannot
 2. Body: what changed and why (2 lines), before and after (screenshot for a screen, request and
    response or test output for a back change), the Step 3 lines, the Step 6 checklist, the commands
    of Step 5 with exit 0.
-3. Before the PR, one independent pass on the diff by another agent, recorded (`review` at R0 or R1;
-   `ship` section "Fast-lane PR" item 1). The author's checklist never replaces it.
+3. Before the PR, one independent pass on the diff by another agent (`review` at R0 or R1), recorded
+   with `review_record.py` against the diff hash of this code state (`ship` section "Fast-lane PR" item 1). The author's checklist never replaces it.
 4. Text follows `clear-writing`. No AI mark. Push and the tracker of the profile only at the OK
    points of the profile (`ship` owns the PR mechanics; its section "Fast-lane PR" says which
    preconditions apply here and what replaces the matrix).
