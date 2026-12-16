@@ -177,9 +177,9 @@ Proof in <environment> on <date>, boards attached:
 
 1. Run the base build and the PR build with the same data and user. Write `steps.json` once.
 2. Capture both, both themes, same viewport:
-   `node "$SKILLS_DIR/work-communication/scripts/shot.mjs" --url <url> --name before --build <base commit> --out shots --steps steps.json --themes light,dark`
-   (then `--name after --build <PR commit>` on the PR build). A manifest captured without `--build`
-   fails `check_shots.py`: capture both sides again.
+   `node "$SKILLS_DIR/work-communication/scripts/shot.mjs" --url <url> --name before --build <base commit> --build-url <version route of the app> --out shots --steps steps.json --themes light,dark`
+   (then `--name after --build <PR commit>` on the PR build, restarted). A manifest captured without
+   `--build`, or whose build the app did not report, fails `check_shots.py`: capture both sides again.
 3. Prove the pairs: `python3 "$SKILLS_DIR/work-communication/scripts/check_shots.py" shots --pair before:after`. Exit 0 prints the
    table for the body; exit 1 names an untracked, edited, cropped or mismatched image.
 4. Build each numbered board: `node "$SKILLS_DIR/work-communication/scripts/board.mjs" --dir shots --title "1. <screen>: <proof>"

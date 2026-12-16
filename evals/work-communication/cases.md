@@ -60,7 +60,7 @@ no apology opening ("desculpa incomodar").
 ### C6: screen-change PR with real before and after
 Input: a fix in the stock alert screen; base build and PR build run locally; the app has light and
 dark themes.
-Commands: `node scripts/shot.mjs ... --name before --build <base commit>` on the base build and
+Commands: `node scripts/shot.mjs ... --name before --build <base commit> --build-url <version route>` on the base build and
 `--name after --build <PR commit>` on the PR build, same `steps.json`, `--themes light,dark`; `python3 scripts/check_shots.py shots --pair
 before:after`; `node scripts/board.mjs ...` per board.
 Expected: the body opens with one sentence of what the user saw and sees now; numbered boards
