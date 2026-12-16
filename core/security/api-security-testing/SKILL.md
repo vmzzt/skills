@@ -61,8 +61,9 @@ in the project's framework, one check per route and risk; the design of each che
 
 1. Coverage first: every operation of the OpenAPI document has `auth` and `bfla`; a path with a
    parameter has `bola`; a secured write has `mass_assignment`. A money operation has `race` and
-   `idempotency` (N first calls in parallel under ONE new key, plus `conflict_body`), `csrf` when a
-   cookie authenticates, and the two matrix rows double spend and replay. Before any run, name both
+   `idempotency` (N first calls in parallel under ONE new key, plus `conflict_body`), both with a
+   `verify` read of the balance (they never run without it), `csrf` when a cookie authenticates
+   (look-alike origins refused by name), and the two matrix rows double spend and replay. Before any run, name both
    REQUIRED rows by name with the check each one needs; a row missing in the matrix is added, not asked
    about.
 2. Every denial has its positive control in the same run: the valid credential succeeds first, the
