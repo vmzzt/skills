@@ -34,7 +34,8 @@ rollback commands, baseline of tools and versions, shared or not), `environments
    commit.
 3. Record the receipt: `"$SKILLS_DIR/release-install/scripts/install_receipt.py" build --artifact <file> --commit <sha> --version <v> --out <receipt>`.
    The receipt holds the sha256 of the artifact and the build id carries its first 12 hex
-   (`<version>+<short commit>.<digest>`), so two artifacts never share an id; the report states both.
+   (`<version>+<short commit>.<digest>`), so two artifacts never share an id; every plan and report states both (a planned build too:
+   "receipt with its sha256 and build id").
    Every later step names this build id. A rebuild is a new build id; never reuse a receipt.
    A package (zip, msi, deb, installer) holds the file the product runs: add `--payload <that file>`
    from the build output, once per file, so Step 5 can check the installed file. The script opens
