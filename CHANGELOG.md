@@ -4,6 +4,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Breaking changes (adversarial review A, B and C): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| Owner approval line (`task-intake` brief, `spec-bdd` and `deliver-task` matrix) | `... approved by owner at: dd/mm hh:mm` | the same line, on its own, ending in `sha256:<digest>` | take the digest from `check_brief.py <brief> --digest` or `check_matrix.py <matrix> --digest` and append it; an approval of an older text is stale and is asked again |
+| `study` `check_claims.py` | `check_claims.py <claims.md>` | `--text <file>` is required and the claims file opens with `Text sha256:<12 hex>` | add the header from `check_claims.py --digest <file>` and pass `--text`; any edit of the text after the check makes the table stale |
+| `client-sim` `packet/build.txt` | free text (URL or path and a build id) | `key: value` lines: `target`, `build_id`, `version`, `probe_cmd` or `probe_url`; `run_journey.py --build packet/build.txt` | rewrite `build.txt` in that form; a `report.json` with `"build": "not identified"` no longer counts for G6 |
+| `release-install` build id | `<version>+<short commit>` | `<version>+<short commit>.<first 12 hex of the artifact sha256>`; `check` matches whole tokens (`11.2.30` never matches `1.2.3`) | regenerate receipts with `install_receipt.py`; old receipts are a new build |
+| Mutation score | `killed / (killed + survived)` | raw `killed / (killed + survived + timeout + no coverage)` | restate a project target written with the old formula before comparing |
+| `design-first` panel | issues without `law` or `state`; `panel.py e1 e2 e3` | each issue has `law` (one of the 20 ids, or `none`) and `state`; `panel.py --prototype <file> ...`; `fidelity.mjs` needs `prototypeSha256` | add both fields to the evaluator JSON and pass the prototype; a verdict of an edited prototype is refused (exit 2) |
+
+### Changed (consolidation of the adversarial fixes)
+
+- Routing: a request to DO a slow-lane change enters `deliver-task` even when a specialist matches its words;
+  specialist descriptions (`data-evolution`, `delivery-pipeline`, `dependency-upgrade`, `task-intake`,
+  `threat-model`) say when the request is theirs and when it is the lane's. A public route stays slow lane
+  also when it copies a public neighbor (`fast-lane` trigger 11, `START.md`, `threat-model`).
+- `test-strategy`: in the authorization matrix only the rows the fix changes must fail without it; a
+  row already true on the base is a `control` (finding B21).
+- Behavior eval scope (finding B16): the score covers the instructions; the cache key stays on the
+  SKILL.md, references, case and models, not on script bytes, because the answering role never runs a
+  script; script behavior is proven by `tools/test-scripts.py` and `core/*/*/tests` (stated in `evals/BEHAVIOR.md`).
+
 ### Added (test oracle from the source of truth, laws of UX)
 
 - `tdd`: oracle from the source of truth in step 1 (`references/oracle.md`): each assertion cites its
