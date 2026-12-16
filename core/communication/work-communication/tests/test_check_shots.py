@@ -72,6 +72,44 @@ class Shots(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("![before-light.png](https://example.com/files/before-light.png)", out)
 
+    def test_one_file_under_two_entries_is_refused(self):
+        # the same PNG recorded as before and after proves no change, whatever the names say
+        self.full_pair()
+        for e in self.manifest:
+            if e["name"] == "after":
+                b = next(x for x in self.manifest if x["name"] == "before" and x["theme"] == e["theme"])
+                os.remove(os.path.join(self.dir, e["file"]))
+                e["file"], e["sha256"] = b["file"], b["sha256"]
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("same image", out)
+
+    def test_identical_bytes_on_both_sides_are_refused(self):
+        self.full_pair()
+        for e in self.manifest:
+            if e["name"] == "after":
+                b = next(x for x in self.manifest if x["name"] == "before" and x["theme"] == e["theme"])
+                with open(os.path.join(self.dir, b["file"]), "rb") as fh:
+                    data = fh.read()
+                with open(os.path.join(self.dir, e["file"]), "wb") as fh:
+                    fh.write(data)
+                e["sha256"] = b["sha256"]
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("same image", out)
+
+    def test_every_capture_recipe_names_its_build(self):
+        # shot.mjs exits 2 without --build: every recipe in the skill passes it
+        root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+        bad = []
+        for dp, _, fs in os.walk(root):
+            for f in fs:
+                if f.endswith(".md"):
+                    for n, line in enumerate(open(os.path.join(dp, f), encoding="utf-8"), 1):
+                        if "shot.mjs" in line and "--url" in line and "--build" not in line:
+                            bad.append(f"{os.path.relpath(os.path.join(dp, f), root)}:{n}")
+        self.assertEqual(bad, [])
+
     def test_image_not_captured_by_shot_is_refused(self):
         self.full_pair()
         self.add("mockup", "light", record=False)

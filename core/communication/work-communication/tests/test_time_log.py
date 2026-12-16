@@ -77,6 +77,43 @@ class Checks(unittest.TestCase):
             fh.write("x")
         self.assertNotIn("evidence-missing", rules(text, "--root", d))
 
+    def test_file_evidence_time_comes_from_the_file(self):
+        # "no duration beyond its evidence": a typed time next to a file proves nothing; its time does
+        import datetime as dt
+        d = tempfile.mkdtemp(prefix="time-log-")
+        f = os.path.join(d, "relatorio.md")
+        with open(f, "w") as fh:
+            fh.write("x")
+        text = HEAD + "| 09:00 | 09:45 | Ajuste no resumo diário do painel | TRK-1 | relatorio.md 09:40 |\n"
+        late = dt.datetime(2026, 12, 1, 11, 30).timestamp()
+        os.utime(f, (late, late))
+        self.assertIn("evidence-time", rules(text, "--root", d, "--day", "2026-12-01"))
+        inside = dt.datetime(2026, 12, 1, 9, 40).timestamp()
+        os.utime(f, (inside, inside))
+        self.assertNotIn("evidence-time", rules(text, "--root", d, "--day", "2026-12-01"))
+        self.assertIn("evidence-time", rules(text, "--root", d, "--day", "2026-12-02"))
+        self.assertIn("evidence-time", rules(text, "--root", d))  # no --day: the file time cannot be read
+
+    def test_commit_evidence_time_comes_from_the_repository(self):
+        d = tempfile.mkdtemp(prefix="time-log-repo-")
+        env = dict(os.environ, GIT_AUTHOR_DATE="2026-12-01T10:24:00", GIT_COMMITTER_DATE="2026-12-01T10:24:00",
+                   TZ="UTC")
+        g = ["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        subprocess.run(["git", "init", "-q", d], check=True)
+        with open(os.path.join(d, "a.txt"), "w") as fh:
+            fh.write("a")
+        subprocess.run(g + ["add", "a.txt"], check=True)
+        subprocess.run(g + ["commit", "-qm", "fix"], check=True, env=env)
+        sha = subprocess.run(["git", "-C", d, "rev-parse", "--short", "HEAD"], capture_output=True, text=True).stdout.strip()
+        typed = HEAD + f"| 09:00 | 09:45 | Fix of the export job in repo api | TRK-1 | commit {sha} 09:40 |\n"
+        real = HEAD + f"| 09:00 | 10:30 | Fix of the export job in repo api | TRK-1 | commit {sha} 10:24 |\n"
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--repo", d, "--day", "2026-12-01"],
+                           input=typed, capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
+        self.assertIn("evidence-time", [f["rule"] for f in json.loads(r.stdout)["findings"]], r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--repo", d, "--day", "2026-12-01"],
+                           input=real, capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_bad_time_and_thin(self):
         self.assertIn("bad-time", rules(HEAD + "| 10:00 | 09:00 | Fix of the export job in repo api | TRK-1 | c 1 |\n"))
         self.assertIn("thin", rules(HEAD + "| 09:00 | 10:00 | Bug fix | TRK-1 | commit c1 09:58 |\n"))

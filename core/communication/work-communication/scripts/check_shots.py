@@ -10,7 +10,8 @@ Reads the manifest that scripts/shot.mjs writes (<dir>/shots.json) and, for each
   state       both sides ran the same steps file (same sha256) on the same path and query
   theme       both sides have every theme of --themes (default light,dark)
   build       each side names the build it came from (shot.mjs --build) and the two builds differ:
-              the same capture, or two captures of one build, never proves a before and an after
+              the same capture, one file under two entries, identical bytes, or two captures of one
+              build never prove a before and an after
 Then prints the Markdown table for the PR body: one row per theme, before and after side by side.
 
 Usage:
@@ -119,6 +120,9 @@ def check(folder, pairs, themes):
             ba, bb = (str(e.get("build") or "").strip() for e in (a, b))
             if before == after or a is b:
                 problems.append(("build", f"{before}/{after} {theme}: the same capture on both sides"))
+            elif a.get("file") == b.get("file") or a.get("sha256") == b.get("sha256"):
+                problems.append(("build", f"{before}/{after} {theme}: the same image on both sides "
+                                          "(one file or identical bytes); capture each build"))
             elif not ba or not bb:
                 problems.append(("build", f"{before}/{after} {theme}: a capture without build; "
                                           "capture again with shot.mjs --build <commit>"))

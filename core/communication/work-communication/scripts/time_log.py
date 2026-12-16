@@ -13,7 +13,11 @@ Checks (each row is one delivered activity the client can audit):
   no-evidence    no evidence (commit, PR, log, file with a time) (error)
   evidence-time  the evidence has no HH:MM time, or none inside the row: no duration beyond its evidence (error)
   evidence-missing  the evidence names a file (a path or a name with an extension) that does not
-                 exist under --root (default: the folder of the log, or the current folder for stdin) (error)
+                 exist under --root (default: the folder of the log, or the current folder for stdin),
+                 or a commit that --repo does not have (error)
+  evidence-time  also: a named file whose last change (on --day; without --day it cannot be read) or a
+                 commit whose committer time (with --repo) falls outside the row: the typed time is
+                 never the proof (error); a commit without --repo is a warning (evidence-unverified)
   bad-time       time is not HH:MM, or end is not after start (error)
   overlap        two rows share minutes (error)
   internal       the activity names internal work: our own planning, own tooling, environment
@@ -26,15 +30,17 @@ With no error, prints each row in --format (fields {start} {end} {activity} {car
 then the total. Never rounds a duration up.
 
 Usage: time_log.py <file|-> [--format "{activity} ({card}) {duration}"] [--gap-min 15]
-                   [--allow-no-card] [--forbid FILE] [--root DIR] [--json]
+                   [--allow-no-card] [--forbid FILE] [--root DIR] [--day YYYY-MM-DD] [--repo DIR] [--json]
 Exit: 0 no error; 1 errors; 2 usage error (missing file, no table with the five columns).
 """
 import argparse
 import csv
+import datetime as dt
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 
 
@@ -108,6 +114,26 @@ def parse(text):
     fail("no table with the columns start, end, activity, card, evidence")
 
 
+def file_time(path, day):
+    """(on the day, minute of the day, text) of the last change of a file; None without --day."""
+    if not day:
+        return None
+    t = dt.datetime.fromtimestamp(os.path.getmtime(path))
+    return t.date().isoformat() == day, t.hour * 60 + t.minute, t.strftime("%Y-%m-%d %H:%M")
+
+
+def commit_time(repo, sha, day):
+    """(on the day, minute of the day, text) of the committer time of a commit, local clock; None if absent."""
+    r = subprocess.run(["git", "-C", repo, "show", "-s", "--date=format-local:%Y-%m-%d %H:%M", "--format=%cd",
+                        sha + "^{commit}"], capture_output=True, text=True)
+    if r.returncode != 0 or not r.stdout.strip():
+        return None
+    text = r.stdout.strip()
+    date, hm_ = text.split()
+    h, m = hm_.split(":")
+    return (not day or date == day), int(h) * 60 + int(m), text
+
+
 def main(argv=None):
     ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("file", help="Markdown table or CSV; '-' reads stdin")
@@ -116,8 +142,15 @@ def main(argv=None):
     ap.add_argument("--allow-no-card", action="store_true")
     ap.add_argument("--forbid", help="file with one extra forbidden word or phrase per line")
     ap.add_argument("--root", help="folder where evidence files are looked up")
+    ap.add_argument("--day", help="YYYY-MM-DD of the log: file and commit times are checked against it")
+    ap.add_argument("--repo", help="repository where the commits of the evidence are read")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    if a.day:
+        try:
+            dt.date.fromisoformat(a.day)
+        except ValueError:
+            fail(f"--day {a.day} is not YYYY-MM-DD")
     root = a.root or (os.path.dirname(os.path.abspath(a.file)) if a.file != "-" else os.getcwd())
     if not os.path.isdir(root):
         fail(f"--root {root} is not a folder")
@@ -166,9 +199,28 @@ def main(argv=None):
             if s is not None and e is not None and e > s and not any(s <= t <= e for t in times):
                 add(n, "error", "evidence-time", "the evidence has no time inside the row; name the time of the "
                                                  "commit, PR event, log line or file, and end the row there")
-            for tok in r["evidence"].replace(",", " ").split():
-                if "://" not in tok and FILE_LIKE.match(tok) and not os.path.exists(os.path.join(root, tok)):
-                    add(n, "error", "evidence-missing", f"{tok} does not exist under {root}; attach it or name another evidence")
+            toks = r["evidence"].replace(",", " ").split()
+            for i, tok in enumerate(toks):
+                if "://" not in tok and FILE_LIKE.match(tok):
+                    path = os.path.join(root, tok)
+                    if not os.path.exists(path):
+                        add(n, "error", "evidence-missing", f"{tok} does not exist under {root}; attach it or name another evidence")
+                    elif s is not None and e is not None:
+                        when = file_time(path, a.day)
+                        if when is None:
+                            add(n, "error", "evidence-time", f"{tok}: pass --day YYYY-MM-DD so its file time is checked")
+                        elif not when[0] or not s <= when[1] <= e:
+                            add(n, "error", "evidence-time", f"{tok} was last changed at {when[2]}, outside the row")
+                if i and toks[i - 1].lower() == "commit" and re.fullmatch(r"[0-9a-f]{7,40}", tok) and s is not None \
+                        and e is not None:
+                    if not a.repo:
+                        add(n, "warn", "evidence-unverified", f"commit {tok}: pass --repo to check its time")
+                        continue
+                    when = commit_time(a.repo, tok, a.day)
+                    if when is None:
+                        add(n, "error", "evidence-missing", f"commit {tok} is not in {a.repo}")
+                    elif not when[0] or not s <= when[1] <= e:
+                        add(n, "error", "evidence-time", f"commit {tok} is from {when[2]}, outside the row")
         m = forbid.search(r["activity"])
         if m:
             add(n, "error", "internal", f"'{m.group(1)}' is internal work; describe what the client received, or drop the row")
