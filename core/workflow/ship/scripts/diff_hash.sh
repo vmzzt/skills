@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Hash of the code state of a worktree against a merge-base: the tree of the base, then every changed,
 # added or deleted path with its mode (100644, 100755, 120000 symlink, 160000 submodule) and the
-# object of its current content (a submodule: its HEAD, plus the hash of its own edits when dirty). Same value before and after committing the same code; any change of
+# object of its current content (a submodule: its HEAD, plus the hash of its own edits when dirty; not initialized: its gitlink). Same value before and after committing the same code; any change of
 # content, mode or base gives a new value. A path that cannot be read exits 2 with no hash.
 # Every gitlink of the index is listed, and no `ignore` setting (.gitmodules, submodule.<name>.ignore,
 # diff.ignoreSubmodules) hides a submodule: the branch never decides what the hash sees.
@@ -35,10 +35,18 @@ for e in sys.stdin.buffer.read().split(b"\0"):
       mode=120000; obj=$(python3 -I -c 'import os, sys; sys.stdout.buffer.write(os.fsencode(os.readlink(sys.argv[1])))' "$p" \
         | git -C "$wt" hash-object --stdin) || exit 1
     elif [ -d "$p" ]; then
-      # a submodule runs its HEAD plus any edit in its tree: hash those too (this script, recursively)
-      mode=160000; obj=$(git -C "$p" rev-parse --verify HEAD) || exit 1
-      if [ -n "$(git -C "$p" status --porcelain --untracked-files=all --ignore-submodules=none)" ]; then
-        obj="$obj+$(bash "$0" "$p" "$obj")" || exit 1
+      mode=160000
+      top=$(git -C "$p" rev-parse --show-toplevel 2>/dev/null || true)
+      if [ -n "$top" ] && [ "$(cd "$top" && pwd -P)" = "$(cd "$p" && pwd -P)" ]; then
+        # a submodule runs its HEAD plus any edit in its tree: hash those too (this script, recursively)
+        obj=$(git -C "$p" rev-parse --verify HEAD) || exit 1
+        if [ -n "$(git -C "$p" status --porcelain --untracked-files=all --ignore-submodules=none)" ]; then
+          obj="$obj+$(bash "$0" "$p" "$obj")" || exit 1
+        fi
+      else
+        # not initialized (git worktree add leaves it empty): git -C there answers for the superproject,
+        # so the hash takes the gitlink of the index, never that HEAD and never a recursion
+        obj="uninitialized+$(git -C "$wt" ls-files -s -- "$f" | cut -d' ' -f2)" || exit 1
       fi
     elif [ -e "$p" ]; then
       [ -r "$p" ] || exit 1

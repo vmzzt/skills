@@ -153,4 +153,30 @@ for sh in SCRIPTS:
         check(f"{tag}: {how} ignore=all: a new submodule HEAD gives another hash",
               moved.strip() and moved not in (reviewed, edited), f"{moved.strip()}")
 
+    # 8. a submodule that is not initialized (`git worktree add` leaves it empty) is its gitlink of the
+    # index: never the superproject HEAD that `git -C <empty dir>` answers, never a recursion
+    sub = repo()
+    commit(sub, "lib.sh", "echo 1\n", "lib")
+    app = repo()
+    commit(app, "a.txt", "1\n", "a")
+    subprocess.run(["git", "-C", app, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "lib"],
+                   check=True, capture_output=True)
+    git(app, "commit", "-qm", "sub")
+    base = git(app, "rev-parse", "HEAD")
+    wt = tempfile.mkdtemp(prefix="diff-hash-wt-")
+    os.rmdir(wt)
+    git(app, "worktree", "add", "-q", wt, "-b", "task")
+    with open(os.path.join(wt, "b.txt"), "w") as f:
+        f.write("task\n")
+    before = run(sh, wt, base)
+    git(wt, "add", "b.txt")
+    git(wt, "commit", "-qm", "task")
+    after = run(sh, wt, base)
+    git(wt, "commit", "-q", "--allow-empty", "-m", "empty")
+    empty = run(sh, wt, base)
+    check(f"{tag}: uninitialized submodule: same code before and after commit gives the same hash",
+          before.returncode == 0 and before.stdout.strip() and before.stdout == after.stdout == empty.stdout
+          and "level" not in before.stderr + after.stderr,
+          f"{before.stdout.strip()} / {after.stdout.strip()} / {empty.stdout.strip()} {after.stderr[-200:]}")
+
 sys.exit(1 if fails else 0)
