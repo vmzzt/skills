@@ -3,6 +3,8 @@
 # added or deleted path with its mode (100644, 100755, 120000 symlink, 160000 submodule) and the
 # object of its current content (a submodule: its HEAD, plus the hash of its own edits when dirty). Same value before and after committing the same code; any change of
 # content, mode or base gives a new value. A path that cannot be read exits 2 with no hash.
+# Every gitlink of the index is listed, and no `ignore` setting (.gitmodules, submodule.<name>.ignore,
+# diff.ignoreSubmodules) hides a submodule: the branch never decides what the hash sees.
 # Review records and the ship check are bound to it.
 # Keep this file identical in review/scripts and ship/scripts.
 #
@@ -19,8 +21,13 @@ tree=$(git -C "$wt" rev-parse --verify --quiet "$mb^{tree}") || { echo "bad merg
 sha() { if command -v sha256sum >/dev/null; then sha256sum | cut -d' ' -f1; else shasum -a 256 | cut -d' ' -f1; fi; }
 entries() {
   printf 'base %s\n' "$tree"
-  { git -C "$wt" diff --no-renames --name-only -z "$mb" || exit 1
+  { git -C "$wt" diff --ignore-submodules=none --no-renames --name-only -z "$mb" || exit 1
     git -C "$wt" ls-files --others --exclude-standard -z || exit 1
+    # gitlinks (mode 160000) of the index, whatever the diff settings say
+    git -C "$wt" ls-files -s -z | python3 -I -c 'import sys
+for e in sys.stdin.buffer.read().split(b"\0"):
+    if e.startswith(b"160000 "):
+        sys.stdout.buffer.write(e.split(b"\t", 1)[1] + b"\0")' || exit 1
   } | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do
     p="$wt/$f"
     if [ -L "$p" ]; then
@@ -30,7 +37,7 @@ entries() {
     elif [ -d "$p" ]; then
       # a submodule runs its HEAD plus any edit in its tree: hash those too (this script, recursively)
       mode=160000; obj=$(git -C "$p" rev-parse --verify HEAD) || exit 1
-      if [ -n "$(git -C "$p" status --porcelain --untracked-files=all)" ]; then
+      if [ -n "$(git -C "$p" status --porcelain --untracked-files=all --ignore-submodules=none)" ]; then
         obj="$obj+$(bash "$0" "$p" "$obj")" || exit 1
       fi
     elif [ -e "$p" ]; then

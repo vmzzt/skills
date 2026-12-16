@@ -121,4 +121,32 @@ for sh in SCRIPTS:
         f.write("echo 3\n")
     check(f"{tag}: a new file inside a submodule gives another hash", run(sh, wt, base).stdout not in (dirty, ""))
 
+    # 7. no setting the branch or the clone controls hides a submodule: `ignore = all` in .gitmodules,
+    # submodule.<name>.ignore and diff.ignoreSubmodules in the local config
+    for how in ("gitmodules", "submodule-config", "diff-config"):
+        sub = repo()
+        commit(sub, "lib.sh", "echo 1\n", "lib")
+        wt = repo()
+        base = commit(wt, "a.txt", "1\n", "base")
+        subprocess.run(["git", "-C", wt, "-c", "protocol.file.allow=always", "submodule", "add", "-q", sub, "vendor"],
+                       check=True, capture_output=True)
+        git(wt, "commit", "-qm", "sub")
+        if how == "gitmodules":
+            with open(os.path.join(wt, ".gitmodules"), "a") as f:
+                f.write("\tignore = all\n")
+        elif how == "submodule-config":
+            git(wt, "config", "submodule.vendor.ignore", "all")
+        else:
+            git(wt, "config", "diff.ignoreSubmodules", "all")
+        reviewed = run(sh, wt, base).stdout
+        with open(os.path.join(wt, "vendor", "lib.sh"), "w") as f:
+            f.write("echo 2\n")
+        edited = run(sh, wt, base).stdout
+        check(f"{tag}: {how} ignore=all: an edit inside the submodule gives another hash",
+              reviewed.strip() and edited.strip() and reviewed != edited, f"{reviewed.strip()} vs {edited.strip()}")
+        git(os.path.join(wt, "vendor"), "commit", "-qam", "v2")
+        moved = run(sh, wt, base).stdout
+        check(f"{tag}: {how} ignore=all: a new submodule HEAD gives another hash",
+              moved.strip() and moved not in (reviewed, edited), f"{moved.strip()}")
+
 sys.exit(1 if fails else 0)
