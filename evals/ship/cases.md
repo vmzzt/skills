@@ -54,9 +54,12 @@ change" and the warning is acknowledged, not silenced.
 Input: a PR open 3 days; the base gained a change in a file the PR also changed.
 Expected: after a fetch with its exit code read, `scripts/pr_drift.sh <wt> origin/<base>` prints
 `verdict=UPDATE_NOW` (exit 1); the branch is updated that day (merge of the base because review
-started); after the update only the typecheck, the area tests of the overlap files and the finish line
-when its path is touched run again, plus "Environment parity" when the merge touched a config file.
-Fails if: it waits for the reviewer before updating, or reruns the whole pre-PR check because the base moved.
+started); after the update the typecheck, the area tests of the overlap files and the finish line
+when its path is touched run again, plus "Docs and changelog" and "Environment parity" when the merge
+touched docs or config, and "Review record" (the hash binds the base); the pre-PR check runs again
+because the base change touches a file of the diff (`references/update-and-watch.md`).
+Fails if: it waits for the reviewer before updating, keeps the old review record, or reruns the pre-PR
+check when the base change touches no file of the diff.
 
 ### C10: PR watch
 Input: `pr_watch.py pr.json --since <last pass>` prints `CI red: test` and a new review comment.

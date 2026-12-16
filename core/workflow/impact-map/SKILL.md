@@ -40,7 +40,10 @@ Read `records.rules_index` (business rules index), `environments.config_source`,
    - **Code**, only after the three above: guards, constants, schemas (required, unique, index),
      env validation, migrations.
    The map lists the sources in this order, one row each, code rows last; a decision record is cited
-   by file:line too.
+   by file:line too. A source known only by its id (an ADR number with no path) is located first
+   (`grep -rn "<id>" <records.decisions>`); when it cannot be opened, its row reads
+   `<id> (<records.decisions>): location not verified`, in the same order, and it goes to "Not in
+   index". Never write a line number you did not read.
 4. When the sources diverge, none decides alone. Tests and code show today's behavior; the rule comes
    from the accepted decision record, the contract or the doc. The divergence is a finding and an open
    question for the owner (`task-intake`). A new test never takes its expected value from a legacy

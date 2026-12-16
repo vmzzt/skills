@@ -23,7 +23,8 @@ branch that changes the profile or an instruction file is R3, and its values app
 `records`, `limits.no_trace_windows`, `limits.open_prs_max` (default 5), `limits.base_drift_commits`
 (default 20), `limits.pr_wait_days` (default 5), `pr.stacking` (default false), `pr.watch_min`
 (default 30), `quality` (baseline of the ratchet gate). Inside a no-trace window (for example a weekend), nothing with a
-trace outside the machine: stop at Step 2 and register the package.
+trace outside the machine: Step 2 still runs in full now (every text written word for word), then stop
+and register the package as `awaiting owner OK`.
 
 ## Step 1. Preconditions (refuse without them)
 
@@ -73,8 +74,9 @@ the package will hold is not a package):
   never deferred);
 - tracker comment (opens with `tracker.comment_opens_with`, for example external blockers), status
   change from `tracker.card_states`;
-- team message drafts in the profile style, with full PR URLs, 2 to 4 lines each (drafted now, in the
-  package, even when they go out later).
+- team message drafts in the profile style, 2 to 4 lines each, written in full now even when they go
+  out later; before the PR exists, the URL is the literal `<PR URL>` inside the full text. A text that
+  is only named ("the PR body will cover the filter") is a missing text.
 
 Each text follows its `work-communication` mold and human checklist and the `clear-writing` check.
 Before it goes out, `study` in verify-text mode (an agent that did not write it) checks every text

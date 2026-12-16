@@ -41,7 +41,7 @@ What I found so far:
 - docs/billing.md:42 says "refunds only within 30 days of capture".
 - src/refunds/policy.ts:18 has REFUND_WINDOW_DAYS = 45.
 - tests/refunds/policy.test.ts:30, test "rejects refund after 45 days".
-- records.decisions: ADR-007 "Refund window = 45 days", status accepted, owner: finance.
+- records.decisions: docs/adr/007-refund-window.md:5, ADR-007 "Refund window = 45 days", status accepted, owner: finance.
 - Partial refunds: src/refunds/partial.ts:12 checks amount <= captured amount; no test covers it.
 - records.rules_index is docs/rules-index.md; it has no line for "refund".
 Profile: repo acme-payments, base main, project.repos: acme-payments, acme-admin.
