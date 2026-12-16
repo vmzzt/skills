@@ -69,4 +69,20 @@ frag = write("frag.md", f"Text {dig2}\n\n" + ROWS.replace("The total is 3.", "Th
 code, out = run(frag, "--text", two)
 check("a quoted fragment does not cover the sentence it is part of", code == 1 and "not checked" in out
       and "The total is 3." in out, out)
+# one row checks one sentence (study verify-text: a row per factual sentence): a row that quotes two
+# sentences would cover both with the evidence of one
+two = write("two.md", "The total is 3. The balance is 8.\n")
+d2 = re.search(r"sha256:[0-9a-f]{12}", run("--digest", two)[1]).group(0)
+both = write("both.md", f"Text {d2}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+            "| 1 | The total is 3. The balance is 8. | SUPPORTED | count log (total only) | |\n")
+code, out = run(both, "--text", two)
+check("a row that quotes two sentences is refused", code == 1 and "one sentence" in out, out)
+each = write("each.md", f"Text {d2}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+            "| 1 | The total is 3. | SUPPORTED | count log | |\n| 2 | The balance is 8. | SUPPORTED | ledger | |\n")
+code, out = run(each, "--text", two)
+check("one row per sentence passes", code == 0, out)
+nc = write("nc.md", f"Text {d2}\n\n| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+          "| 1 | The total is 3. | SUPPORTED | count log | |\n\n## Not claims\n\n- \"The total is 3. The balance is 8.\"\n")
+code, out = run(nc, "--text", two)
+check("a 'Not claims' item with two sentences is refused", code == 1 and "one sentence" in out, out)
 sys.exit(1 if fails else 0)

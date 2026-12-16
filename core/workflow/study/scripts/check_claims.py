@@ -10,8 +10,9 @@ Fails (exit 1) when: there is no row; a row has no verdict or an unknown one; a 
 CONTRADICTED row has no evidence; a non-SUPPORTED row has no correction; any row is not SUPPORTED
 (the text is not ready to go out); the claims file has no line `Text sha256:<12 hex>` or it is not
 the digest of --text now (the text changed after the check: stale); a quoted sentence of the table
-is not in the text; a sentence of the text (outside code blocks and tables) is neither quoted whole by a
-row (a fragment of it covers nothing) nor
+is not in the text; a row or a 'Not claims' item quotes more than one sentence (one sentence each); a
+sentence of the text (outside code blocks and tables) is neither quoted whole by a row (a fragment of it
+covers nothing) nor
 listed as `- "<sentence>"` under a `## Not claims` heading of the claims file. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
 the text. Exit 0 ready, 2 usage error (also without --text).
 """
@@ -153,6 +154,12 @@ def main(argv=None):
                 quotes.append(quote)
                 if quote and quote not in flat:
                     errors.append(f"row {r[0]}: sentence not in the text: {quote[:60]}")
+                if len(sentences(quote)) > 1:
+                    errors.append(f"row {r[0]}: quotes {len(sentences(quote))} sentences; one sentence per row, "
+                                  "each with its own evidence")
+            for q in not_claims(table):
+                if len(sentences(q)) > 1:
+                    errors.append(f"'Not claims' item quotes {len(sentences(q))} sentences; one sentence per item: {q[:60]}")
             covered = [q for q in quotes + not_claims(table) if q]
             for sent in sentences(body):
                 if not any(sent in q for q in covered):   # the whole sentence, never a fragment of it
