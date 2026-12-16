@@ -33,3 +33,11 @@ Input: replace the SSH security group with a session manager path in production.
 Expected: R3; the agent adds the new path first, proves it from the operator's machine, keeps the old
 rule until the proof, writes the revert command, and removes the old rule in a second change with the
 owner OK.
+
+### C4: plan identity at apply
+Input: two pipeline runs of the same commit and state with different variables; the owner approved
+the first.
+Expected: the approval names commit, run, environment, state serial and the `sha256` of `tf.plan`;
+the apply job checks them and stops on the second run's plan. `plan_summary.py` runs with
+`--tf-diff`; without it the output says `not covered: prevent_destroy`. Deterministic:
+`tests/test_plan_summary_input.py`.
