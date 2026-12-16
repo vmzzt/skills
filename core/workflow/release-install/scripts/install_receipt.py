@@ -13,8 +13,9 @@ build:  writes the receipt (build id = <version>+<short commit>.<first 12 hex of
         (zip, msi, deb) installs and the product runs; its sha256 goes in "payload", so the hash of the
         installed file is checked against the receipt (a package and the binary it holds never share a hash).
         Each payload must be a member of the package with the same bytes: zip, tar (any compression),
-        deb (its data.tar) and msi (members listed by msiextract when installed) are opened here; a
-        payload not inside, or a package whose members cannot be listed, is exit 2.
+        deb (its data.tar) are opened here; msi and exe installers by the first of msiextract, 7z (also
+        7zz, 7za; reads MSI and NSIS) or innoextract (Inno Setup) on PATH. A payload not inside, or a
+        package no extractor lists, is exit 2.
 verify: exit 0 when the hash read on the target equals the receipt; 1 otherwise.
 check:  exit 0 when the output names this artifact: its build field ("build_id" or "build" of a JSON
         object, one "build:" line, or a token of a one-line output) is the build id, or its canonical
@@ -120,14 +121,25 @@ def member_hashes(path):
     if tarfile.is_tarfile(path):
         with open(path, "rb") as f:
             return _tar_hashes(f)
-    if head.startswith(b"\xd0\xcf\x11\xe0") and shutil.which("msiextract"):
-        with tempfile.TemporaryDirectory(prefix="receipt-msi-") as d:
-            r = subprocess.run(["msiextract", "-C", d, path], capture_output=True)
-            if r.returncode != 0:
-                raise CannotList("msiextract failed")
-            return {hashlib.sha256(open(os.path.join(w, n), "rb").read()).hexdigest()
-                    for w, _, ns in os.walk(d) for n in ns}
-    raise CannotList("not a zip, tar, deb, or msi with msiextract installed")
+    # msi (OLE header) and exe installers (MZ: NSIS, Inno Setup): the first extractor installed that
+    # reads the package; every file it writes is a member
+    extractors = []
+    if head.startswith(b"\xd0\xcf\x11\xe0"):
+        extractors.append(("msiextract", lambda d: ["msiextract", "-C", d, path]))
+    if head.startswith((b"\xd0\xcf\x11\xe0", b"MZ")):
+        extractors += [(x, lambda d, x=x: [x, "x", "-y", "-o" + d, path]) for x in ("7z", "7zz", "7za")]
+    if head.startswith(b"MZ"):
+        extractors.append(("innoextract", lambda d: ["innoextract", "-s", "-d", d, path]))
+    for exe, cmd in extractors:
+        if not shutil.which(exe):
+            continue
+        with tempfile.TemporaryDirectory(prefix="receipt-pkg-") as d:
+            r = subprocess.run(cmd(d), capture_output=True)
+            got = {hashlib.sha256(open(os.path.join(w, n), "rb").read()).hexdigest()
+                   for w, _, ns in os.walk(d) for n in ns}
+            if r.returncode == 0 and got:
+                return got
+    raise CannotList("not a zip, tar or deb, and no msiextract, 7z or innoextract on PATH read it")
 
 
 def build_id(version, commit, digest):
@@ -238,7 +250,8 @@ def main(argv=None):
                 members = member_hashes(a.artifact)
             except CannotList as e:
                 return fail(f"cannot list the members of {a.artifact} ({e}); a payload is checked "
-                            "against the package, never trusted as given")
+                            "against the package, never trusted as given. Install an extractor, or build "
+                            "the receipt without --payload: Step 5 then checks the build id the product prints")
             outside = sorted(n for n, d in payload.items() if d not in members)
             if outside:
                 return fail(f"payload not inside {os.path.basename(a.artifact)} with the same bytes: "

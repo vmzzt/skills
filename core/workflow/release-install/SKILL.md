@@ -39,8 +39,10 @@ rollback commands, baseline of tools and versions, shared or not), `environments
    Every later step names this build id. A rebuild is a new build id; never reuse a receipt.
    A package (zip, msi, deb, installer) holds the file the product runs: add `--payload <that file>`
    from the build output, once per file, so Step 5 can check the installed file. The script opens
-   the package (zip, tar, deb; msi with `msiextract`) and refuses a payload that is not a member with
-   the same bytes, or a package it cannot list (exit 2). An older receipt without it: write a new
+   zip, tar and deb itself; msi and exe installers with the first of `msiextract`, `7z` (MSI, NSIS) or
+   `innoextract` (Inno Setup) on the build machine. It refuses a payload that is not a member with the
+   same bytes, or a package no extractor lists (exit 2). No extractor reads it: no `--payload`, and
+   Step 5 checks the build id the installed product prints. An older receipt without it: write a new
    receipt of the same artifact with `--payload` to a new path.
 
 ## Step 2. Pre-flight on the target

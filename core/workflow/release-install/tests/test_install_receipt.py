@@ -146,6 +146,42 @@ open(unknown, "wb").write(b"MZ an installer the script cannot open")
 ru = receipt_of(unknown, binary, "exe")
 check("a package whose members the script cannot list refuses --payload (exit 2, never trusted)",
       ru.returncode == 2 and "cannot list" in ru.stderr, ru.stdout + ru.stderr)
+check("the refusal says the way left: no --payload, Step 5 checks the build id the product prints",
+      "build id" in ru.stderr, ru.stderr)
+
+# an .exe installer (NSIS) or an .msi with no msiextract: 7-Zip lists them (release-install Step 1 says
+# "installer"). A stand-in 7z on PATH extracts a fixed tree, so the test needs no real installer.
+fakebin = os.path.join(TMP, "fakebin")
+os.makedirs(fakebin)
+inside = os.path.join(TMP, "inside.bin")
+with open(os.path.join(fakebin, "7z"), "w") as f:
+    f.write(f"""#!/bin/sh
+# stand-in for: 7z x -y -o<dir> <package>
+[ "$1" = x ] || exit 2
+for a in "$@"; do case "$a" in -o*) out="${{a#-o}}";; esac; done
+mkdir -p "$out/app" && cp {inside!r} "$out/app/app.exe"
+""")
+os.chmod(os.path.join(fakebin, "7z"), 0o755)
+env7z = dict(os.environ, PATH=fakebin + os.pathsep + os.environ.get("PATH", ""))
+
+
+def receipt_7z(art, payload, name):
+    out = os.path.join(TMP, name + ".json")
+    return subprocess.run([sys.executable, "-I", SCRIPT, "build", "--artifact", art, "--commit", "1234567890abcdef",
+                           "--version", "1.2.3", "--out", out, "--payload", payload],
+                          capture_output=True, text=True, env=env7z)
+
+
+import shutil
+shutil.copy(binary, inside)
+for kind, head in (("exe", b"MZ nsis installer"), ("msi", b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1 msi")):
+    pkg_ = os.path.join(TMP, "setup." + kind)
+    open(pkg_, "wb").write(head)
+    r_in = receipt_7z(pkg_, binary, kind + "-7z-in")
+    check(f"{kind}: a payload 7-Zip finds in the installer passes", r_in.returncode == 0, r_in.stdout + r_in.stderr)
+    r_out = receipt_7z(pkg_, old_bin, kind + "-7z-out")
+    check(f"{kind}: a payload 7-Zip does not find is refused", r_out.returncode == 2 and "not inside" in r_out.stderr,
+          r_out.stdout + r_out.stderr)
 
 # a receipt whose build id does not name its digest is refused (edited or older receipt)
 bad = dict(r, build_id="1.2.3+1234567")
