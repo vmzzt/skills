@@ -39,7 +39,8 @@ measure both sides:
 ```
 
 - `prototypeSha256` is required with a prototype. The script hashes the bytes it will open (a path,
-  a path with `?state=`, a `file:` URL or an `http` URL) and refuses any other version (exit 2).
+  a path with `?state=`, a `file:` URL or an `http` URL) and refuses any other version (exit 2). Over
+  `http` only the files the page names are read: a page that loads data by a built name passes only as a file.
 - `before` steps run on both pages; the prototype must reach the state with the same clicks, or by
   its own URL (`prototype` may carry `?state=empty`).
 - An element the prototype lacks is `MISSING IN PROTOTYPE`: either the selector is wrong or the code

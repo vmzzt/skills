@@ -43,7 +43,7 @@ fidelity; `strong` reviews fidelity failures.
 
 ## Step 2. Prototype in HTML (default)
 
-One self-contained HTML file per direction (`design/<screen>/<direction>.html`), project tokens as CSS
+One self-contained HTML file per direction (`design/<screen>/directions/<direction>.html`), project tokens as CSS
 variables, every element with the `data-testid` the code will use, every state reachable by
 `?state=<name>`, served privately (local `127.0.0.1` or a private artifact link, never public), the
 real `before-*.png` next to it. A design tool only when `design.tool` names one, with the same rules.
@@ -66,7 +66,7 @@ is not a delivery). The owner picks one direction.
 Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
 role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
 prototype with its digest (`"$SKILLS_DIR/design-first/scripts/panel.py" --digest <file>`: the HTML and the
-local files it loads), the state screenshots, the scenarios, the heuristics and the 20 laws of
+files of its folder), the state screenshots, the scenarios, the heuristics and the 20 laws of
 UX (`references/ux-laws.md`), and return JSON issues with severity 0 to 4, each citing the law it
 violates (or `none`) and the screenshot. A problem found outside the panel (by the author, the owner
 or a later check) is written the same way: element, state, law id and the screenshot of that state

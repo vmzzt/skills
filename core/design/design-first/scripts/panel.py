@@ -133,20 +133,17 @@ NAV = {"a", "area", "base", "form"}   # their href is where a click goes, never 
 REF_CSS = re.compile(r"""url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']""", re.I)
 LITERAL = re.compile(r"""["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]""")
 SCANNED = (".html", ".htm", ".css", ".js", ".mjs")
-# a file name a script builds at run time: a template literal whose fixed text has a path shape
-# (`data/${s}.json`), or a concatenation of a folder or an extension ('data/' + s, s + '.json')
-TEMPLATE = re.compile(r"`([^`]*\$\{[^`]*)`")
-PATH_SHAPE = re.compile(r"[\w.\x00-]/[\w.\x00-]|\.[A-Za-z0-9]{1,5}(?:$|[?#\x00])")
-CONCAT = re.compile(r"""["'][^"'\s]*/["']\s*\+|\+\s*["']\.[A-Za-z0-9]{1,5}(?:[?#][^"']*)?["']""")
+PAGE = (".html", ".htm")
 
 
-def computed_name(text):
-    """The first file name the text builds at run time, or None."""
-    for body in TEMPLATE.findall(text):
-        if PATH_SHAPE.search(re.sub(r"\$\{[^}]*\}", "\x00", body)):
-            return "`" + body + "`"
-    m = CONCAT.search(text)
-    return m.group(0) if m else None
+def folder_files(root):
+    """Every file under the folder of the prototype except other pages (.html, .htm) and .git: the data,
+    styles, scripts and images a script may load by a name it builds at run time, in any spelling."""
+    out = []
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = sorted(d for d in dirnames if d != ".git")
+        out += [os.path.join(dirpath, f) for f in sorted(filenames) if not f.lower().endswith(PAGE)]
+    return out
 
 
 def html_refs(text):
@@ -164,12 +161,12 @@ def html_refs(text):
 
 def bundle_digest(main):
     """Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
-    object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), plus
-    every local file a script or the page names in a string literal ('data/labels.json': data the
-    script may load), resolved inside its folder. A file name built at run time (`data/${s}.json`,
-    'data/' + s + '.json') is a ValueError: no digest can name what it loads. A navigation link (a or area href) is not a load.
-    A file with no reference keeps its plain sha256. Same algorithm as fidelity.mjs bundleDigest.
-    ValueError on a missing loaded file or a loaded reference that leaves the folder."""
+    object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), every
+    local file a script or the page names in a string literal, and every other file under its folder
+    except other pages (.html, .htm): a script may build the name of the data it loads at run time, in
+    any spelling, so the folder is the bound. A navigation link (a or area href) is not a load. A page
+    alone in its folder with no reference keeps its plain sha256. Same algorithm as fidelity.mjs
+    bundleDigest. ValueError on a missing loaded file or a loaded reference that leaves the folder."""
     main = os.path.abspath(main)
     root = os.path.dirname(main)
     files, remote, todo = {}, set(), [main]
@@ -212,19 +209,23 @@ def bundle_digest(main):
             todo.append(q)
         if low.endswith((".css",)):
             continue
-        built = computed_name(text)
-        if built:
-            raise ValueError(f"{os.path.relpath(p, root)}: {built[:80]} is a file name built at run time; the "
-                             "digest cannot name the file it loads. Name each file in a literal or inline the data")
         for r in LITERAL.findall(text):          # a name in a script: followed only when the file exists
             if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
                 continue
             for q in {resolve(r, os.path.dirname(p)), resolve(r, root)} - {None}:
                 if inside(q) and os.path.isfile(q):
                     todo.append(q)
+    for q in folder_files(root):             # data a script loads by a built name
+        if q not in files:
+            try:
+                with open(q, "rb") as f:
+                    files[q] = hashlib.sha256(f.read()).hexdigest()
+            except OSError as e:
+                raise ValueError(f"{os.path.relpath(q, root)}: {e.strerror}")
     if len(files) == 1 and not remote:
         return files[main]
-    lines = sorted(f"{os.path.relpath(k, root).replace(os.sep, '/')}\t{v}\n" for k, v in files.items())
+    lines = [f"main\t{os.path.basename(main)}\n"]  # two pages of one folder are two prototypes
+    lines += sorted(f"{os.path.relpath(k, root).replace(os.sep, '/')}\t{v}\n" for k, v in files.items())
     lines += sorted(f"remote\t{u}\n" for u in remote)
     return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
 

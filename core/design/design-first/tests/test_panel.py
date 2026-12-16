@@ -24,7 +24,8 @@ def write(name, text):
     return p
 
 
-PROTO = write("p.html", "<button>Save</button>\n")
+os.makedirs(os.path.join(TMP, "proto"))
+PROTO = write("proto/p.html", "<button>Save</button>\n")  # alone in its folder: the folder is digested
 SHA = hashlib.sha256(open(PROTO, "rb").read()).hexdigest()
 
 
@@ -120,26 +121,66 @@ class PanelBoundToTheRenderedBundle(unittest.TestCase):
         self.assertEqual(code, 0, after)
         self.assertNotEqual(before, after)
 
-    def test_a_file_name_built_at_run_time_is_refused(self):
-        # a name the script builds (`data/${state}.json`, 'data/' + state + '.json') loads a file the
-        # digest cannot name, so an edit of that data would not make the verdict stale: fail closed
-        for js in ("const s = 'empty'; fetch(`data/${s}.json`).then(r => r.json())\n",
-                   "const s = 'empty'; fetch('data/' + s + '.json').then(r => r.json())\n",
-                   "const s = 'empty'; fetch(s + '.json')\n"):
-            d = tempfile.mkdtemp(prefix="panel-computed-")
-            p = os.path.join(d, "p.html")
-            with open(p, "w") as f:
-                f.write('<button id="b"></button><script src="app.js"></script>\n')
-            with open(os.path.join(d, "app.js"), "w") as f:
-                f.write(js)
-            code, out = panel("--digest", p)
-            self.assertEqual(code, 2, (js, out))
-            self.assertIn("built at run time", out)
+    def proto(self, js, data=None):
+        d = tempfile.mkdtemp(prefix="panel-run-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<button id="b"></button><script src="app.js"></script>\n')
+        with open(os.path.join(d, "app.js"), "w") as f:
+            f.write(js)
+        if data is not None:
+            os.makedirs(os.path.join(d, "data"), exist_ok=True)
+            with open(os.path.join(d, "data", "empty.json"), "w") as f:
+                f.write(data)
+        return p
+
+    def test_data_a_script_loads_by_a_built_name_is_part_of_the_digest(self):
+        # SKILL step 4: the verdict is tied to the bytes the render uses. A script may build the name
+        # in any spelling; every data file in the folder of the prototype is in the digest, so an edit
+        # of that data makes the verdict stale, whatever the spelling
+        for js in ("const s = 'empty'; fetch(`data/${s}.json`)\n",
+                   "const s = 'empty'; fetch('data/' + s + '.json')\n",
+                   "const s = 'empty'; fetch('data/'.concat(s, '.json'))\n",
+                   "const s = 'empty'; fetch(['data', s + 'X'].join('/').replace('X', '.json'))\n",
+                   "const f = 'data'; const s = 'empty'; fetch(`${f}/${s}.json`)\n"):
+            p = self.proto(js, '{"save": "Save"}\n')
+            code, before = panel("--digest", p)
+            self.assertEqual(code, 0, (js, before))
+            with open(os.path.join(os.path.dirname(p), "data", "empty.json"), "w") as f:
+                f.write('{"save": "Delete everything"}\n')
+            code, after = panel("--digest", p)
+            self.assertEqual(code, 0, (js, after))
+            self.assertNotEqual(before, after, js)
             if __import__("shutil").which("node"):
                 r = subprocess.run(["node", os.path.join(HERE, "scripts", "fidelity.mjs"), "--digest", p],
                                    capture_output=True, text=True)
-                self.assertEqual(r.returncode, 2, (js, r.stdout + r.stderr))
-                self.assertIn("built at run time", r.stderr)
+                self.assertEqual((r.returncode, r.stdout), (0, after), (js, r.stderr))
+
+    def test_a_prototype_that_only_formats_text_is_digested(self):
+        # a date, a page counter or a price built with / or .00 loads no file: never refused
+        for js in ("const d = 1, m = 2, a = 2026; b.textContent = `${d}/${m}/${a}`\n",
+                   "const p = 1, total = 3; b.textContent = `Página ${p}/${total}`\n",
+                   "const d = 1, m = 2; b.textContent = d + '/' + m\n",
+                   "const reais = 10; b.textContent = reais + '.00'\n"):
+            code, out = panel("--digest", self.proto(js))
+            self.assertEqual(code, 0, (js, out))
+            self.assertRegex(out.strip(), r"^[0-9a-f]{64}$")
+
+    def test_two_pages_in_one_folder_have_their_own_digest(self):
+        # three directions side by side (a.html, b.html): an edit of b never makes a stale, and an
+        # evaluation of b is never taken for a
+        d = tempfile.mkdtemp(prefix="panel-dirs-")
+        for n in ("a", "b"):
+            with open(os.path.join(d, n + ".html"), "w") as f:
+                f.write(f'<link rel="stylesheet" href="s.css"><h1>{n}</h1>\n')
+        with open(os.path.join(d, "s.css"), "w") as f:
+            f.write("h1{}\n")
+        a1 = panel("--digest", os.path.join(d, "a.html"))[1]
+        b1 = panel("--digest", os.path.join(d, "b.html"))[1]
+        self.assertNotEqual(a1, b1)
+        with open(os.path.join(d, "b.html"), "a") as f:
+            f.write("<p>new</p>\n")
+        self.assertEqual(panel("--digest", os.path.join(d, "a.html"))[1], a1)
 
     def test_a_template_literal_that_names_no_file_is_fine(self):
         d = tempfile.mkdtemp(prefix="panel-tpl-")

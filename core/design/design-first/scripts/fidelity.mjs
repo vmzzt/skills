@@ -48,27 +48,31 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
-// object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), plus every
-// local file a script or the page names in a string literal (data the script may load), inside its
-// folder; a navigation link (a or area href) is not a load. A file name built at run time is an error. A file with no reference keeps its plain
-// sha256. Same algorithm as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP);
-// tryRead(abs) returns null when there is no such file.
+// object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), every local
+// file a script or the page names in a string literal, and every other file under its folder except
+// other pages (.html, .htm): a script may build the name of the data it loads at run time. A navigation
+// link (a or area href) is not a load. A page alone in its folder keeps its plain sha256. Same algorithm
+// as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP); tryRead(abs) returns null when
+// there is no such file; list(root) gives the folder (null over HTTP: the server lists nothing, so a
+// file the page does not name is missing there and the digest differs: fail closed).
 const TAG = /<([a-zA-Z][\w-]*)\b([^>]*)>/gs;
 const ATTR = /(?<![\w-])(src|href|poster|data|srcset)\s*=\s*["']([^"']+)["']/gi;
 const NAV = new Set(['a', 'area', 'base', 'form']);
 const REF_CSS = /url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']/gi;
 const LITERAL = /["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]/g;
 const SCANNED = /\.(html?|css|js|mjs)$/;
-// a file name a script builds at run time (same rule as panel.py computed_name)
-const TEMPLATE = /`([^`]*\$\{[^`]*)`/g;
-const PATH_SHAPE = /[\w.\x00-]\/[\w.\x00-]|\.[A-Za-z0-9]{1,5}(?:$|[?#\x00])/;
-const CONCAT = /["'][^"'\s]*\/["']\s*\+|\+\s*["']\.[A-Za-z0-9]{1,5}(?:[?#][^"']*)?["']/;
-const computedName = (text) => {
-  for (const [, body] of text.matchAll(TEMPLATE)) {
-    if (PATH_SHAPE.test(body.replace(/\$\{[^}]*\}/g, '\x00'))) return `\`${body}\``;
-  }
-  const m = text.match(CONCAT);
-  return m ? m[0] : null;
+// every file under the folder except other pages and .git (same rule as panel.py folder_files): data a
+// script may load by a name it builds at run time, in any spelling
+const folderFiles = (root) => {
+  const out = [];
+  const walk = (dir) => {
+    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1))) {
+      const p = path.join(dir, e.name);
+      if (e.isDirectory()) { if (e.name !== '.git') walk(p); } else if (!/\.html?$/i.test(e.name)) out.push(p);
+    }
+  };
+  walk(root);
+  return out;
 };
 const htmlRefs = (text) => {
   const out = [];
@@ -85,7 +89,8 @@ const htmlRefs = (text) => {
 };
 const REMOTE = /^[a-z][a-z0-9+.-]*:/i;
 async function bundleDigest(main, read, sep = path.sep, join = path.join, dirname = path.dirname, normalize = path.normalize,
-  tryRead = async (p) => { try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } }) {
+  tryRead = async (p) => { try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } },
+  list = folderFiles) {
   const root = dirname(main);
   const files = new Map(); const bytes = new Map(); const remote = new Set(); const todo = [[main, null]];
   const inside = (q) => q === root || q.startsWith(root + sep);
@@ -116,11 +121,6 @@ async function bundleDigest(main, read, sep = path.sep, join = path.join, dirnam
       todo.push([q, null]);
     }
     if (low.endsWith('.css')) continue;
-    const built = computedName(text);
-    if (built) {
-      throw new Error(`${p.slice(root.length + 1)}: ${built.slice(0, 80)} is a file name built at run time; the `
-        + 'digest cannot name the file it loads. Name each file in a literal or inline the data');
-    }
     for (const [, r] of text.matchAll(LITERAL)) {  // a name in a script: followed only when the file exists
       if (REMOTE.test(r) || r.startsWith('//')) continue;
       for (const q of new Set([resolve(r, dirname(p)), resolve(r, root)])) {
@@ -130,8 +130,13 @@ async function bundleDigest(main, read, sep = path.sep, join = path.join, dirnam
       }
     }
   }
+  for (const q of list ? list(root) : []) {  // data a script loads by a built name
+    if (files.has(q)) continue;
+    const data = await read(q);
+    files.set(q, sha256(data)); bytes.set(q, data);
+  }
   if (files.size === 1 && remote.size === 0) return { digest: files.get(main), bytes, root };
-  const lines = [...files].map(([k, v]) => `${k.slice(root.length + 1).split(sep).join('/')}\t${v}\n`).sort();
+  const lines = [`main\t${main.slice(root.length + 1)}\n`, ...[...files].map(([k, v]) => `${k.slice(root.length + 1).split(sep).join('/')}\t${v}\n`).sort()];
   lines.push(...[...remote].map((u) => `remote\t${u}\n`).sort());
   return { digest: sha256(Buffer.from(lines.join(''), 'utf8')), bytes, root };
 }
@@ -190,7 +195,7 @@ if (protoArg) {
     const tryUrl = async (u) => { try { return await readUrl(u); } catch { return null; } };
     const urlJoin = (a, b) => new URL(b, a.endsWith('/') ? a : `${a}/`).href;
     const urlDir = (u) => u.slice(0, u.lastIndexOf('/'));
-    try { checked = await bundleDigest(main, readUrl, '/', urlJoin, urlDir, (u) => u, tryUrl); }
+    try { checked = await bundleDigest(main, readUrl, '/', urlJoin, urlDir, (u) => u, tryUrl, null); }
     catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
     protoRoutes = new Map([...checked.bytes].map(([u, b]) => [u === main ? opened : u, b]));
     protoRoutes.types = types;
@@ -210,7 +215,8 @@ if (protoArg) {
     protoUrl = pathToFileURL(path.join(snap, path.basename(file))).href + suffix;
   }
   if (checked.digest !== spec.prototypeSha256.toLowerCase()) {
-    refuse(`${protoArg} digest ${checked.digest.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`);
+    refuse(`${protoArg} digest ${checked.digest.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`
+      + (protoRoutes ? ' (over HTTP only the files the page names are read; pass the approved file, with ?state= if needed)' : ''));
   }
 }
 if (!protoUrl && spec.elements.some((el) => !el.expect)) {

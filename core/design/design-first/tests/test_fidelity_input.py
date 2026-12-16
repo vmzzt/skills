@@ -27,7 +27,10 @@ def write(name, text):
 
 APPROVED = "<h1>Title A</h1>\n"
 SHA = hashlib.sha256(APPROVED.encode()).hexdigest()
-PROTO = write("proto.html", "<h1>Title B</h1>\n")  # edited after the approval
+# each prototype alone in its folder (spec.json and out/ live in TMP): the folder is part of the digest
+os.makedirs(os.path.join(TMP, "edited"))
+os.makedirs(os.path.join(TMP, "approved"))
+PROTO = write("edited/proto.html", "<h1>Title B</h1>\n")  # edited after the approval
 
 
 def run(prototype, sha=SHA):
@@ -64,7 +67,7 @@ class PrototypeHash(unittest.TestCase):
         self.assertIn("prototypeSha256", out)
 
     def test_approved_file_passes_the_hash_check(self):
-        ok = write("approved.html", APPROVED)
+        ok = write("approved/approved.html", APPROVED)
         code, out = run(pathlib.Path(ok).as_uri() + "?state=empty")
         self.assertNotIn("not the approved prototype", out)
         self.assertNotIn("prototypeSha256", out)
@@ -168,6 +171,36 @@ class PrototypeBundle(unittest.TestCase):
         try:
             url = f"http://127.0.0.1:{srv.server_address[1]}/p.html"
             code, out = run(url + "?state=empty", sha=dig)
+            self.assertIn("not the approved prototype", out)
+        finally:
+            srv.shutdown()
+
+    def test_data_loaded_by_a_built_name_digests_like_the_panel_and_http_refuses_it(self):
+        # the file digest takes the data under the folder; over HTTP the server lists nothing, so the
+        # page that loads a file it never names is not the approved bytes: refused, never a smaller digest
+        import functools
+        import http.server
+        import sys
+        import threading
+        d = tempfile.mkdtemp(prefix="fidelity-built-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<h1 id="t">T</h1><script>const s = "empty"; fetch("data/".concat(s, ".json"))</script>\n')
+        os.makedirs(os.path.join(d, "data"))
+        with open(os.path.join(d, "data", "empty.json"), "w") as f:
+            f.write("{}\n")
+        py = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                            capture_output=True, text=True)
+        js = subprocess.run([NODE, FIDELITY, "--digest", p], capture_output=True, text=True)
+        self.assertEqual((py.returncode, js.returncode), (0, 0), py.stderr + js.stderr)
+        self.assertEqual(py.stdout.strip(), js.stdout.strip())
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=d)
+        handler.log_message = lambda *a: None
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            code, out = run(f"http://127.0.0.1:{srv.server_address[1]}/p.html", sha=py.stdout.strip())
+            self.assertEqual(code, 2, out)
             self.assertIn("not the approved prototype", out)
         finally:
             srv.shutdown()
