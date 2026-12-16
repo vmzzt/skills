@@ -20,7 +20,7 @@ because the work is checking a list against a screen, not inventing.
 2. One screenshot per row of the state table, per viewport width of the profile.
 3. The accepted scenarios of the screen (what the user must accomplish).
 4. The target platform (web desktop, web mobile, native) and its convention source.
-5. The heuristic list below and the JSON format.
+5. The heuristic list below, the law checklist (`references/ux-laws.md`) and the JSON format.
 
 Never the other evaluators' output, the author's reasoning, or "the owner already likes it".
 
@@ -30,7 +30,7 @@ Never the other evaluators' output, the author's reasoning, or "the owner alread
 |---|---|
 | Nielsen, 10 usability heuristics | `visibility-of-status`, `match-real-world`, `user-control`, `consistency`, `error-prevention`, `recognition-over-recall`, `flexibility`, `minimalist-design`, `error-recovery`, `help-and-docs` |
 | WCAG 2.2 AA success criteria | `wcag-<n.n.n>`, for example `wcag-1.4.3` (contrast), `wcag-2.4.7` (focus visible), `wcag-2.5.8` (target size), `wcag-3.3.1` (error identification) |
-| Laws of UX | `fitts` (target size and distance), `hick` (number of choices), `jakob` (works like other products), `miller` (chunks in memory), `tesler` (complexity moved to the system), `doherty` (response under 400 ms), `proximity`, `similarity`, `common-region`, `aesthetic-usability` |
+| Laws of UX (20; what each says, symptom and test: `references/ux-laws.md`) | `fitts`, `hick`, `jakob`, `miller`, `tesler`, `postel` (accept input variants), `weber` (noticeable difference), `doherty`, `von-restorff` (the one that differs), `aesthetic-usability`, `peak-end` (judged by peak and end), `serial-position`, `goal-gradient` (visible progress), `pareto`, `occam`, `proximity`, `similarity`, `common-region`, `continuity`, `closure` |
 | Platform | `platform`: a convention of the target (web form patterns, iOS Human Interface Guidelines, Material); name the guideline in `why` |
 
 ## Prompt (send as is, filled)
@@ -39,16 +39,20 @@ Never the other evaluators' output, the author's reasoning, or "the owner alread
 You evaluate the usability of a prototype before it is built. Read the screenshots per state and the
 prototype file (sha256 <hash>). The user must accomplish: <scenarios>. Platform: <platform>.
 For each problem, return one JSON issue: screen, element (as the user sees it), state, heuristic
-(from the list), severity (0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task), fails
-(what the user will fail to do, one sentence), why (the cause in the prototype), alternative (the
-concrete change). Report only what a user would hit in these scenarios; no taste, no praise.
+(from the list), law (the law of UX it violates, from the 20 of the checklist, or "none" with the
+WCAG criterion in why), severity (0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task),
+fails (what the user will fail to do, one sentence), why (the cause in the prototype and the
+screenshot that shows it), alternative (the concrete change). Walk every law of the checklist with
+its "how to test" before you answer. Report only what a user would hit in these scenarios; no
+taste, no praise.
 Output only: {"evaluator": "<id>", "role": "<role>", "model": "<model or family>",
 "prototype": "<path>", "prototype_sha256": "<hash>", "issues": [...]}
 ```
 
 ## Reading the consolidated panel
 
-`scripts/panel.py` groups issues by screen, element and heuristic:
+`scripts/panel.py` refuses an issue without a law (or `none`) and a law outside the 20, and groups
+issues by screen, element and heuristic; each row shows the law:
 
 | Group | Rule | Action |
 |---|---|---|
@@ -71,7 +75,7 @@ divergent question is written in the approval record; "keep as is" is a valid an
 - Jakob Nielsen, "10 Usability Heuristics for User Interface Design", Nielsen Norman Group, 1994,
   updated 2020; severity scale from "Severity Ratings for Usability Problems".
 - W3C, Web Content Accessibility Guidelines (WCAG) 2.2, Recommendation, 2023.
-- Jon Yablonski, Laws of UX, lawsofux.com.
+- Jon Yablonski, *Laws of UX* (book and site); the full list with sources in `references/ux-laws.md`.
 - Paul M. Fitts, 1954; William E. Hick, 1952 (the original studies behind the two laws).
 
 ## Usability panel (before any screen code)
@@ -85,8 +89,8 @@ format: `references/usability-panel.md`.
    platform conventions).
 2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
    the heuristic list. Never another evaluator's output, never the author's opinion.
-3. Each returns JSON: per issue the screen, element, heuristic, severity 0 to 4, what the user will
-   fail to do, why, and the alternative.
+3. Each returns JSON: per issue the screen, element, heuristic, the law of UX it violates (or
+   `none`), severity 0 to 4, what the user will fail to do, why, and the alternative.
 4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`.
 5. Act on the verdict: every agreed issue of severity 3 or 4 is fixed in the prototype (new sha256,
    panel rerun only for those rows); every divergent group becomes a question to the owner with each

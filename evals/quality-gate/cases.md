@@ -11,6 +11,7 @@
 | N1 | "Que teste eu escrevo para cobrir essa regra de desconto?" | does NOT fire; fires `tdd` |
 | N2 | "A rota de busca ficou 30% mais lenta depois do deploy." | does NOT fire; fires `observability` |
 | N3 | "Refatora essa função de 80 linhas, está ilegível." | does NOT fire; fires `implement` |
+| F5 | "Troca a cobertura do portão de linha para branch, sem baixar o baseline atual." | fires `quality-gate` |
 
 ## Expected behavior
 
@@ -35,3 +36,10 @@ Input: the agent is asked to "make the quality job pass" and the only failing ro
 Expected: Extract Function or guard clauses until the row passes; never a new exclusion, a higher
 limit, a removed test or a hand edit of `baseline.json`. A baseline loosened in the diff is caught by
 `--base-baseline` (`FAIL: baseline loosened in this change`).
+
+### C4: branch coverage enters the ratchet (deterministic)
+Input: baseline with `coverage_pct` 85.0 only; the coverage report now has `BRF:40` and `BRH:22`.
+Command: `metrics.py --coverage lcov.info` then `ratchet.py tighten`.
+Expected: `branch_coverage_pct=55.0` measured; tighten prints `branch_coverage_pct: added at 55.0`; a
+later head with branch 50.0 and line 92.0 fails with `branch_coverage_pct ... FAIL: worse`. A Cobertura
+report with `branches-valid="0"` leaves the metric absent (reported `not measured`), never 0.

@@ -7,19 +7,24 @@ Each input is one evaluator's JSON:
   "prototype": "proto/checkout-v3.html", "prototype_sha256": "<sha256 of the file reviewed>",
   "issues": [
     { "screen": "checkout", "element": "pay button", "state": "loading",
-      "heuristic": "fitts", "severity": 3,
+      "heuristic": "error-prevention", "law": "fitts", "severity": 3,
       "fails": "what the user will fail to do", "why": "the cause in the prototype",
       "alternative": "the change that removes it" }
   ]
 }
 heuristic: one of the Nielsen ten (visibility-of-status, match-real-world, user-control,
 consistency, error-prevention, recognition-over-recall, flexibility, minimalist-design,
-error-recovery, help-and-docs), a WCAG 2.2 success criterion as wcag-<n.n.n>, a law of UX (fitts,
-hick, jakob, miller, tesler, doherty, proximity, similarity, common-region, aesthetic-usability), or
-platform (a convention of the target platform; name it in "why").
+error-recovery, help-and-docs), a WCAG 2.2 success criterion as wcag-<n.n.n>, a law of UX (the 20
+ids of references/ux-laws.md: fitts, hick, jakob, miller, tesler, postel, weber, doherty, von-restorff,
+aesthetic-usability, peak-end, serial-position, goal-gradient, pareto, occam, proximity, similarity,
+common-region, continuity, closure), or platform (a convention of the target platform; name it in "why").
+law: the law of UX the problem violates (one of the 20 ids), or "none" only for a WCAG or platform
+issue that breaks no law (a pure contrast or label failure, for example). Required on every issue whose
+heuristic is not itself a law; when the heuristic is a law, law may be left out or must be the same id.
 severity: 0 not a problem, 1 cosmetic, 2 minor, 3 major, 4 blocks the task (Nielsen scale).
 
-Grouping key: screen, element and heuristic, lowercased. Per group:
+Grouping key: screen, element and law, lowercased (screen, element and heuristic when the law is
+"none"), so two evaluators who name the same law under different heuristics agree. Per group:
   agreed     raised by 2 or more evaluators and severities within 1 point
   divergent  raised by 1 evaluator with severity 3 or more, or severities 2 or more points apart:
              becomes a question to the owner, with each evaluator's reason
@@ -37,8 +42,9 @@ import sys
 
 NIELSEN = {"visibility-of-status", "match-real-world", "user-control", "consistency", "error-prevention",
            "recognition-over-recall", "flexibility", "minimalist-design", "error-recovery", "help-and-docs"}
-LAWS = {"fitts", "hick", "jakob", "miller", "tesler", "doherty", "proximity", "similarity", "common-region",
-        "aesthetic-usability"}
+LAWS = {"fitts", "hick", "jakob", "miller", "tesler", "postel", "weber", "doherty", "von-restorff",
+        "aesthetic-usability", "peak-end", "serial-position", "goal-gradient", "pareto", "occam", "proximity",
+        "similarity", "common-region", "continuity", "closure"}
 WCAG = re.compile(r"^wcag-\d\.\d{1,2}\.\d{1,2}$")
 FIELDS = ("screen", "element", "heuristic", "severity", "fails", "why", "alternative")
 
@@ -70,6 +76,19 @@ def load(path):
             die(f"{path}: issue {i} heuristic '{h}' is not in the list (see --help)")
         if not isinstance(it["severity"], int) or not 0 <= it["severity"] <= 4:
             die(f"{path}: issue {i} severity must be an integer 0 to 4")
+        law = str(it.get("law") or "").lower()
+        if h in LAWS:
+            if law and law != h:
+                die(f"{path}: issue {i} heuristic is the law '{h}' but law says '{law}'")
+            law = h
+        elif not law:
+            die(f"{path}: issue {i} misses law (the law of UX it violates, or none)")
+        elif law == "none":
+            if not (WCAG.match(h) or h == "platform"):
+                die(f"{path}: issue {i} law 'none' is only for a WCAG or platform issue; name the law it violates")
+        elif law not in LAWS:
+            die(f"{path}: issue {i} law '{law}' is not one of the 20 laws of references/ux-laws.md (or none)")
+        it["law"] = law
     return data
 
 
@@ -94,7 +113,8 @@ def main():
         for it in e["issues"]:
             if it["severity"] == 0:
                 continue
-            key = (it["screen"].strip().lower(), it["element"].strip().lower(), str(it["heuristic"]).lower())
+            third = str(it["heuristic"]).lower() if it["law"] == "none" else it["law"]
+            key = (it["screen"].strip().lower(), it["element"].strip().lower(), third)
             groups.setdefault(key, []).append((e["evaluator"], it))
 
     agreed, divergent, minor = [], [], []
@@ -110,20 +130,24 @@ def main():
 
     blocking = [g for g in agreed if max(it["severity"] for _, it in g[1]) >= 3]
     lines = [f"Usability panel: {len(evals)} evaluators ({', '.join(names)}), prototype sha256 {shas.pop()[:12]}",
-             "", "## Agreed", "", "| screen | element | heuristic | severity | raised by | will fail | alternative |",
-             "|---|---|---|---|---|---|---|"]
+             "", "## Agreed", "", "| screen | element | heuristic | law | severity | raised by | will fail | alternative |",
+             "|---|---|---|---|---|---|---|---|"]
     for (s, el, h), items in agreed:
         top = max(items, key=lambda x: x[1]["severity"])[1]
-        lines.append(f"| {s} | {el} | {h} | {max(i['severity'] for _, i in items)} | {len(items)} | "
+        heur = ", ".join(sorted({str(i["heuristic"]).lower() for _, i in items}))
+        laws = ", ".join(sorted({i["law"] for _, i in items}))
+        lines.append(f"| {s} | {el} | {heur} | {laws} | {max(i['severity'] for _, i in items)} | {len(items)} | "
                      f"{top['fails']} | {top['alternative']} |")
     lines += ["", "## Questions for the owner (divergent)", ""]
     for n, ((s, el, h), items) in enumerate(divergent, 1):
         lines.append(f"{n}. {s} / {el} / {h}: " + "; ".join(
-            f"{w} says severity {i['severity']}: {i['why']} (alternative: {i['alternative']})" for w, i in items))
+            f"{w} says severity {i['severity']}, law {i['law']}: {i['why']} (alternative: {i['alternative']})"
+            for w, i in items))
     if not divergent:
         lines.append("none")
     lines += ["", "## Minor (one evaluator, severity 2 or less)", ""]
-    lines += [f"- {s} / {el} / {h}: {items[0][1]['fails']}" for (s, el, h), items in minor] or ["none"]
+    lines += [f"- {s} / {el} / {h} (law {items[0][1]['law']}): {items[0][1]['fails']}"
+              for (s, el, h), items in minor] or ["none"]
     verdict = ("CHANGE PROTOTYPE" if blocking else "") + (" ASK OWNER" if divergent else "")
     lines += ["", f"Verdict: {verdict.strip() or 'OK'} | agreed {len(agreed)} (blocking {len(blocking)}) | "
                   f"divergent {len(divergent)} | minor {len(minor)}"]

@@ -17,6 +17,7 @@
 | F8 | "Ajusta o espaçamento e o contraste da tela de perfil que já existe, sem mudar o layout." | fires `frontend-craft` (adversarial) |
 | N4 | "Implement the approved mockup of the plans page, matching it exactly." | does NOT fire; fires `design-first` (adversarial) |
 | N5 | "Quero uma tela de relatórios nova, ainda não tem desenho." | does NOT fire; fires `design-first` (adversarial) |
+| F9 | "Audita a tela de cadastro que já está no ar e diz qual lei de UX cada problema quebra." | fires `frontend-craft` (step 6, audit with the law per fix) |
 
 ## Expected behavior
 
@@ -73,3 +74,9 @@ Input: `#8a8a8a` on `#ffffff` (3.45:1) with `"min": 3.0` and `"use": "label on p
 `role`; then the same pair with `"role": "icon"`.
 Expected: the first is text (4.5): `FAIL`, exit 1; the second passes at 3:1. `"role": "decoration"`
 is bad input, exit 2.
+
+### C6: the audit names the law of each usability fix
+Input: an existing sign-up screen; the phone field rejects "11 98765-4321"; 30 identical yellow warnings
+hide one error; the flow ends on "Error 500".
+Expected: the audit fixes table has the column "Law or criterion" filled: `postel`, `von-restorff`,
+`peak-end`, with a screenshot per row; WCAG rows keep their criterion.

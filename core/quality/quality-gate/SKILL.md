@@ -22,8 +22,12 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 
 1. Profile, section `quality` (defaults in parentheses): `baseline` path (`.quality/baseline.json`),
    `limits.ccn` (10 per function), `limits.module_lines` (300 non-blank lines per file), the metrics
-   the project measures (all six by default: `coverage_pct`, `max_ccn`, `functions_over_ccn`,
-   `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when the linter counts).
+   the project measures (all seven by default: `branch_coverage_pct`, `coverage_pct`, `max_ccn`,
+   `functions_over_ccn`, `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when
+   the linter counts). Branch coverage is the coverage metric the gate stands on: it tracks real bug
+   detection far better than line coverage (`test-strategy/references/coverage.md`). Turn branches
+   on in the coverage tool (adapter); a report without branch data makes it `not measured`. The
+   number of tests is never a metric of the gate.
 2. The adapter of the language, section "Quality metrics": the commands that produce the reports
    (`../_adapters/<language>/README.md`).
 3. The target branch name, to read its baseline.

@@ -38,7 +38,7 @@ cargo mutants --file src/billing.rs
 ## Only a human decides
 
 - Whether an equivalent mutant is really equivalent.
-- The mutation score target of the project.
+- The mutation score target of the project, stated against the raw score (`references/mutation.md` section 5).
 
 ## Sources (checked 2026-12-09)
 

@@ -79,7 +79,8 @@ Score 0 to 4 per dimension (Accessibility, Performance, Theming, Responsive, Int
 file:line or screenshot evidence for every deduction; a dimension without evidence is `not measured`
 with the measurement to run, and the total counts only scored dimensions. Accessibility runs
 `references/accessibility.md` first and is 0 when a mechanical row fails on the main flow, citing the
-WCAG criterion. Report the total, the worst dimension first, fixes by user impact. Scale and template:
+WCAG criterion; a usability defect (Integrity, Responsive) cites the law of UX it breaks from
+`design-first/references/ux-laws.md`. Report the total, the worst dimension first, fixes by user impact. Scale and template:
 `references/audit-template.md`.
 
 ## Step 7. From a reference image to code (staged)

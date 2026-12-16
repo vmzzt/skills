@@ -5,7 +5,10 @@ Measured here (no tool needed):
   module size: non-blank lines per source file under --root with the given extensions.
 Read from tool reports (each optional; a metric not given is simply absent):
   --lizard FILE    `lizard --csv` output: cyclomatic complexity (CCN) per function, any language
-  --coverage FILE  line coverage from lcov (`LF:`/`LH:`) or Cobertura / coverage.py XML (`line-rate`)
+  --coverage FILE  line coverage from lcov (`LF:`/`LH:`) or Cobertura / coverage.py XML (`line-rate`),
+                   and branch coverage when the report counts branches (lcov `BRF:` above 0 with
+                   `BRH:`, XML `branch-rate` with `branches-valid` above 0); a report without branch data leaves
+                   branch_coverage_pct absent (run the coverage tool with branches on)
   --jscpd FILE     `jscpd --reporters json` report: duplicated lines percentage
   --warnings N     count of linter warnings (the adapter says how to count them)
 
@@ -67,20 +70,31 @@ def lizard(path, root):
 
 
 def coverage(path):
+    """Return (line coverage percent, branch coverage percent or None when the report has no branches)."""
     text = read(path)
     if text.lstrip().startswith("<"):
         try:
-            rate = ET.fromstring(text).get("line-rate")
+            root = ET.fromstring(text)
         except ET.ParseError as e:
             die(f"{path}: not valid XML ({e})")
+        rate = root.get("line-rate")
         if rate is None:
             die(f"{path}: no line-rate attribute on the root (Cobertura or coverage.py XML expected)")
-        return round(float(rate) * 100, 2)
+        branch, valid = root.get("branch-rate"), (root.get("branches-valid") or "").strip()
+        try:
+            line_pct = round(float(rate) * 100, 2)
+            # measured only when the report counts its branches: a bare branch-rate="0" is "not measured"
+            has_branches = branch is not None and valid.isdigit() and int(valid) > 0
+            return line_pct, (round(float(branch) * 100, 2) if has_branches else None)
+        except ValueError:
+            die(f"{path}: line-rate or branch-rate is not a number")
     found = sum(int(m) for m in re.findall(r"^LF:(\d+)", text, re.M))
     hit = sum(int(m) for m in re.findall(r"^LH:(\d+)", text, re.M))
     if not found:
         die(f"{path}: no LF/LH lines (lcov expected) and not XML")
-    return round(100.0 * hit / found, 2)
+    bfound = sum(int(m) for m in re.findall(r"^BRF:(\d+)", text, re.M))
+    bhit = sum(int(m) for m in re.findall(r"^BRH:(\d+)", text, re.M))
+    return round(100.0 * hit / found, 2), (round(100.0 * bhit / bfound, 2) if bfound else None)
 
 
 def jscpd(path):
@@ -120,7 +134,9 @@ def main():
         for f, c in per_file.items():
             modules.setdefault(f, {})["max_ccn"] = c
     if a.coverage:
-        m["coverage_pct"] = coverage(a.coverage)
+        m["coverage_pct"], branch = coverage(a.coverage)
+        if branch is not None:
+            m["branch_coverage_pct"] = branch
     if a.jscpd:
         m["duplication_pct"] = jscpd(a.jscpd)
     if a.warnings is not None:

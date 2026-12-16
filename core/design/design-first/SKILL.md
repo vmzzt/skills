@@ -65,8 +65,11 @@ is not a delivery). The owner picks one direction.
 
 Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
 role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
-prototype with its sha256, the state screenshots, the scenarios and the heuristics, and return JSON
-issues with severity 0 to 4. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
+prototype with its sha256, the state screenshots, the scenarios, the heuristics and the 20 laws of
+UX (`references/ux-laws.md`), and return JSON issues with severity 0 to 4, each citing the law it
+violates (or `none`) and the screenshot. A problem found outside the panel (by the author, the owner
+or a later check) is written the same way: element, state, law id and the screenshot of that state
+(`before-<state>-<width>.png` or `?state=<name>`), and fixed in the prototype before approval. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" e1.json e2.json e3.json --out panel.md`; fix every
 agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:
 `references/usability-panel.md`.
 

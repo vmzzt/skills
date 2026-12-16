@@ -4,6 +4,7 @@
 
 | Metric | Better | Source | Default limit |
 |---|---|---|---|
+| `branch_coverage_pct` | higher | lcov (`BRF`/`BRH`) or Cobertura XML (`branch-rate` with `branches-valid` above 0), from the adapter coverage command with branches on | none (ratchet only) |
 | `coverage_pct` | higher | lcov (`LF`/`LH`) or Cobertura XML (`line-rate`), from the adapter coverage command | none (ratchet only) |
 | `max_ccn` | lower | `lizard --csv`, highest cyclomatic complexity of any function | none (ratchet only) |
 | `functions_over_ccn` | lower | `lizard --csv`, functions above `limits.ccn` | `limits.ccn` 10 |
@@ -14,6 +15,13 @@
 
 Per file, `metrics.py` also records `lines` and `max_ccn`, so the gate catches a file that grows even
 when the totals hide it (a big file grew while another shrank).
+
+Not metrics of the gate, on purpose: the number of tests (it barely tracks bugs found and invites
+volume), and a mutation score (it belongs to the change, `tdd` step 8, reported raw).
+
+Moving an existing gate to branch coverage: turn branches on in the coverage command, measure, and
+run `ratchet.py tighten`; it adds `branch_coverage_pct` at its measured value (a new measurement only
+adds a check). From then on, a drop in branch coverage fails even when line coverage rose.
 
 ## Why these tools
 

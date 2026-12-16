@@ -72,13 +72,26 @@ Survivors on lines the change did not touch go to a follow-up list, not into thi
 
 ```
 Mutation: <tool> <version> | scope: <k files, changed lines only?> | strategy: <full|per-file|two-phase|sampled seed=N>
-Killed <a> | Survived <b> | Timeout <c> | No coverage <d> | Errors <e> | Score on changed lines <a/(a+b)>
+Killed <a> | Survived <b> | Timeout <c> | No coverage <d> | Errors <e>
+Score (raw) on changed lines: a/(a+b+c+d) | normalized, only if also given: <value> = <formula>
 Survivors:
 | file:line | operator | class | action or reason |
 Not covered: <files or operators not run, and why>
 ```
 
 A score is reported only for what ran. Never compare a sampled or partial score with a full one.
+
+Raw or normalized. The raw score is killed over every mutant generated in scope minus errors:
+killed, survived, timeout and no coverage all count in the denominator (errors are listed apart). A
+normalized score removes mutants from the denominator (only covered ones, minus equivalents, per
+tool rules) or adds timeouts to the killed side, and reads higher. Tools differ: the Stryker score
+counts timeouts as detected and its "covered" score drops no coverage, so compute the raw score from
+the counts of the report, never copy the tool's percentage. A project target written against an
+older formula is restated against the raw one before it is compared. Always say which one is reported and give its formula; prefer the raw one. In a
+published replication study of generated tests on real Java bugs, the raw score tracked real bug detection
+(correlation 0.863) far better than a normalized one (0.493); see
+`test-strategy/references/coverage.md` for the study and its limits. Never compare scores of
+different formulas.
 
 ## 6. Done
 
@@ -88,7 +101,8 @@ A score is reported only for what ran. Never compare a sampled or partial score 
 - [ ] Equivalent and accepted-risk survivors have a written reason; accepted risk has owner OK.
 - [ ] Report pasted with the summary line; partial runs labeled.
 
-Operator catalog and equivalence examples: `references/mutation-operators.md`.
+Operator catalog and equivalence examples: `references/mutation-operators.md`. Realistic mutants
+built from the project's own past bugs: `references/historical-mutation.md`.
 
 ## Mutation testing (method: `references/mutation.md`)
 
@@ -104,5 +118,6 @@ Coverage says a line ran; mutation says a test fails when the line is wrong.
    item). Timeouts are inconclusive, never "killed". Survivors on untouched lines go to a follow-up.
 4. Repo without the tool: never install it inside the feature change; open a follow-up task. The
    manual mutation of step 5 (revert the fix, see red) is always mandatory.
-5. Report with the summary line; a sampled or partial score is labeled and never compared with a full one.
+5. Report with the summary line and the raw score (normalized only labeled, with its formula); a sampled
+   or partial score is labeled and never compared with a full one.
    Operator catalog and equivalence examples: `references/mutation-operators.md`.

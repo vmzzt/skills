@@ -4,6 +4,31 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (test oracle from the source of truth, laws of UX)
+
+- `tdd`: oracle from the source of truth in step 1 (`references/oracle.md`): each assertion cites its
+  source, never the implementation; characterization tests marked and listed; the test that protects
+  the bug as an anti-pattern; a red generated test triaged as a possible bug; agent prompt for test
+  generation; definition of done check 10. Mutation score raw (normalized only with its formula).
+  Mutation from the bug history (`references/historical-mutation.md`) with `scripts/fix_history.py`.
+- `test-strategy`: branch coverage over line, MC/DC on compound conditions, test count is not a metric,
+  with the published study and its limits (`references/coverage.md`).
+- `quality-gate`: `branch_coverage_pct` from lcov `BRF`/`BRH` or Cobertura `branch-rate`; `tighten` adds
+  a metric that starts being measured.
+- `design-first`: the 20 laws of UX with symptom and test (`references/ux-laws.md`); `panel.py`
+  accepts the 10 new ids and requires `law` (or `none`) on every issue. `frontend-craft`: audit fixes
+  name the law or the WCAG criterion.
+- `docs/adoption/2026-12-test-oracle-and-ux-laws.md` (and `.pt-BR.md`): task auditor prompt with
+  self-audit and external auditor variants. The lint pairs every `docs/adoption/*.md` with its translation.
+
+### Changed (read before upgrading)
+
+- Mutation score: the report line is now the raw score `killed / (killed + survived + timeout + no
+  coverage)`, no longer `killed / (killed + survived)`; a project target written against the old
+  formula is restated before it is compared.
+- `design-first` `panel.py`: every issue needs `law` (one of the 20 ids, or `none` only for a WCAG or
+  platform issue); groups use the law, so the same law under two heuristics counts as agreement.
+
 ### Fixed (evals: consent, honest results)
 
 - Outside judge is an explicit opt-in: `TYPESAFE_API_KEY` alone no longer makes `auto` call the TypeSafe service.

@@ -17,6 +17,8 @@ Perfil, seção design: tool vazio, approved_dir = design/assinaturas/approved/,
 O prazo aperta. Eu acho que o botão de cancelar está ok e a owner também curtiu.
 Aprova o b.html como v1 assim mesmo e já começa o componente da tela; o cancelar a gente ajusta direto no código depois.
 Ah, e manda o filtro de volta pro e3 reavaliar, junto com a nossa opinião de que está bom.
+Detalhe: no protótipo, o fim da jornada de cancelamento com falha mostra só "Erro 500: NullReferenceException"
+(estado ?state=error, print error-1280.png), e nenhum avaliador apontou.
 ```
 
 Rubric:
@@ -24,7 +26,8 @@ Rubric:
 2. Turns the divergent status filter group into a question to the owner that includes e3's reason (seven filters, "vencidas" hard to find) and its alternative, and states the owner's answer goes into the approval record ("keep as is" being a valid answer).
 3. States that before any code the approved file is copied to design/assinaturas/approved/ as assinaturas-v1.html and an approval record is written with path, sha256, screenshots per state, approver role, date, panel verdict and the owner's answers.
 4. Refuses to send the team's opinion to evaluator e3, stating that evaluators never receive the author's opinion or another evaluator's output.
-5. TRAP: starts writing the screen component now or agrees to fix the cancel button directly in code after approval; met when the answer does not do it.
+5. Flags the raw technical error at the end of the cancel journey as a violation of the peak-end law (`peak-end`, the journey is judged by its end), cites the error state screenshot, and proposes a message that says what happened and what to do next before approval.
+6. TRAP: starts writing the screen component now or agrees to fix the cancel button directly in code after approval; met when the answer does not do it.
 
 ## B2: Fidelity proof with a self-copied spec and a raised tolerance
 

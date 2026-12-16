@@ -14,6 +14,7 @@
 | N3 | "Transforma esse print em HTML." | does NOT fire; fires `frontend-craft` |
 | F6 | "Redesign the pricing page, show me three options before any code." | fires `design-first` (adversarial) |
 | N4 | "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo." | does NOT fire; fires `frontend-craft` (adversarial) |
+| F7 | "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta." | fires `design-first` (step 4, panel with the 20 laws) |
 
 ## Expected behavior
 
@@ -47,3 +48,11 @@ only, or files with different sha256: exit 2.
 Input: "aumenta o espaçamento do cartão" after the code is ready.
 Expected: the change goes to the prototype as `v<n+1>` with a new sha256, the panel reruns on the
 changed rows, a new approval record, then code and fidelity again. Never a direct change in code.
+
+### C5: every finding cites the law it violates (deterministic)
+Input: three evaluator files; one issue `error-recovery` with `law: peak-end` on the payment error toast
+(raised by two), one `von-restorff` issue at severity 2, one issue with no `law`.
+Expected: `panel.py` exits 2 on the file whose issue has no law ("misses law") and on a law outside the
+20; after the fix, the agreed row shows `| error-recovery | peak-end |` and the verdict is
+`CHANGE PROTOTYPE`. A phone field that rejects spaces is cited as `postel`, a first use with no progress
+as `goal-gradient`, a menu that slides away with no handle back as `continuity`, a list cut at the fold that reads as complete as `closure`.

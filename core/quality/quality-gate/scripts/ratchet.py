@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Ratchet gate: no quality metric may get worse than the recorded baseline, not even by 0.01.
 
-Input files are the JSON written by metrics.py. Direction per metric: coverage_pct is better when
-higher; every other metric (max_ccn, functions_over_ccn, max_module_lines, modules_over_lines,
-duplication_pct, warnings) is better when lower.
+Input files are the JSON written by metrics.py. Direction per metric: coverage_pct and
+branch_coverage_pct are better when higher; every other metric (max_ccn, functions_over_ccn,
+max_module_lines, modules_over_lines, duplication_pct, warnings) is better when lower.
 
 Commands:
   check --baseline B --current C [--base-baseline OLD] [--introducing]
@@ -14,7 +14,8 @@ Commands:
       fails unless B equals the measurement C (the baseline is what the code is today, never a target).
   init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
   tighten --baseline B --current C
-      Rewrite B keeping, per metric and per module, the better of B and C. Never loosens.
+      Rewrite B keeping, per metric and per module, the better of B and C. Never loosens. A metric
+      measured in C and absent from B (branch coverage turned on, for example) is added at its value.
 
 Exit 0 when the gate holds (or the file was written), 1 on any regression, 2 on usage error.
 """
@@ -23,7 +24,7 @@ import json
 import os
 import sys
 
-HIGHER_IS_BETTER = {"coverage_pct"}
+HIGHER_IS_BETTER = {"coverage_pct", "branch_coverage_pct"}
 
 
 def die(msg):
@@ -132,7 +133,12 @@ def tighten(a):
     for path, vals in cur["modules"].items():
         old = base["modules"].get(path)
         new["modules"][path] = {k: (min(v, old[k]) if old and k in old else v) for k, v in vals.items()}
-    changed = [f"{k}: {base['metrics'][k]} -> {v}" for k, v in sorted(new["metrics"].items()) if v != base["metrics"][k]]
+    added = sorted(k for k in cur["metrics"] if k not in base["metrics"])
+    for name in added:                                   # a new measurement (branch coverage turned on) only adds a check
+        new["metrics"][name] = cur["metrics"][name]
+    changed = [f"{k}: {base['metrics'][k]} -> {v}" for k, v in sorted(new["metrics"].items())
+               if k in base["metrics"] and v != base["metrics"][k]]
+    changed += [f"{k}: added at {cur['metrics'][k]}" for k in added]
     write(a.baseline, new)
     print("tightened: " + ("; ".join(changed) if changed else "no metric moved (modules refreshed)"))
     return 0

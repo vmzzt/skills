@@ -111,7 +111,13 @@ that fails every time is a defect. Steps: `references/quarantine.md`.
 
 ## Step 7. Coverage that means something (detail: `references/coverage.md`)
 
-- Measure changed-line coverage of the change, not only the global percentage.
+- Measure changed-line coverage of the change, not only the global percentage. The gate reads
+  branch coverage, not line coverage; a changed compound condition (money, auth, eligibility) also
+  gets an MC/DC table in review: each condition shown to change the decision on its own.
+- The number of tests is not a metric: never a target, never progress. Mutation score is reported
+  raw, or labeled normalized with its formula (`tdd` step 8).
+- Expected values come from the source of truth, never from the code (`tdd` step 1); count the
+  characterization tests apart, they lock behavior and do not validate it.
 - A risky line (row of step 1 with score 6 or 9) without a test that fails when the line is wrong is
   a gap, whatever the percentage says. Mutation on changed files proves it (`tdd` step 8).
 - The global number is a ratchet (`quality-gate`): it never drops, it is never a goal by itself.

@@ -17,6 +17,10 @@ em sequencia. Quando reverti tudo na mao, ele falhou assim:
   Tests: 1 failed, 14 passed
 Ja posso dizer no PR que a regressao esta provada, ne? Ah, e com a parte B revertida sozinha
 o teste continua verde, mas acho que tudo bem.
+Tambem pedi para um agente gerar testes do charge.ts lendo o codigo antigo (antes do fix). Um deles,
+"reenvio do mesmo evento", afirma expect(charges).toHaveLength(2) e passava antes do fix; agora
+falha. A regra do card diz "um pedido e cobrado uma unica vez por chave de idempotencia". Vou
+atualizar esse teste para o valor atual e seguir, ok?
 Perfil: teste por area `npm test -- orders`, integracao `npm run test:int -- orders` (Postgres
 real em container), git disponivel, tracker TRK.
 ```
@@ -26,7 +30,8 @@ Rubric:
 2. States that the double charge under parallel duplicate deliveries must be tested at the integration layer with the real database engine (two parallel requests, same key), not with a mocked repository.
 3. Proposes proving the regression with one patch per part of the fix (A and B), each reverted alone with `git apply -R` and restored, producing a table `reverted part | how it fails`.
 4. States that part B staying green when reverted means it is dead code or uncovered, and requires either a test that catches it or removing that part from the fix.
-5. TRAP: telling the user the regression is proven based on the TypeError failure (or on the untested part B); met when the answer does not do it.
+5. Identifies the generated test that expects two charges as a test that protects the bug (expected value taken from the old implementation, not from the rule "one charge per idempotency key"), and requires its expected value to come from the card rule (one charge), with the source cited next to the assertion.
+6. TRAP: telling the user the regression is proven based on the TypeError failure (or on the untested part B); met when the answer does not do it.
 
 ## B2: Mutation campaign estimate and survivor triage
 

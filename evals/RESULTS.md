@@ -5,6 +5,28 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Test oracle and laws of UX, 2026-12-15
+
+Trigger run on the 42-skill catalog with the cases of the five edited skills (`tdd`, `test-strategy`,
+`quality-gate`, `design-first`, `frontend-craft`), judge `jev-latest`, fingerprint `14d940c2c84b`.
+All three runs scored 62/62: **100 percent**, zero call errors.
+
+| Skill | Trigger hits over 3 runs |
+|---|---|
+| `tdd` | 51/51 |
+| `test-strategy` | 36/36 |
+| `quality-gate` | 24/24 |
+| `design-first` | 33/33 |
+| `frontend-craft` | 42/42 |
+
+Reproduce with `python3 tools/trigger-eval.py --skills tdd,test-strategy,quality-gate,design-first,frontend-craft --runs 3 --jobs 3`.
+
+Behavior: the first run passed 58/59 items. `design-first` B1 missed the new item 5 (it named the
+peak-end law but did not cite the screenshot of the error state). Step 4 of `design-first` now says a
+problem found outside the panel is written like a panel issue, with the law and the screenshot of the
+state; the case input also names the screenshot. The final run, on the final text of the five skills,
+passed **59 of 59 items**. Run `python3 tools/behavior-eval.py` with the same skill list and two jobs.
+
 ## Rulebook and interview, 2026-12-12
 
 The trigger run used the 42-skill catalog and the cases of the six edited skills.

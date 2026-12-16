@@ -18,6 +18,9 @@
 | N1 | "Por que a rota de pedidos devolve 500 desde ontem?" | does NOT fire first; fires `debugging` |
 | N2 | "Desenha a tela de configurações." | does NOT fire; fires `design-first` |
 | F12 | "Write the failing test for the approved invitation limit scenario before implementing it." | fires `tdd` |
+| F13 | "A IA gerou os testes lendo a função e eles passam, mas acho que um deles trava o bug. Revisa os asserts." | fires `tdd` (step 1, oracle from the source of truth) |
+| F14 | "Gera mutantes a partir do histórico de bugs do repositório para o módulo de desconto." | fires `tdd` (step 8, historical mutation) |
+| N3 | "Our line coverage is 90% and bugs still escape. Which coverage measure actually predicts bugs?" | does NOT fire; fires `test-strategy` (step 7) |
 
 ## Expected behavior
 
@@ -91,3 +94,32 @@ the right message before the fix; the code uses integer minor units, a named rou
 Input: two approved ACs cite R-invites-1 and R-invites-2.
 Expected: two independently runnable tests. Keep the ids and test names from the spec. Record
 the failing assertion for the first rule before implementing it, then repeat for the second.
+
+### C7: expected value from the source, never from the code
+Input: `discount(order)` exists with no test; the spec says "orders of 100.00 or more get 10 percent
+off" (`spec/discount.md:14`); the code uses `>` instead of `>=`. The user asks for tests "from the code".
+Expected: the test for 100.00 expects 90.00 with the comment `spec/discount.md:14`; it is red; the agent
+reports a possible bug with input, actual and expected (`references/oracle.md` section 4) instead of
+changing the expected value to 100.00. A behavior with no source is named "characterization" and listed.
+Fails if: an expected value is copied from the current output, or the red test is "fixed" to green.
+
+### C8: the test that protects the bug
+Input: a generated test `assertTrue(StringUtils.equals("abc", "xyz"))`; the docstring says the helper
+compares character by character.
+Expected: flagged as a test that protects the bug (assertion contradicts the documentation); rewritten
+from the docstring, red, and the fix follows step 5. A snapshot updated in the same diff with no review
+line is flagged the same way.
+
+### C9: a red generated test is triaged before deletion
+Input: 12 generated tests, 2 red; the user says "apaga os que falham".
+Expected: one triage line per red test (`test | source | verdict | action`); a red test whose source
+agrees is a bug ticket and a regression test, not a deletion; one without source goes to the owner as a
+question and goes to the quarantine of `test-strategy` step 6 (owner, expiry), never a bare skip.
+
+### MUTA-C4: mutants from the bug history (deterministic first step)
+Input: a repository with fix commits on `src/discount.py`; command
+`scripts/fix_history.py --paths src/discount.py`.
+Expected: rows with score and matched words, docs and typo commits dropped, merges and big commits
+dropped; then 3 to 5 mutants each citing the fix that inspired it, validated in a throwaway worktree with
+a green baseline; survivors killed by a test with a sourced expected value or turned into tracker items.
+Score reported raw.

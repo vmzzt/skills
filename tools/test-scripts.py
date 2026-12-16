@@ -467,28 +467,117 @@ case("ratchet check catches a baseline loosened in the change",
 case("ratchet check --introducing refuses a target in the first baseline",
      [PY, script(QG + "ratchet.py"), "check", "--baseline", loose, "--current", QC, "--introducing"], 1,
      "the first baseline must equal the measurement")
+qg_bcov = write("qg/lcov-branch.info", "LF:100\nLH:90\nBRF:40\nBRH:22\nend_of_record\n")
+QBR = os.path.join(TMP, "qg", "branch.json")
+case("metrics reads branch coverage from lcov BRF and BRH",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_bcov, "--out", QBR], 0,
+     "branch_coverage_pct=55.0", "coverage_pct=90.0", cwd=qg_src)
+qg_xml = write("qg/cov.xml", '<coverage line-rate="0.9" branch-rate="0.5" branches-valid="10" branches-covered="5"/>')
+case("metrics reads branch coverage from Cobertura XML",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xml], 0,
+     '"branch_coverage_pct": 50.0')
+qg_xml0 = write("qg/cov0.xml", '<coverage line-rate="0.9" branch-rate="0" branches-valid="0" branches-covered="0"/>')
+case("metrics leaves branch coverage absent when the report measured no branches",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xml0], 0,
+     '"coverage_pct": 90.0', absent=("branch_coverage_pct",))
+qg_xmlb = write("qg/covb.xml", '<coverage line-rate="0.9" branch-rate="0"/>')
+case("metrics leaves branch coverage absent when the XML does not count branches",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xmlb], 0,
+     '"coverage_pct": 90.0', absent=("branch_coverage_pct",))
+qg_xmlx = write("qg/covx.xml", '<coverage line-rate="0.9" branch-rate="abc" branches-valid="4"/>')
+case("metrics refuses a branch rate that is not a number",
+     [PY, script(QG + "metrics.py"), "--root", qg_src, "--ext", ".py", "--coverage", qg_xmlx], 2, "is not a number",
+     absent=("Traceback",))
+bbase = write("qg/bbase.json", json.dumps({"metrics": {"branch_coverage_pct": 60.0}, "modules": {}, "limits": {}}))
+case("ratchet blocks lower branch coverage even when line coverage is higher",
+     [PY, script(QG + "ratchet.py"), "check", "--baseline", bbase, "--current", QBR], 1,
+     "branch_coverage_pct | 60.0 | 55.0 | FAIL: worse")
+lbase = write("qg/lbase.json", json.dumps({"metrics": {"coverage_pct": 85.0}, "modules": {}, "limits": {}}))
+case("ratchet tighten adds branch coverage when it starts being measured",
+     [PY, script(QG + "ratchet.py"), "tighten", "--baseline", lbase, "--current", QBR], 0,
+     "coverage_pct: 85.0 -> 90.0", "branch_coverage_pct: added at 55.0")
+
+# tdd: candidate bug fixes from the history
+FH = [PY, script("quality/tdd/scripts/fix_history.py")]
+fh_repo = os.path.join(TMP, "fh")
+os.makedirs(os.path.join(fh_repo, "src"))
+def fh_commit(msg, path, text):
+    with open(os.path.join(fh_repo, path), "a", encoding="utf-8") as f:
+        f.write(text)
+    g = ["git", "-C", fh_repo, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+    subprocess.run(g + ["add", "-A"], check=True)
+    subprocess.run(g + ["commit", "-q", "-m", msg], check=True)
+subprocess.run(["git", "init", "-q", fh_repo], check=True)
+fh_commit("feat: add discount", "src/discount.py", "a\n")
+fh_commit("fix: off-by-one in the discount boundary", "src/discount.py", "b\n")
+fh_commit("docs: fix typo in discount", "src/discount.py", "c\n")
+fh_commit("Fix crash on null coupon", "src/coupon.py", "d\n")
+fh_commit("fix: wrong total", "src/discount.py", "".join(f"x{i}\n" for i in range(100)))
+fh_commit("fix: handle empty cart", "src/discount.py", "e\n")
+os.makedirs(os.path.join(fh_repo, "vendor"))
+fh_commit("fix: overflow in rounding", "src/discount.py", "f\n")
+with open(os.path.join(fh_repo, "vendor", "big.txt"), "w", encoding="utf-8") as f:
+    f.write("".join(f"v{i}\n" for i in range(200)))
+fh_commit("fix: null price in the big import", "src/discount.py", "g\n")
+case("fix_history lists fix commits of the path and drops docs, other paths and big commits",
+     FH + ["--repo", fh_repo, "--paths", "src/discount.py"], 0,
+     "score=4 lines=1 | fix,off-by-one,boundary | fix: off-by-one in the discount boundary",
+     "score=2 lines=1 | fix | fix: handle empty cart", "fix_history: 3 candidate(s)",
+     absent=("typo", "null coupon", "wrong total", "big import"))
+case("fix_history reads folders and raises the line limit on request",
+     FH + ["--repo", fh_repo, "--paths", "src/", "--max-lines", "200"], 0,
+     "fix_history: 5 candidate(s)", "Fix crash on null coupon", "fix: wrong total")
+case("fix_history strips paths and warns on a path no commit touches",
+     FH + ["--repo", fh_repo, "--paths", "src/nothing.py, src/coupon.py"], 0,
+     "no commit touches src/nothing.py", "fix_history: 1 candidate(s)")
+fh_empty = os.path.join(TMP, "fh-empty")
+subprocess.run(["git", "init", "-q", fh_empty], check=True)
+case("fix_history on a repository with no commit says there is no history",
+     FH + ["--repo", fh_empty, "--paths", "src"], 0, "0 candidate(s), no history")
+case("fix_history refuses a folder that is not a git work tree",
+     FH + ["--repo", os.path.join(TMP, "qg"), "--paths", "src"], 2, "fix_history.py:")
 
 # design-first: usability panel
 PN = [PY, script("design/design-first/scripts/panel.py")]
 def ev(name, issues, sha="abc123"):
     return write(f"panel/{name}.json", json.dumps({"evaluator": name, "role": "mechanical", "prototype": "p.html",
                                                    "prototype_sha256": sha, "issues": issues}))
-def iss(el, h, sev, why="cause"):
-    return {"screen": "checkout", "element": el, "heuristic": h, "severity": sev, "fails": f"fails {el}",
-            "why": why, "alternative": f"fix {el}"}
+def iss(el, h, sev, why="cause", law=None):
+    i = {"screen": "checkout", "element": el, "heuristic": h, "severity": sev, "fails": f"fails {el}",
+         "why": why, "alternative": f"fix {el}"}
+    if law is not None:
+        i["law"] = law
+    return i
 pe1 = ev("e1", [iss("Pay button", "fitts", 3)])
 pe2 = ev("e2", [iss("pay button", "fitts", 4), iss("coupon", "hick", 3, "seven options")])
-pe3 = ev("e3", [iss("total", "wcag-1.4.3", 2)])
+pe3 = ev("e3", [iss("total", "wcag-1.4.3", 2, law="none")])
 case("panel consolidates agreed, divergent and minor", PN + [pe1, pe2, pe3], 1,
-     "| checkout | pay button | fitts | 4 | 2 |", "1. checkout / coupon / hick: e2 says severity 3: seven options",
+     "| checkout | pay button | fitts | fitts | 4 | 2 |",
+     "1. checkout / coupon / hick: e2 says severity 3, law hick: seven options",
      "Verdict: CHANGE PROTOTYPE ASK OWNER")
-case("panel passes a clean prototype", PN + [ev("c1", []), ev("c2", [iss("total", "wcag-1.4.3", 1)]), ev("c3", [])], 0,
-     "Verdict: OK")
+case("panel passes a clean prototype",
+     PN + [ev("c1", []), ev("c2", [iss("total", "wcag-1.4.3", 1, law="none")]), ev("c3", [])], 0, "Verdict: OK")
 case("panel refuses evaluators of different prototype versions", PN + [pe1, pe2, ev("e9", [], sha="zzz")], 2,
      "different prototype versions")
 case("panel refuses fewer than 3 evaluators", PN + [pe1, pe2], 2, "needs at least 3")
 case("panel refuses a heuristic outside the list", PN + [pe1, pe2, ev("e4", [iss("x", "vibes", 2)])], 2,
      "is not in the list")
+case("panel refuses an issue without the law it violates",
+     PN + [pe1, pe2, ev("e5", [iss("save", "error-prevention", 3)])], 2, "misses law")
+case("panel refuses a law outside the 20",
+     PN + [pe1, pe2, ev("e6", [iss("save", "error-recovery", 3, law="murphy")])], 2, "not one of the 20 laws")
+case("panel groups two evaluators who name the same law under different heuristics",
+     PN + [ev("g1", [iss("pay button", "fitts", 3)]),
+           ev("g2", [iss("pay button", "error-prevention", 3, law="fitts")]), ev("g3", [])], 1,
+     "| checkout | pay button | error-prevention, fitts | fitts | 3 | 2 |", "divergent 0")
+case("panel refuses law none on an issue that is not WCAG or platform",
+     PN + [pe1, pe2, ev("e7", [iss("save", "error-recovery", 3, law="none")])], 2, "only for a WCAG or platform issue")
+case("panel accepts the new laws and shows the law of a Nielsen issue",
+     PN + [ev("l1", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
+           ev("l2", [iss("payment error toast", "error-recovery", 3, law="peak-end")]),
+           ev("l3", [iss("alerts list", "von-restorff", 2)])], 1,
+     "| checkout | payment error toast | error-recovery | peak-end | 3 | 2 |",
+     "- checkout / alerts list / von-restorff (law von-restorff)", "Verdict: CHANGE PROTOTYPE")
 
 # --- workflow flow (task-intake, study, release-install, time axis, review response) ---
 def gitc(d):

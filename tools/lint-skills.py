@@ -51,6 +51,7 @@ Exit 0 when there is no error.
 """
 import argparse
 import json
+import glob
 import os
 import re
 import sys
@@ -696,8 +697,14 @@ def check_third_party(rep):
 
 def check_translations(rep):
     """README.pt-BR.md and CONTRACT.pt-BR.md mirror the English file: same headings, code blocks and table rows."""
+    adoption = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "adoption", "*.md"))
+                      if not p.endswith(".pt-BR.md"))
+    for en in adoption:
+        if not os.path.isfile(os.path.join(ROOT, en[:-3] + ".pt-BR.md")):
+            rep.add("ERROR", en, "an adoption guide needs its translation " + os.path.basename(en[:-3]) + ".pt-BR.md")
     for en, pt in (("README.md", "README.pt-BR.md"), ("CONTRACT.md", "CONTRACT.pt-BR.md"),
-                   ("docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md")):
+                   ("docs/TEAM-GUIDE.md", "docs/TEAM-GUIDE.pt-BR.md"),
+                   *((en, en[:-3] + ".pt-BR.md") for en in adoption)):
         pe, pp = os.path.join(ROOT, en), os.path.join(ROOT, pt)
         if not (os.path.isfile(pe) and os.path.isfile(pp)):
             continue

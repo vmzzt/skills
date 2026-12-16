@@ -8,7 +8,9 @@ Run from the project root, in this order, and save every report under `.quality/
 except `baseline.json`):
 
 1. Complexity: `lizard <src> -l <language> --csv > .quality/lizard.csv` (or the adapter tool).
-2. Coverage: the adapter coverage command, writing lcov or Cobertura XML.
+2. Coverage: the adapter coverage command with branch coverage on (for example `--cov-branch` in
+   pytest, the lcov reporter of jest and vitest, `--branch` of cargo llvm-cov on a nightly
+   toolchain), writing lcov or Cobertura XML.
 3. Duplication: `npx jscpd <src> --reporters json --output .quality` (writes `jscpd-report.json`).
 4. Warnings: the linter count the adapter gives (one number).
 5. Normalize: `"$SKILLS_DIR/quality-gate/scripts/metrics.py" --root <src> --ext <exts> --lizard .quality/lizard.csv --coverage

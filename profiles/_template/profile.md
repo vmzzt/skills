@@ -99,7 +99,7 @@ quality:                   # ratchet of quality-gate; leave out to run without t
   limits:
     ccn: 10                # cyclomatic complexity per function
     module_lines: 300      # non-blank lines per file
-  metrics: [coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
+  metrics: [branch_coverage_pct, coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
 
 finish_line:
   default: ""              # default finish line (for example "staging route answers and the clicked screen passes")

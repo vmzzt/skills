@@ -89,7 +89,7 @@ design:
 quality:
   baseline: ".quality/baseline.json"
   limits: {ccn: 10, module_lines: 300}
-  metrics: [coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
+  metrics: [branch_coverage_pct, coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
 
 finish_line:
   default: "the staging route answers and the clicked journey passes with a screenshot per step"
