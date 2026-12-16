@@ -1,12 +1,12 @@
 ---
 name: tdd
 description: >-
-  Tests of one change, with mutation and property-based testing: picks the layer, writes failing tests
-  first with expected values from the source of truth (never the code), proves each regression test
-  fails without the fix, fixes a flaky cause, synthetic fixtures, triages surviving mutants. Use for
-  the tests of a change or to close a fix. Whether a coverage number lies is test-strategy. Gatilhos:
-  "que teste escrevo", "prova que pega a regressão", "teste intermitente", "cobertura do módulo",
-  "teste protege o bug", "mutantes sobreviveram", "TDD", "flaky", "regression test", "surviving mutants".
+  Tests of one change, with mutation and property-based testing: picks the layer, writes failing
+  tests first with expected values from the source of truth (never the code), proves each regression
+  test fails without the fix, fixes a flaky cause, synthetic fixtures, triages surviving mutants.
+  Use for the tests of a change, the coverage of a module, or to close a fix. Whether a coverage
+  number lies is test-strategy. Gatilhos: "que teste escrevo", "prova que pega a regressão", "teste
+  intermitente", "cobertura do módulo", "mutantes sobreviveram", "TDD", "flaky", "regression test".
 ---
 
 # tdd

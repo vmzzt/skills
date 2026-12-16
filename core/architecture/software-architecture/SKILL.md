@@ -4,10 +4,10 @@ description: >-
   Chooses, checks and enforces the shape of a system and owns the module rule: modular monolith
   first, hexagonal, clean, DDD bounded contexts and when not to use each; decisions recorded, then
   enforced in the gate (api apart from impl, no cycles, exceptions that only shrink). Use for a
-  question or decision: monolith or services, where code goes, an import cycle. A request to split a
-  service or move a module in code is deliver-task, which calls this. Gatilhos: "arquitetura",
+  question, a decision, or a module rule the gate broke (an impl import, a cycle). Splitting a
+  service or moving a module in code is deliver-task, which calls this. Gatilhos: "arquitetura",
   "monólito ou microsserviço?", "hexagonal", "DDD", "onde coloco esse código", "dependência
-  cíclica", "bounded context".
+  cíclica", "regra de módulo".
 ---
 
 # software-architecture

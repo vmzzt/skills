@@ -2,12 +2,12 @@
 name: fast-lane
 description: >-
   Fast lane for small everyday work (a modal, a form field, a button, a sort order, a loading state,
-  a query param or logged-in endpoint like its neighbor, a tweak of up to one day): short impact
-  map, minimal change, red test for a bug, CI commands, checklist, small PR. NOT for a public route,
-  personal data a role did not see (CPF to another role, export), tenant or permission filter,
-  login, money, a vulnerability, a webhook or a migration: deliver-task, even when called "ajuste
-  rápido". Gatilhos "ajusta o modal", "adiciona campo no formulário", "endpoint igual ao vizinho",
-  "ajuste rápido".
+  a query param or logged-in endpoint like its neighbor, a contact field on one's own profile, a
+  tweak under a day): short impact map, minimal change, red test for a bug, CI commands, checklist,
+  small PR. NOT for a public route, personal data reaching another role or an export, tenant or
+  permission filter, login, money, a vulnerability, a webhook or a migration: deliver-task, even
+  when called "ajuste rápido". Gatilhos "ajusta o modal", "adiciona campo no formulário", "endpoint
+  igual ao vizinho".
 ---
 
 # fast-lane

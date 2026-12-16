@@ -4,8 +4,8 @@ description: >-
   Upgrades existing dependencies, runtimes and frameworks without surprises: inventory from the
   package manager, batch plan by script (patches together, minors together, each major alone),
   release notes read first, usages mapped, lockfile by the tool, gate green and rollback per batch.
-  Use for version bumps and bot upgrade PRs. A CVE or vulnerability fix is deliver-task, which calls
-  this for the bump, and so is a provider SDK whose API changes. Gatilhos: "atualiza as
+  Use for version bumps and bot upgrade PRs. Not a CVE fix, nor a provider SDK or external API major
+  (base URL, auth or calls change): deliver-task, which calls this. Gatilhos: "atualiza as
   dependências", "sobe a versão do framework", "bump", "PR do Dependabot", "Renovate", "upgrade
   dependencies", "major upgrade".
 ---
