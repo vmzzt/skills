@@ -19,7 +19,8 @@ Subcommands:
       --max-days after added, or before it), expired (today after expires), duplicate (same test
       twice), renewed (--previous, the file of the target branch: the same test with another added or
       expires date; an expiry is never moved). --previous is required (an entry of it without test,
-      added and expires is exit 2); --first only in the change that adds the quarantine file.
+      added and expires, with a date that is not YYYY-MM-DD, or a test listed twice is exit 2);
+      --first only in the change that adds the quarantine file.
       With --reports: entries whose test passed in every report are listed as release candidates.
       Exit 1 on any finding, 0 otherwise.
 
@@ -210,6 +211,13 @@ def check(a):
             if not isinstance(e, dict) or not all(isinstance(e.get(k), str) and e[k].strip()
                                                   for k in ("test", "added", "expires")):
                 die(f"{a.previous}: entries[{i}] has no test, added and expires; a renewal cannot be judged")
+            try:
+                dt.date.fromisoformat(e["added"]), dt.date.fromisoformat(e["expires"])
+            except ValueError:
+                die(f"{a.previous}: entries[{i}] added or expires is not YYYY-MM-DD; a renewal cannot be judged")
+            if e["test"] in previous:
+                die(f"{a.previous}: {e['test']} is listed twice with its own dates; which one the target holds "
+                    "is unknown: fix the target file first")
             previous[e["test"]] = (e.get("added"), e.get("expires"))
     findings, seen = [], set()
     for i, e in enumerate(entries):

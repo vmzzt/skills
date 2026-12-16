@@ -283,8 +283,11 @@ class Flaky(unittest.TestCase):
 
     def test_previous_file_that_cannot_be_read_as_entries_is_refused(self):
         # a renewal is judged against the target file; an entry of it that is not readable hides one
+        g = self.good()
         for prev in ({"entries": [{"test": 7, "added": "2026-12-01", "expires": "2026-12-10"}]},
-                     {"entries": [{"test": "a::f", "added": "2026-12-01"}]}, {"entries": ["a::f"]}):
+                     {"entries": [{"test": "a::f", "added": "2026-12-01"}]}, {"entries": ["a::f"]},
+                     {"entries": [dict(g, added="2026-12-01x")]},
+                     {"entries": [dict(g, added="2026-11-20", expires="2026-12-01"), g]}):
             with self.subTest(prev=prev):
                 p = write("q-prev-bad.json", json.dumps(prev))
                 q = self.quarantine([self.good(added="2026-12-09", expires="2026-12-20")])
