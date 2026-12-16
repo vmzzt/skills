@@ -493,6 +493,33 @@ class CacheAndFlags(unittest.TestCase):
         self.assertEqual(rc, 0, err)
 
 
+class BelowTargetHistory(unittest.TestCase):
+    """A skill not run in this report that was below target at its last measurement stays visible,
+    with its value and date: "Below target: none" never hides it."""
+
+    def rec(self, skill, scen, date, met, n=6):
+        return {"skill": skill, "scenario": scen, "date": date, "run_model": "m", "judge_model": "j",
+                "items": [{"n": i, "met": i <= met, "trap": False, "text": "t", "reason": "r"} for i in range(1, n + 1)]}
+
+    def test_last_measured_below_target_is_shown_with_its_date(self):
+        d = tempfile.mkdtemp()
+        out = os.path.join(d, "B.md")
+        skills = {"run-now": ("workflow", d), "old-low": ("architecture", d), "old-ok": ("quality", d)}
+        current = {"run-now/B1": self.rec("run-now", "B1", "2026-12-16", 6)}
+        history = dict(current, **{
+            "old-low/B1@a": self.rec("old-low", "B1", "2026-12-01", 6),
+            "old-low/B1@b": self.rec("old-low", "B1", "2026-12-09", 5),
+            "old-low/B2@b": self.rec("old-low", "B2", "2026-12-09", 6),
+            "old-ok/B1@a": self.rec("old-ok", "B1", "2026-12-02", 4),
+            "old-ok/B1@b": self.rec("old-ok", "B1", "2026-12-08", 6)})
+        be.report(current, skills, out, 0.95, history=history)
+        row = [l for l in open(out, encoding="utf-8") if l.startswith("| Below target")][0]
+        self.assertIn("none of the 1 run", row)
+        self.assertIn("`old-low` 91.7 percent (2026-12-09)", row)
+        self.assertNotIn("old-ok", row)
+        shutil.rmtree(d)
+
+
 if __name__ == "__main__":
     if sys.argv[1:] in (["-h"], ["--help"]):
         print(__doc__.strip())

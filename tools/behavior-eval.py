@@ -549,7 +549,35 @@ def judge_line(by_skill):
     return "; ".join(parts) or "n/a"
 
 
-def report(cache, skills, out_path, min_ok):
+def below_text(below, run, older):
+    now = ", ".join(sorted(below)) or f"none of the {len(run)} run"
+    if not older:
+        return now
+    return now + "; last measured below target, not run since: " + ", ".join(
+        f"`{s}` {p} percent ({d})" for s, p, d in older)
+
+
+def last_below(history, skills, run, min_ok):
+    """Skills not run in this report whose LAST measurement (latest date, latest record per scenario)
+    was below target: [(skill, percent, date)]. A pass of this report never hides an older miss."""
+    last = {}
+    for r in (history or {}).values():
+        s = r.get("skill")
+        if s in skills and s not in run and r.get("date") and not r.get("error"):
+            k = (s, r.get("scenario"))
+            if k not in last or r["date"] >= last[k]["date"]:
+                last[k] = r
+    out = []
+    for s in sorted({k[0] for k in last}):
+        recs = [r for (sk, _), r in last.items() if sk == s]
+        date = max(r["date"] for r in recs)
+        ok, n = score([r for r in recs if r["date"] == date])
+        if n and ok / n < min_ok:
+            out.append((s, pct(ok, n), date))
+    return out
+
+
+def report(cache, skills, out_path, min_ok, history=None):
     by_skill = {}
     for key, r in cache.items():
         if r.get("skill") in skills:
@@ -577,7 +605,7 @@ def report(cache, skills, out_path, min_ok):
     missing = [s for s in skills if s not in by_skill]
     lines += [f"| Skills | {len(by_skill)} of {len(skills)} with results |",
               f"| Result | **{ok_all} of {n_all} items, {pct(ok_all, n_all)} percent**; target {min_ok * 100:.0f} percent per skill |",
-              f"| Below target | {', '.join(sorted(below)) or 'none'} |", ""]
+              f"| Below target | {below_text(below, by_skill, last_below(history, skills, by_skill, min_ok))} |", ""]
     lines += ["## By family", "", "| Family | Skills | Items met | Percent |", "|---|---|---|---|"]
     fams = {}
     for s, (fam, _) in skills.items():
@@ -744,7 +772,7 @@ def main(argv=None):
     cur = current_records(cache, wanted_scen, skills, run_model, cfg)
     expected = [f"{s}/{x['id']}" for s, scs in wanted_scen.items() for x in scs]
     absent = [k for k in expected if k not in cur]
-    below, errors, missing = report({k: v for k, v in cur.items()}, skills, out, a.min)
+    below, errors, missing = report({k: v for k, v in cur.items()}, skills, out, a.min, history=cache)
     ran = {s: [r for r in cur.values() if r.get("skill") == s] for s in wanted}
     for s in wanted:
         ok, n = score(ran[s])
