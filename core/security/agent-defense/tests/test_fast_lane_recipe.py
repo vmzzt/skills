@@ -71,6 +71,43 @@ class Recipe(unittest.TestCase):
         out = run(work)
         self.assertIn("not covered", out)
 
+    def test_changed_profile_is_listed(self):
+        # START.md: the profile is an agent instruction file (a branch that changes it is R3)
+        work = repo("trunk")
+        os.makedirs(os.path.join(work, ".agent"))
+        open(os.path.join(work, ".agent", "profile.md"), "w").write("gate: true\n")
+        git(work, "add", ".")
+        git(work, "commit", "-q", "-m", "profile")
+        self.assertIn(".agent/profile.md", run(work))
+
+    def test_unknown_base_stops_before_the_verdict(self):
+        work = repo("trunk")
+        git(work, "symbolic-ref", "--delete", "refs/remotes/origin/HEAD")
+        git(work, "remote", "remove", "origin")
+        self.assertNotIn("grep exit", run(work))
+
+
+AGENT_FILES = ["AGENTS.md", "docs/AGENTS.md", "CLAUDE.md", "pkg/CLAUDE.md", "GEMINI.md", ".mcp.json",
+               ".claude/settings.json", ".cursor/rules/x.mdc", ".codex/config.toml", ".agents/skills/a/SKILL.md",
+               ".agent/profile.md", ".agent/skills/house/SKILL.md", ".agent-guard.json",
+               "skills/x/SKILL.md", ".github/copilot-instructions.md", ".vscode/settings.json"]
+
+
+class SameListAsTheFastLane(unittest.TestCase):
+    """The agent-defense recipe and the fast-lane risk scan name the same agent instruction files."""
+
+    def test_every_agent_file_is_found_by_both(self):
+        import importlib.util
+        rs = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(TOOLS)))),
+                          "workflow", "fast-lane", "scripts", "risk_scan.py")
+        spec = importlib.util.spec_from_file_location("risk_scan", rs)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        rx = re.search(r"grep -E '([^']+)'", recipe()).group(1)
+        missing_recipe = [p for p in AGENT_FILES if not re.search(rx, p)]
+        missing_scan = [p for p in AGENT_FILES if not mod.matches(p, mod.DEFAULTS["T7"])]
+        self.assertEqual((missing_recipe, missing_scan), ([], []))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

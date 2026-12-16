@@ -56,10 +56,9 @@ DEFAULTS: dict[str, list[str]] = {
     "T7": [
         ".github/**", "**/Dockerfile*", "**/docker-compose*", "**/*.tf", "**/terraform/**",
         "**/k8s/**", "**/helm/**", "**/deploy/**", "**/infra/**", ".gitlab-ci.yml",
-        "CLAUDE.md", "AGENTS.md", ".claude/**", ".agent-guard.json", ".agent/risk-paths.json",
-        ".agent/profile.md",
+        "**/CLAUDE.md", "**/AGENTS.md", "**/GEMINI.md", ".claude/**", ".agent-guard.json", ".agent/**",
         "scripts/agent_guard/**", "skills/**", "**/SKILL.md", "**/prompts/**", ".agents/**",
-        ".codex/**", "GEMINI.md",
+        ".codex/**", ".cursor/**", ".gemini/**", ".vscode/**", ".devcontainer/**", "**/.mcp.json",
     ],
 }
 HINTS: dict[str, list[str]] = {
@@ -73,9 +72,9 @@ HINTS: dict[str, list[str]] = {
 FORCES = {"T3": "R3", "T4": "R3", "T5": "R3", "T7": "R3", "T8": "R3", "T10": "R2", "T11": "R2",
           "T13": "R3", "T14": "R2", "T6": "R2"}
 # Agent and harness config: never excludable, or a merged config could hide later edits to itself.
-PROTECTED = {".github/**", "CLAUDE.md", "AGENTS.md", ".claude/**", ".agent-guard.json",
-             ".agent/risk-paths.json", ".agent/profile.md", "scripts/agent_guard/**", "**/SKILL.md",
-             ".agents/**", ".codex/**", "GEMINI.md"}
+PROTECTED = {".github/**", "**/CLAUDE.md", "**/AGENTS.md", "**/GEMINI.md", ".claude/**", ".agent-guard.json",
+             ".agent/**", "scripts/agent_guard/**", "**/SKILL.md", ".agents/**", ".codex/**", ".cursor/**",
+             ".gemini/**", ".vscode/**", ".devcontainer/**", "**/.mcp.json"}
 LOCKFILES = [
     "**/package-lock.json", "**/yarn.lock", "**/pnpm-lock.yaml", "**/poetry.lock", "**/uv.lock",
     "**/Pipfile.lock", "**/Cargo.lock", "**/go.sum", "**/Gemfile.lock", "**/packages.lock.json",
