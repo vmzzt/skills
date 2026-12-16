@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""diff_hash.sh is the identity of the reviewed code state (review and ship records bind to it).
+Rule (CONTRACT section 1, review step 7): any change of what runs gives a new value, the value is bound
+to the evaluated base, and a read error fails closed (exit 2), never a hash of partial input."""
+import os
+import subprocess
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SKILL = os.path.dirname(HERE)
+SCRIPTS = [os.path.join(SKILL, "scripts", "diff_hash.sh"),
+           os.path.join(os.path.dirname(SKILL), "ship", "scripts", "diff_hash.sh")]
+fails = []
+
+
+def git(wt, *args):
+    return subprocess.run(["git", "-C", wt, *args], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def repo():
+    wt = tempfile.mkdtemp(prefix="diff-hash-")
+    git(wt, "init", "-q")
+    git(wt, "config", "user.email", "t@example.com")
+    git(wt, "config", "user.name", "t")
+    git(wt, "config", "core.fileMode", "true")
+    return wt
+
+
+def commit(wt, name, text, msg):
+    with open(os.path.join(wt, name), "w") as f:
+        f.write(text)
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", msg)
+    return git(wt, "rev-parse", "HEAD")
+
+
+def run(sh, wt, base):
+    return subprocess.run(["bash", sh, wt, base], capture_output=True, text=True)
+
+
+def check(name, ok, detail=""):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({detail})"))
+    if not ok:
+        fails.append(name)
+
+
+for sh in SCRIPTS:
+    tag = os.path.basename(os.path.dirname(os.path.dirname(sh)))
+    # 1. the executable bit is part of what runs
+    wt = repo()
+    base = commit(wt, "run.sh", "#!/bin/sh\necho a\n", "base")
+    with open(os.path.join(wt, "run.sh"), "w") as f:
+        f.write("#!/bin/sh\necho b\n")
+    os.chmod(os.path.join(wt, "run.sh"), 0o644)
+    h644 = run(sh, wt, base)
+    os.chmod(os.path.join(wt, "run.sh"), 0o755)
+    h755 = run(sh, wt, base)
+    check(f"{tag}: mode 644 and 755 give different hashes", h644.returncode == 0 and h755.returncode == 0
+          and h644.stdout != h755.stdout, f"{h644.stdout.strip()} vs {h755.stdout.strip()}")
+    # 2. bound to the base: same final content against two different bases is a different review
+    wt = repo()
+    b1 = commit(wt, "a.txt", "1\n", "b1")
+    b2 = commit(wt, "a.txt", "2\n", "b2")
+    with open(os.path.join(wt, "a.txt"), "w") as f:
+        f.write("3\n")
+    r1, r2 = run(sh, wt, b1), run(sh, wt, b2)
+    check(f"{tag}: same worktree against two bases gives different hashes",
+          r1.returncode == 0 and r2.returncode == 0 and r1.stdout != r2.stdout)
+    # 3. an unreadable changed file fails closed
+    if os.geteuid() != 0:
+        wt = repo()
+        base = commit(wt, "a.txt", "1\n", "base")
+        p = os.path.join(wt, "new.txt")
+        with open(p, "w") as f:
+            f.write("x\n")
+        os.chmod(p, 0)
+        r = run(sh, wt, base)
+        os.chmod(p, 0o644)
+        check(f"{tag}: unreadable file exits 2 with no hash", r.returncode == 2 and not r.stdout.strip(),
+              f"exit {r.returncode}, out {r.stdout.strip()}")
+    # 4. stable: same code before and after commit (the documented property)
+    wt = repo()
+    base = commit(wt, "a.txt", "1\n", "base")
+    with open(os.path.join(wt, "a.txt"), "w") as f:
+        f.write("2\n")
+    before = run(sh, wt, base).stdout
+    git(wt, "commit", "-qam", "c")
+    after = run(sh, wt, base).stdout
+    check(f"{tag}: same code before and after commit gives the same hash", before == after and len(before.strip()) == 64)
+
+sys.exit(1 if fails else 0)
