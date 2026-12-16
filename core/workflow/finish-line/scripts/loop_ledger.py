@@ -7,19 +7,35 @@ Usage:
   loop_ledger.py LEDGER status [--json]
 
 Exit codes of `status`: 0 CONTINUE, 10 PASS, 20 CEILING, 30 STUCK, 40 FLAKY.
+Exit 2: usage error, or a ledger whose limits or costs are not finite numbers (nan, inf): a ceiling
+that cannot be reached is not a ceiling.
 """
 import argparse
 import datetime as dt
 import json
+import math
 import os
 import sys
 
 CODES = {"CONTINUE": 0, "PASS": 10, "CEILING": 20, "STUCK": 30, "FLAKY": 40}
 
 
+def finite(x):
+    return isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x)
+
+
 def load(path):
     with open(path, encoding="utf-8") as f:
-        return json.load(f)
+        d = json.load(f)
+    if not isinstance(d, dict) or not isinstance(d.get("rounds"), list):
+        raise ValueError("not a ledger object with a rounds list")
+    if not (isinstance(d.get("max_rounds"), int) and d["max_rounds"] >= 1 and finite(d.get("max_cost"))
+            and d["max_cost"] > 0 and isinstance(d.get("stuck_after"), int)):
+        raise ValueError("max_rounds, max_cost or stuck_after is not a valid finite number")
+    for r in d["rounds"]:
+        if not isinstance(r, dict) or not finite(r.get("cost")) or r["cost"] < 0:
+            raise ValueError(f"round {r.get('n', '?') if isinstance(r, dict) else '?'}: cost is not a finite number >= 0")
+    return d
 
 
 def save(path, data):
@@ -73,7 +89,7 @@ def main(argv=None):
     a = p.parse_args(argv)
 
     if a.cmd == "init":
-        if a.max_rounds < 1 or a.max_cost <= 0 or a.stuck_after < 2:
+        if a.max_rounds < 1 or not math.isfinite(a.max_cost) or a.max_cost <= 0 or a.stuck_after < 2:
             print("bad input: --max-rounds >= 1, --max-cost > 0, --stuck-after >= 2", file=sys.stderr)
             return 2
         if os.path.exists(a.ledger):
@@ -90,8 +106,9 @@ def main(argv=None):
         print(f"bad ledger: {e} (run init first)", file=sys.stderr)
         return 2
     if a.cmd == "record":
-        if a.cost < 0:
-            print("bad input: --cost must be >= 0; a ceiling that can be refunded is not a ceiling", file=sys.stderr)
+        if not math.isfinite(a.cost) or a.cost < 0:
+            print("bad input: --cost must be a finite number >= 0; a ceiling that can be refunded is not a ceiling",
+                  file=sys.stderr)
             return 2
         if a.result == "fail" and not a.signature:
             print("a failing round needs --signature (first failing assertion)", file=sys.stderr)
