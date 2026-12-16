@@ -5,8 +5,8 @@ description: >-
   and refactoring: clear names, small functions, errors never swallowed (judging a catch
   that returns empty on failure is a code question here, not a bug hunt), refactoring only under green
   in small named moves, local gate once. Gate G5. Use when the spec and red tests
-  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa a spec", "refatora", "código limpo",
-  "cheiro de código", "esse catch que devolve vazio está certo?", "make the tests pass",
+  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa (spec já aprovada)", "refatora", "código limpo",
+  "code smell", "esse catch que devolve vazio está certo?", "make the tests pass",
   "refactor".
 ---
 

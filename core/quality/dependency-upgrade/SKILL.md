@@ -4,7 +4,8 @@ description: >-
   Upgrades dependencies, runtimes and frameworks without surprises: inventory from the package
   manager, batch plan by script (each major alone), release notes first, usages mapped, lockfile by
   the tool, gate and rollback per batch. Use for patch and minor bumps, their bot PRs, and the plan
-  of a major. A major to DO, a CVE fix, or an SDK or external API major is deliver-task, which calls
+  of a major. A major to DO, a CVE fix, or an SDK or
+  external API major (base URL or auth change) is deliver-task, which calls
   this. Gatilhos: "atualiza as dependências", "plano do major", "bump", "PR do Dependabot",
   "Renovate", "upgrade dependencies".
 ---

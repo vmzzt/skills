@@ -5,7 +5,7 @@ description: >-
   of messages, retries with capped backoff, jitter and budget, timeouts, circuit breaker, outbox and
   inbox, saga, ordering, dead letters, backpressure, each with its test. Use to design them or for a
   failure seen in one. A change to DO (add retries to a client) is deliver-task, which calls this.
-  Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "outbox", "evento some", "saga",
+  Gatilhos: "retry", "timeout", "webhook duplicado", "fila", "evento publicado depois do commit", "evento some", "saga",
   "idempotência entre serviços", "exactly once".
 ---
 

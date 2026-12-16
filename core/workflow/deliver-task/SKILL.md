@@ -4,7 +4,8 @@ description: >-
   SLOW LANE entry, gates G0 to G8: a request to DO a change with a trigger opens here, even as a
   quick fix or when a specialist matches its words (it calls it): fix a CVE, SDK or API version,
   a major bump, column with backfill, data to a new table, encrypt stored data, auth, permission,
-  tenant, session, money, personal data to a new role or export, public route or field rename,
+  tenant, session, money, personal data to a new role or export, public route, an API
+  break,
   webhook, retries on an API client, auto deploy, add a library, a vague card to do, split a
   service, skip a test, back from QA, fix review comments on our PR. Not sizing. Gatilhos "pista
   lenta", "faz o card e abre o PR".
