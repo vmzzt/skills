@@ -714,7 +714,7 @@ case("fix_history refuses a folder that is not a git work tree",
      FH + ["--repo", os.path.join(TMP, "qg"), "--paths", "src"], 2, "fix_history.py:")
 
 # design-first: usability panel
-PANEL_PROTO = write("panel/directions/p.html", "<button>Pay</button>\n")  # pages apart from the panel input
+PANEL_PROTO = write("panel/directions/a/index.html", "<button>Pay</button>\n")  # one folder per prototype
 PANEL_SHA = __import__("hashlib").sha256(open(PANEL_PROTO, "rb").read()).hexdigest()
 PN = [PY, script("design/design-first/scripts/panel.py"), "--prototype", PANEL_PROTO]
 def ev(name, issues, sha=PANEL_SHA):

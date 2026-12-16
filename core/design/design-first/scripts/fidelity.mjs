@@ -40,35 +40,50 @@
 const USAGE = 'usage: node fidelity.mjs --spec spec.json --out <dir> [--design design.png] [--url <url>] [--prototype <url|file.html>]';
 if (process.argv.slice(2).some((a) => a === '-h' || a === '--help')) { console.log(USAGE); process.exit(0); }
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
-import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fileURLToPath } from 'node:url';
 
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 // Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
 // object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), every local
-// file a script or the page names in a string literal, and every other file under its folder except
-// other pages (.html, .htm): a script may build the name of the data it loads at run time. A navigation
+// file a script or the page names in a string literal, and every other file under its folder, pages
+// included, except hidden names: a script may build the name of what it loads at run time. A navigation
 // link (a or area href) is not a load. A page alone in its folder keeps its plain sha256. Same algorithm
-// as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP); tryRead(abs) returns null when
-// there is no such file; list(root) gives the folder (null over HTTP: the server lists nothing, so a
-// file the page does not name is missing there and the digest differs: fail closed).
+// as panel.py bundle_digest (old layout and symlinks refused the same way). read(abs) returns the bytes
+// (file or HTTP); tryRead(abs) returns null when there is no such file; list(root) gives the folder (null
+// over HTTP: the server lists nothing, so a file the page does not name is missing there and the digest
+// differs: fail closed).
 const TAG = /<([a-zA-Z][\w-]*)\b([^>]*)>/gs;
 const ATTR = /(?<![\w-])(src|href|poster|data|srcset)\s*=\s*["']([^"']+)["']/gi;
 const NAV = new Set(['a', 'area', 'base', 'form']);
 const REF_CSS = /url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']/gi;
 const LITERAL = /["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]/g;
 const SCANNED = /\.(html?|css|js|mjs)$/;
-// every file under the folder except other pages and .git (same rule as panel.py folder_files): data a
-// script may load by a name it builds at run time, in any spelling
+const isLink = (p) => { try { return fs.lstatSync(p).isSymbolicLink(); } catch { return false; } };
+// one folder per prototype (references/prototype.md); same rule as panel.py check_layout
+const OLD_LAYOUT = new Set(['panel', 'panel.md', 'approval.md']);
+const checkLayout = (main) => {
+  const root = path.dirname(main);
+  const old = fs.readdirSync(root).filter((n) => OLD_LAYOUT.has(n) || (n.startsWith('before-') && n.endsWith('.png'))).sort();
+  if (['directions', 'approved'].includes(path.basename(root)) || old.length) {
+    const why = old.length ? `${old.join(', ')} next to the page` : `the page sits in ${path.basename(root)}/ itself`;
+    throw new Error(`old layout (${why}): move the page to directions/<name>/index.html or approved/v<n>/index.html, one folder per prototype (references/prototype.md)`);
+  }
+};
+// every file under the folder, pages included, except hidden names (same rule as panel.py folder_files);
+// a symlink is refused, never followed nor skipped
 const folderFiles = (root) => {
   const out = [];
   const walk = (dir) => {
-    for (const e of fs.readdirSync(dir, { withFileTypes: true }).sort((x, y) => (x.name < y.name ? -1 : 1))) {
+    const entries = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => !e.name.startsWith('.'));
+    for (const e of entries) {
+      if (e.isSymbolicLink()) throw new Error(`${path.relative(root, path.join(dir, e.name))}: symlink in the prototype folder; copy the file`);
+    }
+    for (const e of entries.sort((x, y) => (x.name < y.name ? -1 : 1))) {
       const p = path.join(dir, e.name);
-      if (e.isDirectory()) { if (e.name !== '.git') walk(p); } else if (!/\.html?$/i.test(e.name)) out.push(p);
+      if (e.isDirectory()) walk(p); else out.push(p);
     }
   };
   walk(root);
@@ -92,6 +107,10 @@ async function bundleDigest(main, read, sep = path.sep, join = path.join, dirnam
   tryRead = async (p) => { try { return fs.statSync(p).isFile() ? fs.readFileSync(p) : null; } catch { return null; } },
   list = folderFiles) {
   const root = dirname(main);
+  if (list) {
+    if (isLink(main)) throw new Error(`${path.basename(main)}: symlink; copy the page into its folder`);
+    checkLayout(main);
+  }
   const files = new Map(); const bytes = new Map(); const remote = new Set(); const todo = [[main, null]];
   const inside = (q) => q === root || q.startsWith(root + sep);
   const resolve = (r0, base) => {
@@ -118,19 +137,20 @@ async function bundleDigest(main, read, sep = path.sep, join = path.join, dirnam
       const q = resolve(r, dirname(p));
       if (q === null) continue;
       if (!inside(q)) throw new Error(`${r}: leaves the folder of the prototype`);
+      if (list && isLink(q)) throw new Error(`${r}: symlink in the prototype folder; copy the file`);
       todo.push([q, null]);
     }
     if (low.endsWith('.css')) continue;
     for (const [, r] of text.matchAll(LITERAL)) {  // a name in a script: followed only when the file exists
       if (REMOTE.test(r) || r.startsWith('//')) continue;
       for (const q of new Set([resolve(r, dirname(p)), resolve(r, root)])) {
-        if (q === null || !inside(q) || files.has(q)) continue;
+        if (q === null || !inside(q) || files.has(q) || (list && isLink(q))) continue;
         const got = await tryRead(q);
         if (got) todo.push([q, got]);
       }
     }
   }
-  for (const q of list ? list(root) : []) {  // data a script loads by a built name
+  for (const q of list ? list(root) : []) {  // what a script loads by a built name
     if (files.has(q)) continue;
     const data = await read(q);
     files.set(q, sha256(data)); bytes.set(q, data);
@@ -140,6 +160,12 @@ async function bundleDigest(main, read, sep = path.sep, join = path.join, dirnam
   lines.push(...[...remote].map((u) => `remote\t${u}\n`).sort());
   return { digest: sha256(Buffer.from(lines.join(''), 'utf8')), bytes, root };
 }
+const MIME = {
+  '.html': 'text/html', '.htm': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript',
+  '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+  '.gif': 'image/gif', '.webp': 'image/webp', '.avif': 'image/avif', '.ico': 'image/x-icon', '.woff': 'font/woff',
+  '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.txt': 'text/plain', '.xml': 'application/xml',
+};
 const readFile = async (p) => {
   try { return fs.readFileSync(p); } catch (e) { throw new Error(`${p}: ${e.code}`); }
 };
@@ -172,8 +198,9 @@ let protoUrl = null;
 // The prototype opened must be the approved bytes, whatever form the input takes (path, path with
 // ?state=, file: URL, http URL): the hash of the approval record is required and checked first.
 const refuse = (msg) => { console.error(`bad input: ${msg}`); process.exit(2); };
-// The browser opens exactly the bytes whose digest was checked: a file prototype is copied to a snapshot
-// folder and opened there; an HTTP prototype is served to the browser from the bytes fetched for the check.
+// The browser opens exactly the bytes whose digest was checked: a file prototype is served from a private
+// http origin (http://prototype.invalid/) with the bytes read for the check; an HTTP prototype is served
+// from the bytes fetched for the check. Any other request is aborted and fails.
 let protoRoutes = null;
 if (protoArg) {
   if (!/^[0-9a-f]{64}$/i.test(String(spec.prototypeSha256 || ''))) {
@@ -205,18 +232,18 @@ if (protoArg) {
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) refuse(`prototype ${protoArg} not found`);
     try { checked = await bundleDigest(path.resolve(file), readFile); }
     catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
-    const snap = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fidelity-proto-'));
-    for (const [abs, data] of checked.bytes) {
-      const dest = path.join(snap, abs.slice(checked.root.length + 1));
-      fs.mkdirSync(path.dirname(dest), { recursive: true });
-      fs.writeFileSync(dest, data);
-    }
+    // never file://: the browser blocks fetch() there, and a page that loads its data by a built name
+    // would be measured without it. The checked bytes are served from a private http origin instead.
+    const origin = 'http://prototype.invalid/';
+    const rel = (abs) => abs.slice(checked.root.length + 1).split(path.sep).join('/');
+    protoRoutes = new Map([...checked.bytes].map(([abs, b]) => [new URL(rel(abs), origin).href, b]));
+    protoRoutes.types = new Map([...protoRoutes.keys()].map((u) => [u, MIME[path.extname(new URL(u).pathname).toLowerCase()] || '']));
     const suffix = (protoArg.match(/[?#].*$/) || [''])[0];
-    protoUrl = pathToFileURL(path.join(snap, path.basename(file))).href + suffix;
+    protoUrl = new URL(rel(path.resolve(file)), origin).href + suffix;
   }
   if (checked.digest !== spec.prototypeSha256.toLowerCase()) {
     refuse(`${protoArg} digest ${checked.digest.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`
-      + (protoRoutes ? ' (over HTTP only the files the page names are read; pass the approved file, with ?state= if needed)' : ''));
+      + (/^https?:/.test(protoArg) ? ' (over HTTP only the files the page names are read; pass the approved file, with ?state= if needed)' : ''));
   }
 }
 if (!protoUrl && spec.elements.some((el) => !el.expect)) {

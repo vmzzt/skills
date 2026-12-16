@@ -19,7 +19,7 @@ section 4 is for a test of behavior the code already claims to implement.
    | Documentation of the product or of the function (docstring that predates the change, user manual) | `docs/billing.md:30` |
    | Business rule confirmed by the owner (tracker comment, decision record) | `<tracker item> comment of <date>` |
    | Behavior a user observes and reported as right or wrong (ticket, screenshot, recorded session) | `<tracker item>, screenshot 2` |
-   | Approved design (`design-first` approval record) | `design/settings/approved/settings-v2.html` |
+   | Approved design (`design-first` approval record) | `design/settings/approved/v2/index.html` |
    | Worked example computed by hand or by an independent oracle (another library, a reference implementation) | comment with the arithmetic |
 
 2. Assume the implementation can be wrong. Read it to find the seam and the inputs, not the answers.

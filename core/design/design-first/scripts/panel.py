@@ -36,11 +36,13 @@ two problems. Per group:
 
 Usage: panel.py --prototype <file reviewed> <evaluator.json> ... [--min 3] [--out panel.md]
        panel.py --digest <prototype.html>     # the digest the evaluators and the approval record use
---prototype is the file under review: its digest (the HTML and every local file it loads: CSS,
-scripts, images, through CSS url() and @import; a self-contained file is its plain sha256) must equal
-the prototype_sha256 of every evaluator, so a verdict never outlives an edit of the page or of a file
-it loads. The report prints the full sha256 for the
-approval record.
+--prototype is the page under review, alone in its own folder (directions/<name>/index.html,
+approved/v<n>/index.html): its digest (every file of that folder, pages included, hidden files left
+out; a page alone in its folder with no reference is its plain sha256) must equal the
+prototype_sha256 of every evaluator, so a verdict never outlives an edit of the page or of a file it
+loads. A folder that also holds panel/, panel.md, approval.md or before-*.png, or that is directions/
+or approved/ itself, is the old layout (exit 2: move the page to its own folder). A symlink in the
+folder is exit 2 (copy the file). The report prints the full sha256 for the approval record.
 Exit 0 when nothing blocks (no agreed issue of severity 3 or 4, no divergent group); 1 when the
 prototype must change or the owner must answer; 2 on usage error (bad file, fewer than --min
 evaluators, different prototype versions or a version other than --prototype, evaluator names repeated).
@@ -133,16 +135,36 @@ NAV = {"a", "area", "base", "form"}   # their href is where a click goes, never 
 REF_CSS = re.compile(r"""url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']""", re.I)
 LITERAL = re.compile(r"""["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]""")
 SCANNED = (".html", ".htm", ".css", ".js", ".mjs")
-PAGE = (".html", ".htm")
+
+
+OLD_LAYOUT = ("panel", "panel.md", "approval.md")
+
+
+def check_layout(main):
+    """One folder per prototype (references/prototype.md): the page and only the files it uses. The old
+    layout (pages side by side in directions/ or approved/, or next to panel/ and approval.md) would put
+    the panel input and the other pages in the digest; refused with the way out."""
+    root = os.path.dirname(main)
+    names = os.listdir(root)
+    old = sorted(n for n in names if n in OLD_LAYOUT or (n.startswith("before-") and n.endswith(".png")))
+    if os.path.basename(root) in ("directions", "approved") or old:
+        why = f"{', '.join(old)} next to the page" if old else f"the page sits in {os.path.basename(root)}/ itself"
+        raise ValueError(f"old layout ({why}): move the page to directions/<name>/index.html or "
+                         "approved/v<n>/index.html, one folder per prototype (references/prototype.md)")
 
 
 def folder_files(root):
-    """Every file under the folder of the prototype except other pages (.html, .htm) and .git: the data,
-    styles, scripts and images a script may load by a name it builds at run time, in any spelling."""
+    """Every file under the folder of the prototype, pages included, except hidden names (.git, .DS_Store):
+    the data, styles, scripts, partial pages and images a script may load by a name it builds at run
+    time, in any spelling. A symlink is refused (two readers would follow it differently)."""
     out = []
     for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d != ".git")
-        out += [os.path.join(dirpath, f) for f in sorted(filenames) if not f.lower().endswith(PAGE)]
+        for n in dirnames + filenames:
+            if not n.startswith(".") and os.path.islink(os.path.join(dirpath, n)):
+                raise ValueError(f"{os.path.relpath(os.path.join(dirpath, n), root)}: symlink in the prototype "
+                                 "folder; copy the file")
+        dirnames[:] = sorted(d for d in dirnames if not d.startswith("."))
+        out += [os.path.join(dirpath, f) for f in sorted(filenames) if not f.startswith(".")]
     return out
 
 
@@ -162,13 +184,17 @@ def html_refs(text):
 def bundle_digest(main):
     """Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
     object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), every
-    local file a script or the page names in a string literal, and every other file under its folder
-    except other pages (.html, .htm): a script may build the name of the data it loads at run time, in
+    local file a script or the page names in a string literal, and every other file under its folder,
+    pages included, except hidden names: a script may build the name of what it loads at run time, in
     any spelling, so the folder is the bound. A navigation link (a or area href) is not a load. A page
     alone in its folder with no reference keeps its plain sha256. Same algorithm as fidelity.mjs
-    bundleDigest. ValueError on a missing loaded file or a loaded reference that leaves the folder."""
+    bundleDigest. ValueError on the old layout, a symlink, a missing loaded file or a loaded reference
+    that leaves the folder."""
     main = os.path.abspath(main)
     root = os.path.dirname(main)
+    if os.path.islink(main):
+        raise ValueError(f"{os.path.basename(main)}: symlink; copy the page into its folder")
+    check_layout(main)
     files, remote, todo = {}, set(), [main]
 
     def inside(q):
@@ -206,6 +232,8 @@ def bundle_digest(main):
                 continue
             if not inside(q):
                 raise ValueError(f"{r}: leaves the folder of the prototype")
+            if os.path.islink(q):
+                raise ValueError(f"{r}: symlink in the prototype folder; copy the file")
             todo.append(q)
         if low.endswith((".css",)):
             continue
@@ -213,9 +241,9 @@ def bundle_digest(main):
             if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
                 continue
             for q in {resolve(r, os.path.dirname(p)), resolve(r, root)} - {None}:
-                if inside(q) and os.path.isfile(q):
+                if inside(q) and os.path.isfile(q) and not os.path.islink(q):
                     todo.append(q)
-    for q in folder_files(root):             # data a script loads by a built name
+    for q in folder_files(root):             # what a script loads by a built name
         if q not in files:
             try:
                 with open(q, "rb") as f:

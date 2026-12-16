@@ -29,7 +29,7 @@ APPROVED = "<h1>Title A</h1>\n"
 SHA = hashlib.sha256(APPROVED.encode()).hexdigest()
 # each prototype alone in its folder (spec.json and out/ live in TMP): the folder is part of the digest
 os.makedirs(os.path.join(TMP, "edited"))
-os.makedirs(os.path.join(TMP, "approved"))
+os.makedirs(os.path.join(TMP, "approved", "v1"))
 PROTO = write("edited/proto.html", "<h1>Title B</h1>\n")  # edited after the approval
 
 
@@ -67,7 +67,7 @@ class PrototypeHash(unittest.TestCase):
         self.assertIn("prototypeSha256", out)
 
     def test_approved_file_passes_the_hash_check(self):
-        ok = write("approved/approved.html", APPROVED)
+        ok = write("approved/v1/index.html", APPROVED)
         code, out = run(pathlib.Path(ok).as_uri() + "?state=empty")
         self.assertNotIn("not the approved prototype", out)
         self.assertNotIn("prototypeSha256", out)
@@ -215,6 +215,61 @@ class PrototypeBundle(unittest.TestCase):
         code, out = run(p, sha=dig)
         self.assertEqual(code, 2, out)
         self.assertIn("not the approved prototype", out)
+
+
+def has_playwright():
+    if not NODE:
+        return False
+    r = subprocess.run([NODE, "-e", "require('playwright')"], capture_output=True, text=True, cwd=TMP)
+    return r.returncode == 0
+
+
+@unittest.skipUnless(has_playwright(), "playwright not resolvable (set NODE_PATH and a browser to run it)")
+class PrototypeRenderedWithItsData(unittest.TestCase):
+    """references/fidelity.md: a page that loads data by a built name is measured as a file. The
+    measured prototype must be the approved render, data included: a wrong app never passes."""
+
+    def serve(self, folder):
+        import functools
+        import http.server
+        import threading
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=folder)
+        handler.log_message = lambda *a: None
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        self.addCleanup(srv.shutdown)
+        return f"http://127.0.0.1:{srv.server_address[1]}/"
+
+    def test_file_prototype_is_measured_with_the_data_it_loads(self):
+        import sys
+        d = tempfile.mkdtemp(prefix="fidelity-data-")
+        proto = os.path.join(d, "approved", "v1")
+        os.makedirs(os.path.join(proto, "data"))
+        page = os.path.join(proto, "index.html")
+        with open(page, "w") as f:
+            f.write('<button id="pay" style="color:#000">...</button><script>'
+                    "const s = new URLSearchParams(location.search).get('state') || 'default';"
+                    "fetch(`data/${s}.json`).then(r => r.json()).then(j => { pay.textContent = j.label;"
+                    " pay.style.color = j.color; });</script>\n")
+        with open(os.path.join(proto, "data", "default.json"), "w") as f:
+            f.write('{"label": "Pay 49.00", "color": "#c00000"}\n')
+        dig = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", page],
+                             capture_output=True, text=True).stdout.strip()
+        app = os.path.join(d, "app")
+        os.makedirs(app)
+        url = self.serve(app)
+        for body, want in (('<button id="pay" style="color:#000">...</button>', 1),          # wrong app
+                           ('<button id="pay" style="color:#c00000">Pay 49.00</button>', 0)):  # right app
+            with open(os.path.join(app, "index.html"), "w") as f:
+                f.write(body + "\n")
+            spec = {"url": url, "prototype": page, "prototypeSha256": dig, "viewport": {"width": 400, "height": 200},
+                    "elements": [{"name": "pay", "selector": "#pay", "props": ["color"]}]}
+            sp = os.path.join(d, "spec.json")
+            with open(sp, "w") as f:
+                json.dump(spec, f)
+            r = subprocess.run([NODE, FIDELITY, "--spec", sp, "--out", os.path.join(d, f"out{want}")],
+                               capture_output=True, text=True, cwd=d, timeout=120)
+            self.assertEqual(r.returncode, want, r.stdout + r.stderr)
 
 
 if __name__ == "__main__":

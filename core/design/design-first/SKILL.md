@@ -43,7 +43,7 @@ fidelity; `strong` reviews fidelity failures.
 
 ## Step 2. Prototype in HTML (default)
 
-One self-contained HTML file per direction (`design/<screen>/directions/<direction>.html`), project tokens as CSS
+One folder per direction (`design/<screen>/directions/<direction>/index.html` and only its files), project tokens as CSS
 variables, every element with the `data-testid` the code will use, every state reachable by
 `?state=<name>`, served privately (local `127.0.0.1` or a private artifact link, never public), the
 real `before-*.png` next to it. A design tool only when `design.tool` names one, with the same rules.
@@ -79,7 +79,7 @@ owner, never back to its evaluator with the team's view. Method:
 
 ## Step 5. Approval (the prototype becomes the source)
 
-Commit the approved file as `<screen>-v<n>.html` in `design.approved_dir` with a record (path, sha256
+Commit the approved folder as `v<n>/` in `design.approved_dir` with a record (path, sha256
 equal to the one the panel printed,
 state screenshots, approver role, date, panel verdict, answers). Nothing is coded before the record;
 early code is discarded. A later change is a new prototype version with a new record, never a direct

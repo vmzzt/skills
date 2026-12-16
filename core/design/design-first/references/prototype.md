@@ -9,15 +9,19 @@ profile turns on; it is never required.
 ```
 design/<screen>/
   before-<state>-<width>.png      # step 1, the real page
-  directions/a.html b.html c.html # the three directions (and only their files)
-  approved/<screen>-v1.html       # the approved version, committed, never edited in place
+  directions/a/index.html         # one folder per direction: the page and only the files it uses
+  directions/b/index.html
+  approved/v1/index.html          # the approved version, committed, never edited in place
   panel/e1.json e2.json e3.json   # usability panel input
   panel.md                        # panel.py output
   approval.md                     # the approval record
 ```
 
-The digest of a prototype covers every file of its folder except other pages, so `directions/` and
-`approved/` hold only pages and the files they load; screenshots, panel input and records stay outside.
+The digest of a prototype covers every file of its own folder, pages included (a partial page a script
+loads counts), hidden files (`.DS_Store`) left out. A symlink in the folder is refused: copy the file.
+Screenshots, panel input and records stay outside. The old layout (a page directly in `directions/` or
+`approved/`, or next to `panel/` or `approval.md`) is refused with exit 2: move each page to its own
+folder, digest again and get the approval again.
 
 ## Template
 
@@ -54,13 +58,13 @@ The digest of a prototype covers every file of its folder except other pages, so
 | Same ids as code | every selector of the fidelity spec exists in the prototype (`fidelity.mjs` reports `MISSING IN PROTOTYPE` otherwise) |
 | Every state reachable | each row of the state table opens with `?state=<name>`; the panel screenshots come from these URLs |
 | Real copy | no "Lorem", "John Doe", "Item 1"; `grep -nE "Lorem|John Doe|Item [0-9]" <file>` finds nothing |
-| Frozen when approved | `panel.py --digest approved/<screen>-v<n>.html` (the HTML, the local files it loads and every other file of its folder except other pages, so data a script loads by a built name counts; a navigation link is not a load) equals the hash in `approval.md` |
+| Frozen when approved | `panel.py --digest approved/v<n>/index.html` (every file of `approved/v<n>/`, pages included, hidden files left out, so data a script loads by a built name counts) equals the hash in `approval.md` |
 
 ## Serving
 
 - Artifact or shared HTML page of the agent tool: paste the file; share its private link with the approver only.
 - Local: `cd design && python3 -m http.server 8765 --bind 127.0.0.1`, then
-  `http://127.0.0.1:8765/<screen>/directions/a.html?state=empty`. Bind to 127.0.0.1 only.
+  `http://127.0.0.1:8765/<screen>/directions/a/index.html?state=empty`. Bind to 127.0.0.1 only.
 - Screenshots per state and viewport: `fidelity.mjs` writes `prototype.png`; for the panel, one
   screenshot per state row with the same tool (Playwright) at each viewport width.
 
@@ -83,7 +87,7 @@ changes. Send the images, not file paths.
 The prototype is a real HTML file, not a picture, so it can be measured later. Method and template:
 `references/prototype.md`.
 
-1. One self-contained file per direction: `design/<screen>/directions/<direction>.html`, the project tokens as
+1. One folder per direction: `design/<screen>/directions/<direction>/index.html`, the project tokens as
    CSS variables at the top, every color, size and radius written as `var(--token)`.
 2. Every element that will exist in code carries the `data-testid` the code will use. These ids are
    the contract between prototype and app; `fidelity.mjs` measures by them.
@@ -109,7 +113,7 @@ side-by-side. Fidelity then uses the frame values in `expect` (`references/fidel
 
 ## Approval (the prototype becomes the source)
 
-1. Copy the approved file to `design.approved_dir` as `<screen>-v<n>.html` and commit it with the
+1. Copy the approved folder to `design.approved_dir` as `v<n>/` and commit it with the
    change. Record: path, sha256, screenshots per state, approver role, date, panel verdict and the
    owner's answers to the divergent questions.
 2. Nothing is coded before the record exists. Code started early is discarded, not "adapted".
