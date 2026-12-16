@@ -272,6 +272,28 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("a.py max_ccn", out)
 
+    def test_module_that_loses_every_function_is_an_improvement(self):
+        # SKILL step 3: no metric worse than the baseline. A module that keeps only data has no function,
+        # so its highest CCN is 0, lower than before: check passes and tighten moves the baseline
+        src = os.path.join(TMP, "nofn", "src")
+        write("nofn/src/a.py", "def f():\n    return 1\n")
+        write("nofn/src/b.py", "def g():\n    return 2\n")
+        before = write("nofn/before.csv", f"2,12,3,1,2,f@1-2,{src}/a.py,f\n2,3,3,1,2,g@1-2,{src}/b.py,g\n")
+        bpath = os.path.join(TMP, "nofn", "base.json")
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", before, "--out", bpath)
+        self.assertEqual(code, 0, out)
+        write("nofn/src/a.py", "LIMIT = 1\n")
+        after = write("nofn/after.csv", f"2,3,3,1,2,g@1-2,{src}/b.py,g\n")
+        cpath = os.path.join(TMP, "nofn", "cur.json")
+        code, out = run(METRICS, "--root", src, "--ext", ".py", "--lizard", after, "--out", cpath)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.load(open(cpath))["modules"]["a.py"].get("max_ccn"), 0)
+        code, out = run(RATCHET, "check", "--baseline", bpath, "--current", cpath, "--base-baseline", bpath)
+        self.assertEqual(code, 0, out)
+        code, out = run(RATCHET, "tighten", "--baseline", bpath, "--current", cpath)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.load(open(bpath))["modules"]["a.py"]["max_ccn"], 0)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

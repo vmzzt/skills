@@ -6,7 +6,8 @@ Measured here (no tool needed):
 Read from tool reports (each optional; a metric not given is simply absent):
   --lizard FILE    `lizard --csv` output: cyclomatic complexity (CCN) per function, any language; every
                    line is a function row (a broken line is exit 2); an empty report is exit 2 unless
-                   --no-functions says the tree has no function (then max_ccn 0)
+                   --no-functions says the tree has no function (then max_ccn 0); every
+                   measured module gets its max_ccn, 0 for a module with no function row
   --coverage FILE  line coverage from lcov (`LF:`/`LH:`) or Cobertura / coverage.py XML (`line-rate`),
                    and branch coverage when the report counts branches (lcov `BRF:` above 0 with
                    `BRH:`, XML `branch-rate` with `branches-valid` above 0); a report without branch data leaves
@@ -180,6 +181,8 @@ def main():
         m["functions_over_ccn"] = sum(1 for v in values if v > a.max_ccn)
         for f, c in per_file.items():
             modules.setdefault(f, {})["max_ccn"] = c
+        for f in sizes:                      # a measured module with no function row has no function: 0
+            modules[f].setdefault("max_ccn", 0)
     if a.coverage:
         m["coverage_pct"], branch = coverage(a.coverage)
         if branch is not None:
