@@ -18,8 +18,8 @@ git status --short                                    # inventory: modified, sta
 git add -N <new fix files>                            # a new file enters the diff (intent to add)
 git diff HEAD -- src/ > /tmp/fix.patch                # only the production change, staged or not
 git apply --stat /tmp/fix.patch                       # must list every fix file; missing one: stop
-git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
-git apply /tmp/fix.patch     && <test command> ; echo "with fix: exit $?"     # must be 0
+if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply /tmp/fix.patch; then <test command>; echo "with fix: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 `git diff` alone misses a staged change and an untracked file: the patch comes out short or empty

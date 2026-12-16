@@ -99,6 +99,21 @@ class Recipes(unittest.TestCase):
         self.assertNotIn("without the part: exit", out)
         self.assertIn("REVERT FAILED", out)
 
+    def test_no_recipe_reports_a_red_run_after_a_failed_revert(self):
+        # every revert recipe in the repository: "apply -R ... && test; echo exit" reads the exit of the
+        # failed revert as the red run, so the form is refused wherever it is written
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(DOC)))))
+        bad = []
+        for dp, _, fs in os.walk(root):
+            if "/.git" in dp:
+                continue
+            for f in fs:
+                if f.endswith(".md") and f != "CHANGELOG.md":
+                    for n, line in enumerate(open(os.path.join(dp, f), encoding="utf-8"), 1):
+                        if re.search(r"git apply -R[^;|]*&&[^;]*;\s*echo", line):
+                            bad.append(f"{os.path.relpath(os.path.join(dp, f), root)}:{n}")
+        self.assertEqual(bad, [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
