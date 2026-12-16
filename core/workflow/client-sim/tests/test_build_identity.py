@@ -40,13 +40,22 @@ def packet(name, build):
 
 GOOD = ("target: lab-vm-1\nbuild_id: 2.0.0+abcdef1.0123456789ab\nversion: 2.0.0\n"
         "probe_cmd: echo app 2.0.0\n")
-r = run("check_packet.py", packet("dir", "dir"))
+BID = "2.0.0+abcdef1.0123456789ab"
+GOOD_ID = GOOD.replace("echo app 2.0.0", "echo app " + BID)   # the probe states the build id
+RECEIPT = os.path.join(TMP, "receipt.json")
+with open(RECEIPT, "w") as f:
+    json.dump({"build_id": BID, "version": "2.0.0", "commit": "abcdef1", "sha256": "0123456789ab" + "0" * 52}, f)
+
+
+def check_packet(root, receipt=RECEIPT):
+    return run("check_packet.py", root, "--receipt", receipt)
+r = check_packet(packet("dir", "dir"))
 check("check_packet: build.txt as a directory is refused", r.returncode == 1, r.stdout)
-r = run("check_packet.py", packet("empty", "\n"))
+r = check_packet(packet("empty", "\n"))
 check("check_packet: empty build.txt is refused", r.returncode == 1, r.stdout)
-r = run("check_packet.py", packet("noid", "target: https://staging.example.com\n"))
+r = check_packet(packet("noid", "target: https://staging.example.com\n"))
 check("check_packet: build.txt without build id is refused", r.returncode == 1 and "build_id" in r.stdout, r.stdout)
-r = run("check_packet.py", packet("good", GOOD))
+r = check_packet(packet("good", GOOD))
 check("check_packet: build.txt with target, build id, version and probe passes", r.returncode == 0, r.stdout)
 
 jp = os.path.join(TMP, "good", "journeys", "j.json")
@@ -57,6 +66,8 @@ with open(other, "w") as f:
 r = run("run_journey.py", jp, "--out", os.path.join(TMP, "ev1"), "--build", other)
 check("run_journey --build: a running 1.0.0 when build.txt says 2.0.0 fails before any step",
       r.returncode == 1 and "BUILD MISMATCH" in r.stdout, r.stdout + r.stderr)
+with open(bt, "w") as f:
+    f.write(GOOD_ID)
 r = run("run_journey.py", jp, "--out", os.path.join(TMP, "ev2"), "--build", bt)
 rep = json.load(open(os.path.join(TMP, "ev2", "report.json"))) if r.returncode == 0 else {}
 check("run_journey --build: report names the build id, target and observed version",
@@ -81,7 +92,7 @@ for name, text, why in (
         ("foreignid", GOOD.replace("build_id: 2.0.0+", "build_id: 1.9.0+"), "build_id"),
         ("freeid", GOOD.replace("2.0.0+abcdef1.0123456789ab", "latest"), "build_id"),
         ("spacetarget", GOOD.replace("target: lab-vm-1", "target: the lab machine"), "target")):
-    r = run("check_packet.py", packet(name, text))
+    r = check_packet(packet(name, text))
     check(f"check_packet refuses build.txt with {name}", r.returncode == 1 and why in r.stdout, r.stdout)
 
 
@@ -124,7 +135,7 @@ check("run_journey: an absolute probe_cmd inside the packet is refused before it
 inst = os.path.join(TMP, "install-2")
 os.makedirs(os.path.join(inst, "bin"))
 with open(os.path.join(inst, "bin", "app"), "w") as f:
-    f.write("#!/bin/sh\necho app 2.0.0\n")
+    f.write("#!/bin/sh\necho app 2.0.0+abcdef1.0123456789ab\n")
 os.chmod(os.path.join(inst, "bin", "app"), 0o755)
 TB = (f"target: {inst}\nbuild_id: 2.0.0+abcdef1.0123456789ab\nversion: 2.0.0\nprobe_cmd: {inst}/bin/app --version\n")
 r, _ = journey_run(TB, steps=[{"do": "run", "cmd": ["sh", "-c", "echo app 1.0.0"]}], name="a04")
@@ -136,7 +147,7 @@ check("run_journey: probe and steps on the same installed folder pass", r.return
 state = os.path.join(TMP, "swap-state")
 swap = os.path.join(inst, "bin", "swap")
 with open(swap, "w") as f:
-    f.write(f"#!/bin/sh\nif [ -e {state} ]; then echo app 1.0.0; else touch {state}; echo app 2.0.0; fi\n")
+    f.write(f"#!/bin/sh\nif [ -e {state} ]; then echo app 1.0.0; else touch {state}; echo app {BID}; fi\n")
 os.chmod(swap, 0o755)
 r, _ = journey_run(TB.replace("bin/app --version", "bin/swap"), steps=[{"do": "run", "cmd": [f"{inst}/bin/app"]}],
                    name="swap")
@@ -146,4 +157,34 @@ r, _ = journey_run(GOOD.replace("probe_cmd: echo app 2.0.0", "probe_url: https:/
                    .replace("target: lab-vm-1", "target: https://lab.example.com"), name="origin")
 check("run_journey: a probe_url on another origin than the target is refused", r.returncode == 2
       and "origin" in (r.stdout + r.stderr), r.stdout + r.stderr)
+# two builds of one version: the version alone never identifies the build under test
+r, _ = journey_run(GOOD, name="sameversion")
+check("run_journey: a probe that states only the shared version is BUILD NOT IDENTIFIED, no step runs",
+      r.returncode == 1 and "BUILD NOT IDENTIFIED" in r.stdout and "RESULT pass" not in r.stdout, r.stdout + r.stderr)
+import hashlib
+inst3 = os.path.join(TMP, "install-3")
+os.makedirs(os.path.join(inst3, "bin"))
+with open(os.path.join(inst3, "bin", "app"), "w") as f:
+    f.write("#!/bin/sh\necho app 2.0.0\n")
+os.chmod(os.path.join(inst3, "bin", "app"), 0o755)
+digest = hashlib.sha256(open(os.path.join(inst3, "bin", "app"), "rb").read()).hexdigest()
+T3 = (f"target: {inst3}\nbuild_id: {BID}\nversion: 2.0.0\nprobe_cmd: {inst3}/bin/app --version\n"
+      f"artifact: {inst3}/bin/app\nsha256: {digest}\n")
+r, _ = journey_run(T3, steps=[{"do": "run", "cmd": [f"{inst3}/bin/app"]}], name="digestok")
+check("run_journey: the artifact on the target with the receipt hash identifies the build", r.returncode == 0,
+      r.stdout + r.stderr)
+r, _ = journey_run(T3.replace(digest, "f" * 64), steps=[{"do": "run", "cmd": [f"{inst3}/bin/app"]}], name="digestbad")
+check("run_journey: the artifact of build B with the hash of build A is BUILD NOT IDENTIFIED",
+      r.returncode == 1 and "BUILD NOT IDENTIFIED" in r.stdout, r.stdout + r.stderr)
+
+# a packet is clean only for a target that exists and the build of the receipt
+r = check_packet(packet("ghost", GOOD.replace("target: lab-vm-1", "target: /nonexistent/install-dir-x")))
+check("check_packet refuses an absolute target that does not exist", r.returncode == 1 and "does not exist" in r.stdout,
+      r.stdout)
+r = check_packet(packet("noreceipt", GOOD.replace(BID, "2.0.0+1234567.abcdefabcdef")))
+check("check_packet refuses a well formed build id that is not the receipt's", r.returncode == 1
+      and "not the build id of the receipt" in r.stdout, r.stdout)
+r = run("check_packet.py", packet("noreceiptarg", GOOD))
+check("check_packet without --receipt is a usage error", r.returncode == 2, r.stdout + r.stderr)
+
 sys.exit(1 if fails else 0)

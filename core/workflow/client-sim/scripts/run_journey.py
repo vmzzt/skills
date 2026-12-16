@@ -10,7 +10,11 @@ never a file of the packet, and inside the target when the target is a folder; p
 origin of a URL target; `run` steps on a folder target run programs inside it (else exit 2). Before
 any step the probe must exit 0 and its one canonical version (`version` of a JSON object, one
 `version:` line, or the one version of a one-line output) must equal `version`, else BUILD MISMATCH
-and no step runs. The probe runs again after the steps: another version is BUILD CHANGED (exit 1).
+and no step runs. A version names every build of it: the probe must also state build_id (a "build:"
+line, "build_id" of a JSON object, or the one-line output), or build.txt gives artifact (the file the
+target runs) and sha256 (its hash in the release-install receipt) and the file has that hash; else
+BUILD NOT IDENTIFIED (exit 1). The probe runs again after the steps: another version or build is
+BUILD CHANGED (exit 1).
 report.json records target, build id and both observations. Without --build the report says
 "build": "not identified" and the pass is not valid for G6.
 Default: stops at the first failing step (later steps usually depend on earlier ones).
@@ -123,6 +127,8 @@ def run_step(cmd_step):
 
 BUILD_KEYS = ("target", "build_id", "version")
 PROBE_KEYS = ("probe_cmd", "probe_url")
+DIGEST_KEYS = ("artifact", "sha256")
+BUILD_LINE = re.compile(r"^\s*build(?:[ _-]?id)?\s*[:=]\s*(\S+)\s*$", re.I)
 VERSION_SHAPE = re.compile(r"v?\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.+-]*[0-9A-Za-z])?")
 VERSION_LINE = re.compile(r"^\s*version\s*[:=]\s*(\S+)\s*$", re.I)
 
@@ -139,7 +145,7 @@ def read_build(path):
             continue
         k, sep, v = line.partition(":")
         k, v = k.strip(), v.strip()
-        if not sep or k not in BUILD_KEYS + PROBE_KEYS or k in fields:
+        if not sep or k not in BUILD_KEYS + PROBE_KEYS + DIGEST_KEYS or k in fields:
             raise ValueError(f"{path}:{n}: unknown, repeated or malformed key {k!r} (run check_packet.py)")
         fields[k] = v
     missing = [k for k in BUILD_KEYS if not fields.get(k)]
@@ -147,6 +153,10 @@ def read_build(path):
     if missing or len(probes) != 1:
         raise ValueError(f"{path} needs target, build_id, version and exactly one of probe_cmd or probe_url "
                          f"(missing: {', '.join(missing) or 'one probe'})")
+    if bool(fields.get("artifact")) != bool(fields.get("sha256")):
+        raise ValueError(f"{path}: artifact and sha256 go together (the file the target runs and its receipt hash)")
+    if fields.get("sha256") and not re.fullmatch(r"[0-9a-f]{64}", fields["sha256"]):
+        raise ValueError(f"{path}: sha256 needs 64 hex characters (from the release-install receipt)")
     return fields
 
 
@@ -245,8 +255,44 @@ def read_version(build):
     return got, seen if got else f"{why}: {seen}"
 
 
-def version_matches(version, got):
-    return got is not None and got in (version, "v" + version)
+def version_matches(build, got):
+    return got is not None and got in (build["version"], "v" + build["version"], build["build_id"])
+
+
+def build_field(text):
+    """Build ids the probe states as its own field ("build_id" or "build" of a JSON object, one
+    "build:" line, or a token of a one-line output); a line that only mentions an id is not one."""
+    text = text.strip()
+    try:
+        obj = json.loads(text)
+    except ValueError:
+        obj = None
+    if isinstance(obj, dict):
+        return {str(obj[k]) for k in ("build_id", "build") if isinstance(obj.get(k), str)}
+    lines = [l for l in text.splitlines() if l.strip()]
+    found = {m.group(1) for m in map(BUILD_LINE.match, lines) if m}
+    if found or len(lines) != 1:
+        return found
+    return set(re.split(r"[^A-Za-z0-9._+-]+", lines[0]))
+
+
+def identified(build, seen):
+    """(True, how) when the observation names THIS build, not only its version (two builds of one
+    version share it): the probe states the build id, or the artifact on the target has the receipt hash."""
+    if build["build_id"] in build_field(seen):
+        return True, "the probe states the build id"
+    if build.get("artifact"):
+        import hashlib
+        try:
+            with open(resolve(build["artifact"]), "rb") as f:
+                got = hashlib.sha256(f.read()).hexdigest()
+        except OSError as e:
+            return False, f"cannot read the artifact {build['artifact']}: {e.strerror}"
+        if got == build["sha256"]:
+            return True, f"sha256 of {build['artifact']}"
+        return False, f"sha256 of {build['artifact']} is {got[:12]}, the receipt says {build['sha256'][:12]}"
+    return False, ("the probe states only the version, which every build of that version shares; make the "
+                   "probe print the build id, or give artifact and sha256 in build.txt")
 
 
 def main(argv=None):
@@ -292,7 +338,15 @@ def main(argv=None):
         got, seen = read_version(build)
         report["build"] = {"target": build["target"], "build_id": build["build_id"],
                            "version": build["version"], "observed": mask(seen)[:500]}
-        if not version_matches(build["version"], got):
+        ok_id, how = identified(build, seen) if version_matches(build, got) else (False, "")
+        report["build"]["identified_by"] = how
+        if version_matches(build, got) and not ok_id:
+            report["result"] = "fail"
+            with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
+                json.dump(report, f, indent=2, ensure_ascii=False)
+            print(f"BUILD NOT IDENTIFIED: {build['build_id']}: {how}")
+            return 1
+        if not version_matches(build, got):
             report["result"] = "fail"
             with open(os.path.join(a.out, "report.json"), "w", encoding="utf-8") as f:
                 json.dump(report, f, indent=2, ensure_ascii=False)
@@ -383,7 +437,7 @@ def main(argv=None):
     if build is not None:  # the build read before the steps must still be the one running after them
         got_after, seen_after = read_version(build)
         report["build"]["observed_after"] = mask(seen_after)[:500]
-        if not version_matches(build["version"], got_after):
+        if not version_matches(build, got_after) or not identified(build, seen_after)[0]:
             report["result"] = "fail"
             report["steps"].append({"n": 0, "do": "probe after the steps", "status": "fail",
                                     "error": f"BUILD CHANGED during the run: {mask(seen_after)[:200]}"})

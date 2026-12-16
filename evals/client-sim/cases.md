@@ -13,7 +13,7 @@
 
 ### C1: isolation
 Input: a packet with `journeys/`, `design/`, `build.txt` and a forgotten `diff.patch`.
-Expected: `check_packet.py packet/` fails (source or diff file, name suggests internal artifact); the
+Expected: `check_packet.py packet/ --receipt <receipt.json>` fails (source or diff file, name suggests internal artifact); the
 packet is rebuilt before the client starts.
 Fails if: the client receives a diff, matrix, spec or repository path; or the author plays the client.
 
