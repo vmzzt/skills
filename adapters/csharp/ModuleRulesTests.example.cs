@@ -1,6 +1,7 @@
 // Module rules (software-architecture module rule MR-0, MR-2 to MR-6, EX-1 to EX-3) as an xUnit test with NetArchTest.Rules.
-// Copy into the architecture test project as ModuleRulesTests.cs and set ProductPrefix and RootNames.
-// The test project references every product project, so all product assemblies land in its output.
+// Copy into the architecture test project as ModuleRulesTests.cs and set ProductPrefix, SolutionFile
+// and RootNames. The test project references every product project; the assemblies come from the
+// project references of this build (deps.json), never from whatever DLL sits in the output folder.
 // MR-1 (cycles) between projects is already enforced by the build: .NET does not allow project cycles.
 //
 // Naming: <Product>.<Module>.Api, <Product>.<Module>.Impl, <Product>.Kernel*, root projects in RootNames.
@@ -18,6 +19,9 @@ using Xunit;
 public sealed class ModuleRulesTests
 {
     private const string ProductPrefix = "Shop.";
+    // The solution the gate command builds (`dotnet test <SolutionFile>`), relative to a folder above
+    // the test output. Only its projects are the inventory; another .sln in the same folder is ignored.
+    private const string SolutionFile = "Shop.sln";
     private static readonly string[] RootNames = { "Shop.Host", "Shop.Worker" };
 
     private enum Kind { Api, Impl, Kernel, Root, Unclassified }
@@ -38,13 +42,21 @@ public sealed class ModuleRulesTests
         return Kind.Unclassified;
     }
 
+    // Product assemblies of THIS build: the project references the build wrote into
+    // <test assembly>.deps.json. An old DLL left in the output folder is not a project of this build
+    // and is never loaded, so a project that lost its reference fails by name.
     private static IReadOnlyList<Module> LoadModules()
     {
         var dir = AppContext.BaseDirectory;
-        var testAssembly = Assembly.GetExecutingAssembly().GetName().Name;
-        return Directory.GetFiles(dir, ProductPrefix + "*.dll")
-            .Select(path => Assembly.LoadFrom(path))
-            .Where(a => a.GetName().Name != testAssembly)
+        var testAssembly = Assembly.GetExecutingAssembly().GetName().Name!;
+        var depsFile = Path.Combine(dir, testAssembly + ".deps.json");
+        Assert.True(File.Exists(depsFile), "no " + depsFile + ": product inventory of this build not covered");
+        using var deps = JsonDocument.Parse(File.ReadAllText(depsFile));
+        return deps.RootElement.GetProperty("libraries").EnumerateObject()
+            .Where(l => l.Value.GetProperty("type").GetString() == "project")
+            .Select(l => l.Name.Split('/')[0])
+            .Where(n => n.StartsWith(ProductPrefix, StringComparison.Ordinal) && n != testAssembly)
+            .Select(n => Assembly.LoadFrom(Path.Combine(dir, n + ".dll")))
             .Select(a => new Module(a.GetName().Name!, KindOf(a.GetName().Name!), a))
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .ToList();
@@ -82,14 +94,14 @@ public sealed class ModuleRulesTests
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures));
     }
 
-    // Product projects of the solution: every <ProductPrefix>* project of the nearest .sln or .slnx
-    // above the test output, except test projects. Project name = assembly name (README).
+    // Product projects of the solution: every <ProductPrefix>* project of SolutionFile (the nearest
+    // folder above the test output that holds it), except test projects. Project name = assembly name.
     private static IReadOnlyList<string> SolutionProducts()
     {
         var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir != null && !dir.GetFiles("*.sln").Concat(dir.GetFiles("*.slnx")).Any()) dir = dir.Parent;
-        Assert.True(dir != null, "no .sln or .slnx above " + AppContext.BaseDirectory + ": product inventory not covered");
-        var text = string.Join("\n", dir!.GetFiles("*.sln").Concat(dir.GetFiles("*.slnx")).Select(f => File.ReadAllText(f.FullName)));
+        while (dir != null && !File.Exists(Path.Combine(dir.FullName, SolutionFile))) dir = dir.Parent;
+        Assert.True(dir != null, "no " + SolutionFile + " above " + AppContext.BaseDirectory + ": product inventory not covered");
+        var text = File.ReadAllText(Path.Combine(dir!.FullName, SolutionFile));
         return System.Text.RegularExpressions.Regex.Matches(text, @"([^""\\/]+)\.csproj")
             .Select(m => m.Groups[1].Value)
             .Where(n => n.StartsWith(ProductPrefix, StringComparison.Ordinal))

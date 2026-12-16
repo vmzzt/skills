@@ -61,10 +61,12 @@ cp "$a/ModuleRulesTests.example.cs" "$d/ModuleRulesTests.cs"
 cp "$a/module-exceptions.example.json" "$d/module-exceptions.json"
 ```
 
-- Gate: `dotnet test tests/<Product>.ArchitectureTests` (rules MR-0, MR-2 to MR-6, EX-1 to EX-3). The test
-  `Product_assemblies_are_found` reads every `<Product>.*` project of the solution (`.sln` or `.slnx`,
-  test projects excluded) and fails, by name, on each one the architecture project does not load, so
-  the rule cannot pass on a partial set. A project whose assembly name differs from its project name
+- Gate: `dotnet test <Product>.sln` or `dotnet test tests/<Product>.ArchitectureTests` (rules MR-0,
+  MR-2 to MR-6, EX-1 to EX-3). Set `SolutionFile` to the one solution the gate builds (`.sln` or
+  `.slnx`); another solution in the same folder is not read. The test `Product_assemblies_are_found`
+  reads every `<Product>.*` project of `SolutionFile` (test projects excluded) and fails, by name, on
+  each one this build does not load. Assemblies come from the project references of the build
+  (`<test assembly>.deps.json`), so an old DLL with a product name in the output folder covers nothing. A project whose assembly name differs from its project name
   is renamed or listed by hand.
 - Namespace match is by prefix: avoid module names that are prefixes of each other (`Pay` and
   `Payments`).

@@ -52,6 +52,10 @@ mypy <package>            # or: pyright, as the profile says
   trailing comment `# reason: <text>; until: YYYY-MM-DD`, one entry per line as a one-line string.
   The helper reads the values with the TOML parser, so an entry in another string form without its
   comment fails EX-1. Unused entries fail natively (EX-3).
+- Runtime of the helper: Python 3.11 or later (it reads `pyproject.toml` with `tomllib`). On an older
+  Python install the `tomli` package (`pip install tomli`) in the environment that runs the gate, or
+  run the gate with a 3.11 interpreter; without either it exits 2 (`bad input`), never a silent pass.
+  An annotation counts only on the entry it sits on, inside the same contract table.
 - Gate:
 
 ```bash

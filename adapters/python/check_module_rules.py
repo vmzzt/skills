@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """Complements import-linter with the rules it does not have natively.
 
-EX-1/EX-2: every `ignore_imports` entry in pyproject.toml (read with the TOML parser, so escapes and
-       other string forms count) is a one-line string alone on its line with a trailing comment
-       `# reason: <text>; until: YYYY-MM-DD`, and the date is not in the past.
+EX-1/EX-2: every `ignore_imports` entry of each [[tool.importlinter.contracts]] (read with the TOML
+       parser, so escapes and other string forms count) is a one-line string alone on its line, in
+       that same contract, with a trailing comment `# reason: <text>; until: YYYY-MM-DD`, and the date
+       is not in the past. A copy in another table or contract covers nothing.
+Runtime: Python 3.11 or later (tomllib); on an older Python, the tomli package.
 MR-0:    every package under <root>/modules/<name>/ is `api` or `impl` (plus __init__.py), and the
        top level of the root package only has `modules`, `kernel` and the composition root.
 (EX-3, unused exceptions, is native: `unmatched_ignore_imports_alerting = "error"`.)
@@ -37,10 +39,14 @@ class OnceParser(argparse.ArgumentParser):
         self.register("action", None, Once)
         self.register("action", "store", Once)
 
+
 try:
     import tomllib
-except ImportError:  # Python < 3.11
-    tomllib = None
+except ImportError:  # Python < 3.11: the same parser ships as the tomli package
+    try:
+        import tomli as tomllib
+    except ImportError:
+        tomllib = None
 
 ENTRY = re.compile(r"""^\s*(?P<tok>"(?:[^"\\]|\\.)*"|'[^']*')\s*,?\s*(?P<note>#.*)?$""")
 NOTE = re.compile(r"#\s*reason:\s*(?P<reason>[^;]+\S)\s*;\s*until:\s*(?P<until>\d{4}-\d{2}-\d{2})\s*$")
@@ -50,18 +56,30 @@ def toml_entries(data):
     """Every ignore_imports value as import-linter reads it (decoded TOML), contract by contract."""
     out = []
     contracts = data.get("tool", {}).get("importlinter", {}).get("contracts", [])
-    for c in contracts if isinstance(contracts, list) else []:
+    for n, c in enumerate(contracts if isinstance(contracts, list) else []):
         values = c.get("ignore_imports", []) if isinstance(c, dict) else []
-        out += [v for v in values if isinstance(v, str)] if isinstance(values, list) else []
+        out += [(n, v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
     return out
+
+
+HEADER = re.compile(r"^\s*(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
 
 
 def check_exceptions(text, today, entries):
     """EX-1/EX-2: each entry import-linter will read (`entries`, from the TOML parser) sits on its own
     line as a one-line string with '# reason: <text>; until: YYYY-MM-DD', and the date is not past."""
     problems, inside, seen = [], False, []
+    contract, count = None, 0  # index of the [[tool.importlinter.contracts]] table of the line, or None
     for no, line in enumerate(text.splitlines(), 1):
+        header = HEADER.match(line) if not inside else None
+        if header:
+            contract = None
+            if header[1] == "[[" and header[2] == "tool.importlinter.contracts":
+                contract, count = count, count + 1
+            continue
         opener = re.match(r"^\s*ignore_imports\s*=\s*\[(?P<rest>.*)$", line)
+        if opener and contract is None:
+            continue  # an ignore_imports outside a contract is not what import-linter reads
         if opener:
             inside = "]" not in opener["rest"].split("#")[0]
             continue
@@ -75,7 +93,7 @@ def check_exceptions(text, today, entries):
             value = tomllib.loads("v = " + m["tok"])["v"]
         except tomllib.TOMLDecodeError:
             continue
-        seen.append(value)
+        seen.append((contract, value))
         note = NOTE.search(m["note"] or "")
         if not note:
             problems.append(f"EX-1 line {no}: ignore_imports entry needs '# reason: <text>; until: YYYY-MM-DD'")
@@ -88,9 +106,10 @@ def check_exceptions(text, today, entries):
         if until < today:
             problems.append(f"EX-2 line {no}: exception expired on {note['until']}")
     left = list(seen)
-    for value in entries:
-        if value in left:
-            left.remove(value)
+    for contract_value in entries:
+        value = contract_value[1]
+        if contract_value in left:
+            left.remove(contract_value)
         else:
             problems.append(f"EX-1 entry '{value}': write it alone on one line as a one-line string with "
                             "'# reason: <text>; until: YYYY-MM-DD'")
@@ -126,7 +145,8 @@ def main():
     a = ap.parse_args()
     try:
         if tomllib is None:
-            raise ValueError("needs Python 3.11 or later (tomllib)")
+            raise ValueError("needs Python 3.11 or later (tomllib), or on an older Python the tomli "
+                             "package (pip install tomli)")
         text = pathlib.Path(a.pyproject).read_text(encoding="utf-8")
         data = tomllib.loads(text)
         pkg = pathlib.Path(a.package_dir)

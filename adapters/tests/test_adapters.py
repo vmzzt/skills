@@ -77,6 +77,84 @@ class PythonExceptions(unittest.TestCase):
         self.assertNotIn("Traceback", out)
 
 
+class PythonExceptionPosition(unittest.TestCase):
+    """EX-1 binds the annotation to the entry import-linter reads: same contract, same line."""
+
+    def test_annotated_copy_in_another_table_does_not_cover_the_contract_entry(self):
+        toml = (HEAD + 'ignore_imports = ["exemplo.modules.a.impl -> exemplo.modules.b.impl"]\n'
+                '[tool.other]\nignore_imports = [\n    "exemplo.modules.a.impl -> exemplo.modules.b.impl",  '
+                '# reason: other tool; until: 2027-03-31\n]\n')
+        code, out = py_check(toml)
+        self.assertEqual(code, 1, out)
+        self.assertIn("EX-1", out)
+
+    def test_annotation_in_another_contract_does_not_cover_this_one(self):
+        second = ('[[tool.importlinter.contracts]]\nname = "d"\ntype = "independence"\n'
+                  'modules = ["exemplo.modules.a.impl", "exemplo.modules.c.impl"]\n')
+        toml = (HEAD + 'ignore_imports = ["exemplo.modules.a.impl -> exemplo.modules.b.impl"]\n' + second +
+                'ignore_imports = [\n    "exemplo.modules.a.impl -> exemplo.modules.b.impl",  '
+                '# reason: port not extracted; until: 2027-03-31\n]\n')
+        code, out = py_check(toml)
+        self.assertEqual(code, 1, out)
+        self.assertIn("EX-1", out)
+
+
+class PythonRuntimeFloor(unittest.TestCase):
+    """README: the helper needs Python 3.11 (tomllib) or the tomli package on an older Python."""
+
+    def run_without_tomllib(self, with_tomli):
+        d = tempfile.mkdtemp(prefix="adapt-floor-")
+        pkg = os.path.join(d, "src", "exemplo")
+        os.makedirs(pkg)
+        p = os.path.join(d, "pyproject.toml")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(HEAD)
+        prelude = ("import sys, runpy, tomllib as real\n"
+                   f"sys.modules['tomli'] = real if {with_tomli!r} else None\n"
+                   "sys.modules['tomllib'] = None\n"
+                   f"sys.argv = [{PY_CHECK!r}, '--pyproject', {p!r}, '--package-dir', {pkg!r}, '--today', '2026-12-15']\n"
+                   f"runpy.run_path({PY_CHECK!r}, run_name='__main__')\n")
+        r = subprocess.run([sys.executable, "-I", "-c", prelude], capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def test_older_python_with_tomli_runs_the_gate(self):
+        code, out = self.run_without_tomllib(True)
+        self.assertEqual(code, 0, out)
+
+    def test_older_python_without_tomli_names_the_migration(self):
+        code, out = self.run_without_tomllib(False)
+        self.assertEqual(code, 2, out)
+        self.assertIn("tomli", out)
+        self.assertNotIn("Traceback", out)
+
+    def test_readme_declares_the_floor(self):
+        text = open(os.path.join(ADAPTERS, "python", "README.md"), encoding="utf-8").read()
+        self.assertIn("Python 3.11", text)
+        self.assertIn("tomli", text)
+
+
+class CSharpInventory(unittest.TestCase):
+    """No .NET here: the C# example is checked by its text. README: the gate reads the product projects
+    of THE solution its command builds, and loads them from the current build (deps.json), so an old
+    DLL with a product name or a second solution in the same folder changes nothing."""
+
+    SRC = open(os.path.join(ADAPTERS, "csharp", "ModuleRulesTests.example.cs"), encoding="utf-8").read()
+
+    def test_reads_one_named_solution(self):
+        self.assertIn("SolutionFile", self.SRC)
+        self.assertNotIn('GetFiles("*.sln")', self.SRC)
+        self.assertNotIn('GetFiles("*.slnx")', self.SRC)
+
+    def test_loads_product_assemblies_from_the_current_build(self):
+        self.assertIn(".deps.json", self.SRC)
+        self.assertNotIn('ProductPrefix + "*.dll"', self.SRC)
+
+    def test_readme_names_the_solution_setting(self):
+        text = open(os.path.join(ADAPTERS, "csharp", "README.md"), encoding="utf-8").read()
+        self.assertIn("SolutionFile", text)
+        self.assertIn("deps.json", text)
+
+
 def node(script, stdin=None, cwd=None):
     r = subprocess.run([NODE, *script], input=stdin, capture_output=True, text=True, cwd=cwd or TS)
     return r.returncode, r.stdout + r.stderr
@@ -92,6 +170,21 @@ class TypeScriptStaleExceptions(unittest.TestCase):
         for payload in ("{}", '{"modules": []}', '{"modules": {}, "summary": {}}', "[]"):
             with self.subTest(payload=payload):
                 code, out = self.run_stale(payload)
+                self.assertEqual(code, 2, out)
+                self.assertIn("not covered", out)
+
+    def test_incomplete_entries_or_summary_are_not_covered(self):
+        """CONTRACT 8 (a): input the tool did not read is not covered; a missing counter is not zero."""
+        dep = [{"resolved": "src/modules/b/api/y.ts"}]
+        for graph in ({"modules": [{"source": "", "dependencies": dep}], "summary": {"error": 0}},
+                      {"modules": [{"source": "src/modules/a/impl/x.ts", "dependencies": dep}], "summary": {}},
+                      {"modules": [{"source": "src/modules/a/impl/x.ts", "dependencies": dep}],
+                       "summary": {"error": "0"}},
+                      {"modules": [{"source": "src/modules/a/impl/x.ts", "dependencies": [{}]}],
+                       "summary": {"error": 0}},
+                      {"modules": [{"source": "lib/other.ts", "dependencies": []}], "summary": {"error": 0}}):
+            with self.subTest(graph=graph):
+                code, out = self.run_stale(json.dumps(graph))
                 self.assertEqual(code, 2, out)
                 self.assertIn("not covered", out)
 
