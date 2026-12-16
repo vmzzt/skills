@@ -370,6 +370,16 @@ class CacheAndFlags(unittest.TestCase):
         self.assertEqual(self.main()[0], 0)
         self.assertEqual(self.main("--report-only")[0], 0)
 
+    def test_report_header_names_the_judge_that_ran(self):
+        # BEHAVIOR.md records the judge each verdict came from: a run with --judge claude never
+        # describes the Jev protocol (one Noul and one evidence Choice, escalation) it did not use
+        self.assertEqual(self.main()[0], 0)
+        row = [l for l in open(self.out, encoding="utf-8") if l.startswith("| Judge")][0]
+        self.assertNotIn("Jev", row)
+        self.assertNotIn("Noul", row)
+        self.assertIn("--judge claude", row)
+        self.assertFalse([l for l in open(self.out, encoding="utf-8") if l.startswith("| Escalated items")])
+
     def test_report_only_with_no_results_fails(self):
         rc, err = self.main("--report-only")
         self.assertEqual(rc, 1)

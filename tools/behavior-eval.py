@@ -528,13 +528,33 @@ def clean(s):
     return re.sub(r"\s+", " ", s.replace("\u2014", ", ").replace("\u2013", "-").replace("|", "/")).strip()
 
 
+JUDGE_TEXT = {
+    "jev": "Jev of TypeSafe: one Noul and one evidence Choice per item; an item with a probability from 0.2 "
+           "to 0.8 is escalated to the `mechanical` role",
+    "claude": "local judge (`--judge claude`, the `mechanical` role): one JSON verdict per item with a "
+              "literal quote of the answer",
+}
+
+
+def judge_line(by_skill):
+    """The judge each verdict of the report came from, read from its record, never a fixed text."""
+    used = {}
+    for rs in by_skill.values():
+        for r in rs:
+            kind = (r.get("judge_cfg") or {}).get("judge") or "unknown"
+            used.setdefault((kind, r.get("judge_model") or "?"), 0)
+            used[(kind, r.get("judge_model") or "?")] += 1
+    parts = [f"`{m}` ({JUDGE_TEXT.get(k, 'judge not recorded')})" + (f", {n} scenarios" if len(used) > 1 else "")
+             for (k, m), n in sorted(used.items())]
+    return "; ".join(parts) or "n/a"
+
+
 def report(cache, skills, out_path, min_ok):
     by_skill = {}
     for key, r in cache.items():
         if r.get("skill") in skills:
             by_skill.setdefault(r["skill"], []).append(r)
     run_m = sorted({r["run_model"] for rs in by_skill.values() for r in rs})
-    judge_m = sorted({r["judge_model"] for rs in by_skill.values() for r in rs})
     dates = sorted({r["date"] for rs in by_skill.values() for r in rs})
     lines = ["# Behavior eval result", "",
              "Does an agent that follows a core skill do what the skill says? Two scenarios per skill in",
@@ -549,9 +569,9 @@ def report(cache, skills, out_path, min_ok):
              "| | |", "|---|---|",
              f"| Date | {', '.join(dates) or 'n/a'} |",
              f"| Run model | {', '.join('`' + m + '`' for m in run_m)}, the `standard` role of `install/roles.claude-code.yaml` |",
-             f"| Judge model | {', '.join('`' + m + '`' for m in judge_m)} (Jev: one Noul and one evidence Choice per item; "
-             f"an item with a probability from 0.2 to 0.8 is escalated to the `mechanical` role) |",
-             f"| Escalated items | {sum('escalated' in i.get('reason', '') for rs in by_skill.values() for r in rs for i in r.get('items', []))} |"]
+             f"| Judge model | {judge_line(by_skill)} |"]
+    if any((r.get("judge_cfg") or {}).get("judge") == "jev" for rs in by_skill.values() for r in rs):
+        lines.append(f"| Escalated items | {sum('escalated' in i.get('reason', '') for rs in by_skill.values() for r in rs for i in r.get('items', []))} |")
     ok_all, n_all = score([r for rs in by_skill.values() for r in rs])
     below = [s for s, rs in by_skill.items() if score(rs)[1] and score(rs)[0] / score(rs)[1] < min_ok]
     missing = [s for s in skills if s not in by_skill]
