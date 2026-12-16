@@ -8,9 +8,10 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
   - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
     variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
-  - an event it cannot read (not JSON, truncated, no tool_name, tool_input not an object): it fails
-    closed, so a malformed event never passes unchecked
-Everything else passes (exit 0). This is a seat belt for slips, not a sandbox: a determined command
+  - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
+    not an object): it fails closed, so a malformed event never passes unchecked
+Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
+hook matcher of settings.example.json sends it only Bash and Read). This is a seat belt for slips, not a sandbox: a determined command
 can avoid it. Install: harness/README.md.
 
 Usage: guard.py   (reads the hook JSON on stdin)
@@ -129,8 +130,8 @@ def main():
         event = None
     if not isinstance(event, dict):
         why = "the hook event is not a JSON object"
-    elif not isinstance(event.get("tool_name"), str) or not event["tool_name"]:
-        why = "the hook event has no tool_name"
+    elif not isinstance(event.get("tool_name"), str) or not re.fullmatch(r"[A-Za-z_][\w.-]*", event["tool_name"]):
+        why = "the hook event has no tool_name (blank, padded or not a tool name)"
     elif not isinstance(event.get("tool_input"), dict):
         why = "the tool_input of the hook event is not an object"
     elif not isinstance(event.get("cwd", ""), str):

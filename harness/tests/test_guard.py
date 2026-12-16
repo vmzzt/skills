@@ -39,6 +39,8 @@ BLOCK = [
     ("tool_input is a string", {"tool_name": "Bash", "tool_input": "rm -rf /"}),
     ("event is not an object", [1, 2]),
     ("no tool_name", {"tool_input": {"command": "ls"}}),
+    ("blank tool_name", {"tool_name": "   ", "tool_input": {}}),
+    ("tool_name padded with spaces skips the Bash checks", {"tool_name": " Bash ", "tool_input": {"command": "rm -rf /"}}),
     # inside a valid object, the field the tool needs must be there and be text: an empty or missing
     # command or path is an event the guard cannot judge (fail closed)
     ("Bash without command", {"tool_name": "Bash", "tool_input": {}}),
