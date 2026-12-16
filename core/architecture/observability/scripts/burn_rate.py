@@ -6,7 +6,8 @@ Prints, for each policy row, the burn rate, the error-rate threshold to compare 
 (burn_rate * (1 - SLO)), the long and short windows, and the budget consumed when it fires.
 Default policy (30-day window): page 2% in 1h (short 5m), page 5% in 6h (short 30m),
 ticket 10% in 3d (short 6h). Windows scale with --window-days.
-Exit 2 on invalid input; 0 otherwise.
+Exit 2 on invalid input; 1 when a row needs an error rate of 100% or more (it can never fire: an
+unreachable alert is not coverage); 0 otherwise.
 """
 import argparse
 import sys
@@ -35,13 +36,23 @@ def main():
     scale = a.window_days / 30
     print(f"SLO {a.slo}% over {a.window_days:g}d -> error budget {budget:.6%} of events")
     print("severity  budget  burn   long   short  error-rate threshold")
+    dead = []
     for sev, frac, long_h, short_m in POLICY:
         long_h2 = long_h * scale
         short_m2 = short_m * scale
         burn = frac * window_h / long_h2
         thr = burn * budget
-        print(f"{sev:<9} {frac:>5.0%}  {burn:>5.1f}  {fmt_h(long_h2):>5}  {short_m2:>4g}m  {min(thr, 1):.4%}")
+        if thr >= 1:
+            dead.append(f"{sev} {frac:.0%} in {fmt_h(long_h2)}")
+            shown = f"UNREACHABLE ({thr:.0%} > 100%)"
+        else:
+            shown = f"{thr:.4%}"
+        print(f"{sev:<9} {frac:>5.0%}  {burn:>5.1f}  {fmt_h(long_h2):>5}  {short_m2:>4g}m  {shown}")
     print("Fire when the error rate over BOTH the long and the short window exceeds the threshold.")
+    if dead:
+        print(f"FAIL: {', '.join(dead)} can never fire at SLO {a.slo}%: the error rate never exceeds 100%. "
+              "Adjust the policy (smaller burn rate, longer window) or record that row as not covered.")
+        return 1
     return 0
 
 
