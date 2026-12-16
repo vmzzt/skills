@@ -55,8 +55,21 @@ SYSTEM = ("You route requests to skills. You receive a catalog of skills (name a
           "in the catalog fits. No other text.")
 
 
+_SNAPSHOT = None  # path -> bytes read once during a run: prompt, cases and fingerprint use the same bytes
+
+
+def read_bytes(path):
+    if _SNAPSHOT is None:
+        with open(path, "rb") as f:
+            return f.read()
+    if path not in _SNAPSHOT:
+        with open(path, "rb") as f:
+            _SNAPSHOT[path] = f.read()
+    return _SNAPSHOT[path]
+
+
 def frontmatter(path):
-    text = open(path, encoding="utf-8").read()
+    text = read_bytes(path).decode("utf-8")
     m = re.match(r"^---\n(.*?)\n---", text, re.S)
     if not m:
         return None, None
@@ -89,7 +102,7 @@ def fingerprint(root, layer):
         h.update(f"{n}\0{d}\0".encode("utf-8"))
     for p in sorted(glob.glob(os.path.join(root, "evals", "*", "cases.md"))):
         h.update(os.path.relpath(p, root).encode("utf-8"))
-        h.update(open(p, "rb").read())
+        h.update(read_bytes(p))
     return h.hexdigest()[:12]
 
 
@@ -98,7 +111,7 @@ def cases(root, skill, names):
     if not os.path.isfile(path):
         return None
     out = []
-    for line in open(path, encoding="utf-8"):
+    for line in read_bytes(path).decode("utf-8").splitlines():
         m = ROW.match(line.rstrip("\n"))
         if not m:
             continue
@@ -188,6 +201,8 @@ def mechanical_model(root):
 
 
 def main(argv=None):
+    global _SNAPSHOT
+    _SNAPSHOT = None  # a new run never reuses the bytes of an earlier one
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument("--layer", default="core")
@@ -225,6 +240,7 @@ def main(argv=None):
     if a.jobs < 1 or a.jobs > (8 if a.judge == "jev" else 3):
         print("--jobs must be between 1 and 3 for claude, 1 and 8 for jev (cost and rate limit)", file=sys.stderr)
         return 2
+    _SNAPSHOT = {}  # every file is read once: the catalog, the cases and the fingerprint share its bytes
     fp_start = fingerprint(a.root, a.layer)  # the result is bound to the tree it read; checked again at the end
     cat = catalog(a.root, a.layer)
     if not cat:
@@ -277,6 +293,7 @@ def main(argv=None):
         print("\nMisses:")
         for r in misses:
             print(f"  {r['skill']} {r['id']} run {r['run']}: expected {r['expect']}, got {r['got']} | {r['request'][:90]}")
+    _SNAPSHOT = None  # read the disk again: a tree that moved during the run publishes nothing
     fp_end = fingerprint(a.root, a.layer)
     if fp_end != fp_start:
         print(f"trigger-eval: descriptions or cases changed during the run ({fp_start} -> {fp_end}); "

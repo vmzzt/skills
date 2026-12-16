@@ -447,7 +447,9 @@ def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_mo
            "judge_model": models["mechanical"],
            "judge_cfg": judge_cfg(models["judge"], models["mechanical"], models["threshold"], models["escalate"])}
     if answer is None:
-        prompt = ("SKILL (follow it):\n\n" + skill_context(skill_dir) + "\n\n=== REQUEST ===\n" + scen["input"])
+        ctx = skill_context(skill_dir)  # read once: the prompt and the cache key use the same bytes
+        rec["key"] = f"{skill}/{scen['id']}@{_sha(ctx, scen['input'], rec['run_model'])}"
+        prompt = ("SKILL (follow it):\n\n" + ctx + "\n\n=== REQUEST ===\n" + scen["input"])
         answer, err = claude(models["standard"], RUN_SYSTEM, prompt, timeout)
         if err:
             return dict(rec, error="run: " + err, items=[])
@@ -710,7 +712,9 @@ def main(argv=None):
             for f in cf.as_completed(futs):
                 s, x = futs[f]
                 rec = f.result()
-                cache[cache_key(s, x, skills[s][1], run_model)] = rec
+                # a new answer is stored under the key of the text its prompt held, never the text on
+                # disk after the call (an edit during the run leaves no current result)
+                cache[rec.pop("key", None) or cache_key(s, x, skills[s][1], run_model)] = rec
                 ok, n = score([rec])
                 print(f"{s:26s} {x['id']} {'ERROR ' + rec['error'] if rec.get('error') else f'{ok}/{n}'}", flush=True)
                 with open(cache_path + ".tmp", "w", encoding="utf-8") as fh:

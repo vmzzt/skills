@@ -224,6 +224,36 @@ class TreeChangedDuringRun(Base):
         self.assertNotIn("fingerprint", out)
 
 
+class SameBytesForPromptCasesAndHash(Base):
+    def test_a_change_after_the_hash_never_reaches_the_judge(self):
+        # the tree moves A -> B after the fingerprint is read and back to A before the end: the judge must
+        # see the bytes the fingerprint covers (A), or the run must publish nothing
+        path = os.path.join(self.d, "core", "workflow", "alpha", "SKILL.md")
+        original = open(path).read()
+        real_fp, seen = te.fingerprint, []
+
+        def fp(root, layer):
+            value = real_fp(root, layer)
+            if not seen:
+                with open(path, "w") as f:
+                    f.write("---\nname: alpha\ndescription: Version B.\n---\nbody\n")
+            seen.append(value)
+            return value
+
+        def judge(model, cat, request, timeout):
+            self.calls.append(cat.get("alpha"))
+            with open(path, "w") as f:
+                f.write(original)
+            return "alpha" if "bug" in request else "none"
+        te.fingerprint, te.ask = fp, judge
+        try:
+            rc, out, err = self.main("--jobs", "1")
+        finally:
+            te.fingerprint = real_fp
+        published = "fingerprint" in out
+        self.assertTrue(not published or all(c != "Version B." for c in self.calls), (rc, self.calls, out, err))
+
+
 class MissingClaude(Base):
     def test_no_claude_cli_exits_2_with_a_message(self):
         te.shutil.which = lambda n: None

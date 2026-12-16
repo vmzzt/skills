@@ -382,6 +382,21 @@ class CacheAndFlags(unittest.TestCase):
         self.assertEqual(rc, 1)
         self.assertIn("another version", err)
 
+    def test_answer_of_an_old_text_is_not_stored_as_the_new_one(self):
+        # the SKILL.md changes while the model answers: the answer belongs to the text of its prompt,
+        # never to the key of the text on disk at the end of the call
+        inner = be.claude
+
+        def edits_during_the_answer(model, system, prompt, timeout):
+            if system == be.RUN_SYSTEM:
+                self.write_skill("version two")
+            return inner(model, system, prompt, timeout)
+        be.claude = edits_during_the_answer
+        self.main()
+        be.claude = inner
+        rc, err = self.main("--report-only")
+        self.assertEqual(rc, 1, err)
+
     def test_changed_case_text_is_not_reused(self):
         self.assertEqual(self.main()[0], 0)
         self.write_case("a different request")
