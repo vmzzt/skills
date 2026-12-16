@@ -5,6 +5,43 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Consolidation cycles (2026-12-16): local judge; 455, then 459 of 470 items
+
+Jev answered HTTP 402 (billing) during the work; every cycle used `--judge claude` (`mechanical`
+role). A baseline on 10 skills with Jev before the 402 missed `impact-map` B2 item 5, `spec-bdd` B2
+item 1, `client-sim` B2 item 4, `secure-review` B2 item 4 and a judge error on `design-first` B1.
+
+| Cycle | Result | What changed |
+|---|---|---|
+| 0 (Jev, 10 skills) | 4 skills below 95, 1 judge error | none (baseline) |
+| 1 (all 42) | 455 of 470, 96.8 percent; 11 below | SKILL.md changes of the first table below |
+| 2 and 3 | 459 of 470, 97.7 percent; 8 below | `decision-record`, `implement`, `cloud-security` run again after the second table |
+
+SKILL.md changes before cycle 1:
+
+| Skill | Missed | Change |
+|---|---|---|
+| `impact-map` | rule without index line filed under a theme, not in "Not in index" | Step 5 bullet Not in index |
+| `spec-bdd` | the delta after approval without a named test | Step 6: a change after the OK is a delta with scenario, `path::name`, layer, contract rows, review and new OK |
+| `client-sim` | conductor order missing for the minor bug | Step 5 order written for every bug, minors included |
+| `secure-review` | positive control of the injection test | Step 4 B: stub model that obeys, recorded tool calls, positive control without untrusted content |
+| `design-first` | B1 item 4 not written (the team's opinion to the evaluator) | Step 4: evaluators never get an opinion or another evaluator's output |
+
+SKILL.md changes after cycle 1:
+
+| Skill | Missed | Change |
+|---|---|---|
+| `decision-record` | accepted deferred although the notes record the agreement; the two links not checked | Rules: notes with file:line close the proposal; read both links after `--accept` |
+| `implement` | no named test per error-state row | Step 2 item 6: name each row's test, idempotency key in the same slice |
+| `cloud-security` | new long-lived key as a provisional fix (TRAP); break-glass session | Step 3: never, not even provisional; access change keeps a break-glass session open |
+
+Left below 95 after 3 cycles, one item each, the rule already written in the skill:
+`capacity-and-cost` (term and same unit), `client-sim` (new build and rerun per bug), `deliver-task`
+(one delta review per round; cost on every option), `impact-map` (file:line of the ADR),
+`plan-and-execute` (clock time in the owner's zone), `quality-gate` (commit the tightened baseline in
+the same change), `spec-bdd` (`path::name` of the delta scenario), `task-intake` (more than 7 questions
+means two tasks). No rubric changed.
+
 ## v1 cycles (2026-12-09): judge moved to Jev; 447, then 455, then 458 of 458 items
 
 Judge: Jev of TypeSafe (`jev-latest`): per item one Noul (met?) and one Choice that selects the

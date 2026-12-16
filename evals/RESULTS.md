@@ -5,6 +5,37 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Consolidation of the adversarial fixes A, B and C, 2026-12-16
+
+Judge: the official one is Jev (`SKILLS_EXTERNAL_JUDGE=jev`). It guided the description work and then
+answered HTTP 402 (billing) on every call, so the record below uses the local judge, the `mechanical`
+role (`claude-haiku-5-5`, `--judge claude`). The two judges are not comparable run for run.
+
+Trigger, final state, fingerprint `d11f7c9d8dac`, 400 cases, 3 runs: **1156 of 1200, 96.3 percent**
+(per run 386, 384, 386), 5 unparsed replies. Below the 98 percent target.
+
+| Measure | Before (merged branches, fingerprint `fdf52c559b8e`) | After |
+|---|---|---|
+| Jev, 3 runs | 1155 of 1191, 97.0 percent; `fast-lane` 99/129, `threat-model` 15/18, `plan-and-execute` 36/39 | 1193 of 1200, 99.4 percent on the version one revision before the final (fingerprint `34781c0ddef7`); the final was not measured (402) |
+| Local judge, 3 runs | not measured | 1156 of 1200, 96.3 percent |
+
+Misses of the local judge on the final state, by cause:
+
+- Rows the routing change touches (22 of 44): `fast-lane` slow-lane rows that pick the specialist
+  (`supply-chain` for N13, `data-evolution` for N3 and N7, `review` for N17) and N19 (tenant filter kept in the
+  fast lane), plus four rows where `deliver-task` now wins over the specialist (`dependency-upgrade` F4,
+  `vulnerability-management` N1, `secure-coding` F3, `ship` N1).
+- Rows the change did not target (22 of 44): `fast-lane` F12 (`api-contract`), `api-contract` N1 (`none`), `clear-writing` N2,
+  `frontend-craft` F9, `tdd` F7 and F8, `test-strategy` F8 and N4, `capacity-and-cost` N2, and 5 replies
+  outside the catalog (`outbox`, a non-existent skill name).
+
+Two shorter variants of the `deliver-task` description scored lower with this judge (90.1 and 93.4
+percent on the affected subset); the record keeps the best one. Reproduce with
+`python3 tools/trigger-eval.py --judge claude --runs 3 --jobs 3`.
+
+Behavior: 42 skills, 84 scenarios, local judge: **459 of 470 items, 97.7 percent**; 8 skills below 95
+percent with one missed item each (`evals/BEHAVIOR.md`, cycles in `evals/BEHAVIOR-LOG.md`).
+
 ## Test oracle and laws of UX, 2026-12-15
 
 Trigger run on the 42-skill catalog with the cases of the five edited skills (`tdd`, `test-strategy`,
