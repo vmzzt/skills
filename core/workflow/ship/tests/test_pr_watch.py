@@ -72,9 +72,44 @@ anon = [{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS", "workfl
         {"context": "test", "state": "SUCCESS", "targetUrl": "https://ci.example.com/run/7"}]
 check("a required check with no producer (a bare status) is not MERGE",
       run(pr("anon", statusCheckRollup=anon), "--required", "lint,test", "--head", HEAD), False)
-check("a status pinned to the host of its producer is MERGE",
-      run(pr("anonpin", statusCheckRollup=anon), "--required", "lint,test@ci.example.com", "--head", HEAD), True)
-other = [anon[0], dict(anon[1], targetUrl="https://evil.example.net/x")]
-check("a status from another host than the pinned producer is not MERGE",
-      run(pr("anonother", statusCheckRollup=other), "--required", "lint,test@ci.example.com", "--head", HEAD), False)
+# the producer of a pinned check is an identity GitHub records, never a URL the poster chooses
+# (ship Step 4: a required check proves MERGE only from its known producer)
+def api_file(name, obj):
+    p = os.path.join(TMP, name + ".json")
+    json.dump(obj, open(p, "w"))
+    return p
+
+
+def status(login, state="success", sha=HEAD, url="https://ci.example.com/run/7", at="2026-12-16T10:00:00Z"):
+    return {"context": "test", "state": state, "target_url": url, "created_at": at,
+            "url": f"https://api.github.com/repos/o/r/statuses/{sha}", "creator": {"login": login}}
+
+
+real = api_file("st-real", [status("ci-bot")])
+check("a status pinned to its creator login is MERGE",
+      run(pr("anonpin", statusCheckRollup=anon), "--required", "lint,test@ci-bot", "--statuses", real,
+          "--head", HEAD), True)
+forged = api_file("st-forged", [status("intruder", at="2026-12-16T11:00:00Z"), status("ci-bot")])
+check("a later status from another login, with the URL of the real host, is not MERGE",
+      run(pr("anonforged", statusCheckRollup=anon), "--required", "lint,test@ci-bot", "--statuses", forged,
+          "--head", HEAD), False)
+check("a host pin is no producer: the poster writes the URL",
+      run(pr("anonhost", statusCheckRollup=anon), "--required", "lint,test@ci.example.com", "--statuses", forged,
+          "--head", HEAD), False)
+check("a pin without --statuses or --check-runs is not MERGE",
+      run(pr("anonnofile", statusCheckRollup=anon), "--required", "lint,test@ci-bot", "--head", HEAD), False)
+stale = api_file("st-stale", [status("ci-bot", sha="b" * 40)])
+check("a status of another commit is not MERGE",
+      run(pr("anonstale", statusCheckRollup=anon), "--required", "lint,test@ci-bot", "--statuses", stale,
+          "--head", HEAD), False)
+runs = {"check_runs": [{"name": "test", "status": "completed", "conclusion": "success", "head_sha": HEAD,
+                        "app": {"slug": "quality-app"}}]}
+app_rollup = [anon[0], {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"}]
+check("a check run pinned to its app slug is MERGE",
+      run(pr("apppin", statusCheckRollup=app_rollup), "--required", "lint,test@quality-app",
+          "--check-runs", api_file("cr-ok", runs), "--head", HEAD), True)
+runs_other = {"check_runs": [dict(runs["check_runs"][0], app={"slug": "other-app"})]}
+check("a check run of another app is not MERGE",
+      run(pr("appother", statusCheckRollup=app_rollup), "--required", "lint,test@quality-app",
+          "--check-runs", api_file("cr-other", runs_other), "--head", HEAD), False)
 sys.exit(1 if fails else 0)
