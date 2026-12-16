@@ -8,7 +8,8 @@ APIs (process.env, os.environ, os.getenv, getenv, env::var, GetEnvironmentVariab
 and looks for a DEFINITION of each name in every PATH (file or directory, read recursively, without
 example or template files such as `.env.example` or `deploy.sample.yaml`): a line
 `NAME=`, `export NAME=`, `NAME:` or `NAME =` (env, yaml, toml, tfvars), `"NAME":` (json), `- name: NAME`
-(Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;) or any other mention defines nothing.
+(Kubernetes env) or `ENV NAME` (Dockerfile). A comment (#, //, ;), the text of a YAML block scalar
+(`note: |`) or any other mention defines nothing.
 PATH may live in another repository (the deploy or config repo). Exit 0: every name defined in every
 environment. Exit 1: a name is missing somewhere (table printed). Exit 2: usage error or a file under
 PATH that cannot be read (an environment not read is not covered, never ok).
@@ -103,7 +104,27 @@ def defined(name, text):
     n = re.escape(name)
     rx = re.compile(rf"^\s*(?:export\s+)?{n}\s*[=:]|(?:^|[{{,])\s*[\"']{n}[\"']\s*:|"
                     rf"^\s*-?\s*name\s*:\s*[\"']?{n}[\"']?\s*$|^\s*ENV\s+{n}(?:[\s=]|$)")
-    return any(rx.search(line) for line in text.splitlines() if not COMMENT.match(line))
+    return any(rx.search(line) for line in config_lines(text) if not COMMENT.match(line))
+
+
+BLOCK = re.compile(r"""^(\s*)(?:-\s+)?[^\s#][^#]*:\s*[|>][-+0-9]*\s*(?:#.*)?$""")
+
+
+def config_lines(text):
+    """Lines that can define config: the text of a YAML block scalar (`key: |` or `key: >`, the more
+    indented lines under it) is data such as an annotation, never a key."""
+    out, block = [], None
+    for line in text.splitlines():
+        indent = len(line) - len(line.lstrip())
+        if block is not None:
+            if not line.strip() or indent > block:
+                continue
+            block = None
+        m = BLOCK.match(line)
+        if m:
+            block = len(m.group(1))
+        out.append(line)
+    return out
 
 
 def main():

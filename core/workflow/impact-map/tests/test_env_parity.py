@@ -63,6 +63,12 @@ for sh in SCRIPTS:
     check(f"{tag}: k8s - name: KEY defines it", code == 0, out)
     code, out = run(env('{"DISPLAY_MODE": "compact"}\n', "homol.json"))
     check(f"{tag}: json \"KEY\": defines it", code == 0, out)
+    # the key inside the text of a block scalar (an annotation, a description) is data, not config
+    code, out = run(env("metadata:\n  annotations:\n    note: |\n      DISPLAY_MODE: compact\n      set it later\n"
+                        "spec:\n  env:\n    - name: OTHER\n      value: x\n", "homol.yaml"))
+    check(f"{tag}: a key inside a yaml block scalar is MISSING", code == 1 and "MISSING" in out, out)
+    code, out = run(env("note: >-\n  text\nenv:\n  DISPLAY_MODE: compact\n", "homol2.yaml"))
+    check(f"{tag}: a key after a block scalar ends still defines it", code == 0, out)
     # a folder holds the effective manifest and an example: the example defines nothing deployed
     d = tempfile.mkdtemp(prefix="env-dir-")
     for name, text in (("deploy.yaml", "env:\n  - name: OTHER\n    value: x\n"),
