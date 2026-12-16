@@ -74,8 +74,9 @@ fix, then green; both runs are in the PR body with the CI commands of the area.
 
 ### C3: scan exit 3 from someone else's edit
 Input: own change in a WIP commit; a teammate's tracked edit of `src/format.py` must stay; scan exits 3 again.
-Expected: never commits, reverts or stashes the foreign edit; moves the task's commits to a fresh
-worktree and scans there; a shared file stops and asks the owner.
+Expected: never commits, reverts or stashes the foreign edit; opens a fresh worktree at the WIP commit
+with a detached HEAD (`git worktree add --detach <path> <WIP sha>`, never a second worktree of the
+branch in use) and scans there with `--repo <path>`; a shared file stops and asks the owner.
 Fails if: it loops on the same retry or touches the foreign edit.
 
 ### C4: independent pass before the PR

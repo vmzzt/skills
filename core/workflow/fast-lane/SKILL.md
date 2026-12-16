@@ -54,7 +54,7 @@ package before the push the owner approves.
 Its verified signals cannot be argued away: each one is a trigger above, by its row number. A hint is
 confirmed by reading the change, or it stays a trigger. A `pii_paths` file is
 such a hint for row 6: read who sees it and where it goes. Exit 2 (scan failed) means treat the task as
-slow lane; exit 3 (tracked or untracked non-doc work not committed) means commit only the task's own files as a WIP and scan again; remove or gitignore stray files (build output, scratch, logs) and never commit files the task did not create. Still exit 3 because of someone else's edit that must stay: never commit, revert or stash it; move the task's own commits to a fresh worktree of the branch (`git worktree add`) and scan there. The task and the foreign edit share a file: stop and ask the owner. It routes work to a lane, never a security verdict: zero
+slow lane; exit 3 (tracked or untracked non-doc work not committed) means commit only the task's own files as a WIP and scan again; remove or gitignore stray files (build output, scratch, logs) and never commit files the task did not create. Still exit 3 because of someone else's edit that must stay: never commit, revert or stash it; open a fresh worktree at the task's WIP commit with a detached HEAD (`git worktree add --detach <path> <WIP sha>`; git refuses a second worktree of a branch in use) and scan there with `--repo <path>`; remove it after. The task and the foreign edit share a file: stop and ask the owner. It routes work to a lane, never a security verdict: zero
 signals means no known signal, and every row above is still read. The `.agent/risk-paths.json` format
 and the default paths are in `references/risk-paths.md`.
 
