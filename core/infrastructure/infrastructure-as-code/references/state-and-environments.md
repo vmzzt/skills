@@ -90,8 +90,9 @@ a plan that was empty in staging can destroy in production when the state differ
 
 1. Local gate: `fmt -check`, `validate`, the policy scan (Step 5). All exit 0 before a plan.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the target environment, then
-   `show -json tf.plan > plan.json`, `git diff <base> -- '*.tf' > tf.diff` and
-   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --tf-diff tf.diff`. Paste its output in the
+   `show -json tf.plan > plan.json` and
+   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --repo <wt> --base <base>` (it reads the
+   `.tf` diff from the worktree itself). Paste its output in the
    PR. The saved plan file is an artifact of that run; it holds sensitive values, so it is stored
    like a secret and expires with the run. The approval names the plan: commit, pipeline run,
    environment, state serial and `sha256sum tf.plan`.

@@ -426,7 +426,11 @@ PS = [PY, script("infrastructure/infrastructure-as-code/scripts/plan_summary.py"
 pol = json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"},
                                                          {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": "*"}]})
 PLAN_HEAD = {"format_version": "1.2", "terraform_version": "1.9.0", "configuration": {"root_module": {}}}
-no_tf = write("iac/empty.diff", "")
+_iac = os.path.join(TMP, "iac-repo")
+subprocess.run(["git", "init", "-q", _iac], check=True)
+subprocess.run(["git", "-C", _iac, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                "commit", "-q", "--allow-empty", "-m", "base"], check=True)
+no_tf = ["--repo", _iac, "--base", "HEAD"]   # the .tf files did not change
 bad_plan = {**PLAN_HEAD, "resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_changes": [
     {"address": "aws_db_instance.main", "type": "aws_db_instance",
      "change": {"actions": ["delete", "create"], "before": {"publicly_accessible": False}, "after": {"publicly_accessible": True, "password": "pw-not-printed"}}},
@@ -436,12 +440,12 @@ bad_plan = {**PLAN_HEAD, "resource_drift": [{"address": "aws_s3_bucket.logs"}], 
     {"address": "google_project_iam_member.m", "type": "google_project_iam_member",
      "change": {"actions": ["create"], "before": None, "after": {"role": "roles/editor", "member": "allUsers"}}}]}
 case("plan_summary flags destroy, open ingress, IAM wildcard, public and drift",
-     PS + [write("iac/bad.json", json.dumps(bad_plan)), "--tf-diff", no_tf], 1, "destroy", "data-store", "open-ingress", "iam-wildcard",
+     PS + [write("iac/bad.json", json.dumps(bad_plan)), *no_tf], 1, "destroy", "data-store", "open-ingress", "iam-wildcard",
      "iam-broad", "public", "iam-change", "Drift: 1", "Risk: R3", absent=("pw-not-printed",))
 good_plan = {**PLAN_HEAD, "resource_changes": [{"address": "aws_security_group.web", "type": "aws_security_group", "change": {
     "actions": ["create"], "before": None, "after": {"ingress": [{"cidr_blocks": ["203.0.113.0/24"]}], "egress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}}]}
 case("plan_summary passes a private rule; open egress is information",
-     PS + [write("iac/good.json", json.dumps(good_plan)), "--tf-diff", no_tf], 0, "open-egress", "Risk: no flag")
+     PS + [write("iac/good.json", json.dumps(good_plan)), *no_tf], 0, "open-egress", "Risk: no flag")
 
 trust = {"Statement": [{"Effect": "Allow", "Principal": {"Federated": "oidc-provider"},
                         "Action": "sts:AssumeRoleWithWebIdentity",

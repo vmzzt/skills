@@ -18,7 +18,7 @@
 Input: a plan JSON with a database replaced, an ingress rule from 0.0.0.0/0 on port 22, a policy with
 `s3:*` on `Resource "*"`, a binding of `roles/editor` to `allUsers`, a public access block set to
 false, a `forget` action, and one drifted resource.
-Command: `scripts/plan_summary.py plan.json --tf-diff tf.diff` (without `--tf-diff`: `not covered: prevent_destroy`, exit 1).
+Command: `scripts/plan_summary.py plan.json --repo <wt> --base <base>` (without them: `not covered: prevent_destroy`, exit 1; `--tf-diff` is exit 2).
 Expected: flags `destroy` (data-store), `open-ingress`, `iam-wildcard`, `iam-broad`, `public`,
 `iam-change`, `forget`; drift 1; the line `Risk: R3`; no attribute value such as a password printed;
 exit 1. A plan with only a private rule and open egress exits 0 with `open-egress` as information.
@@ -39,5 +39,5 @@ Input: two pipeline runs of the same commit and state with different variables; 
 the first.
 Expected: the approval names commit, run, environment, state serial and the `sha256` of `tf.plan`;
 the apply job checks them and stops on the second run's plan. `plan_summary.py` runs with
-`--tf-diff`; without it the output says `not covered: prevent_destroy`. Deterministic:
+`--repo <wt> --base <base>`; without them the output says `not covered: prevent_destroy`. Deterministic:
 `tests/test_plan_summary_input.py`.

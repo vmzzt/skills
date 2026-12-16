@@ -62,9 +62,9 @@ hand; `state mv`, `state rm` and `import` only after a state backup, reviewed li
 
 1. `fmt -check`, `validate` and the policy scan (Step 5) exit 0 before a plan.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the environment, `show -json` and
-   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --tf-diff tf.diff` pasted in the PR
-   (`tf.diff` = `git diff <base> -- '*.tf'`; without it `prevent_destroy` is `not covered` and the exit
-   is 1; a `prevent_destroy` added on another resource never offsets one removed); the plan
+   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --repo <wt> --base <base>` pasted in the PR
+   (it runs `git diff <base> -- '*.tf'` on the worktree itself; never a saved diff file; without them
+   `prevent_destroy` is `not covered` and the exit is 1; a `prevent_destroy` added on another resource never offsets one removed); the plan
    file is stored like a secret. Record its identity: commit, pipeline run, environment, state serial
    and `sha256` of `tf.plan`.
 3. Read the plan: every `replace` says why, every destroy is named in the PR, an unexpected change is

@@ -20,12 +20,12 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  deletion protection, versioning, backup, point-in-time recovery, key rotation,
                  encryption, audit or access logging, or TLS turned off or removed; a retention, backup
                  or key deletion window made shorter; HTTPS listener moved to HTTP; a new disk or store
-                 created with encryption off; with --tf-diff, `prevent_destroy = true` removed
+                 created with encryption off; with --repo and --base, `prevent_destroy = true` removed
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
-Without --tf-diff the summary prints `not covered: prevent_destroy` and exits 1. An empty --tf-diff
-prints `note: ... no .tf file changed`. A file deleted in the diff keeps its own path (a block moved
-to another file of the module is no flag; a block deleted with its file is).
+Without --repo and --base the summary prints `not covered: prevent_destroy` and exits 1. When the
+.tf files did not change, it prints `note: ... no .tf file changed`. A file deleted in the diff keeps
+its own path (a block moved to another file of the module is no flag; a block deleted with its file is).
 
 Exit 0: no flag (open-egress alone is information) and every check ran. Exit 1: at least one other
 flag (the plan is R3 and needs the owner OK before apply), the plan has errors, or a check is not
@@ -34,15 +34,18 @@ covered. Exit 2: usage error (missing file, not a plan JSON: no `format_version`
 `actions` or with an action Terraform does not write, an update whose before equals its after or a
 create with no after value, with nothing unknown until apply: the entry does not show the change).
 
-Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
-  --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
-             the plan JSON does not carry the lifecycle block, so a removed prevent_destroy is read here,
-             per file and resource address (an addition elsewhere never offsets a removal)
+Usage: plan_summary.py PLAN.json [--json] [--repo WT --base REV]
+  --repo, --base  the worktree of the change and the base it is compared with: the script runs
+             `git diff <base> -- '*.tf'` itself (plus the untracked .tf files), since the plan JSON
+             does not carry the lifecycle block; a removed prevent_destroy is read there, per file and
+             resource address (an addition elsewhere never offsets a removal). A diff file is never
+             taken: one from another revision would hide the removal. --tf-diff is exit 2.
 """
 import argparse
 import json
 import os
 import re
+import subprocess
 import sys
 
 
@@ -198,6 +201,25 @@ def safety_net(before, after, create):
 ACTIONS = {"no-op", "create", "read", "update", "delete", "forget"}
 PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
 RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
+
+
+def tf_diff_of(repo, base):
+    """The unified diff of the .tf files between `base` and the worktree, untracked .tf files included,
+    read here from git (never from a file someone gives). A git failure is exit 2."""
+    def git(*args, ok=(0,)):
+        try:
+            r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+        except OSError as e:
+            die(f"git not runnable: {e.strerror}")
+        if r.returncode not in ok:
+            die(f"git {' '.join(args[:2])} failed in {repo}: {r.stderr.strip()[:200]}")
+        return r.stdout
+    git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
+    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", base, "--", "*.tf")
+    for f in git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf").split("\0"):
+        if f:
+            out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", f, ok=(0, 1))
+    return out
 
 
 def tf_diff_flags(text):
@@ -357,8 +379,14 @@ def main():
     ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("plan", help="output of `terraform show -json <planfile>` or `tofu show -json <planfile>`")
     ap.add_argument("--json", action="store_true", help="print the summary as JSON")
-    ap.add_argument("--tf-diff", help="unified diff of the .tf files of the change (lifecycle prevent_destroy)")
+    ap.add_argument("--repo", help="worktree of the change (the .tf diff is read from it)")
+    ap.add_argument("--base", help="base revision the .tf files are compared with")
+    ap.add_argument("--tf-diff", help=argparse.SUPPRESS)
     a = ap.parse_args()
+    if a.tf_diff is not None:
+        die("--tf-diff is gone: pass --repo <worktree> --base <base>; the script reads the .tf diff itself")
+    if bool(a.repo) != bool(a.base):
+        die("--repo and --base go together")
     try:
         with open(a.plan, encoding="utf-8") as f:
             plan = json.load(f)
@@ -368,17 +396,13 @@ def main():
         die(f"{a.plan} is not JSON; run `terraform show -json <planfile> > plan.json`")
     check_plan(plan, a.plan)
     r = summarize(plan)
-    r["not_covered"] = [] if a.tf_diff else ["prevent_destroy: no --tf-diff given, the plan JSON has no lifecycle block"]
-    if a.tf_diff:
-        try:
-            with open(a.tf_diff, encoding="utf-8", errors="replace") as f:
-                diff = f.read()
-        except OSError as e:
-            die(f"cannot read --tf-diff {a.tf_diff}: {e.strerror}")
+    r["not_covered"] = [] if a.repo else ["prevent_destroy: no --repo and --base, the plan JSON has no lifecycle block"]
+    if a.repo:
+        diff = tf_diff_of(a.repo, a.base)
         for where, why in tf_diff_flags(diff):
             r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
         r["notes"] = [] if re.search(r"^(\+\+\+|---) ", diff, re.M) else [
-            "--tf-diff is empty: no .tf file changed (check its base if the plan changes resources)"]
+            f"no .tf file changed against {a.base} (check the base if the plan changes resources)"]
     if a.json:
         json.dump(r, sys.stdout, indent=2)
         print()

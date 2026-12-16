@@ -2,7 +2,7 @@
 
 Sources of the expected values:
 - CONTRACT.md section 8 (a): a tool that read nothing is "not covered", never clean.
-- plan_summary.py docstring: exit 2 for "not a plan JSON"; with --tf-diff, `prevent_destroy = true`
+- plan_summary.py docstring: exit 2 for "not a plan JSON"; with --repo and --base, `prevent_destroy = true`
   removed is a safety-net flag (exit 1, R3).
 - Terraform JSON output format: a plan always carries `format_version` (major 1) and
   `planned_values`; `resource_changes` is omitted when nothing changes.
@@ -21,6 +21,57 @@ EMPTY_PLAN = {"format_version": "1.2", "terraform_version": "1.9.0", "planned_va
               "configuration": {"root_module": {}}, "applyable": False, "complete": True, "errored": False}
 
 
+
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+
+def repo_from_diff(diff, untracked=False):
+    """A worktree whose .tf files differ from its base commit by `diff` (a unified diff written for the
+    test): the old side is committed as the base, the new side is written on top. plan_summary.py reads
+    the diff from git itself (--repo --base), never from a file."""
+    wt = tempfile.mkdtemp(prefix="plan-repo-")
+    files, cur = {}, None
+    for line in diff.splitlines():
+        if line.startswith("--- "):
+            old = line[4:].strip()
+            cur = {"old": None if old == "/dev/null" else old[2:], "a": [], "b": []}
+        elif line.startswith("+++ ") and cur is not None:
+            new = line[4:].strip()
+            cur["new"] = None if new == "/dev/null" else new[2:]
+            files[cur["old"] or cur["new"], cur["new"] or cur["old"]] = cur
+        elif line.startswith("@@") or cur is None:
+            continue
+        elif line.startswith("-"):
+            cur["a"].append(line[1:])
+        elif line.startswith("+"):
+            cur["b"].append(line[1:])
+        else:
+            cur["a"].append(line[1:])
+            cur["b"].append(line[1:])
+
+    def put(rel, lines):
+        p = os.path.join(wt, rel)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("".join(l + "\n" for l in lines))
+    subprocess.run(GIT + ["init", "-q", wt], check=True)
+    put("README.md", ["base"])
+    for f in files.values():
+        if f["old"]:
+            put(f["old"], f["a"])
+    subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+    subprocess.run(GIT + ["-C", wt, "commit", "-qm", "base"], check=True)
+    base = subprocess.run(["git", "-C", wt, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+    for f in files.values():
+        if f["old"] and not f["new"]:
+            os.remove(os.path.join(wt, f["old"]))
+        if f["new"]:
+            put(f["new"], f["b"])
+    if not untracked:
+        subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+        subprocess.run(GIT + ["-C", wt, "commit", "-qm", "change", "--allow-empty"], check=True)
+    return wt, base
+
 def run(plan, diff=None, raw=False):
     d = tempfile.mkdtemp(prefix="plan-in-")
     p = os.path.join(d, "plan.json")
@@ -28,10 +79,8 @@ def run(plan, diff=None, raw=False):
         f.write(plan if raw else json.dumps(plan))
     cmd = [sys.executable, "-I", SCRIPT, p]
     if diff is not None:
-        dp = os.path.join(d, "tf.diff")
-        with open(dp, "w", encoding="utf-8") as f:
-            f.write(diff)
-        cmd += ["--tf-diff", dp]
+        wt, base = repo_from_diff(diff)
+        cmd += ["--repo", wt, "--base", base]
     r = subprocess.run(cmd, capture_output=True, text=True)
     return r.returncode, r.stdout + r.stderr
 
@@ -147,6 +196,52 @@ class PreventDestroy(unittest.TestCase):
         code, out = run(EMPTY_PLAN, diff="")
         self.assertEqual(code, 0, out)
         self.assertIn("no .tf file changed", out)
+
+    def test_a_diff_file_is_refused(self):
+        # a tf.diff from another revision (empty) would hide a removal: the script reads the tree itself
+        d = tempfile.mkdtemp(prefix="plan-file-")
+        p, dp = os.path.join(d, "plan.json"), os.path.join(d, "tf.diff")
+        with open(p, "w") as f:
+            json.dump(EMPTY_PLAN, f)
+        open(dp, "w").close()
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--tf-diff", dp], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertIn("--repo", r.stderr)
+
+    def test_removal_in_the_tree_is_read_whatever_was_said_before(self):
+        block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
+        diff = ("--- a/db.tf\n+++ b/db.tf\n@@ -1,5 +1,3 @@\n" + "".join(f" {l}\n" for l in block[:1])
+                + "".join(f"-{l}\n" for l in block[1:4]) + " }\n")
+        wt, base = repo_from_diff(diff, untracked=True)       # the removal is not even committed yet
+        d = tempfile.mkdtemp(prefix="plan-tree-")
+        p = os.path.join(d, "plan.json")
+        with open(p, "w") as f:
+            json.dump(EMPTY_PLAN, f)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", wt, "--base", base], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("aws_db_instance.r", r.stdout)
+
+    def test_a_new_untracked_tf_file_counts_as_added(self):
+        block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
+        diff = ("--- a/modules/db/old.tf\n+++ /dev/null\n@@ -1,5 +0,0 @@\n" + "".join(f"-{l}\n" for l in block)
+                + "--- /dev/null\n+++ b/modules/db/new.tf\n@@ -0,0 +1,5 @@\n" + "".join(f"+{l}\n" for l in block))
+        wt, base = repo_from_diff(diff, untracked=True)
+        d = tempfile.mkdtemp(prefix="plan-untr-")
+        p = os.path.join(d, "plan.json")
+        with open(p, "w") as f:
+            json.dump(EMPTY_PLAN, f)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", wt, "--base", base], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
+    def test_repo_without_base_is_a_usage_error(self):
+        d = tempfile.mkdtemp(prefix="plan-usage-")
+        p = os.path.join(d, "plan.json")
+        with open(p, "w") as f:
+            json.dump(EMPTY_PLAN, f)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", d], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", d, "--base", "HEAD"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)   # not a git worktree
 
     def test_block_moved_to_another_file_of_the_module_with_the_old_file_deleted_is_no_flag(self):
         block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
