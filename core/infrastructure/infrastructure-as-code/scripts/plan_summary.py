@@ -51,6 +51,8 @@ class Once(argparse.Action):
     def __call__(self, parser, namespace, values, option_string=None):
         if getattr(namespace, "_seen_" + self.dest, False):
             parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
         setattr(namespace, "_seen_" + self.dest, True)
         setattr(namespace, self.dest, values)
 

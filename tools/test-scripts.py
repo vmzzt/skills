@@ -270,7 +270,9 @@ for _dir in ("core", "adapters"):
             _plain = [n.lineno for n in _ast.walk(_tree) if isinstance(n, _ast.Call)
                       and _ast.unparse(n.func) == "argparse.ArgumentParser"]
             _once = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "OnceParser"]
-            if _plain or not _once:
+            _finite = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "Once"
+                       and "must be a finite number" in _ast.unparse(n)]
+            if _plain or not _once or not _finite:
                 _once_missing.append(f"{os.path.relpath(os.path.join(_dp, _f), ROOT)}:{_plain or 'no OnceParser'}")
 case("every argparse script refuses a repeated option (OnceParser)", [PY, "-c",
      f"import sys; m = {_once_missing!r}; print(*m, sep=chr(10)); sys.exit(1 if m else 0)"], 0)
@@ -279,6 +281,15 @@ _fl = write("flags/reg.json", json.dumps({"flags": [{"name": "x", "type": "relea
 case("flags_check refuses --envs given twice (the second list would drop staging)",
      [PY, script("architecture/delivery-pipeline/scripts/flags_check.py"), _fl, "--today", "2026-12-01",
       "--envs", "production,staging", "--envs", "production"], 2, "more than once")
+# a float option is a finite number in every script: nan or inf passed every range check (window nan
+# made every burn-rate threshold nan and the "unreachable" check never fired)
+for _args, _name in ((["--slo", "99.9", "--window-days", "nan"], "burn_rate window nan"),
+                     (["--slo", "99.9", "--window-days", "inf"], "burn_rate window inf"),
+                     (["--slo", "nan"], "burn_rate slo nan")):
+    case(f"{_name} is a usage error", [PY, script("architecture/observability/scripts/burn_rate.py"), *_args], 2,
+         "finite")
+case("mutation_budget refuses an infinite test time", [PY, script("quality/tdd/scripts/mutation_budget.py"),
+     "--mutants", "10", "--test-seconds", "inf", "--budget-min", "30"], 2, "finite")
 case("burn_rate refuses --slo given twice", [PY, script("architecture/observability/scripts/burn_rate.py"),
      "--slo", "99.9", "--slo", "90", "--window-days", "30"], 2, "more than once")
 
