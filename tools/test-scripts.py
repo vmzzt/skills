@@ -235,9 +235,22 @@ shim = write("gitshim/git", "#!/bin/sh\n"
              "for a in \"$@\"; do [ \"$a\" = diff ] && { echo 'fatal: index read error' >&2; exit 128; }; done\n"
              f"exec {_real_git} \"$@\"\n")
 os.chmod(shim, 0o755)
+# the case runs a copy of verify.sh inside its own fixture repository: run on the real tree, a tree with
+# no git metadata (git archive) resolves no base and runs every check, test-scripts.py included (recursion)
+vfix = os.path.join(TMP, "verifyfix")
+os.makedirs(os.path.join(vfix, "tools"))
+__import__("shutil").copy(os.path.join(ROOT, "tools", "verify.sh"), os.path.join(vfix, "tools", "verify.sh"))
+_vg = ["git", "-C", vfix, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+subprocess.run(_vg[:3] + ["init", "-q"], check=True)
+subprocess.run(_vg + ["add", "-A"], check=True)
+subprocess.run(_vg + ["commit", "-qm", "init"], check=True)
 case("verify --changed stops when git diff fails instead of skipping checks",
-     ["bash", os.path.join(ROOT, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
-     absent=("0 file(s)", "verify: ok"), env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", "")})
+     ["bash", os.path.join(vfix, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
+     absent=("0 file(s)", "verify: ok", "already running"),
+     env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", ""), "SKILLS_VERIFY_ACTIVE": ""})
+# verify.sh never runs inside its own run: a nested call exits 2 at once (an archive tree once looped forever)
+case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "tools", "verify.sh")], 2,
+     "already running", absent=("ok   lint",), env={"SKILLS_VERIFY_ACTIVE": "1"})
 
 # the minimal profile works: the AGENTS.md generator reads it and keeps the owner OK list
 mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template", "minimal.md"), encoding="utf-8").read())

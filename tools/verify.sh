@@ -25,6 +25,9 @@ if [ "${1:-}" = "--changed" ]; then changed=1; base="${2:-}"; [ "$#" -le 2 ] || 
 elif [ "$#" -gt 0 ]; then set -- bad; fi
 [ "${1:-}" != bad ] || { echo "usage: $(basename "$0") [--changed [BASE]]   (see --help)" >&2; exit 2; }
 set -uo pipefail
+# a check that calls verify.sh again (a tree with no git metadata runs every check) never loops
+[ -z "${SKILLS_VERIFY_ACTIVE:-}" ] || { echo "verify.sh is already running in this process tree; a check called it again" >&2; exit 2; }
+export SKILLS_VERIFY_ACTIVE=1
 cd "$(dirname "$0")/.."
 start=$(date +%s)
 failed=0
