@@ -36,8 +36,9 @@ const edges = new Set();
 let classified = 0;
 for (const [i, m] of result.modules.entries()) {
   if (!m || typeof m.source !== 'string' || !m.source) notCovered(`modules[${i}] has no source`);
-  const deps = m.dependencies === undefined ? [] : m.dependencies;
-  if (!Array.isArray(deps)) notCovered(`modules[${i}].dependencies is not a list`);
+  // dependency-cruiser writes "dependencies" on every module, [] when it has none: absent read nothing
+  const deps = m.dependencies;
+  if (!Array.isArray(deps)) notCovered(`modules[${i}].dependencies is missing or not a list`);
   for (const [j, d] of deps.entries()) {
     if (!d || typeof d.resolved !== 'string' || !d.resolved) notCovered(`modules[${i}].dependencies[${j}] has no resolved path`);
   }

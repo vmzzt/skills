@@ -191,7 +191,8 @@ class TypeScriptStaleExceptions(unittest.TestCase):
                        "summary": {"error": "0"}},
                       {"modules": [{"source": "src/modules/a/impl/x.ts", "dependencies": [{}]}],
                        "summary": {"error": 0}},
-                      {"modules": [{"source": "lib/other.ts", "dependencies": []}], "summary": {"error": 0}}):
+                      {"modules": [{"source": "lib/other.ts", "dependencies": []}], "summary": {"error": 0}},
+                      {"modules": [{"source": "src/modules/orders/impl/x.ts"}], "summary": {"error": 0}}):
             with self.subTest(graph=graph):
                 code, out = self.run_stale(json.dumps(graph))
                 self.assertEqual(code, 2, out)
