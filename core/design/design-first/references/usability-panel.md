@@ -91,10 +91,12 @@ format: `references/usability-panel.md`.
    platform conventions).
 2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
    the heuristic list. Never another evaluator's output, never the author's opinion.
-3. Each returns JSON: per issue the screen, element, heuristic, the law of UX it violates (or
+3. Each returns JSON: per issue the screen, element, state, heuristic, the law of UX it violates (or
    `none`), severity 0 to 4, what the user will fail to do, why, and the alternative.
 4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`.
-   An edit after the review changes the sha256 and the script refuses the old evaluations (exit 2).
+   An edit after the review changes the sha256 and the script refuses the old evaluations (exit 2):
+   each evaluator re-reviews only the changed rows on the new file and reissues its JSON with the
+   new sha256, keeping its other issues.
 5. Act on the verdict: every agreed issue of severity 3 or 4 is fixed in the prototype (new sha256,
    panel rerun only for those rows); every divergent group becomes a question to the owner with each
    evaluator's reason; minor issues go to the approval notes.
