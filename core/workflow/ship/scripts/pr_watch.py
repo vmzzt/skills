@@ -7,8 +7,10 @@ Usage:
 
 --since: the time of the last pass; reviews and comments after it are new.
 --required: the required checks of the target branch (branch protection), by name or pinned to its
-            producer as workflow/name; every check that matches must be SUCCESS (a skipped or pending
-            twin with the same name is not proven). Without it, never MERGE.
+            producer as workflow/name or name@host (host of its details or target URL); every check
+            that matches must be SUCCESS (a skipped or pending twin with the same name is not
+            proven). A bare name proves only checks of a workflow: a commit status or another app's
+            check has no known producer until pinned as name@host. Without it, never MERGE.
 --head: the head that was reviewed and gated; without it, or with another headRefOid, never MERGE.
 Prints one line per action and a verdict:
   ACT    CI red, a conflict, changes requested, or a new review or comment to answer
@@ -21,6 +23,7 @@ Exit 0 for WAIT, MERGE and DONE; 1 for ACT; 2 usage error.
 import argparse
 import json
 import sys
+import urllib.parse
 
 
 class Once(argparse.Action):
@@ -72,8 +75,11 @@ def main(argv=None):
         concl = (c.get("conclusion") or c.get("state") or "").upper()
         status = (c.get("status") or "").upper()
         value = concl if not status or status == "COMPLETED" else status
-        keys = {name} | ({f"{c['workflowName']}/{name}"} if c.get("workflowName") else set())
-        checks.append((keys, value))
+        url = c.get("detailsUrl") or c.get("targetUrl") or ""
+        host = urllib.parse.urlsplit(url).hostname or ""
+        keys = {name} | ({f"{c['workflowName']}/{name}"} if c.get("workflowName") else set()) \
+            | ({f"{name}@{host.lower()}"} if host else set())
+        checks.append((keys, value, bool(c.get("workflowName"))))
         result[name] = value if result.get(name, value) == value else "AMBIGUOUS"
         if concl in RED:
             acts.append(f"CI red: {name} ({concl.lower()}); read its log, our diff: back to implement, not ours: register")
@@ -100,9 +106,13 @@ def main(argv=None):
     if not required:
         unproven.append("no --required list (the required checks of the base branch)")
     for n in required:
-        found = [v for keys, v in checks if n in keys]  # every check with this name or workflow/name
+        matched = [(v, wf) for keys, v, wf in checks if n in keys]  # every check with this name or pin
+        found = [v for v, _ in matched]
         if not found:
             unproven.append(f"{n}=missing")
+        elif "@" not in n and not all(wf for _, wf in matched):
+            unproven.append(f"{n}: a check with no workflow (a commit status or another app) has no known "
+                            f"producer; pin it as {n}@<host of its URL> or workflow/name")
         elif any(v != "SUCCESS" for v in found):
             unproven.append(f"{n}=" + ",".join(sorted({v.lower() for v in found}))
                             + (f" ({len(found)} checks with this name; pin it as workflow/name)" if len(found) > 1 else ""))

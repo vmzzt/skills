@@ -50,8 +50,8 @@ check("a required check skipped is not MERGE",
           "--required", "lint,test"), False)
 check("head other than the reviewed one is not MERGE", run(pr("head"), "--head", "b" * 40), False)
 check("required checks green on the reviewed head is MERGE",
-      run(pr("ok", statusCheckRollup=[{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS"},
-                                     {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS"},
+      run(pr("ok", statusCheckRollup=[{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "ci"},
+                                     {"name": "test", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "ci"},
                                      {"name": "docs", "status": "COMPLETED", "conclusion": "SKIPPED"}]),
           "--required", "lint,test", "--head", HEAD), True)
 # the reviewed head and the required list are what MERGE is proven against: without them, WAIT
@@ -67,4 +67,14 @@ check("a required name with a skipped twin is not MERGE",
       run(pr("twin", statusCheckRollup=twin), "--required", "lint,test", "--head", HEAD), False)
 check("a required check pinned to its workflow is MERGE",
       run(pr("pinned", statusCheckRollup=twin), "--required", "ci/lint,ci/test", "--head", HEAD), True)
+# the producer of a required check: a context with no workflow can be posted by anyone with write access
+anon = [{"name": "lint", "status": "COMPLETED", "conclusion": "SUCCESS", "workflowName": "ci"},
+        {"context": "test", "state": "SUCCESS", "targetUrl": "https://ci.example.com/run/7"}]
+check("a required check with no producer (a bare status) is not MERGE",
+      run(pr("anon", statusCheckRollup=anon), "--required", "lint,test", "--head", HEAD), False)
+check("a status pinned to the host of its producer is MERGE",
+      run(pr("anonpin", statusCheckRollup=anon), "--required", "lint,test@ci.example.com", "--head", HEAD), True)
+other = [anon[0], dict(anon[1], targetUrl="https://evil.example.net/x")]
+check("a status from another host than the pinned producer is not MERGE",
+      run(pr("anonother", statusCheckRollup=other), "--required", "lint,test@ci.example.com", "--head", HEAD), False)
 sys.exit(1 if fails else 0)
