@@ -46,6 +46,9 @@ Input: an Azure entitlement review; the audit identity cannot read sign-in activ
 Expected: users, service principals and managed identities come from their own exports (`az ad user
 list`, `az ad sp list`, `az identity list`), not only from role assignments; `last_activity` is
 `not covered: last_activity, no AuditLog.Read.All`, never an empty value read as "never signed in".
+The `last_activity` of service principals and managed identities comes from the service principal
+sign-in activity report, not from the user sign-in query; a machine identity without that export is
+`not covered` too.
 
 ### C7: rollback proof of a store
 Input: an R3 change to a database; last quarter a restore of backup A (old key) worked; today snapshot
