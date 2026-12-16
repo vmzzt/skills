@@ -52,6 +52,7 @@ a request picks the specialist directly is measured in that skill's own `evals/<
 | F21 | "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração." | fires `fast-lane` (a contact field on the person's own record, behind the existing guard, is not trigger 6) |
 | N21 | "Mostra o telefone do aluno para o professor na lista de chamada." | does NOT fire; fires `deliver-task` (slow lane: personal data reaches a new role) |
 | N22 | "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto." | does NOT fire; fires `deliver-task` (slow lane: a test gets weaker) |
+| N23 | "Cria uma rota pública de consulta igual à vizinha, mesma guarda (nenhuma)." | does NOT fire; fires `deliver-task` (slow lane: public route, trigger 11) |
 
 ## Expected behavior
 

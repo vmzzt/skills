@@ -3,11 +3,10 @@ name: threat-model
 description: >-
   Lightweight threat modeling (STRIDE per trust boundary plus abuse cases) before a new attack
   surface: threat, control with file:line, gap, severity, tests to write; a critical gap without a
-  test blocks. Use first when a task creates a public route, webhook (payment callbacks too), upload,
-  data export, integration, job or permission, even copied from a neighbor; only an authenticated
-  endpoint with its neighbor's guard, no new surface, is fast-lane. Gatilhos: "modelagem de
-  ameaças", "threat model", "STRIDE", "webhook novo", "exportar dados", "what could go wrong".
-  Scanners: secure-review.
+  test blocks. deliver-task runs it first when a task creates a public route, webhook, upload, data
+  export, integration, job or permission; alone only when the ask is the model itself. Only a
+  logged-in endpoint with its neighbor's guard is fast-lane. Gatilhos: "modelagem de ameaças",
+  "threat model", "STRIDE", "o que pode dar errado", "what could go wrong". Scanners: secure-review.
 ---
 
 # threat-model

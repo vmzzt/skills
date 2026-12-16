@@ -1,12 +1,13 @@
 ---
 name: deliver-task
 description: >-
-  Entry of the SLOW LANE, gates G0 to G8, even when called quick fix: vulnerability fix, external
-  API version change, data migration, auth, permission, tenant filter, session token, money, personal
-  data shown to a new role or exported (CPF), webhook, infra, new dependency, ambiguous requirement,
-  large change, task back from QA. Not for sizing only (`plan-and-execute`). Gatilhos
-  "pista lenta", "faz o card e abre o PR", "migra para a v2", "corrige a vulnerabilidade", "corrige o
-  bug da QA", "deliver this task".
+  SLOW LANE entry, gates G0 to G8: a request to DO a change with a trigger opens here, even as a
+  quick fix or when a specialist matches its words (it calls it): fix a CVE or vulnerability,
+  provider SDK or external API version, new column with backfill, data moved to a new table, encrypt
+  stored data, auth, permission, tenant, session, money, personal data to a new role or export,
+  public route even copied, webhook, auto deploy to production, add a library, a vague card to do,
+  split a service, skip a test, task back from QA. Not sizing or one step. Gatilhos "pista lenta",
+  "faz o card e abre o PR".
 ---
 
 # deliver-task

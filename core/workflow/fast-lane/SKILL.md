@@ -1,12 +1,13 @@
 ---
 name: fast-lane
 description: >-
-  Fast lane for small everyday work (a modal, a form field, a button or loading state, an endpoint
-  that copies its neighbor and guard, a tweak of up to one day): short impact map, minimal change,
-  red test for a bug, CI commands, checklist, small PR. NOT when a role or audience sees personal data it did not
-  see before (CPF to another role, export), a tenant or permission filter, login, money, a
-  vulnerability, a webhook or a migration: that is deliver-task even when called "ajuste rápido". Gatilhos "ajusta o modal",
-  "adiciona campo no formulário", "endpoint igual ao vizinho", "ajuste rápido".
+  Fast lane for small everyday work (a modal, a form field, a button, a sort order, a loading state,
+  a query param or logged-in endpoint like its neighbor, a tweak of up to one day): short impact
+  map, minimal change, red test for a bug, CI commands, checklist, small PR. NOT for a public route,
+  personal data a role did not see (CPF to another role, export), tenant or permission filter,
+  login, money, a vulnerability, a webhook or a migration: deliver-task, even when called "ajuste
+  rápido". Gatilhos "ajusta o modal", "adiciona campo no formulário", "endpoint igual ao vizinho",
+  "ajuste rápido".
 ---
 
 # fast-lane
@@ -41,7 +42,7 @@ touches.
 | 8 | New runtime dependency, or a major upgrade | the manifest gains a package or a package changes its major version |
 | 9 | Ambiguous requirement | two readings of the task give different behavior, or a business value no source states |
 | 10 | Large change | more than 1 day, more than 1 repository, a public contract change, or about 300 changed lines |
-| 11 | Public route, webhook, job or external integration | a new handler without the auth guard of its neighbors, a consumer, or a call to an outside service |
+| 11 | Public route, webhook, job or external integration | a new handler reachable without login (also when it copies a public neighbor) or without the guard of its neighbors, a consumer, or a call to an outside service |
 | 12 | Task returned from QA or a production incident | the card says so, or users are harmed now (`incident-response`) |
 | 13 | Hard to reverse | a backfill or transformation of stored data, `DROP`, `TRUNCATE`, a mass `DELETE`, a change to retention or purge, a mass send to the outside |
 | 14 | A test or check gets weaker | a test file removed; a new skip, `xfail`, `.only`, `.todo` or `@Disabled`; a new `noqa`, `type: ignore`, `ts-ignore` or `eslint-disable`; a lower coverage threshold |
@@ -57,8 +58,8 @@ slow lane; exit 3 (tracked or untracked non-doc work not committed) means commit
 signals means no known signal, and every row above is still read. The `.agent/risk-paths.json` format
 and the default paths are in `references/risk-paths.md`.
 
-None true: `fast lane`. A new endpoint that copies a neighbor (same guard, same pattern, no trigger
-above) stays in the fast lane; Step 6 line 2 checks its authorization. A trigger found later, mid-work: stop, say `slow lane: <trigger>`, hand the
+None true: `fast lane`. A new logged-in endpoint that copies a neighbor (same auth guard, same pattern,
+no trigger above) stays in the fast lane; Step 6 line 2 checks its authorization. A trigger found later, mid-work: stop, say `slow lane: <trigger>`, hand the
 diff and notes to `deliver-task`.
 
 Hand-off on a trigger: write 3 lines for `deliver-task` (the request as given, the trigger with its

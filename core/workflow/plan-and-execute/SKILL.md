@@ -2,10 +2,12 @@
 name: plan-and-execute
 description: >-
   Turns an approved spec into small tasks (files, test first, command, done criterion, agent hours),
-  builds roadmaps and estimates, runs checkpointed batches and parallel agents (one writer per file).
-  Also the SIZING ONLY path: estimate or roadmap with no code, after `task-intake` and `impact-map`,
-  Steps 2 and 3, no gates. Gatilhos: "só dimensionar", "só estimar", "sizing only", "planeja", "quebra em tarefas", "estima em horas", "roadmap", "paraleliza",
-  "abre subagentes", "worktree", "implementation plan", "dispatch subagents".
+  builds roadmaps and estimates, runs checkpointed batches and parallel agents (one writer per
+  file). Also the SIZING ONLY path: estimate, roadmap or the day each wave ends (from real wave
+  times), no code, after `task-intake` and `impact-map`, Steps 2 and 3, no gates. Gatilhos: "só
+  dimensionar", "só estimar", "sizing only", "planeja", "quebra em tarefas", "estima em horas",
+  "roadmap", "paraleliza", "abre subagentes", "worktree", "implementation plan", "dispatch
+  subagents".
 ---
 
 # plan-and-execute

@@ -1,13 +1,13 @@
 ---
 name: delivery-pipeline
 description: >-
-  Keeps commit to production fast, green and quiet, and owns versioning and releases: CI mirroring the
-  local gate, artifact built once, feature flags with owner and removal date, canary and rollback,
-  semantic version tags only after proof and owner OK, release notes, deploy by OIDC with protected
-  environments and SLSA provenance. Use for CI workflows, deploys,
-  flags, releases and tags. Gatilhos: "CI", "pipeline", "deploy", "feature flag", "release", "cria a
-  tag", "marca a versão", "changelog", "rollout canário", "cut a release", "canary". Finding the
-  commit that broke something is debugging.
+  Keeps commit to production fast, green and quiet, and owns versioning and releases: CI mirroring
+  the local gate, artifact built once, feature flags with owner and removal date, canary and
+  rollback, semver tags only after proof and owner OK, release notes, deploy by OIDC with protected
+  environments and SLSA provenance. Use for CI workflows, flags, releases and tags; making
+  production deploy on its own is deliver-task. Gatilhos: "CI", "pipeline", "feature flag",
+  "release", "cria a tag", "marca a versão", "changelog", "rollout canário", "cut a release". A
+  commit that broke something: debugging.
 ---
 
 # delivery-pipeline

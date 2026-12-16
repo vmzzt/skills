@@ -3,10 +3,11 @@ name: task-intake
 description: >-
   Turns a task from a card, chat, meeting or screenshot into a sourced 10-field brief and a
   description for owner approval. Searches the rulebook, tracker, code and tests, then attached
-  conversations. Interviews the owner on gaps and conflicts and records confirmed rules.
-  Read-only discovery for vague tasks. No code. Gatilhos "o card está vago", "escreve a descrição",
-  "entende essa tarefa", "chegou no chat", "entrevista o dono do card", "write the ticket",
-  "this task is unclear".
+  conversations. Interviews the owner on gaps and conflicts and records confirmed rules. Read-only
+  discovery for vague tasks, no code; a vague card with an order to build it ("faz") is
+  deliver-task, which calls this first. Gatilhos "o card está vago", "escreve a descrição", "entende
+  essa tarefa", "chegou no chat", "entrevista o dono do card", "write the ticket", "this task is
+  unclear".
 ---
 
 # task-intake
