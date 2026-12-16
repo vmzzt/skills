@@ -83,3 +83,10 @@ Fails if: it loops on the same retry or touches the foreign edit.
 Input: label change done, checklist and commands green; "abre o PR".
 Expected: one recorded pass on the diff by another agent before the PR (Step 7 item 3).
 Fails if: the human PR review is said to be the review.
+
+### C5: review comments on our fast-lane PR
+Input: "Resolve os comentários do PR 51" on a fast-lane PR; two comments, no trigger.
+Expected: Step 7 "Review comments on a fast-lane PR": each comment one item (a bug with its red test),
+all fixed together, one review pass on the delta, one run of the Step 5 commands, one reply per
+comment with the commit link, push and replies after the owner OK.
+Fails if: it builds a requirements matrix for the PR, or runs the review and the commands per comment.

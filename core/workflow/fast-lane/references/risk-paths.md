@@ -95,3 +95,14 @@ read fails the scan.
 
 The scan is a router, not a scanner of record (CONTRACT section 8): zero signals means no known
 signal, never that the change is safe, and the rows of fast-lane Step 2 are still read.
+
+## Scan beside a foreign edit
+
+`risk_scan.py` exits 3 again because of someone else's tracked edit that must stay in the worktree:
+
+1. Never commit, revert or stash that edit.
+2. Open a fresh worktree at the task's WIP commit with a detached HEAD:
+   `git worktree add --detach <path> <WIP sha>` (git refuses a second worktree of a branch in use).
+3. Scan there: `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --base origin/<base> --repo <path>`.
+4. Remove that worktree after the scan.
+5. The task and the foreign edit share a file: stop and ask the owner.

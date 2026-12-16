@@ -27,50 +27,37 @@ trace outside the machine: stop at Step 2 and register the package.
 
 ## Step 1. Preconditions (refuse without them)
 
-1. `review` record valid for the current code state:
+In this order; each holds for the exact code state that ships.
+
+1. Docs and changelog: a change a user or integrator sees updates its README or docs page and one
+   changelog line in the same diff (search the docs for the old name: zero hits). Nothing visible:
+   the PR body says "no user-visible change".
+2. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0
+   for every environment of `environments.config_source`. A `MISSING` key is added in the config
+   source by this task, with its deploy order, before the PR.
+3. Updated on the base once, right before items 4 and 5 (fetch exit code read): rebase only when you
+   alone committed and no review started, else merge the base; then the project typecheck, the area
+   tests of every conflict or overlap file of `pr_drift.sh`, and the finish line when an overlap file
+   is on its path. Detail: `references/update-and-watch.md`.
+4. `review` record valid for this code state:
    `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>)`.
-2. Pre-PR check (`gate.pre_pr`) run once for this code state, last line read, `exit=0`. It runs the CI
+5. Pre-PR check (`gate.pre_pr`) run once for this code state, last line read, `exit=0`. It runs the CI
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
    collect every fix of the round, run it again once.
-3. Finish line `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
-4. Matrix ready: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --spec <spec> --base <merge-base>` exits 0
-   (`--g2-skipped` when G2 was not selected). Table "item of the request x PR x
+6. Ratchet: when the project has a quality baseline, `quality-gate` passes on this code state: no
+   metric worse than the baseline. A PR may add code; it may not lower the bar.
+7. Finish line `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
+8. Matrix ready: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --spec <spec> --base <merge-base>` exits 0
+   (`--g2-skipped` only when the matrix reads R0 or R1 without G2). Table "item of the request x PR x
    state": every item not delivered is in "Out of PR" and, if it blocks the goal, on the first line of
    the status as an external blocker.
-5. Updated on the base once, right before the pre-PR check (fetch exit code read): rebase only when
-   you alone committed and no review started, else merge the base; then the project typecheck, the
-   area tests of every conflict or overlap file of `pr_drift.sh`, the finish line when an overlap file
-   is on its path, and item 1 again. Detail: `references/update-and-watch.md`.
-6. Author of every commit matches the identity of this project in the profile (`commit.author_env`):
+9. Author of every commit matches the identity of this project in the profile (`commit.author_env`):
    `git log --format='%an <%ae>' <merge-base>..HEAD | sort -u`. A wrong identity is fixed before the
    push, never after.
 
-7. Docs and changelog: a change a user or integrator sees updates its README or docs page and one
-   changelog line in the same diff (search the docs for the old name: zero hits). Nothing visible:
-   the PR body says "no user-visible change".
-8. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0
-   for every environment of `environments.config_source`. A `MISSING` key is added in the config
-   source by this task, with its deploy order, before the PR.
-9. Ratchet: when the project has a quality baseline, `quality-gate` passes on this code state: no
-   metric worse than the baseline. A PR may add code; it may not lower the bar.
-
-### Fast-lane PR (`fast-lane` Step 7)
-
-A PR from the fast lane has no matrix and no finish-line ledger. Step 1 items 3 and 4 are replaced,
-the others stay (1, 2, 5 to 9; item 8 only when the change adds a configuration key):
-
-- Item 1 is the R0 or R1 pass of `review`: another agent (`mechanical` for R0, `standard` for R1)
-  reads the diff, never the author's checklist, and its verdict is recorded with `review_record.py`
-  for this code state. Also `risk_scan.py` on the local work commit of the task branch: exit 0, no
-  verified signal; a hint is read and its answer written in the PR body. The human PR review comes
-  on top of that pass, never instead of it.
-- Item 3 becomes the commands of `fast-lane` Step 5, each exit 0, with the red and green runs of a bug
-  test, pasted in the PR body (the proof of a build that ships is the screenshot or request and response).
-- Item 4 becomes the Step 3 impact lines and the Step 6 checklist in the PR body; there is nothing to
-  check with `check_matrix.py`.
-
-Any verified signal, or exit 2 or 3: it is the slow lane, and all items apply.
+A PR from the fast lane (no matrix, no finish-line ledger): `fast-lane` Step 7 says which items
+change.
 
 ## Step 2. Exit package (owner OK when `human_ok` lists it)
 
@@ -139,7 +126,7 @@ defect of the PR text.
 - Every `pr.watch_min` minutes until merged or closed: save `gh pr view <N> --json ...` and run
   `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass> --required <required checks of the base branch; a commit status or another app's check pinned as name@<creator login or app slug>> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (both from `gh api repos/{owner}/{repo}/commits/<head>/statuses` and `.../check-runs`); `ACT` lines are handled now, `MERGE` goes to whoever
   `pr.merge_by` names, `DONE` stops. Once per working day while it waits:
-  `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 item 5.
+  `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 item 3.
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:
   `references/update-and-watch.md`.
 - The same change in N repositories (dependency bump, header, CI rule) is one wave: one message to
