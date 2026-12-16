@@ -85,5 +85,71 @@ class ExternalRef(unittest.TestCase):
         self.assertIn("not covered", out)
 
 
+class ResolvedPerRevision(unittest.TestCase):
+    """Each document is read with the files of its own revision; what the diff did not compare is
+    never clean (CONTRACT 8 (a))."""
+
+    def test_base_and_head_in_one_folder_reading_one_dependency_is_not_covered(self):
+        d = tempfile.mkdtemp(prefix="oad-same-")
+        write(d, "payload.json", {"type": "object", "properties": {"value": {"type": "integer"}}})
+        s = spec(schema={"$ref": "./payload.json"})
+        code, out = run(write(d, "base.json", s), write(d, "head.json", s))
+        self.assertEqual(code, 1, out)
+        self.assertIn("same file", out)
+
+    def test_external_cycle_is_not_covered(self):
+        d = tempfile.mkdtemp(prefix="oad-cycle-")
+        for side in ("b", "h"):
+            write(os.path.join(d, side), "a.json", {"$ref": "./b.json"})
+            write(os.path.join(d, side), "b.json", {"$ref": "./a.json"})
+        paths = [write(os.path.join(d, side), "api.json", spec(schema={"$ref": "./a.json"})) for side in ("b", "h")]
+        code, out = run(*paths)
+        self.assertEqual(code, 1, out)
+        self.assertIn("circular", out)
+
+    def test_local_cycle_is_not_covered(self):
+        d = tempfile.mkdtemp(prefix="oad-lcycle-")
+        s = spec(schema={"$ref": "#/components/schemas/A"})
+        s["components"] = {"schemas": {"A": {"$ref": "#/components/schemas/B"}, "B": {"$ref": "#/components/schemas/A"}}}
+        code, out = run(write(d, "b.json", s), write(d, "h.json", s))
+        self.assertEqual(code, 1, out)
+        self.assertIn("circular", out)
+
+    def test_body_made_required_through_a_shared_path_item_is_breaking(self):
+        d = tempfile.mkdtemp(prefix="oad-pi-")
+        docs = []
+        for name, req in (("b.json", False), ("h.json", True)):
+            s = spec(required=req)
+            s["components"] = {"pathItems": {"Notes": s["paths"]["/notes"]}}
+            s["paths"]["/notes"] = {"$ref": "#/components/pathItems/Notes"}
+            docs.append(write(d, name, s))
+        code, out = run(*docs)
+        self.assertEqual(code, 1, out)
+        self.assertIn("request body became required", out)
+
+    def test_recursive_schema_is_compared_and_clean(self):
+        # a tree node that holds its children is a schema, not a broken reference
+        d = tempfile.mkdtemp(prefix="oad-rec-")
+        for side in ("b", "h"):
+            write(os.path.join(d, side), "node.json", {"type": "object", "properties": {
+                "name": {"type": "string"}, "children": {"type": "array", "items": {"$ref": "./node.json"}}}})
+        paths = [write(os.path.join(d, side), "api.json", spec(schema={"$ref": "./node.json"})) for side in ("b", "h")]
+        code, out = run(*paths)
+        self.assertEqual(code, 0, out)
+        s = spec(schema={"$ref": "#/components/schemas/Node"})
+        s["components"] = {"schemas": {"Node": {"type": "object", "properties": {
+            "children": {"type": "array", "items": {"$ref": "#/components/schemas/Node"}}}}}}
+        code, out = run(write(d, "lb.json", s), write(d, "lh.json", s))
+        self.assertEqual(code, 0, out)
+
+    def test_changed_one_of_is_not_covered(self):
+        d = tempfile.mkdtemp(prefix="oad-oneof-")
+        b = spec(schema={"oneOf": [{"type": "string"}]})
+        h = spec(schema={"oneOf": [{"type": "integer"}]})
+        code, out = run(write(d, "b.json", b), write(d, "h.json", h))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

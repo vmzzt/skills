@@ -9,7 +9,9 @@ body; removed enum value in request; added enum value in response (unless x-exte
 changed security requirements; request body made required. Reports additive changes as INFO.
 Resolves local $ref (#/components/...) and $ref to a file in the folder of the document or below
 (`./payload.json`, `schemas/a.yaml#/Pet`). A $ref it cannot read (missing file or pointer, URL,
-absolute path, a path that leaves the folder) is printed `not covered` and never counts as clean.
+absolute path, a path that leaves the folder), a loop of $ref with no schema, a changed oneOf, anyOf
+or not, and a file that base and head both read (each revision needs its own folder) are printed
+`not covered` and never count as clean. A Path Item may be a $ref.
 Exit 1 on any BREAKING or not covered, 0 otherwise, 2 on bad input.
 """
 if __name__ == "__main__" and __import__("sys").argv[1:2] in (["-h"], ["--help"]):
@@ -51,9 +53,12 @@ def pointer(doc, ptr):
     return cur
 
 
-def inline_external(node, here, root, main, nc, cache, stack=()):
+def inline_external(node, here, root, main, nc, cache, stack=(), chain=()):
     """Replace every $ref to another file by its content (recursively, relative to the file that holds
-    the ref). A local '#/' ref of the main document stays for Doc.deref. What cannot be read goes to nc."""
+    the ref). A local '#/' ref of the main document stays for Doc.deref. What cannot be read goes to nc.
+    stack: refs being expanded (a ref met again inside its own content is a recursive schema, already
+    compared at its first level); chain: refs met since the last schema with content (a loop of refs
+    with no schema in between is unreadable: not covered)."""
     if isinstance(node, list):
         return [inline_external(v, here, root, main, nc, cache, stack) for v in node]
     if not isinstance(node, dict):
@@ -78,6 +83,9 @@ def inline_external(node, here, root, main, nc, cache, stack=()):
             nc.append(f"{ref}: cannot read ({e.__class__.__name__})")
             return {}
     key = (path, ptr)
+    if key in chain:
+        nc.append(f"{ref}: circular $ref with no schema in between, not compared")
+        return {}
     if key in stack:
         return {}
     found = pointer(cache[path], ptr)
@@ -86,7 +94,7 @@ def inline_external(node, here, root, main, nc, cache, stack=()):
         return {}
     if path == main and ptr.startswith("/"):
         return {"$ref": "#" + ptr}
-    return inline_external(found, path, root, main, nc, cache, stack + (key,))
+    return inline_external(found, path, root, main, nc, cache, stack + (key,), chain + (key,))
 
 
 class Doc:
@@ -98,6 +106,7 @@ class Doc:
         while isinstance(node, dict) and "$ref" in node:
             ref = node["$ref"]
             if ref in seen:
+                self.nc.append(f"{ref}: circular $ref with no schema in between, not compared")
                 return {}
             if not isinstance(ref, str) or not ref.startswith("#/"):
                 self.nc.append(f"{ref}: not resolved")
@@ -119,7 +128,7 @@ def schema_props(doc, s):
         props.update(p2)
         req |= r2
     for k, v in s.get("properties", {}).items():
-        props[k] = doc.deref(v)
+        props[k] = v
     return props, req
 
 
@@ -129,10 +138,19 @@ def stype(doc, s):
     return tuple(sorted(t)) if isinstance(t, list) else t
 
 
-def cmp_schema(base, head, bd, hd, where, out, direction, depth=0):
-    if depth > 8:
+def cmp_schema(base, head, bd, hd, where, out, direction, depth=0, pairs=()):
+    pair = (base.get("$ref") if isinstance(base, dict) else None, head.get("$ref") if isinstance(head, dict) else None)
+    if pair != (None, None):
+        if pair in pairs:
+            return  # a recursive schema: this pair is already being compared above
+        pairs = pairs + (pair,)
+    if depth > 12:
+        bd.nc.append(f"{where}: nested deeper than 12 levels, not compared")
         return
     b, h = bd.deref(base), hd.deref(head)
+    for key in ("oneOf", "anyOf", "not"):
+        if json.dumps(b.get(key), sort_keys=True) != json.dumps(h.get(key), sort_keys=True):
+            bd.nc.append(f"{where}: {key} changed, not compared (use the profile contract tool)")
     if stype(bd, b) != stype(hd, h) and stype(bd, b) is not None:
         out.append(("BREAKING", f"{where}: type {stype(bd, b)} -> {stype(hd, h)}"))
         return
@@ -149,7 +167,7 @@ def cmp_schema(base, head, bd, hd, where, out, direction, depth=0):
             sev = "BREAKING" if direction == "response" else "INFO"
             out.append((sev, f"{where}.{k}: property removed"))
         else:
-            cmp_schema(bp[k], hp[k], bd, hd, f"{where}.{k}", out, direction, depth + 1)
+            cmp_schema(bp[k], hp[k], bd, hd, f"{where}.{k}", out, direction, depth + 1, pairs)
     for k in hp:
         if k not in bp:
             sev = "BREAKING" if (direction == "request" and k in hr) else "INFO"
@@ -163,7 +181,7 @@ def cmp_schema(base, head, bd, hd, where, out, direction, depth=0):
             if k in hp:
                 out.append(("BREAKING", f"{where}.{k}: no longer guaranteed (removed from required)"))
     if "items" in b or "items" in h:
-        cmp_schema(b.get("items", {}), h.get("items", {}), bd, hd, f"{where}[]", out, direction, depth + 1)
+        cmp_schema(b.get("items", {}), h.get("items", {}), bd, hd, f"{where}[]", out, direction, depth + 1, pairs)
 
 
 def params(doc, path_item, op):
@@ -195,11 +213,16 @@ def main():
         print("bad input: both documents must be JSON objects", file=sys.stderr)
         return 2
     nc = []
-    docs = []
+    docs, read = [], []
     for arg, d in ((sys.argv[1], b), (sys.argv[2], h)):
         main_path = pathlib.Path(arg).resolve()
-        d = inline_external(d, main_path, main_path.parent, main_path, nc, {main_path: d})
+        cache = {main_path: d}
+        d = inline_external(d, main_path, main_path.parent, main_path, nc, cache)
         docs.append(d)
+        read.append(set(cache) - {main_path})
+    for shared in sorted(read[0] & read[1]):
+        nc.append(f"base and head read the same file {shared.name}: export each revision to its own "
+                  "folder (or diff bundled specs)")
     b, h = docs
     bd, hd = Doc(b, nc), Doc(h, nc)
     out = []
@@ -211,6 +234,7 @@ def main():
         if hitem is None:
             out.append(("BREAKING", f"{path}: path removed"))
             continue
+        bitem, hitem = bd.deref(bitem), hd.deref(hitem)  # a Path Item may be a $ref
         for m in METHODS:
             if m not in bitem:
                 continue
