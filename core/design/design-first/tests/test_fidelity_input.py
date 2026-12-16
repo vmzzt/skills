@@ -70,5 +70,65 @@ class PrototypeHash(unittest.TestCase):
         self.assertNotIn("prototypeSha256", out)
 
 
+@unittest.skipUnless(NODE, "node not installed")
+class PrototypeBundle(unittest.TestCase):
+    """fidelity.mjs and panel.py name one approved prototype by the same digest: the HTML and the
+    local files it loads; an edit of a loaded CSS is another prototype."""
+
+    def bundle(self):
+        d = tempfile.mkdtemp(prefix="fidelity-bundle-")
+        with open(os.path.join(d, "p.html"), "w") as f:
+            f.write('<link rel="stylesheet" href="css/style.css"><h1>T</h1>\n')
+        os.makedirs(os.path.join(d, "css"))
+        with open(os.path.join(d, "css", "style.css"), "w") as f:
+            f.write('h1 { font-size: 32px; background: url("../img/bg.png") }\n')
+        os.makedirs(os.path.join(d, "img"))
+        with open(os.path.join(d, "img", "bg.png"), "wb") as f:
+            f.write(b"png")
+        return os.path.join(d, "p.html")
+
+    def test_same_digest_as_the_panel(self):
+        import sys
+        p = self.bundle()
+        py = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                            capture_output=True, text=True)
+        js = subprocess.run([NODE, FIDELITY, "--digest", p], capture_output=True, text=True)
+        self.assertEqual((py.returncode, js.returncode), (0, 0), py.stderr + js.stderr)
+        self.assertEqual(py.stdout.strip(), js.stdout.strip())
+
+    def test_http_prototype_is_checked_with_the_same_digest(self):
+        import functools
+        import http.server
+        import sys
+        import threading
+        p = self.bundle()
+        dig = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                             capture_output=True, text=True).stdout.strip()
+        handler = functools.partial(http.server.SimpleHTTPRequestHandler, directory=os.path.dirname(p))
+        handler.log_message = lambda *a: None
+        srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{srv.server_address[1]}/p.html"
+            code, out = run(url, sha=dig)
+            self.assertNotIn("not the approved prototype", out)
+            self.assertNotIn("cannot be read", out)
+            code, out = run(url, sha="0" * 64)
+            self.assertIn("not the approved prototype", out)
+        finally:
+            srv.shutdown()
+
+    def test_edit_of_a_loaded_css_is_refused(self):
+        import sys
+        p = self.bundle()
+        dig = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", "panel.py"), "--digest", p],
+                             capture_output=True, text=True).stdout.strip()
+        with open(os.path.join(os.path.dirname(p), "css", "style.css"), "a") as f:
+            f.write("h1 { color: red }\n")
+        code, out = run(p, sha=dig)
+        self.assertEqual(code, 2, out)
+        self.assertIn("not the approved prototype", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

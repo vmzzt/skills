@@ -61,6 +61,42 @@ class PanelBoundToPrototype(unittest.TestCase):
         self.assertIn("--prototype", out)
 
 
+class PanelBoundToTheRenderedBundle(unittest.TestCase):
+    """The reviewed prototype is the page as rendered: its HTML and the local files it loads."""
+
+    def bundle(self, css):
+        d = tempfile.mkdtemp(prefix="panel-bundle-")
+        with open(os.path.join(d, "p.html"), "w") as f:
+            f.write('<link rel="stylesheet" href="style.css"><button>Save</button>\n')
+        with open(os.path.join(d, "style.css"), "w") as f:
+            f.write(css)
+        return os.path.join(d, "p.html")
+
+    def test_edit_of_a_loaded_css_makes_the_verdict_stale(self):
+        p = self.bundle("button { width: 120px }\n")
+        code, dig = panel("--digest", p)
+        self.assertEqual(code, 0, dig)
+        dig = dig.strip()
+        self.assertNotEqual(dig, hashlib.sha256(open(p, "rb").read()).hexdigest())
+        evs = [ev(f"g{i}", [], sha=dig) for i in range(3)]
+        code, out = panel("--prototype", p, *evs)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(os.path.dirname(p), "style.css"), "w") as f:
+            f.write("button { width: 12px }\n")
+        code, out = panel("--prototype", p, *evs)
+        self.assertEqual(code, 2, out)
+
+    def test_missing_local_resource_is_refused(self):
+        p = self.bundle("x{}\n")
+        os.remove(os.path.join(os.path.dirname(p), "style.css"))
+        code, out = panel("--digest", p)
+        self.assertEqual(code, 2, out)
+
+    def test_self_contained_file_digest_is_its_sha256(self):
+        code, dig = panel("--digest", PROTO)
+        self.assertEqual((code, dig.strip()), (0, SHA))
+
+
 class PanelGroupsByState(unittest.TestCase):
     def test_same_law_in_two_states_is_two_problems(self):
         code, out = panel("--prototype", PROTO, ev("d1", [iss("empty", "error-prevention")]),

@@ -16,7 +16,8 @@ because the work is checking a list against a screen, not inventing.
 
 ## What each evaluator receives (nothing else)
 
-1. The prototype file and its sha256.
+1. The prototype file and its digest (`panel.py --digest <file>`: the HTML and the local CSS, scripts
+   and images it loads; a self-contained file is its plain sha256).
 2. One screenshot per row of the state table, per viewport width of the profile.
 3. The accepted scenarios of the screen (what the user must accomplish).
 4. The target platform (web desktop, web mobile, native) and its convention source.

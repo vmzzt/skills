@@ -4,7 +4,7 @@
 Each input is one evaluator's JSON:
 {
   "evaluator": "e1", "role": "mechanical", "model": "<role table entry or family>",
-  "prototype": "proto/checkout-v3.html", "prototype_sha256": "<sha256 of the file reviewed>",
+  "prototype": "proto/checkout-v3.html", "prototype_sha256": "<panel.py --digest of the prototype>",
   "issues": [
     { "screen": "checkout", "element": "pay button", "state": "loading",
       "heuristic": "error-prevention", "law": "fitts", "severity": 3,
@@ -35,8 +35,11 @@ two problems. Per group:
   minor      raised by 1 evaluator with severity 2 or less: listed, no action required
 
 Usage: panel.py --prototype <file reviewed> <evaluator.json> ... [--min 3] [--out panel.md]
---prototype is the file under review: its sha256 must equal the prototype_sha256 of every evaluator,
-so a verdict never outlives an edit of the prototype. The report prints the full sha256 for the
+       panel.py --digest <prototype.html>     # the digest the evaluators and the approval record use
+--prototype is the file under review: its digest (the HTML and every local file it loads: CSS,
+scripts, images, through CSS url() and @import; a self-contained file is its plain sha256) must equal
+the prototype_sha256 of every evaluator, so a verdict never outlives an edit of the page or of a file
+it loads. The report prints the full sha256 for the
 approval record.
 Exit 0 when nothing blocks (no agreed issue of severity 3 or 4, no divergent group); 1 when the
 prototype must change or the owner must answer; 2 on usage error (bad file, fewer than --min
@@ -45,6 +48,7 @@ evaluators, different prototype versions or a version other than --prototype, ev
 import argparse
 import hashlib
 import json
+import os
 import re
 import sys
 
@@ -123,7 +127,63 @@ def load(path):
     return data
 
 
+REF_HTML = re.compile(r"""(?:src|href)\s*=\s*["']([^"']+)["']""", re.I)
+REF_CSS = re.compile(r"""url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']""", re.I)
+
+
+def bundle_digest(main):
+    """Digest of the prototype as rendered: the HTML and every local file it loads (src, href, CSS url()
+    and @import, followed through CSS and HTML), resolved inside its folder. A file with no reference
+    keeps its plain sha256. Same algorithm as fidelity.mjs bundleDigest. ValueError on a missing file
+    or a reference that leaves the folder."""
+    main = os.path.abspath(main)
+    root = os.path.dirname(main)
+    files, remote, todo = {}, set(), [main]
+    while todo:
+        p = todo.pop()
+        if p in files:
+            continue
+        try:
+            with open(p, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            raise ValueError(f"{os.path.relpath(p, root)}: {e.strerror}")
+        files[p] = hashlib.sha256(data).hexdigest()
+        if not p.lower().endswith((".html", ".htm", ".css")) and p != main:
+            continue
+        text = data.decode("utf-8", "replace")
+        refs = [] if p.lower().endswith(".css") else REF_HTML.findall(text)
+        refs += [a or b for a, b in REF_CSS.findall(text)]
+        for r in refs:
+            r = r.strip()
+            if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
+                if not re.match(r"^(data|mailto|tel|javascript|about):", r, re.I):
+                    remote.add(r)
+                continue
+            r = r.split("#")[0].split("?")[0]
+            if not r:
+                continue
+            q = os.path.normpath(os.path.join(root, r.lstrip("/")) if r.startswith("/") else
+                                 os.path.join(os.path.dirname(p), r))
+            if q != root and not q.startswith(root + os.sep):
+                raise ValueError(f"{r}: leaves the folder of the prototype")
+            todo.append(q)
+    if len(files) == 1 and not remote:
+        return files[main]
+    lines = sorted(f"{os.path.relpath(k, root).replace(os.sep, '/')}\t{v}\n" for k, v in files.items())
+    lines += sorted(f"remote\t{u}\n" for u in remote)
+    return hashlib.sha256("".join(lines).encode("utf-8")).hexdigest()
+
+
 def main():
+    if sys.argv[1:2] == ["--digest"]:
+        if len(sys.argv) != 3:
+            die("usage: panel.py --digest <prototype.html>")
+        try:
+            print(bundle_digest(sys.argv[2]))
+        except ValueError as e:
+            die(f"cannot digest the prototype: {e}")
+        return 0
     ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("evaluations", nargs="+")
     ap.add_argument("--prototype", help="the prototype file the evaluators reviewed (required)")
@@ -133,10 +193,9 @@ def main():
     if not a.prototype:
         die("--prototype <file> is required: the verdict is tied to the bytes reviewed")
     try:
-        with open(a.prototype, "rb") as f:
-            proto_sha = hashlib.sha256(f.read()).hexdigest()
-    except OSError as e:
-        die(f"cannot read --prototype {a.prototype}: {e.strerror}")
+        proto_sha = bundle_digest(a.prototype)
+    except ValueError as e:
+        die(f"cannot read --prototype {a.prototype}: {e}")
     evals = [load(p) for p in a.evaluations]
     if len(evals) < a.min:
         die(f"{len(evals)} evaluation(s); the panel needs at least {a.min}")

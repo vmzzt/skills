@@ -6,6 +6,7 @@
 //
 // Usage: node fidelity.mjs --spec spec.json --out <dir> [--design design.png] [--url <override>]
 //                          [--prototype <approved prototype url or .html file>]
+//        node fidelity.mjs --digest <prototype.html>   # the digest of the approval record
 // Needs the `playwright` package (resolved from the project or NODE_PATH) and an installed browser.
 //
 // spec.json:
@@ -18,8 +19,9 @@
 //   "tolerancePx": 1,                 // allowed delta for px values
 //   "before": [ { "action": "click", "selector": "#open-panel" } ],   // optional: reach the state
 //   "prototype": "proto/settings-v3.html",   // optional (or --prototype): the APPROVED prototype
-//   "prototypeSha256": "<sha256>",           // required with a prototype: the bytes opened (path, file: or
-//                                            // http URL, with or without ?state=) must have this sha256
+//   "prototypeSha256": "<digest>",           // required with a prototype: `panel.py --digest` (or
+//                                            // `fidelity.mjs --digest`) of the HTML and the local files it
+//                                            // loads; the browser opens a snapshot of exactly those bytes
 //   "elements": [
 //     { "name": "page title", "selector": "h1",
 //       "expect": { "font-size": "28px", "font-weight": "600", "line-height": "34px", "color": "#f2f2f2" } },
@@ -36,11 +38,57 @@
 const USAGE = 'usage: node fidelity.mjs --spec spec.json --out <dir> [--design design.png] [--url <url>] [--prototype <url|file.html>]';
 if (process.argv.slice(2).some((a) => a === '-h' || a === '--help')) { console.log(USAGE); process.exit(0); }
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import crypto from 'node:crypto';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+// Digest of the prototype as rendered: the HTML and every local file it loads (src, href, CSS url() and
+// @import, followed through CSS and HTML) inside its folder; a file with no reference keeps its plain
+// sha256. Same algorithm as panel.py bundle_digest. read(abs) returns the bytes (file or HTTP).
+const REF_HTML = /(?:src|href)\s*=\s*["']([^"']+)["']/gi;
+const REF_CSS = /url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']/gi;
+async function bundleDigest(main, read, sep = path.sep, join = path.join, dirname = path.dirname, normalize = path.normalize) {
+  const root = dirname(main);
+  const files = new Map(); const bytes = new Map(); const remote = new Set(); const todo = [main];
+  while (todo.length) {
+    const p = todo.pop();
+    if (files.has(p)) continue;
+    const data = await read(p);
+    files.set(p, sha256(data)); bytes.set(p, data);
+    const low = p.toLowerCase();
+    if (!/\.(html?|css)$/.test(low) && p !== main) continue;
+    const text = data.toString('utf8');
+    const refs = low.endsWith('.css') ? [] : [...text.matchAll(REF_HTML)].map((m) => m[1]);
+    refs.push(...[...text.matchAll(REF_CSS)].map((m) => m[1] || m[2]));
+    for (let r of refs) {
+      r = r.trim();
+      if (/^[a-z][a-z0-9+.-]*:/i.test(r) || r.startsWith('//')) {
+        if (!/^(data|mailto|tel|javascript|about):/i.test(r)) remote.add(r);
+        continue;
+      }
+      r = r.split('#')[0].split('?')[0];
+      if (!r) continue;
+      const q = normalize(r.startsWith('/') ? join(root, r.replace(/^\/+/, '')) : join(dirname(p), r));
+      if (q !== root && !q.startsWith(root + sep)) throw new Error(`${r}: leaves the folder of the prototype`);
+      todo.push(q);
+    }
+  }
+  if (files.size === 1 && remote.size === 0) return { digest: files.get(main), bytes, root };
+  const lines = [...files].map(([k, v]) => `${k.slice(root.length + 1).split(sep).join('/')}\t${v}\n`).sort();
+  lines.push(...[...remote].map((u) => `remote\t${u}\n`).sort());
+  return { digest: sha256(Buffer.from(lines.join(''), 'utf8')), bytes, root };
+}
+const readFile = async (p) => {
+  try { return fs.readFileSync(p); } catch (e) { throw new Error(`${p}: ${e.code}`); }
+};
+if (process.argv[2] === '--digest') {
+  if (process.argv.length !== 4) { console.error('usage: node fidelity.mjs --digest <prototype.html>'); process.exit(2); }
+  try { console.log((await bundleDigest(path.resolve(process.argv[3]), readFile)).digest); process.exit(0); }
+  catch (e) { console.error(`bad input: cannot digest the prototype: ${e.message}`); process.exit(2); }
+}
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith('--') ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []),
 );
@@ -64,30 +112,44 @@ const protoArg = args.prototype || spec.prototype;
 let protoUrl = null;
 // The prototype opened must be the approved bytes, whatever form the input takes (path, path with
 // ?state=, file: URL, http URL): the hash of the approval record is required and checked first.
-const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 const refuse = (msg) => { console.error(`bad input: ${msg}`); process.exit(2); };
+// The browser opens exactly the bytes whose digest was checked: a file prototype is copied to a snapshot
+// folder and opened there; an HTTP prototype is served to the browser from the bytes fetched for the check.
+let protoRoutes = null;
 if (protoArg) {
   if (!/^[0-9a-f]{64}$/i.test(String(spec.prototypeSha256 || ''))) {
-    refuse('a prototype needs "prototypeSha256" in the spec: the sha256 of the approval record');
+    refuse('a prototype needs "prototypeSha256" in the spec: the digest of the approval record (panel.py --digest)');
   }
-  let bytes;
+  let checked;
   if (/^https?:/.test(protoArg)) {
-    try {
-      const res = await fetch(protoArg);
-      if (!res.ok) refuse(`prototype ${protoArg} answered ${res.status}`);
-      bytes = Buffer.from(await res.arrayBuffer());
-    } catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
+    const main = protoArg.replace(/[?#].*$/, '');
+    const readUrl = async (u) => {
+      const res = await fetch(u);
+      if (!res.ok) throw new Error(`${u} answered ${res.status}`);
+      return Buffer.from(await res.arrayBuffer());
+    };
+    const urlJoin = (a, b) => new URL(b, a.endsWith('/') ? a : `${a}/`).href;
+    const urlDir = (u) => u.slice(0, u.lastIndexOf('/'));
+    try { checked = await bundleDigest(main, readUrl, '/', urlJoin, urlDir, (u) => u); }
+    catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
+    protoRoutes = checked.bytes;
     protoUrl = protoArg;
   } else {
     const file = /^file:/.test(protoArg) ? fileURLToPath(protoArg.replace(/[?#].*$/, '')) : protoArg.replace(/[?#].*$/, '');
     if (!fs.existsSync(file) || !fs.statSync(file).isFile()) refuse(`prototype ${protoArg} not found`);
-    bytes = fs.readFileSync(file);
-    const suffix = /^file:/.test(protoArg) ? '' : protoArg.slice(file.length);
-    protoUrl = /^file:/.test(protoArg) ? protoArg : pathToFileURL(path.resolve(file)).href + suffix;
+    try { checked = await bundleDigest(path.resolve(file), readFile); }
+    catch (e) { refuse(`prototype ${protoArg} cannot be read: ${e.message}`); }
+    const snap = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), 'fidelity-proto-'));
+    for (const [abs, data] of checked.bytes) {
+      const dest = path.join(snap, abs.slice(checked.root.length + 1));
+      fs.mkdirSync(path.dirname(dest), { recursive: true });
+      fs.writeFileSync(dest, data);
+    }
+    const suffix = (protoArg.match(/[?#].*$/) || [''])[0];
+    protoUrl = pathToFileURL(path.join(snap, path.basename(file))).href + suffix;
   }
-  const sha = sha256(bytes);
-  if (sha !== spec.prototypeSha256.toLowerCase()) {
-    refuse(`${protoArg} sha256 ${sha.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`);
+  if (checked.digest !== spec.prototypeSha256.toLowerCase()) {
+    refuse(`${protoArg} digest ${checked.digest.slice(0, 12)} is not the approved prototype ${spec.prototypeSha256.slice(0, 12)}`);
   }
 }
 if (!protoUrl && spec.elements.some((el) => !el.expect)) {
@@ -149,6 +211,12 @@ const measure = async (loc, state, props) => {
 try {
   if (protoUrl) {
     const proto = await context.newPage();
+    if (protoRoutes) {  // serve the checked bytes, never a second fetch of the server
+      await proto.route('**/*', (route) => {
+        const u = route.request().url().replace(/[?#].*$/, '');
+        return protoRoutes.has(u) ? route.fulfill({ body: protoRoutes.get(u) }) : route.continue();
+      });
+    }
     await proto.goto(protoUrl, { waitUntil: 'networkidle' });
     await reach(proto);
     await proto.screenshot({ path: path.join(args.out, 'prototype.png'), fullPage: spec.fullPage !== false });

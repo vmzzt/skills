@@ -27,7 +27,7 @@ measure both sides:
 {
   "url": "http://localhost:3000/settings",
   "prototype": "design/settings/approved/settings-v2.html",
-  "prototypeSha256": "<sha256 from the approval record>",
+  "prototypeSha256": "<digest from the approval record (panel.py --digest)>",
   "viewport": { "width": 390, "height": 844 },
   "elements": [
     { "name": "page title", "selector": "[data-testid=settings-title]",
