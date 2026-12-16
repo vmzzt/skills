@@ -87,6 +87,18 @@ class Recipes(unittest.TestCase):
             "<paths>": "src/a.py src/b.py src/guard.py", "../proof": proof})
         self.assertIn("without fix: exit 1", out)
 
+    def test_a_revert_that_fails_is_never_a_red_run(self):
+        # the patch no longer applies in reverse (a conflict of context): the test did not run, so
+        # nothing may be reported as "without the part: exit N"
+        d = fixture(False)
+        part = os.path.join(d, "..", os.path.basename(d) + "-part-c")
+        script = block("Fix with several parts").replace("<part file>", "src/a.py")
+        script = script.replace("git apply --stat <part>.patch", "git apply --stat <part>.patch; echo conflict > src/a.py")
+        out = run(script, d, {"<test command>": "python3 -I test_x.py", "<new fix files>": "src/guard.py",
+                              "<part>": part})
+        self.assertNotIn("without the part: exit", out)
+        self.assertIn("REVERT FAILED", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

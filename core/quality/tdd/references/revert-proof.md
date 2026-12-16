@@ -10,12 +10,13 @@ reason of the rule, then the fix is restored and the test goes green again.
 git add -N <new fix files>                                         # an untracked fix file enters the diff
 git diff HEAD -- src/orders/charge.ts > /tmp/fix.patch             # fix files only (staged too), never the test
 git apply --stat /tmp/fix.patch                                    # lists every fix file, else stop
-git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
-git apply /tmp/fix.patch && <test command> ; echo "with fix again: exit $?"   # must be 0
+if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply /tmp/fix.patch; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 The red run must fail by an assertion whose message is the rule ("charged twice"); a test file in
-the patch proves nothing about the fix.
+the patch proves nothing about the fix. `REVERT FAILED` means the test never ran without the fix:
+there is no red run to report; make the patch apply and run again.
 
 ## Fix with several parts
 
@@ -27,8 +28,8 @@ the test, re-apply it, and fill the table:
 git add -N <new fix files>                                         # a new fix file enters the diff
 git diff HEAD -- <part file> > <part>.patch                       # then edit it to keep only this part
 git apply --stat <part>.patch                                      # lists the part, else stop
-git apply -R <part>.patch && <test command> ; echo "without the part: exit $?"   # must be non-zero
-git apply <part>.patch && <test command> ; echo "with the part again: exit $?"   # must be 0
+if git apply -R <part>.patch; then <test command>; echo "without the part: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply <part>.patch; then <test command>; echo "with the part again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 ```
@@ -48,7 +49,8 @@ history. `git revert` takes no paths: reverse the diff of the fix commit for tho
 
 ```bash
 git worktree add --detach ../proof <fix-commit>
-cd ../proof && git diff <fix-commit>^ <fix-commit> -- <paths> | git apply -R && <test cmd> ; echo "without fix: exit $?"   # must be non-zero
+cd ../proof && git diff <fix-commit>^ <fix-commit> -- <paths> > ../proof.patch
+if git apply -R ../proof.patch; then <test cmd>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
 ```
 
 Remove the worktree in a separate command after checking the path.
