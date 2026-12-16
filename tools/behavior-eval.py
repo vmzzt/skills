@@ -67,6 +67,8 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
+import eval_support as support  # noqa: E402
+from markdown_fences import fenced_lines  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 FAMILY_ORDER = ["workflow", "quality", "design", "security", "architecture", "infrastructure", "communication"]
@@ -98,17 +100,6 @@ class FormatError(Exception):
     pass
 
 
-def roles(root):
-    out = {}
-    path = os.path.join(root, "install", "roles.claude-code.yaml")
-    if os.path.isfile(path):
-        for line in open(path, encoding="utf-8"):
-            m = re.match(r"^(mechanical|standard|strong|frontier):\s*([^\s#]+)", line)
-            if m:
-                out[m.group(1)] = m.group(2)
-    return out
-
-
 def core_skills(root):
     """{name: (family, skill dir)} for every core/<family>/<skill>/SKILL.md."""
     out = {}
@@ -120,19 +111,35 @@ def core_skills(root):
 
 def parse_behavior(path):
     """[{id, title, input, rubric: [{n, text, trap}]}]; raises FormatError with the reason."""
-    text = open(path, encoding="utf-8").read()
-    parts = re.split(r"^## (B\d+): *(.+)$", text, flags=re.M)
+    lines = list(fenced_lines(support.read_text(path).split("\n")))
+    if lines[-1][1] in ("open", "code"):
+        raise FormatError("unclosed code fence")
+    headings = []
+    for i, (line, state, _) in enumerate(lines):
+        match = re.fullmatch(r"## (B\d+): *(.+)", line) if state == "prose" else None
+        if match:
+            headings.append((i, match[1], match[2].strip()))
     scen = []
-    for i in range(1, len(parts), 3):
-        sid, title, body = parts[i], parts[i + 1].strip(), parts[i + 2]
-        m = re.search(r"^Input:\s*\n```[a-z]*\n(.*?)\n```", body, re.S | re.M)
-        if not m or not m.group(1).strip():
+    for j, (i, sid, title) in enumerate(headings):
+        stop = headings[j + 1][0] if j + 1 < len(headings) else len(lines)
+        body = lines[i + 1:stop]
+        field = next((k for k, row in enumerate(body) if row[0].rstrip() == "Input:" and row[1] == "prose"), len(body))
+        start = field + 1
+        while start < len(body) and body[start][0].strip() == "":
+            start += 1
+        if start >= len(body) or body[start][1] != "open":
             raise FormatError(f"{sid}: no 'Input:' followed by a fenced block")
-        r = re.search(r"^Rubric:\s*\n(.*)", body[m.end():], re.S | re.M)
-        if not r:
+        end = next(k for k in range(start + 1, len(body)) if body[k][1] == "close")
+        request = "\n".join(line for line, _, _ in body[start + 1:end]).strip()
+        if not request:
+            raise FormatError(f"{sid}: empty Input")
+        rubric = next((k for k in range(end + 1, len(body)) if body[k][0].rstrip() == "Rubric:" and body[k][1] == "prose"), None)
+        if rubric is None:
             raise FormatError(f"{sid}: no 'Rubric:' list after the input")
         items, cur = [], None
-        for line in r.group(1).splitlines():
+        for line, state, _ in body[rubric + 1:]:
+            if state != "prose":
+                break
             n = re.match(r"^(\d+)\. (.+)$", line)
             if n:
                 cur = {"n": int(n.group(1)), "text": n.group(2).strip()}
@@ -149,16 +156,16 @@ def parse_behavior(path):
             raise FormatError(f"{sid}: {len(items)} rubric items; the rule is 4 to 6")
         if sum(it["trap"] for it in items) != 1:
             raise FormatError(f"{sid}: exactly one rubric item starts with 'TRAP:'")
-        scen.append({"id": sid, "title": title, "input": m.group(1).strip(), "rubric": items})
+        scen.append({"id": sid, "title": title, "input": request, "rubric": items})
     if [s["id"] for s in scen] != ["B1", "B2"]:
         raise FormatError(f"scenarios {[s['id'] for s in scen]}; the rule is exactly B1 and B2")
     return scen
 
 
 def skill_context(skill_dir):
-    parts = ["=== SKILL.md ===\n" + open(os.path.join(skill_dir, "SKILL.md"), encoding="utf-8").read()]
+    parts = ["=== SKILL.md ===\n" + support.read_text(os.path.join(skill_dir, "SKILL.md"))]
     for p in sorted(glob.glob(os.path.join(skill_dir, "references", "*.md"))):
-        parts.append(f"=== references/{os.path.basename(p)} ===\n" + open(p, encoding="utf-8").read())
+        parts.append(f"=== references/{os.path.basename(p)} ===\n" + support.read_text(p))
     scripts = sorted(os.path.basename(p) for p in glob.glob(os.path.join(skill_dir, "scripts", "*")))
     if scripts:
         parts.append("=== scripts/ (present; you cannot run them here) ===\n" + "\n".join(scripts))
@@ -211,10 +218,15 @@ def claude(model, system, prompt, timeout):
     cmd = ["claude", "-p", "--model", model, "--setting-sources", "", "--tools", "",
            "--strict-mcp-config", "--no-session-persistence", "--system-prompt", system]
     try:
+        support.endpoint_override()
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
                            cwd=tempfile.gettempdir())
+    except support.InputError as e:
+        return None, str(e)
     except subprocess.TimeoutExpired:
         return None, "timeout"
+    except UnicodeError:
+        return None, "invalid UTF-8 reply"
     except OSError as e:
         return None, f"cannot start claude: {e.strerror}"
     if r.returncode != 0:
@@ -229,21 +241,29 @@ def norm(s):
 
 
 def judge_parse(raw, rubric):
-    m = re.search(r"\{.*\}", raw or "", re.S)
-    if not m:
+    if not raw or not raw.strip():
         return None
+    rows = list(fenced_lines(raw.strip().splitlines()))
+    if rows[0][1] == "open" and rows[0][2] in ("", "json") and rows[-1][1] == "close":
+        if any(state != "code" for _, state, _ in rows[1:-1]):
+            return None
+        raw = "\n".join(line for line, _, _ in rows[1:-1])
     try:
-        data = json.loads(m.group(0))
+        data = json.loads(raw, object_pairs_hook=support.unique_object)
     except ValueError:
         return None
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
         return None
-    got = {int(x.get("n")): x for x in data["items"] if isinstance(x, dict) and str(x.get("n", "")).isdigit()}
-    if set(got) != {it["n"] for it in rubric}:
-        return None
-    if any(not isinstance(x.get("met"), bool) for x in got.values()):
-        return None  # "false" as text is no verdict: met must be a JSON boolean
-    return got
+    got = {}
+    for item in data["items"]:
+        if not isinstance(item, dict):
+            return None
+        n = item.get("n")
+        if (type(n) is not int or n in got or not isinstance(item.get("met"), bool)
+                or not isinstance(item.get("quote"), str) or not isinstance(item.get("reason"), str)):
+            return None
+        got[n] = item
+    return got if set(got) == {it["n"] for it in rubric} else None
 
 
 def reason_says(reason):
@@ -415,19 +435,25 @@ def jev_verdicts(request, answer, rubric, model, threshold, timeout):
     out = {}
     for it in rubric:
         n = it["n"]
-        p = (answers.get(f"met_{n}") or {}).get("noul")
-        ch = answers.get(f"line_{n}") or {}
-        if p is None:
+        met_answer = answers.get(f"met_{n}")
+        ch = answers.get(f"line_{n}")
+        if not isinstance(met_answer, dict) or not isinstance(ch, dict):
+            return None
+        p = met_answer.get("noul")
+        pick = ch.get("choice")
+        if type(p) not in (int, float) or not 0 <= p <= 1 or not isinstance(pick, str) or pick not in opts:
             return None
         if it["trap"]:
             p = 1.0 - p  # the Noul asks whether the answer falls in the trap; met = avoids it
         met = p >= threshold
-        pick = ch.get("choice")
         if met and pick == "none" and not it["trap"]:
-            probs = {k: v for k, v in (ch.get("probabilities") or {}).items() if k != "none"}
+            probabilities = ch.get("probabilities", {})
+            if not isinstance(probabilities, dict):
+                return None
+            probs = {k: v for k, v in probabilities.items() if k != "none" and k in opts
+                     and type(v) in (int, float) and 0 <= v <= 1}
             pick = max(probs, key=probs.get) if probs else "none"
-        quote = lines[int(pick[1:]) - 1] if pick and pick.startswith("L") and pick[1:].isdigit() and \
-            int(pick[1:]) <= len(lines) else ""
+        quote = lines[int(pick[1:]) - 1] if pick != "none" else ""
         out[n] = {"quote": quote[:200], "met": met, "p": round(p, 3),
                   "reason": f"{'met' if met else 'not met'}: Jev probability of met {p:.2f} "
                             f"(threshold {threshold}), evidence line {pick}"}
@@ -453,6 +479,8 @@ def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_mo
         answer, err = claude(models["standard"], RUN_SYSTEM, prompt, timeout)
         if err:
             return dict(rec, error="run: " + err, items=[])
+    if not answer or not answer.strip():
+        return dict(rec, error="run: empty reply", items=[])
     rub = "\n".join(f"{it['n']}. {it['text']}" for it in scen["rubric"])
     jprompt = f"REQUEST:\n{scen['input']}\n\nANSWER:\n{answer}\n\nRUBRIC:\n{rub}\n\nReply with the JSON only."
     last_err = []
@@ -507,12 +535,15 @@ def run_one(skill, family, skill_dir, scen, models, timeout, answer=None, run_mo
 
 
 def load_cache(path):
-    if os.path.isfile(path):
-        try:
-            return json.load(open(path, encoding="utf-8"))
-        except ValueError:
-            return {}
-    return {}
+    try:
+        text = support.read_text(path)
+    except FileNotFoundError:
+        return {}
+    try:
+        data = json.loads(text)
+    except ValueError:
+        return {}
+    return data if isinstance(data, dict) else {}
 
 
 def score(recs):
@@ -650,13 +681,20 @@ def report(cache, skills, out_path, min_ok, history=None):
                   f"{'quote not literal' if e['kind'] == 'quote' else 'reason against the verdict'}" for s, sid, e in ev]
     if missing:
         lines += ["", f"Not run: {', '.join(sorted(missing))}."]
-    with open(out_path, "w", encoding="utf-8") as f:
-        f.write("\n".join(lines) + "\n")
+    support.write_output(out_path, "\n".join(lines) + "\n")
     return below, errors, missing
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    try:
+        return run(argv)
+    except (support.InputError, OSError, UnicodeError) as e:
+        print(f"behavior-eval: {e}", file=sys.stderr)
+        return 2
+
+
+def run(argv):
+    ap = support.OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=ROOT)
     ap.add_argument("--skills", help="comma separated subset of core skills")
     ap.add_argument("--check", action="store_true", help="validate every behavior.md, call nothing")
@@ -697,11 +735,10 @@ def main(argv=None):
     scen, problems = {}, []
     for s in wanted:
         p = os.path.join(a.root, "evals", s, "behavior.md")
-        if not os.path.isfile(p):
-            problems.append(f"{s}: evals/{s}/behavior.md is missing")
-            continue
         try:
             scen[s] = parse_behavior(p)
+        except FileNotFoundError:
+            problems.append(f"{s}: evals/{s}/behavior.md is missing")
         except FormatError as e:
             problems.append(f"{s}: evals/{s}/behavior.md: {e}")
     if a.check or a.dry_run:
@@ -716,8 +753,9 @@ def main(argv=None):
         return 1 if problems else 0
     out = a.out or os.path.join(a.root, "evals", "BEHAVIOR.md")
     cache_path = os.path.join(a.cache, "results.json")
+    support.validate_output(out)
     cache = load_cache(cache_path)
-    r = roles(a.root)
+    r = support.read_roles(a.root)
     run_model = a.model or r.get("standard")
     judge = a.judge if a.judge != "auto" else ("jev" if jev.auto_enabled() else "claude")
     cfg = judge_cfg(judge, a.judge_model or (jev.DEFAULT_MODEL if judge == "jev" else r.get("mechanical")),
@@ -745,7 +783,10 @@ def main(argv=None):
             print("behavior-eval: the `claude` CLI is not installed or not on PATH; it generates the answers "
                   "and is the local judge (install Claude Code)", file=sys.stderr)
             return 2
-        os.makedirs(a.cache, exist_ok=True)
+        if not (a.rejudge and judge == "jev" and a.no_escalate):
+            support.endpoint_override()
+        for s in wanted:
+            skill_context(skills[s][1])
         work = [(s, x) for s in wanted for x in scen[s]]
         if a.rejudge:
             missing = [f"{s}/{x['id']}" for s, x in work
@@ -754,6 +795,7 @@ def main(argv=None):
                 print(f"behavior-eval: --rejudge needs cached answers; missing: {', '.join(missing)}", file=sys.stderr)
                 return 2
         fn = rejudge_one if a.rejudge else run_one
+        valid = False
         with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
             futs = {ex.submit(fn, s, skills[s][0], skills[s][1], x, models, a.timeout,
                               **({"cached": cache[cache_key(s, x, skills[s][1], run_model)]} if a.rejudge else {})): (s, x) for s, x in work}
@@ -765,9 +807,11 @@ def main(argv=None):
                 cache[rec.pop("key", None) or cache_key(s, x, skills[s][1], run_model)] = rec
                 ok, n = score([rec])
                 print(f"{s:26s} {x['id']} {'ERROR ' + rec['error'] if rec.get('error') else f'{ok}/{n}'}", flush=True)
-                with open(cache_path + ".tmp", "w", encoding="utf-8") as fh:
-                    json.dump(cache, fh, indent=1, ensure_ascii=False)
-                os.replace(cache_path + ".tmp", cache_path)
+                valid |= bool(n and not rec.get("error"))
+        if not valid:
+            raise support.InputError("no valid verdict; results were not written")
+        support.validate_output(cache_path, create_parent=True)
+        support.write_output(cache_path, json.dumps(cache, indent=1, ensure_ascii=False) + "\n")
     wanted_scen = {s: scen[s] for s in wanted if s in scen}
     cur = current_records(cache, wanted_scen, skills, run_model, cfg)
     expected = [f"{s}/{x['id']}" for s, scs in wanted_scen.items() for x in scs]

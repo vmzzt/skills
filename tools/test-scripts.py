@@ -222,6 +222,11 @@ write("sdir2/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. 
 case("lint accepts $SKILLS_DIR commands and bare names", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("without $SKILLS_DIR",))
 
+write("sdir/skills/runner/references/fences.md",
+      "````bash\n```\nscripts/go.py\n`````\n")
+case("lint keeps a shell fence open across a shorter fence", LINT + [os.path.join(TMP, "sdir/skills/runner")],
+     1, "fences.md:3: runs scripts/go.py without $SKILLS_DIR")
+
 # lint: a malformed line of the private terms list is an error with its line, never dropped in silence
 terms_bad = write("terms/bad.txt", "# names\nFictitious Entity\n[unclosed\n")
 case("lint refuses a private terms line that is not a regex",

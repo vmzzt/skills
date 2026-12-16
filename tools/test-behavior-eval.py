@@ -171,8 +171,8 @@ class ExternalJudgeOff(unittest.TestCase):
     def test_ask_without_consent_never_goes_out(self):
         os.environ.pop("SKILLS_EXTERNAL_JUDGE", None)
         sent = []
-        orig = be.jev.urllib.request.urlopen
-        be.jev.urllib.request.urlopen = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
+        orig = be.jev.urllib.request.OpenerDirector.open
+        be.jev.urllib.request.OpenerDirector.open = lambda *a, **k: sent.append(1) or (_ for _ in ()).throw(OSError("x"))
         try:
             with self.assertRaises(be.jev.JevError) as cm:
                 be.jev.ask({}, {}, retries=1)
@@ -188,7 +188,7 @@ class ExternalJudgeOff(unittest.TestCase):
                 be.jev.ask({}, {}, retries=1, consent=True)  # explicit flag is consent
             self.assertEqual(sent, [1])
         finally:
-            be.jev.urllib.request.urlopen = orig
+            be.jev.urllib.request.OpenerDirector.open = orig
 
 
 class JevJudge(unittest.TestCase):
@@ -235,6 +235,12 @@ class JevJudge(unittest.TestCase):
         self.assertTrue(g[0]["met"])
         g = be.grade(ans, rub, {1: {"quote": "Use DELETE ... remover", "reason": "met: ok", "met": True}})
         self.assertFalse(g[0]["met"])
+
+    def test_invalid_noul_or_unknown_line_is_no_verdict(self):
+        for p, choice in (("0.9", "L1"), (True, "L1"), (float("nan"), "L1"), (0.9, "L0")):
+            with self.subTest(p=p, choice=choice):
+                be.jev.ask = lambda *a, **k: ({"met_1": {"noul": p}, "line_1": {"choice": choice}}, {})
+                self.assertIsNone(be.jev_verdicts("req", ANSWER, RUBRIC[:1], "m", 0.5, 10))
 
     def test_call_error_is_none(self):
         def boom(*a, **k):
@@ -365,6 +371,54 @@ class CacheAndFlags(unittest.TestCase):
             rc = be.main(["--root", self.d, "--cache", self.cache, "--out", self.out, "--jobs", "1",
                           "--judge", "claude", *args])
         return rc, err.getvalue()
+
+    def test_input_fence_preserves_examples_of_scenario_headings(self):
+        p = os.path.join(self.d, "evals", "demo", "behavior.md")
+        with open(p, encoding="utf-8") as f:
+            current = f.read()
+        current = current.replace("```text\nthe request\n```",
+                                  "````text\n```\n## B99: example\n`````")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write(current)
+        self.assertEqual(self.main("--check")[0], 0)
+        self.assertIn("## B99: example", be.parse_behavior(p)[0]["input"])
+
+    def test_empty_answer_never_reaches_the_judge_or_replaces_the_report(self):
+        calls = []
+
+        def blank(model, system, prompt, timeout):
+            calls.append(system)
+            return " \n", None
+
+        be.claude = blank
+        with open(self.out, "w") as f:
+            f.write("previous report")
+        code, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("no valid verdict", err)
+        self.assertEqual(calls, [be.RUN_SYSTEM, be.RUN_SYSTEM])
+        with open(self.out) as f:
+            self.assertEqual(f.read(), "previous report")
+        self.assertFalse(os.path.exists(os.path.join(self.cache, "results.json")))
+
+    def test_context_symlink_is_refused_before_any_call(self):
+        ref = os.path.join(self.skill, "references")
+        os.makedirs(ref)
+        os.symlink("../SKILL.md", os.path.join(ref, "guide.md"))
+        be.claude = lambda *a: self.fail("called judge with linked input")
+        code, err = self.main()
+        self.assertEqual(code, 2)
+        self.assertIn("symlink", err)
+
+    def test_ambiguous_judge_reply_is_unusable(self):
+        import json
+        rubric = [{"n": 1}]
+        item = {"n": 1, "met": True, "quote": "evidence", "reason": "met"}
+        for raw in ("note " + json.dumps({"items": [item]}),
+                    json.dumps({"items": [item, item]}),
+                    '{"items":[{"n":1,"met":false,"met":true,"quote":"x","reason":"x"}]}'):
+            with self.subTest(raw=raw):
+                self.assertIsNone(be.judge_parse(raw, rubric))
 
     def test_run_then_report_only_ok(self):
         self.assertEqual(self.main()[0], 0)

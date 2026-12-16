@@ -25,6 +25,11 @@ class JevError(Exception):
     pass
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
 def disabled():
     return os.environ.get(OPT_OUT, "").strip().lower() == "off"
 
@@ -58,23 +63,25 @@ def ask(state, questions, model=DEFAULT_MODEL, timeout=120, retries=5, consent=F
         raise JevError(f"{ENV} is not set")
     body = json.dumps({"model": model, "state": state, "questions": questions}).encode("utf-8")
     last = "no call"
+    opener = urllib.request.build_opener(NoRedirect())
     for attempt in range(retries):
         req = urllib.request.Request(URL, data=body, method="POST", headers={
             "Authorization": "Bearer " + key, "Content-Type": "application/json"})
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as r:
+            with opener.open(req, timeout=timeout) as r:
                 data = json.loads(r.read().decode("utf-8"))
-            return data.get("answers") or {}, data.get("usage") or {}
+            if not isinstance(data, dict) or not isinstance(data.get("answers"), dict):
+                raise JevError("invalid reply schema")
+            return data["answers"], data.get("usage") or {}
         except urllib.error.HTTPError as e:
-            detail = ""
-            try:
-                detail = e.read().decode("utf-8", "replace")[:300]
-            except OSError:
-                pass
-            last = f"HTTP {e.code} {detail}".strip()
+            last = f"HTTP {e.code}"
             if e.code not in (429, 500, 502, 503, 504, 529):
                 break
         except (urllib.error.URLError, TimeoutError, OSError) as e:
-            last = f"network: {getattr(e, 'reason', e)}"
+            last = f"network: {type(e).__name__}"
+        except ValueError:
+            raise JevError("invalid JSON reply") from None
+        if attempt + 1 == retries:
+            break
         time.sleep(min(30, 2 ** attempt) + random.random())
     raise JevError(last)

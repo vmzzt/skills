@@ -57,6 +57,9 @@ import os
 import re
 import sys
 
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from markdown_fences import fenced_lines  # noqa: E402
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LAYERS = ["core", "adapters", "profiles", "tools", "repo"]
 NEUTRAL_LAYERS = {"core", "adapters"}
@@ -85,7 +88,7 @@ INTERP = r"(?:python3?|bash|sh|zsh|node|uv run|npx|sudo|nice|env(?:\s+[A-Za-z_]\
 CMD_POS = r"(?:^|&&|\|\||[;|(]|\$\(|\bthen|\bdo|\bxargs|\bexec|\btime)\s*(?:\./)?$"
 ARG_AFTER = r"[ \t\n]+[^\s)#,.;:]"
 RUN_WORD = re.compile(r"\b(?:[Rr]e)?(?:[Rr]uns?|[Ee]xecutes?|[Cc]alls?|[Tt]hen|with|using|via|through)\s+$")
-SHELL_FENCE = re.compile(r"^\s*(```|~~~)\s*(bash|sh|shell|zsh|console|powershell|ps1|cmd)?\s*$")
+SHELL_FENCE_LANGS = {"", "bash", "sh", "shell", "zsh", "console", "powershell", "ps1", "cmd"}
 SDIR_PATH = re.compile(r"\$\{?SKILLS_DIR\}?/([\w.-]+)/scripts/([\w.-]+)")
 SPAN = re.compile(r"`([^`\n]*(?:\n(?![ \t]*\n)[^`\n]*)*)`")
 
@@ -117,13 +120,13 @@ def bare_script_runs(text, own_scripts, skill_dir=None):
         d = skill_index().get(sib) or (os.path.join(os.path.dirname(skill_dir), sib) if skill_dir else None)
         return sib if d and os.path.isfile(os.path.join(d, "scripts", f)) else None
 
-    out, fence, shell, prose_lines, prev_blank = [], False, False, [], True
-    for i, line in enumerate(text.splitlines(), 1):
-        if line.lstrip().startswith(("```", "~~~")):
-            fence = not fence
-            shell = fence and bool(SHELL_FENCE.match(line))
+    out, shell, prose_lines, prev_blank = [], False, [], True
+    for i, (line, state, info) in enumerate(fenced_lines(text.splitlines()), 1):
+        if state in ("open", "close"):
+            shell = info in SHELL_FENCE_LANGS
             prose_lines.append("")
             continue
+        fence = state == "code"
         indented = not fence and prev_blank and line.startswith("    ") and line.strip()
         prev_blank = not line.strip() or (prev_blank and bool(indented))
         if fence or indented:
@@ -489,11 +492,12 @@ def check_templates(rep):
 
 def check_tools(rep):
     base = os.path.join(ROOT, "tools")
+    libraries = {"jev.py", "eval_support.py", "markdown_fences.py"}
     for dirpath, dirnames, filenames in os.walk(base):
         dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
         for f in filenames:
             p = os.path.join(dirpath, f)
-            if f.endswith((".py", ".sh")) and not os.access(p, os.X_OK):
+            if f.endswith((".py", ".sh")) and f not in libraries and not os.access(p, os.X_OK):
                 rep.add("ERROR", p, "script is not executable (chmod +x)")
             if os.path.splitext(f)[1] in TEXT_EXT and f != "lint-skills.py":
                 try:
@@ -648,13 +652,9 @@ def check_ids(rep):
                 except UnicodeDecodeError:
                     continue
                 tools_page = f == "tools.md"  # rule ids of external tools (DL3008, C901) in code
-                fence = False
-                for i, line in enumerate(lines, 1):
+                for i, (line, state, _) in enumerate(fenced_lines(lines), 1):
                     if tools_page:
-                        if line.lstrip().startswith("```"):
-                            fence = not fence
-                            continue
-                        if fence:
+                        if state != "prose":
                             continue
                         line = re.sub(r"`[^`]*`", "", line)
                     for rule in RULE_TOKEN.finditer(line):
@@ -717,8 +717,11 @@ def check_translations(rep):
             rep.add("ERROR", pp, f"translation has {h2(pp)} '##' sections, the English source {en} has {h2(pe)}")
         def shape(path):
             text = open(path, encoding="utf-8").read()
-            return (len(re.findall(r"^#{2,3} ", text, re.M)), text.count("```") // 2,
-                    len(re.findall(r"^\|", text, re.M)))
+            lines = list(fenced_lines(text.splitlines()))
+            prose = [line for line, state, _ in lines if state == "prose"]
+            return (sum(bool(re.match(r"^#{2,3} ", line)) for line in prose),
+                    sum(state == "open" for _, state, _ in lines),
+                    sum(line.startswith("|") for line in prose))
         se, sp = shape(pe), shape(pp)
         if se != sp:
             rep.add("ERROR", pp, f"translation differs from {en} (headings, code blocks, table rows): {sp} vs {se}")
@@ -734,18 +737,16 @@ def check_links(rep):
             continue
         if "/" in rel and rel.split("/")[0] not in ("core", "adapters", "docs", "templates", "profiles"):
             continue
-        fenced = False
-        for i, line in enumerate(open(p, encoding="utf-8"), 1):
-            if line.lstrip().startswith("```"):
-                fenced = not fenced
-            if fenced:
-                continue
-            for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
-                target = m.group(1).split("#", 1)[0]
-                if not target.endswith(".md") or re.match(r"^[a-z][a-z0-9+.-]*:", target):
+        with open(p, encoding="utf-8") as f:
+            for i, (line, state, _) in enumerate(fenced_lines(f), 1):
+                if state != "prose":
                     continue
-                if not os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(p), target))):
-                    rep.add("ERROR", f"{rel}:{i}", f"relative link does not resolve in the repository: {target}")
+                for m in LINK.finditer(re.sub(r"`[^`]*`", "", line)):
+                    target = m.group(1).split("#", 1)[0]
+                    if not target.endswith(".md") or re.match(r"^[a-z][a-z0-9+.-]*:", target):
+                        continue
+                    if not os.path.isfile(os.path.normpath(os.path.join(os.path.dirname(p), target))):
+                        rep.add("ERROR", f"{rel}:{i}", f"relative link does not resolve in the repository: {target}")
 
 
 COUNT_FILES = ("README.md", "README.pt-BR.md", "START.md", "AGENTS.md", "CONTRACT.md", "CONTRACT.pt-BR.md",

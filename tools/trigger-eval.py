@@ -48,6 +48,8 @@ import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
+import eval_support as support  # noqa: E402
+from markdown_fences import fenced_lines  # noqa: E402
 
 ROW = re.compile(r'^\|\s*([DFN])(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$')
 SYSTEM = ("You route requests to skills. You receive a catalog of skills (name and description) and one "
@@ -61,11 +63,9 @@ _SNAPSHOT = None  # path -> bytes (and glob -> file list) read once during a run
 
 def read_bytes(path):
     if _SNAPSHOT is None:
-        with open(path, "rb") as f:
-            return f.read()
+        return support.read_bytes(path)
     if path not in _SNAPSHOT:
-        with open(path, "rb") as f:
-            _SNAPSHOT[path] = f.read()
+        _SNAPSHOT[path] = support.read_bytes(path)
     return _SNAPSHOT[path]
 
 
@@ -123,8 +123,11 @@ def cases(root, skill, names):
     if path not in listing(os.path.join(root, "evals", "*", "cases.md")):
         return None
     out = []
-    for line in read_bytes(path).decode("utf-8").splitlines():
-        m = ROW.match(line.rstrip("\n"))
+    state = "prose"
+    for line, state, _ in fenced_lines(read_bytes(path).decode("utf-8").splitlines()):
+        if state != "prose":
+            continue
+        m = ROW.match(line)
         if not m:
             continue
         kind, num, request, expected = m.groups()
@@ -142,6 +145,8 @@ def cases(root, skill, names):
             else:
                 out.append({"id": f"N{num}", "request": request, "expect": f"not {skill}", "not": skill,
                             "mode": "not"})
+    if state in ("open", "code"):
+        raise support.InputError(f"{path}: unclosed code fence")
     return out
 
 
@@ -152,10 +157,13 @@ def ask(model, cat, request, timeout):
     cmd = ["claude", "-p", "--model", model, "--setting-sources", "", "--tools", "",
            "--strict-mcp-config", "--no-session-persistence", "--system-prompt", SYSTEM]
     try:
+        support.endpoint_override()
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
                            cwd=tempfile.gettempdir())
-    except subprocess.TimeoutExpired:
-        return "ERROR:timeout"
+    except support.InputError as e:
+        return f"ERROR:{e}"
+    except (subprocess.TimeoutExpired, UnicodeError):
+        return "ERROR:timeout or invalid UTF-8 reply"
     except OSError as e:
         return f"ERROR:cannot start claude: {e.strerror}"
     if r.returncode != 0:
@@ -181,8 +189,9 @@ def ask_jev(model, cat, request, timeout):
         answers, _ = jev.ask({"request": request}, q, model=model, timeout=timeout, consent=True)
     except jev.JevError as e:
         return "ERROR:" + str(e)[:80]
-    got = (answers.get("skill") or {}).get("choice")
-    return got if got in criteria else "UNPARSED:" + str(got)[:60]
+    skill = answers.get("skill")
+    got = skill.get("choice") if isinstance(skill, dict) else None
+    return got if isinstance(got, str) and got in criteria else "UNPARSED:invalid choice"
 
 
 def is_failure(got):
@@ -201,21 +210,18 @@ def judge(case, got):
     return got != case["not"]
 
 
-def mechanical_model(root):
-    """The `mechanical` role of install/roles.claude-code.yaml: the model this eval runs on."""
-    path = os.path.join(root, "install", "roles.claude-code.yaml")
-    if os.path.isfile(path):
-        for line in open(path, encoding="utf-8"):
-            m = re.match(r"^mechanical:\s*([^\s#]+)", line)
-            if m:
-                return m.group(1)
-    return None
-
-
 def main(argv=None):
+    try:
+        return run(argv)
+    except (support.InputError, OSError, UnicodeError) as e:
+        print(f"trigger-eval: {e}", file=sys.stderr)
+        return 2
+
+
+def run(argv):
     global _SNAPSHOT
     _SNAPSHOT = None  # a new run never reuses the bytes of an earlier one
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = support.OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     ap.add_argument("--layer", default="core")
     ap.add_argument("--skills", help="comma separated subset")
@@ -241,10 +247,6 @@ def main(argv=None):
         return 2
     if a.judge == "jev" and not jev.available():
         print(f"--judge jev needs {jev.ENV} in the environment", file=sys.stderr)
-        return 2
-    a.model = a.model or (jev.DEFAULT_MODEL if a.judge == "jev" else mechanical_model(a.root))
-    if not a.model:
-        print("no --model and no mechanical role in install/roles.claude-code.yaml", file=sys.stderr)
         return 2
     if a.runs < 1 or a.runs > 5:
         print("--runs must be between 1 and 5", file=sys.stderr)
@@ -277,6 +279,13 @@ def main(argv=None):
             print(f"{s:24s} {c['id']:4s} expect {c['expect']:22s} | {c['request'][:70]}")
         print(f"{len(work)} cases; skills without F and N cases: {', '.join(missing) or 'none'}")
         return 1 if missing else 0
+    if a.json:
+        support.validate_output(a.json)
+    if a.judge == "claude":
+        support.endpoint_override()
+    a.model = a.model or (jev.DEFAULT_MODEL if a.judge == "jev" else support.read_roles(a.root).get("mechanical"))
+    if not a.model:
+        raise support.InputError("no --model and no mechanical role in the role table")
     if a.judge == "claude" and not shutil.which("claude"):
         print("trigger-eval: the `claude` CLI is not installed or not on PATH; the claude judge needs it "
               "(install Claude Code, or use --judge jev with the opt-in)", file=sys.stderr)
@@ -290,6 +299,8 @@ def main(argv=None):
             s, c, run = futs[f]
             got = f.result()
             results.append({"skill": s, **c, "run": run, "got": got, "ok": judge(c, got)})
+    if not any(not is_failure(r["got"]) for r in results):
+        raise support.InputError("no valid verdict; results were not written")
     per = {}
     for r in results:
         p = per.setdefault(r["skill"], [0, 0])
@@ -319,8 +330,9 @@ def main(argv=None):
           f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
           f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fp_start}")
     if a.json:
-        json.dump({"fingerprint": fp_start, "judge": a.judge, "model": a.model, "runs": a.runs, "cases": len(work), "per_run": per_run, "accuracy": acc,
-                   "results": results}, open(a.json, "w"), indent=2, ensure_ascii=False)
+        data = {"fingerprint": fp_start, "judge": a.judge, "model": a.model, "runs": a.runs,
+                "cases": len(work), "per_run": per_run, "accuracy": acc, "results": results}
+        support.write_output(a.json, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return 0 if acc >= a.min and not errors and not missing else 1
 
 
