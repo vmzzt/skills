@@ -44,6 +44,7 @@ class Shots(unittest.TestCase):
             e = {"file": f, "name": name, "theme": theme, "url": url, "width": w, "height": h, "scale": 1,
                  "fullPage": False, "stepsSha256": steps, "sha256": hashlib.sha256(data).hexdigest(),
                  "build": "base-1a2b3c" if name.startswith("before") else "pr-4d5e6f"}
+            e["buildObserved"] = e["build"]          # what the running app reported at capture
             e.update(extra)
             self.manifest.append(e)
         return f
@@ -72,6 +73,44 @@ class Shots(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("![before-light.png](https://example.com/files/before-light.png)", out)
 
+    def same_bytes(self):
+        for e in self.manifest:
+            if e["name"] == "after":
+                b = next(x for x in self.manifest if x["name"] == "before" and x["theme"] == e["theme"])
+                with open(os.path.join(self.dir, b["file"]), "rb") as fh:
+                    data = fh.read()
+                with open(os.path.join(self.dir, e["file"]), "wb") as fh:
+                    fh.write(data)
+                e["sha256"] = b["sha256"]
+
+    def test_control_pair_of_a_screen_that_must_not_change_passes_with_equal_pixels(self):
+        # two builds, a role whose screen must stay the same: equal pixels ARE the proof
+        self.full_pair()
+        self.same_bytes()
+        code, out = self.run_check("--same", "before:after")
+        self.assertEqual(code, 0, out)
+
+    def test_control_pair_whose_screen_changed_fails(self):
+        self.full_pair()
+        code, out = self.run_check("--same", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("control", out)
+
+    def test_build_not_observed_on_the_running_app_is_refused(self):
+        # a label from rev-parse while the server kept the old build: what the app reports decides
+        self.full_pair()
+        for e in self.manifest:
+            if e["name"] == "after":
+                e["buildObserved"] = "base-1a2b3c"
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("observed", out)
+        for e in self.manifest:
+            e.pop("buildObserved", None)
+        code, out = self.run_check("--pair", "before:after")
+        self.assertEqual(code, 1, out)
+        self.assertIn("observed", out)
+
     def test_one_file_under_two_entries_is_refused(self):
         # the same PNG recorded as before and after proves no change, whatever the names say
         self.full_pair()
@@ -99,14 +138,15 @@ class Shots(unittest.TestCase):
         self.assertIn("same image", out)
 
     def test_every_capture_recipe_names_its_build(self):
-        # shot.mjs exits 2 without --build: every recipe in the skill passes it
+        # shot.mjs exits 2 without --build and --build-url: every recipe in the skill passes both
         root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
         bad = []
         for dp, _, fs in os.walk(root):
             for f in fs:
                 if f.endswith(".md"):
                     for n, line in enumerate(open(os.path.join(dp, f), encoding="utf-8"), 1):
-                        if "shot.mjs" in line and "--url" in line and "--build" not in line:
+                        if "shot.mjs" in line and "--url" in line and not (
+                                "--build " in line and "--build-url" in line):
                             bad.append(f"{os.path.relpath(os.path.join(dp, f), root)}:{n}")
         self.assertEqual(bad, [])
 
