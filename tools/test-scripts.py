@@ -304,6 +304,62 @@ for _dir in ("core", "adapters"):
                         _once_missing.append(f"{_rel}: OnceParser exit {_e.code} on {' '.join(_argv)}")
 case("every argparse script refuses a repeated option (OnceParser)", [PY, "-c",
      f"import sys; m = {_once_missing!r}; print(*m, sep=chr(10)); sys.exit(1 if m else 0)"], 0)
+# the parser the CLI really builds (not the classes of the file): each script runs until its first
+# parse_args, that parser is captured, and every value option of it and of its subcommands, given
+# twice, must be a usage error. A parser built from another name (an alias of ArgumentParser) fails here.
+_ONCE_PROBE = r"""
+import argparse, contextlib, io, os, runpy, sys
+class _Got(BaseException):
+    pass
+def _hook(self, args=None, namespace=None):
+    raise _Got(self)
+argparse.ArgumentParser.parse_known_args = _hook
+argparse.ArgumentParser.parse_known_intermixed_args = _hook
+bad = []
+def walk(parser, rel, where):
+    for act in parser._actions:
+        if isinstance(act, argparse._SubParsersAction):
+            for name, sub in act.choices.items():
+                walk(sub, rel, where + " " + name)
+            continue
+        if not act.option_strings or type(act).__name__ in (
+                "_StoreTrueAction", "_StoreFalseAction", "_StoreConstAction", "_AppendAction",
+                "_AppendConstAction", "_CountAction", "_HelpAction", "_VersionAction", "_ExtendAction",
+                "BooleanOptionalAction"):
+            continue
+        ns = argparse.Namespace()
+        opt = act.option_strings[0]
+        try:
+            with contextlib.redirect_stderr(io.StringIO()):
+                act(parser, ns, "1", opt)
+                act(parser, ns, "2", opt)
+            bad.append(f"{rel}{where}: {opt} given twice is accepted")
+        except SystemExit as e:
+            if e.code != 2:
+                bad.append(f"{rel}{where}: {opt} given twice exits {e.code}")
+for path in sys.argv[1:]:
+    rel = os.path.relpath(path)
+    sys.argv = [path]
+    try:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            runpy.run_path(path, run_name="__main__")
+        bad.append(f"{rel}: no parse_args reached")
+    except _Got as g:
+        walk(g.args[0], rel, "")
+    except BaseException as e:
+        bad.append(f"{rel}: stopped before parse_args ({type(e).__name__}: {e})")
+print(*bad, sep=chr(10))
+sys.exit(1 if bad else 0)
+"""
+_argparse_scripts = []
+for _dir in ("core", "adapters"):
+    for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _dir)):
+        for _f in _fn:
+            if _f.endswith(".py") and "/tests" not in _dp and "/test" not in _f[:5] and "import argparse" in \
+                    open(os.path.join(_dp, _f), encoding="utf-8").read():
+                _argparse_scripts.append(os.path.join(_dp, _f))
+case("the parser each CLI builds refuses every value option given twice", [PY, "-I", "-c", _ONCE_PROBE,
+     *sorted(_argparse_scripts)], 0)
 _fl = write("flags/reg.json", json.dumps({"flags": [{"name": "x", "type": "release", "owner": "team", "created":
             "2026-11-01", "remove_by": "2027-01-15", "default": {"production": False}}]}))
 case("flags_check refuses --envs given twice (the second list would drop staging)",
