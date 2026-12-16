@@ -46,5 +46,35 @@ class UpgradePlan(unittest.TestCase):
         self.assertEqual(code, 1, err)
 
 
+def pip_plan(rows):
+    p = os.path.join(TMP, "pip.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump([{"name": n, "version": c, "latest_version": t} for n, c, t in rows], f)
+    r = subprocess.run([sys.executable, "-I", PLAN, "--pip", p, "--json"], capture_output=True, text=True)
+    return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else None), r.stderr
+
+
+class PipVersions(unittest.TestCase):
+    """--pip versions follow PEP 440 (the pip ecosystem), not semver: 2.0 -> 2.1 is a known minor."""
+
+    def test_pep440_releases_are_classified(self):
+        code, data, err = pip_plan([("a", "2.0", "2.1"), ("b", "1.26.4", "1.26.5"), ("c", "2024.1", "2025.1"),
+                                    ("d", "1.0.post1", "1.0.post2"), ("e", "1.0rc1", "1.0"), ("f", "3.1", "3.1.1")])
+        self.assertEqual(code, 0, err)
+        rows = planned(data)
+        self.assertEqual({n: rows[n]["kind"] for n in rows},
+                         {"a": "minor", "b": "patch", "c": "major", "d": "patch", "e": "major", "f": "patch"})
+
+    def test_pep440_order(self):
+        code, data, err = pip_plan([("a", "1.0", "1.0rc1"), ("b", "1.0.dev1", "1.0a1")])
+        self.assertIn("a", [s["name"] for s in data["skipped"]])  # 1.0rc1 is older than 1.0
+        self.assertIn("b", planned(data))                          # 1.0a1 is newer than 1.0.dev1
+
+    def test_unknown_format_is_not_an_executable_batch(self):
+        code, data, err = pip_plan([("a", "1.0", "1.1"), ("odd", "nightly", "latest-build")])
+        self.assertNotIn("odd", planned(data))
+        self.assertIn("odd", [m["name"] for m in data.get("manual", [])])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

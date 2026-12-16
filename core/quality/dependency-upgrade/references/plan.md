@@ -19,7 +19,8 @@ Ask the package manager for the outdated list, in JSON when it can:
 ```
 
 It classifies each package as patch, minor or major (a minor bump below 1.0.0 counts as major: semver
-allows breaking changes there; a version it cannot parse counts as major) and prints the batches:
+allows breaking changes there; `--pip` versions are read by PEP 440; a version it cannot parse in its
+ecosystem goes to the `manual` list, never into a batch: decide it by hand) and prints the batches:
 batch 1 every patch, batch 2 every minor, then one batch per major in name order; pass
 `--first <name>` for the runtime and framework majors so they lead. Keep that order unless a major blocks a security patch; then that major goes first, alone.
 
