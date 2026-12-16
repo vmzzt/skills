@@ -8,7 +8,7 @@ least one scenario; required sections exist and have content (an empty one says 
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
 A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
---finish-line, FLn must be a heading of that file.
+--finish-line, FLn must be a heading of that file and each step m within its '- Steps: n' line.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 otherwise.
@@ -85,6 +85,17 @@ def check_ac(sid, ac, reqs, rules, seen, errors):
 FL_REF = re.compile(r"(FL\d+)[ \t]+steps?[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+and[ \t]+|[ \t]+to[ \t]+)\d+)*\b", re.I)
 
 
+def finish_line_steps(text):
+    """{FLn: number of steps or None} from the `## FLn` sections and their '- Steps: n' line."""
+    out = {}
+    parts = re.split(r"^(#{2,3}[ \t]+FL\d+\b.*)$", text, flags=re.M)
+    for head, body in zip(parts[1::2], parts[2::2]):
+        fid = re.search(r"FL\d+", head).group(0)
+        m = re.search(r"^[ \t]*-?[ \t]*Steps:[ \t]*(\d+)[ \t]*$", body, re.M)
+        out[fid] = int(m.group(1)) if m else None
+    return out
+
+
 def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
     tests = re.findall(r"^[ \t]*Test:[ \t]*(.*)$", body, re.M)
     if not tests or not tests[0].strip() or tests[0].strip().startswith("<"):
@@ -104,6 +115,14 @@ def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
         errors.append(f"{sid}: 'Finish line: FLn step m' or 'Finish line: none: reason' missing")
     elif m and fl_ids is not None and m.group(1) not in fl_ids:
         errors.append(f"{sid}: finish line {m.group(1)} is not in the finish line file")
+    elif m and fl_ids is not None:
+        n = fl_ids[m.group(1)]
+        for step in (int(x) for x in re.findall(r"\d+", m.group(0)[len(m.group(1)):])):
+            if n is None:
+                errors.append(f"{sid}: {m.group(1)} has no 'Steps: n' line in the finish line file")
+                break
+            if not 1 <= step <= n:
+                errors.append(f"{sid}: {m.group(1)} step {step} does not exist ({m.group(1)} has steps 1 to {n})")
     if re.search(r"works correctly|should work", test, re.I):
         errors.append(f"{sid}: test name does not state the behavior")
     if not has_ac:
@@ -126,13 +145,12 @@ def main(argv=None):
     p.add_argument("spec")
     p.add_argument("--matrix")
     p.add_argument("--sections", help="comma separated section names, in order")
-    p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it")
+    p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it, every step within its Steps line")
     a = p.parse_args(argv)
     try:
         text = open(a.spec, encoding="utf-8").read()
         mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
-        fl_ids = (set(re.findall(r"^#{2,3}[ \t]+(FL\d+)\b", open(a.finish_line, encoding="utf-8").read(), re.M))
-                  if a.finish_line else None)
+        fl_ids = finish_line_steps(open(a.finish_line, encoding="utf-8").read()) if a.finish_line else None
     except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2

@@ -11,6 +11,7 @@ Ledger: <path to ledger.json>
 
 - Goal: <observable state outside the code, in the target environment>
 - Environment: <local full stack | staging URL | installed build on device X>; build id <id or commit>
+- Steps: <n> (the numbered steps of the script; a scenario cites `FLn step m`, m from 1 to n)
 - Script: `<path>`  (driver: playwright | cdp | cli | api | device)
 - Pass criterion: <exact assertion, value the user sees>
 - Positive control: <run or fixture where the check must fail, and its last result>
