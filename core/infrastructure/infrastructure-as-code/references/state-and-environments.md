@@ -90,13 +90,17 @@ a plan that was empty in staging can destroy in production when the state differ
 
 1. Local gate: `fmt -check`, `validate`, the policy scan (Step 5). All exit 0 before a plan.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the target environment, then
-   `show -json tf.plan > plan.json` and `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json`. Paste its output in the
+   `show -json tf.plan > plan.json`, `git diff <base> -- '*.tf' > tf.diff` and
+   `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --tf-diff tf.diff`. Paste its output in the
    PR. The saved plan file is an artifact of that run; it holds sensitive values, so it is stored
-   like a secret and expires with the run.
+   like a secret and expires with the run. The approval names the plan: commit, pipeline run,
+   environment, state serial and `sha256sum tf.plan`.
 3. Read the plan, not only the summary: every `replace` says why (the attribute that forces it);
    every destroy is intended and named in the PR. An unexpected change in a resource you did not
    touch is drift (Step 6), not noise.
-4. **Apply exactly the reviewed plan**: `apply tf.plan`, never `apply` that plans again, never
+4. **Apply exactly the reviewed plan**: the apply job checks `sha256sum tf.plan`, commit, run and
+   environment against the approval and stops on any mismatch (two runs of one commit with other
+   variables give other plans with the same counts); then `apply tf.plan`, never `apply` that plans again, never
    `-auto-approve` on an unsaved plan, never `-target` as routine (only in an incident, written in
    the record). If the code or the state moved after review, plan again and review again.
 5. Apply runs in the pipeline with a protected environment (`delivery-pipeline` step 7): an

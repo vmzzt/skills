@@ -268,7 +268,7 @@ case("ship_check sees the changelog in the diff", SC + [make_repo("shipB", True)
 PS = [PY, script("infrastructure/infrastructure-as-code/scripts/plan_summary.py")]
 pol = json.dumps({"Version": "2012-10-17", "Statement": [{"Effect": "Allow", "Action": "s3:*", "Resource": "*"},
                                                          {"Effect": "Allow", "Action": "sqs:SendMessage", "Resource": "*"}]})
-bad_plan = {"resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_changes": [
+bad_plan = {"format_version": "1.2", "resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_changes": [
     {"address": "aws_db_instance.main", "type": "aws_db_instance",
      "change": {"actions": ["delete", "create"], "after": {"publicly_accessible": True, "password": "pw-not-printed"}}},
     {"address": "aws_security_group.web", "type": "aws_security_group",
@@ -279,7 +279,7 @@ bad_plan = {"resource_drift": [{"address": "aws_s3_bucket.logs"}], "resource_cha
 case("plan_summary flags destroy, open ingress, IAM wildcard, public and drift",
      PS + [write("iac/bad.json", json.dumps(bad_plan))], 1, "destroy", "data-store", "open-ingress", "iam-wildcard",
      "iam-broad", "public", "iam-change", "Drift: 1", "Risk: R3", absent=("pw-not-printed",))
-good_plan = {"resource_changes": [{"address": "aws_security_group.web", "type": "aws_security_group", "change": {
+good_plan = {"format_version": "1.2", "resource_changes": [{"address": "aws_security_group.web", "type": "aws_security_group", "change": {
     "actions": ["create"], "after": {"ingress": [{"cidr_blocks": ["203.0.113.0/24"]}], "egress": [{"cidr_blocks": ["0.0.0.0/0"]}]}}}]}
 case("plan_summary passes a private rule; open egress is information",
      PS + [write("iac/good.json", json.dumps(good_plan))], 0, "open-egress", "Risk: no flag")
