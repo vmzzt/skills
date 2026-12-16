@@ -66,14 +66,14 @@ def precedence(v):
     return v[:3] + ((1,) if pre is None else (0,) + ids)
 
 
-PEP440 = re.compile(r"^v?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(a|alpha|b|beta|c|rc|pre|preview)[-_.]?(\d*))?"
+PY_VERSION_RE = re.compile(r"^v?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(a|alpha|b|beta|c|rc|pre|preview)[-_.]?(\d*))?"
                     r"(?:(?:[-_.]?(?:post|rev|r)[-_.]?(\d*))|-(\d+))?(?:[-_.]?dev[-_.]?(\d*))?(?:\+[a-z0-9._]+)?$", re.I)
 PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "c": 2, "rc": 2, "pre": 2, "preview": 2}
 
 
 def parse_pep440(v):
     """(major, minor, micro, pre-or-dev marker or None, sort key) of a PEP 440 version, or None."""
-    m = PEP440.match(str(v).strip())
+    m = PY_VERSION_RE.match(str(v).strip())
     if not m:
         return None
     epoch, rel, pl, pn, post1, post2, dev = m.groups()
