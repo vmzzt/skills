@@ -3,13 +3,17 @@
 
 Usage:
   gh pr view <N> --json number,state,mergeable,reviewDecision,statusCheckRollup,reviews,comments,headRefOid > pr.json
-  pr_watch.py pr.json [--since YYYY-MM-DDTHH:MM:SSZ]
+  pr_watch.py pr.json [--since YYYY-MM-DDTHH:MM:SSZ] [--required NAME,NAME] [--head SHA]
 
 --since: the time of the last pass; reviews and comments after it are new.
+--required: the required checks of the target branch (branch protection); each must be SUCCESS.
+            Without it, MERGE needs at least one check and every check SUCCESS.
+--head: the head that was reviewed and gated; another headRefOid is never MERGE.
 Prints one line per action and a verdict:
   ACT    CI red, a conflict, changes requested, or a new review or comment to answer
   WAIT   checks running or review pending, nothing to do
-  MERGE  approved, mergeable, every check green (merge still follows pr.merge_by of the profile)
+  MERGE  approved, mergeable, required checks SUCCESS on the reviewed head (merge still follows
+         pr.merge_by of the profile). No check, a skipped required check or a moved head is WAIT.
   DONE   merged or closed: stop watching
 Exit 0 for WAIT, MERGE and DONE; 1 for ACT; 2 usage error.
 """
@@ -25,6 +29,8 @@ def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("pr_json")
     p.add_argument("--since", default="")
+    p.add_argument("--required", default="")
+    p.add_argument("--head", default="")
     a = p.parse_args(argv)
     try:
         pr = json.load(open(a.pr_json, encoding="utf-8"))
@@ -38,11 +44,12 @@ def main(argv=None):
     if state in ("MERGED", "CLOSED"):
         print(f"verdict=DONE ({state.lower()})")
         return 0
-    acts, running = [], 0
+    acts, running, result = [], 0, {}
     for c in pr.get("statusCheckRollup") or []:
         name = c.get("name") or c.get("context") or "check"
         concl = (c.get("conclusion") or c.get("state") or "").upper()
         status = (c.get("status") or "").upper()
+        result[name] = concl if not status or status == "COMPLETED" else status
         if concl in RED:
             acts.append(f"CI red: {name} ({concl.lower()}); read its log, our diff: back to implement, not ours: register")
         elif status and status != "COMPLETED" or concl in ("PENDING", "EXPECTED", "QUEUED", "IN_PROGRESS"):
@@ -63,10 +70,20 @@ def main(argv=None):
     if acts:
         print(f"verdict=ACT actions={len(acts)}")
         return 1
-    if running or pr.get("reviewDecision") not in ("APPROVED",) or pr.get("mergeable") != "MERGEABLE":
-        print(f"verdict=WAIT running_checks={running} review={pr.get('reviewDecision') or 'none'}")
+    required = [n.strip() for n in a.required.split(",") if n.strip()]
+    if required:
+        unproven = [f"{n}={result.get(n, 'missing').lower()}" for n in required if result.get(n) != "SUCCESS"]
+    elif not result:
+        unproven = ["no check observed on the head"]
+    else:
+        unproven = [f"{n}={v.lower()}" for n, v in result.items() if v != "SUCCESS"]
+    if a.head and pr.get("headRefOid") != a.head:
+        unproven.append(f"head {str(pr.get('headRefOid'))[:12]} is not the reviewed {a.head[:12]}")
+    if running or unproven or pr.get("reviewDecision") not in ("APPROVED",) or pr.get("mergeable") != "MERGEABLE":
+        why = f" unproven: {'; '.join(unproven)}" if unproven else ""
+        print(f"verdict=WAIT running_checks={running} review={pr.get('reviewDecision') or 'none'}{why}")
         return 0
-    print("verdict=MERGE (approved, mergeable, checks green; merge by pr.merge_by)")
+    print("verdict=MERGE (approved, mergeable, required checks SUCCESS on the reviewed head; merge by pr.merge_by)")
     return 0
 
 

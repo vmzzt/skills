@@ -130,7 +130,7 @@ defect of the PR text.
 ## Step 4. Watch the PR, CI and merge
 
 - Every `pr.watch_min` minutes until merged or closed: save `gh pr view <N> --json ...` and run
-  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass>`; `ACT` lines are handled now, `MERGE` goes to whoever
+  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass> --required <required checks of the base branch> --head <reviewed sha>`; `ACT` lines are handled now, `MERGE` goes to whoever
   `pr.merge_by` names, `DONE` stops. Once per working day while it waits:
   `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 item 5.
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:
