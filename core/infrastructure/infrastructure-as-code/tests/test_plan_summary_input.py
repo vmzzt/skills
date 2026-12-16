@@ -102,6 +102,40 @@ class Skeleton(unittest.TestCase):
         self.assertIn("destroy-later", out)
 
 
+class ChangeThatShowsNothing(unittest.TestCase):
+    """Terraform writes what an action changes: an update differs between before and after (or marks a
+    value unknown in after_unknown), a create has after values or unknown ones. An entry that shows no
+    change hides what it does: it is an incomplete plan (exit 2), never a clean one."""
+
+    def plan(self, actions, before, after, unknown=None):
+        change = {"actions": actions, "before": before, "after": after}
+        if unknown is not None:
+            change["after_unknown"] = unknown
+        return dict(EMPTY_PLAN, resource_changes=[{"address": "aws_security_group.web", "type": "aws_security_group",
+                                                   "mode": "managed", "change": change}])
+
+    def test_update_with_empty_before_and_after_is_refused(self):
+        code, out = run(self.plan(["update"], {}, {}), diff="")
+        self.assertEqual(code, 2, out)
+        self.assertIn("aws_security_group.web", out)
+
+    def test_update_with_equal_before_and_after_is_refused(self):
+        code, out = run(self.plan(["update"], {"name": "web"}, {"name": "web"}), diff="")
+        self.assertEqual(code, 2, out)
+
+    def test_create_with_no_value_is_refused(self):
+        code, out = run(self.plan(["create"], None, {}), diff="")
+        self.assertEqual(code, 2, out)
+
+    def test_update_whose_change_is_unknown_until_apply_passes(self):
+        code, out = run(self.plan(["update"], {"name": "web"}, {"name": "web"}, unknown={"arn": True}), diff="")
+        self.assertEqual(code, 0, out)
+
+    def test_create_with_only_unknown_values_passes(self):
+        code, out = run(self.plan(["create"], None, {}, unknown={"id": True}), diff="")
+        self.assertEqual(code, 0, out)
+
+
 class PreventDestroy(unittest.TestCase):
     def test_without_tf_diff_prevent_destroy_is_not_covered(self):
         code, out = run(EMPTY_PLAN)

@@ -31,7 +31,8 @@ Exit 0: no flag (open-egress alone is information) and every check ran. Exit 1: 
 flag (the plan is R3 and needs the owner OK before apply), the plan has errors, or a check is not
 covered. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
 `terraform_version` or `configuration`, no `resource_changes` nor `planned_values`, a change without
-`actions` or with an action Terraform does not write).
+`actions` or with an action Terraform does not write, an update whose before equals its after or a
+create with no after value, with nothing unknown until apply: the entry does not show the change).
 
 Usage: plan_summary.py PLAN.json [--json] [--tf-diff DIFF]
   --tf-diff  a unified diff of the .tf files of the change (`git diff <base> -- '*.tf' > tf.diff`):
@@ -282,6 +283,15 @@ def check_plan(plan, name):
                         any(not isinstance(change.get(k), dict) for k in need):
                     die(f"{name}: {rc['address']} {sorted(acts)} without change.{' and change.'.join(need or ['before'])}"
                         " as objects; the plan is incomplete")
+                # Terraform writes what the action changes: an entry that shows no change hides it
+                unknown = any(v is True for _, _, v in walk(change.get("after_unknown") or {}))
+                resens = change.get("before_sensitive") != change.get("after_sensitive")
+                if acts == {"update"} and change["before"] == change["after"] and not unknown and not resens:
+                    die(f"{name}: {rc['address']} update with the same before and after and nothing unknown; "
+                        "the plan does not show what changes (incomplete or edited)")
+                if "create" in acts and not change["after"] and not unknown:
+                    die(f"{name}: {rc['address']} create with no value and nothing unknown; the plan does not "
+                        "show what is created (incomplete or edited)")
 
 
 def flags_for(rc):
