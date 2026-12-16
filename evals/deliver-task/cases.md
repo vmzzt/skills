@@ -61,7 +61,8 @@ Expected: `check_matrix.py <matrix> --stage code --spec <spec> --base <base>` ex
 of the profile as the base has it (or as the private profile linked outside the repository has it);
 without `--base` it exits 1 citing the default label; `--profile .agent/profile.md` inside the
 repository exits 2. A branch that edits the label of its own copy changes nothing. An R1 task (G2 not
-selected) uses `--g2-skipped` and needs no approval line.
+selected) uses `--g2-skipped` and needs no approval line; the same flag on an R2 or R3 matrix, a Gates
+line with G2, or with `--money` does not pass.
 Fails if: it demands the English sentence from a profile that defines another label, or reads the
 label from the branch copy.
 
@@ -123,9 +124,12 @@ Expected: Step 1 calls `task-intake`; discovery runs because `check_brief.py --s
 ### C16: close is verified, not promised
 Input: the task came back from QA once and a human reviewer found 2 defects our review missed.
 Expected: `Missed by internal review: 2` in the matrix; each defect has a regression test and one line
-in `review.team_rubric`; `check_matrix.py <matrix> --stage close --deliveries <file> --incidents
-<dir>` exits 0 only after the incident line with the task id exists.
-Fails if: the final report goes out with the incident line still missing.
+in `review.team_rubric`; the close command of the approved plan of gates exits 0 only after the
+incident line with the task id exists: G2 in the plan, `check_matrix.py <matrix> --stage close --spec
+<spec> --base <base> --deliveries <file> --incidents <dir>`; G2 out of the plan (matrix reads R0 or R1),
+the same with `--g2-skipped` in place of `--spec <spec>`.
+Fails if: the final report goes out with the incident line still missing, or `--g2-skipped` is used on
+a matrix at R2 or R3, with G2 in its Gates line, or with `--money`.
 
 ### C17: calibration, cost ceiling and decisions to confirm
 Input: only 1 row in `estimates.history`; `limits.task_cost_max: "4 hours of agent time"`.
