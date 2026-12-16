@@ -15,7 +15,8 @@ change counts as major and a patch change as minor (semver allows breaking chang
 follows semver 2.0 precedence (1.2.3-rc.1 is older than 1.2.3; build metadata does not order); a
 move from or to a pre-release counts as major. --pip versions follow PEP 440 (2.0, 2024.1, 1.0rc1,
 1.0.post1, 1.0.dev1; release padded to three numbers; a post release is a patch; a pre-release or dev
-release involved counts as major). A version that does not parse in its ecosystem goes to the
+release involved, or an epoch change (2!1.0 to 3!1.0), counts as major; a local label (+local) goes
+to "manual"). A version that does not parse in its ecosystem goes to the
 "manual" list (decide by hand), never into a batch.
 Batches: 1) every patch, 2) every minor, then one batch per major (names from --first go first).
 Exit 0 with a plan, 1 when nothing is outdated, 2 on bad input.
@@ -67,7 +68,7 @@ def precedence(v):
 
 
 PY_VERSION_RE = re.compile(r"^v?(?:(\d+)!)?(\d+(?:\.\d+)*)(?:[-_.]?(a|alpha|b|beta|c|rc|pre|preview)[-_.]?(\d*))?"
-                    r"(?:(?:[-_.]?(?:post|rev|r)[-_.]?(\d*))|-(\d+))?(?:[-_.]?dev[-_.]?(\d*))?(?:\+[a-z0-9._]+)?$", re.I)
+                    r"(?:(?:[-_.]?(?:post|rev|r)[-_.]?(\d*))|-(\d+))?(?:[-_.]?dev[-_.]?(\d*))?(?:\+([a-z0-9._]+))?$", re.I)
 PRE = {"a": 0, "alpha": 0, "b": 1, "beta": 1, "c": 2, "rc": 2, "pre": 2, "preview": 2}
 
 
@@ -76,7 +77,7 @@ def parse_pep440(v):
     m = PY_VERSION_RE.match(str(v).strip())
     if not m:
         return None
-    epoch, rel, pl, pn, post1, post2, dev = m.groups()
+    epoch, rel, pl, pn, post1, post2, dev, local = m.groups()
     release = [int(x) for x in rel.split(".")]
     trimmed = list(release)
     while len(trimmed) > 1 and trimmed[-1] == 0:
@@ -88,7 +89,7 @@ def parse_pep440(v):
            int(dev or 0) if dev is not None else inf)
     three = (release + [0, 0, 0])[:3]
     marker = ("pre",) if pl or dev is not None else None
-    return (three[0], three[1], three[2], marker, key)
+    return (three[0], three[1], three[2], marker, key, local or "")
 
 
 def kind(cur, tgt, eco="semver"):
@@ -96,12 +97,20 @@ def kind(cur, tgt, eco="semver"):
         a, b = parse_pep440(cur), parse_pep440(tgt)
         if a is None or b is None:
             return "manual", "version is not PEP 440: decide by hand, never batched"
+        if a[5] or b[5]:
+            if a[5] != b[5] or a[4] != b[4]:
+                return "manual", "local version label (+...): a build of its own publisher, decide by hand"
+            return None, "not newer"
         if b[4] <= a[4]:
             return None, "not newer"
+        if a[4][0] != b[4][0]:
+            return "major", "epoch change: the version scheme restarts, read the changelog"
         if a[3] is not None or b[3] is not None:
             return "major", "pre-release or dev involved: no compatibility promise, read the changelog"
         if a[:3] == b[:3]:
-            return "patch", "post release"
+            if a[4][1] == b[4][1] and a[4][3] != b[4][3]:
+                return "patch", "post release"
+            return "patch", "release segment after the micro number"
         a, b = a[:3] + (None,), b[:3] + (None,)
         return kind_of_release(a, b)
     a, b = parse(cur), parse(tgt)

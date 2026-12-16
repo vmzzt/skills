@@ -75,6 +75,18 @@ class PipVersions(unittest.TestCase):
         self.assertNotIn("odd", planned(data))
         self.assertIn("odd", [m["name"] for m in data.get("manual", [])])
 
+    def test_epoch_change_is_its_own_major_never_a_post_release(self):
+        # PEP 440: the epoch restarts the version scheme; 2!1.0 to 3!1.0 changes no release number
+        code, data, err = pip_plan([("a", "2!1.0", "3!1.0"), ("b", "1.0", "1!0.5")])
+        rows = planned(data)
+        self.assertEqual((rows["a"]["kind"], rows["b"]["kind"]), ("major", "major"), data)
+        self.assertNotIn("post", rows["a"].get("why", "") + rows["a"].get("reason", ""))
+
+    def test_local_version_label_is_decided_by_hand(self):
+        # PEP 440: a local label (+01, +2) is a build of someone's own; it orders, but no batch covers it
+        code, data, err = pip_plan([("a", "1.0+01", "1.0+2")])
+        self.assertIn("a", [m["name"] for m in data.get("manual", [])], data)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)
