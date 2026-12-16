@@ -34,8 +34,9 @@ The request sets how far this session goes. Asked only to implement or fix (no P
 delivery asked): run G0, G1 (consumers, in the report), then G2 and G3 when the plan of gates selects
 them (an approved spec and design come before code, never after), then G4 and G5 with their evidence
 (red then green tests, positive control on money or access rules, the CI commands once) and STOP at
-`in code`. In that session: no reviewer subagent, no G6 to G8, no smoke server, no matrix file when
-there is no profile (the REQ rows and decisions go in the final report as a table). The final report
+`in code`. In that session: no reviewer subagent, no G6 to G8, no smoke server. With no profile, the
+matrix and spec of G2 are local files outside the repository (never committed); the owner OK is
+written there, and the REQ rows and decisions also go in the final report as a table. The final report
 lists G6 to G8 as `pending: runs when the PR is asked`, never as passed. A PR or delivery asked:
 every selected gate runs.
 Read a reference or script only at the step that cites it.
@@ -78,7 +79,7 @@ model for every role and say so in the first status line.
    `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --profile .agent/profile.md`
    (template `references/matrix-template.md`; it never overwrites). One row per sentence of the
    request and of each reviewer or QA comment. Answer D1 to D11 or mark "not applicable: reason and
-   source". Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec|code|ship --profile .agent/profile.md`
+   source". Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec|code|ship --spec <spec> --base <base>`
    (`--g2-skipped` when G2 is not selected; `--money` when money moves).
 
 Go when: repo, environment of proof, size, risk, plan of gates and matrix file exist.
@@ -169,7 +170,7 @@ Detail and limits: `references/status-and-cost.md`. The short form:
    owner in the format of `task-intake` Step 4 before the exit package.
 3. Record estimated vs real at `records.deliveries` and in `estimates.history` with
    `plan-and-execute` `record_actual.py` (agent hours from the transcripts, P50/P80/P90 given); write `Missed by internal review: <N>`;
-   `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --deliveries <records.deliveries> --incidents <records.incidents>`
+   `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --spec <spec> --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
    exits 0.
 4. Each defect a human or QA found that our review missed becomes a regression test (`tdd`) and one
    line in `review.team_rubric`.

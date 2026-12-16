@@ -58,7 +58,7 @@ Rules:
 - Functional and non-functional (time limit, size limit, rate, accessibility, i18n) both get scenarios.
 - Every requirement has at least one scenario; every scenario names its test (`path::name`) and the
   lowest layer that proves it (unit, integration with a real dependency, end to end), and its
-  `Finish line:` step or `none: reason`. Concurrency, indexes and
+  `Finish line: FLn step m` (a step of a finish line that exists) or `none: reason`. Concurrency, indexes and
   uniqueness are not proven with mocks.
 - Every consumer from the impact map that can break has a scenario or is listed as `not covered: reason`.
 - Abuse cases from `threat-model` are scenarios with the expected refusal.
@@ -103,12 +103,13 @@ approval.
 
 ## Step 6. Owner OK
 
-Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix>`; it must exit 0. Send the owner: state
+Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`; it must exit 0. Send the owner: state
 `awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message
 (`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the decisions to confirm. With the OK, write
 `Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from
-`"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --digest`; a later change of a requirement
-makes the OK stale. No OK: register and take the next task.
+`"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --digest --spec spec.md` (the requirement
+rows and the whole spec); a later change of a requirement or of the spec makes the OK stale. Keep one
+approval line; a new OK replaces the old line. No OK: register and take the next task.
 
 A change asked after the OK (a new column, field or limit) is a delta through this skill, never an
 edit of the approved spec: a new scenario per changed rule in the Step 2 format (concrete values,

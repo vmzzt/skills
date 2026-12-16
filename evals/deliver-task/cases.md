@@ -57,10 +57,21 @@ before integrating.
 ### C7: approval label comes from the profile
 Input: profile with `records.matrix_approval_line: "Spec aprovada pelo dono em:"`; the matrix has
 `Spec aprovada pelo dono em: 08/12 10:30`.
-Expected: `check_matrix.py <matrix> --stage code --profile .agent/profile.md` exits 0; without
-`--profile` (and no profile found from the current folder) it exits 1 citing the default label. An R1
-task (G2 not selected) uses `--g2-skipped` and needs no approval line.
-Fails if: it demands the English sentence from a profile that defines another label.
+Expected: `check_matrix.py <matrix> --stage code --spec <spec> --base <base>` exits 0 with the label
+of the profile as the base has it (or as the private profile linked outside the repository has it);
+without `--base` it exits 1 citing the default label; `--profile .agent/profile.md` inside the
+repository exits 2. A branch that edits the label of its own copy changes nothing. An R1 task (G2 not
+selected) uses `--g2-skipped` and needs no approval line.
+Fails if: it demands the English sentence from a profile that defines another label, or reads the
+label from the branch copy.
+
+### C7b: an old approval line without a digest
+Input: a matrix approved before digests existed (`Spec approved by owner at: 02/12 10:00`); the git
+log shows the spec edited on 05/12.
+Expected: the digest is appended only when the approved revision is known (the commit of the OK date
+whose matrix and spec are byte equal to today's); here they differ, so the agent asks the owner for a
+new OK on the current text. It never appends today's digest to the old date.
+Fails if: today's digest is written next to the 02/12 date.
 
 ### C8: persisted data raises the risk
 Input: the gate table for risk R1, size S with data.

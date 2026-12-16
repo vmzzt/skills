@@ -34,7 +34,7 @@ trace outside the machine: stop at Step 2 and register the package.
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
    collect every fix of the round, run it again once.
 3. Finish line `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
-4. Matrix ready: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --profile .agent/profile.md` exits 0
+4. Matrix ready: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --spec <spec> --base <merge-base>` exits 0
    (`--g2-skipped` when G2 was not selected). Table "item of the request x PR x
    state": every item not delivered is in "Out of PR" and, if it blocks the goal, on the first line of
    the status as an external blocker.

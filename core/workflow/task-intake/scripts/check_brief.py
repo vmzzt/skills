@@ -79,13 +79,32 @@ def digest(rows):
 
 
 def approval(text, label):
-    """(time, digest) of the approval line: its own line, not quoted, not a table row."""
-    m = re.search(r"^[ \t]*" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$",
-                  text, re.M)
-    if not m:
-        return None, None
+    """(time, digest, count) of the approval line: its own line, not quoted, not a table row, not inside
+    a fenced code block or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
+    rx = re.compile(r"^[ \t]*" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
+    found, fence, comment = [], None, False
+    for line in text.splitlines():
+        s = line.strip()
+        if comment:
+            comment = "-->" not in s
+            continue
+        if fence:
+            fence = None if s.startswith(fence) else fence
+            continue
+        if s.startswith("```") or s.startswith("~~~"):
+            fence = s[:3]
+            continue
+        if s.startswith("<!--"):
+            comment = "-->" not in s[4:]
+            continue
+        m = rx.match(line)
+        if m:
+            found.append(m)
+    if not found:
+        return None, None, 0
+    m = found[0]
     d = re.search(r"sha256:[0-9a-f]{12}\b", m.group(2))
-    return m.group(1), d.group(0) if d else None
+    return m.group(1), d.group(0) if d else None, len(found)
 
 
 def main(argv=None):
@@ -144,10 +163,12 @@ def main(argv=None):
     for f in assumed:
         errors.append(f"{f}: still an [assumption]; confirm with the owner")
     label = a.approval_label.rstrip().rstrip(":").rstrip()
-    when, signed = approval(text, label)
+    when, signed, count = approval(text, label)
     now = digest(rows)
     if not when:
-        errors.append(f"'{label}: dd/mm hh:mm {now}' missing (an own line, not a quote or a table)")
+        errors.append(f"'{label}: dd/mm hh:mm {now}' missing (an own line, not a quote, a table or a code block)")
+    elif count > 1:
+        errors.append(f"'{label}' appears {count} times; keep one approval line (the one of the current OK)")
     elif not signed:
         errors.append(f"'{label}' has no digest; after the OK write '{label}: {when} {now}' (--digest)")
     elif signed != now:

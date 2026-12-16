@@ -1,0 +1,195 @@
+"""check_matrix.py binds the owner OK to what the owner approved and reads its rules from a trusted place.
+
+Sources of the expected values:
+- START.md section 3: the profile is read from the base the work starts from (git show <base>), never
+  from the branch; a private profile linked by the installer lives outside the repository.
+- spec-bdd Step 6: the OK covers the spec and the matrix; a later change makes it stale.
+- deliver-task/references/gate-selection.md (money row): double spend and replay, each with its test
+  and its probe.
+
+Run: python3 -I core/workflow/deliver-task/tests/test_matrix_binding.py
+"""
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+SCRIPT = os.path.join(HERE, "scripts", "check_matrix.py")
+WALK = os.path.join(ROOT, "profiles", "example", "walkthrough")
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+
+def run(*args, cwd=None):
+    r = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True, cwd=cwd)
+    return r.returncode, r.stdout + r.stderr
+
+
+def matrix_text(label="Spec approved by owner at", spec=None):
+    text = open(os.path.join(WALK, "requirements.md"), encoding="utf-8").read()
+    lines = [l for l in text.splitlines() if not l.startswith("Spec approved by owner at")]
+    return "\n".join(lines) + "\n", label
+
+
+def signed(path, label, spec):
+    code, out = run(path, "--digest", "--spec", spec)
+    assert code == 0, out
+    with open(path, "a", encoding="utf-8") as f:
+        f.write(f"\n{label}: 07/12 16:40 {out.strip()}\n")
+
+
+def repo():
+    d = tempfile.mkdtemp(prefix="cm-bind-")
+    subprocess.run(GIT + ["init", "-q", d], check=True)
+    return d
+
+
+def commit(d, msg):
+    subprocess.run(GIT + ["-C", d, "add", "-A"], check=True)
+    subprocess.run(GIT + ["-C", d, "commit", "-qm", msg], check=True)
+    return subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+
+
+def put(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return path
+
+
+SPEC = open(os.path.join(WALK, "spec.md"), encoding="utf-8").read()
+
+
+class ProfileSource(unittest.TestCase):
+    def test_label_comes_from_the_profile_at_the_base_not_the_branch(self):
+        d = repo()
+        put(os.path.join(d, ".agent", "profile.md"), 'records:\n  matrix_approval_line: "Owner OK at"\n')
+        base = commit(d, "base")
+        put(os.path.join(d, ".agent", "profile.md"), 'records:\n  matrix_approval_line: "Fine by me at"\n')
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        spec = put(os.path.join(d, "spec.md"), SPEC)
+        signed(m, "Fine by me at", spec)
+        commit(d, "branch edits the profile")
+        code, out = run(m, "--stage", "code", "--spec", spec, "--base", base, cwd=d)
+        self.assertEqual(code, 1, out)
+        self.assertIn("Owner OK at", out)
+
+    def test_profile_path_inside_the_worktree_is_refused(self):
+        d = repo()
+        prof = put(os.path.join(d, ".agent", "profile.md"), 'records:\n  matrix_approval_line: "Owner OK at"\n')
+        commit(d, "base")
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        code, out = run(m, "--stage", "code", "--spec", put(os.path.join(d, "spec.md"), SPEC), "--profile", prof, cwd=d)
+        self.assertEqual(code, 2, out)
+        self.assertIn("--base", out)
+
+    def test_private_profile_linked_outside_the_repository_is_read(self):
+        d = repo()
+        private = tempfile.mkdtemp(prefix="cm-private-")
+        put(os.path.join(private, "profile.md"), 'records:\n  matrix_approval_line: "Owner OK at"\n')
+        os.symlink(private, os.path.join(d, ".agent"))
+        put(os.path.join(d, ".git", "info", "exclude"), ".agent/\n")
+        put(os.path.join(d, "README.md"), "x\n")
+        base = commit(d, "base")
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        spec = put(os.path.join(d, "spec.md"), SPEC)
+        signed(m, "Owner OK at", spec)
+        code, out = run(m, "--stage", "code", "--spec", spec, "--base", base, cwd=d)
+        self.assertEqual(code, 0, out)
+
+    def test_untracked_profile_file_inside_the_repository_is_not_trusted(self):
+        d = repo()
+        put(os.path.join(d, "README.md"), "x\n")
+        base = commit(d, "base")
+        put(os.path.join(d, ".agent", "profile.md"), 'records:\n  matrix_approval_line: "Fine by me at"\n')
+        text, _ = matrix_text()
+        m = put(os.path.join(d, "req.md"), text)
+        spec = put(os.path.join(d, "spec.md"), SPEC)
+        signed(m, "Fine by me at", spec)
+        code, out = run(m, "--stage", "code", "--spec", spec, "--base", base, cwd=d)
+        self.assertEqual(code, 1, out)
+
+
+class ApprovalBinding(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="cm-ok-")
+        text, _ = matrix_text()
+        self.m = put(os.path.join(self.d, "req.md"), text)
+        self.spec = put(os.path.join(self.d, "spec.md"), SPEC)
+
+    def test_edit_of_the_spec_alone_makes_the_ok_stale(self):
+        signed(self.m, "Spec approved by owner at", self.spec)
+        code, out = run(self.m, "--stage", "code", "--spec", self.spec)
+        self.assertEqual(code, 0, out)
+        put(self.spec, SPEC.replace("Scenario", "Scenario (edited)", 1))
+        code, out = run(self.m, "--stage", "code", "--spec", self.spec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("stale", out)
+
+    def test_code_stage_needs_the_spec(self):
+        signed(self.m, "Spec approved by owner at", self.spec)
+        code, out = run(self.m, "--stage", "code")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--spec", out)
+
+    def test_approval_inside_a_code_block_does_not_count(self):
+        code, digest = run(self.m, "--digest", "--spec", self.spec)
+        with open(self.m, "a", encoding="utf-8") as f:
+            f.write(f"\n```text\nSpec approved by owner at: 07/12 16:40 {digest.strip()}\n```\n")
+        code, out = run(self.m, "--stage", "code", "--spec", self.spec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("missing", out)
+
+    def test_two_approval_lines_are_refused(self):
+        signed(self.m, "Spec approved by owner at", self.spec)
+        with open(self.m, "a", encoding="utf-8") as f:
+            f.write("\nSpec approved by owner at: 08/12 09:00 sha256:000000000000\n")
+        code, out = run(self.m, "--stage", "code", "--spec", self.spec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("one approval line", out)
+
+
+MONEY_OK = [
+    "| REQ-6 | money change | double spend: 10 parallel spends of one balance give one success | S6 | "
+    "test: tests/transfer/race.spec.ts::one debit for 10 parallel spends; probe race on the balance (G7) "
+    "| ledger | pending | planned |",
+    "| REQ-7 | money change | replay: the same idempotency key in parallel gives one effect | S7 | "
+    "test: tests/transfer/idem.spec.ts::one effect per key; probe idempotency with a conflict body (G7) "
+    "| ledger | pending | planned |",
+]
+
+
+def money_matrix(rows):
+    text, _ = matrix_text()
+    lines = text.splitlines()
+    last = max(i for i, l in enumerate(lines) if l.startswith("| REQ-"))
+    d = tempfile.mkdtemp(prefix="cm-money2-")
+    return put(os.path.join(d, "req.md"), "\n".join(lines[:last + 1] + rows + lines[last + 1:]) + "\n")
+
+
+class MoneyRows(unittest.TestCase):
+    def test_two_rows_with_their_tests_and_probes_pass(self):
+        code, out = run(money_matrix(MONEY_OK), "--stage", "spec", "--money")
+        self.assertEqual(code, 0, out)
+
+    def test_two_rows_that_share_one_test_fail(self):
+        same = [MONEY_OK[0], MONEY_OK[1].replace("tests/transfer/idem.spec.ts::one effect per key",
+                                                   "tests/transfer/race.spec.ts::one debit for 10 parallel spends")]
+        code, out = run(money_matrix(same), "--stage", "spec", "--money")
+        self.assertEqual(code, 1, out)
+        self.assertIn("same test", out)
+
+    def test_row_without_its_probe_fails(self):
+        rows = [MONEY_OK[0].replace("probe race on the balance (G7)", "checked by hand"), MONEY_OK[1]]
+        code, out = run(money_matrix(rows), "--stage", "spec", "--money")
+        self.assertEqual(code, 1, out)
+        self.assertIn("probe", out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

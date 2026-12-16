@@ -7,7 +7,10 @@ least one scenario; required sections exist and have content (an empty one says 
 "not applicable: why"); the error-state table
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
-Usage: check_spec.py spec.md [--matrix requirements.md] [--sections "A,B,..."]
+A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
+--finish-line, FLn must be a heading of that file.
+
+Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 otherwise.
 """
 import argparse
@@ -77,7 +80,10 @@ def check_ac(sid, ac, reqs, rules, seen, errors):
             errors.append(f"{rule}: expected {', '.join(sorted(rules[rule]))}")
 
 
-def check_tests(sid, body, has_ac, used_tests, errors):
+FL_REF = re.compile(r"(FL\d+)[ \t]+steps?[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+and[ \t]+|[ \t]+to[ \t]+)\d+)*\b", re.I)
+
+
+def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
     tests = re.findall(r"^[ \t]*Test:[ \t]*(.*)$", body, re.M)
     if not tests or not tests[0].strip() or tests[0].strip().startswith("<"):
         errors.append(f"{sid}: missing 'Test:' with path and name")
@@ -91,8 +97,11 @@ def check_tests(sid, body, has_ac, used_tests, errors):
     if not re.match(r"[^\s<>()]+::\s*[^\s<>(]", test):
         errors.append(f"{sid}: test needs path::name before the layer")
     fl = re.findall(r"^[ \t]*Finish line:[ \t]*(.*)$", body, re.M)
-    if not fl or not re.match(r"(FL\d+\b.*|none:\s*\S.*)$", fl[0].strip(), re.I):
+    m = FL_REF.match(fl[0].strip()) if fl else None
+    if not fl or not (m or re.match(r"none:\s*\S.*$", fl[0].strip(), re.I)):
         errors.append(f"{sid}: 'Finish line: FLn step m' or 'Finish line: none: reason' missing")
+    elif m and fl_ids is not None and m.group(1) not in fl_ids:
+        errors.append(f"{sid}: finish line {m.group(1)} is not in the finish line file")
     if re.search(r"works correctly|should work", test, re.I):
         errors.append(f"{sid}: test name does not state the behavior")
     if not has_ac:
@@ -115,10 +124,13 @@ def main(argv=None):
     p.add_argument("spec")
     p.add_argument("--matrix")
     p.add_argument("--sections", help="comma separated section names, in order")
+    p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it")
     a = p.parse_args(argv)
     try:
         text = open(a.spec, encoding="utf-8").read()
         mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
+        fl_ids = (set(re.findall(r"^#{2,3}[ \t]+(FL\d+)\b", open(a.finish_line, encoding="utf-8").read(), re.M))
+                  if a.finish_line else None)
     except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
@@ -163,7 +175,7 @@ def main(argv=None):
             check_ac(sid, ac, reqs, rules, seen_rules, errors)
             if not re.search(r"^[ \t]*Story:[ \t]*[^<\s]", body, re.M):
                 errors.append(f"{sid}: missing Story")
-        check_tests(sid, body, bool(ac), used_tests, errors)
+        check_tests(sid, body, bool(ac), used_tests, errors, fl_ids)
         if not reqs:
             errors.append(f"{sid}: no requirement id in the title, e.g. (REQ-1)")
     if not scen:

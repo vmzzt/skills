@@ -18,7 +18,7 @@ say when it is done; the finish line says whether the world agrees.
 ## Preconditions (refuse to start without them)
 
 - Spec approved by the owner when G2 applies: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage code
-  --profile .agent/profile.md` exits 0 (add `--g2-skipped` when G2 was not selected).
+  --spec <spec> --base <base>` exits 0 (add `--g2-skipped` when G2 was not selected).
 - Red tests from `tdd` (G4) exist for the scenarios of this slice, and they fail for the right reason.
 - Module rule green (`software-architecture` step 6) when the boundary moves.
 - Decision records written for every irreversible choice.

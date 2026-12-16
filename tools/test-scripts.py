@@ -56,12 +56,14 @@ PY = sys.executable
 
 # deliver-task: matrix ids never collide with risk
 CM = [PY, script("workflow/deliver-task/scripts/check_matrix.py")]
-case("check_matrix walkthrough ship", CM + ["requirements.md", "--stage", "ship"], 0, "5 requirements", cwd=WALK)
+WSPEC = os.path.join(WALK, "spec.md")
+case("check_matrix walkthrough ship", CM + ["requirements.md", "--stage", "ship", "--spec", WSPEC], 0, "5 requirements", cwd=WALK)
 old = open(os.path.join(WALK, "requirements.md"), encoding="utf-8").read().replace("| REQ-", "| R")
-case("check_matrix rejects R1 requirement ids", CM + [write("old/requirements.md", old), "--stage", "code"], 1,
+case("check_matrix rejects R1 requirement ids", CM + [write("old/requirements.md", old), "--stage", "code", "--spec", WSPEC], 1,
      "no requirement rows (REQ-1, REQ-2, ...)")
 case("check_matrix needs the approval line", CM + [write("noap/requirements.md", old.replace("| R", "| REQ-").replace(
-    "Spec approved by owner at: 07/12 16:40", "Spec approved by owner at:")), "--stage", "code"], 1, "dd/mm hh:mm")
+    "Spec approved by owner at: 07/12 16:40", "Spec approved by owner at:")), "--stage", "code", "--spec", WSPEC], 1,
+     "dd/mm hh:mm")
 
 # spec-bdd
 CS = [PY, script("workflow/spec-bdd/scripts/check_spec.py")]
@@ -799,12 +801,12 @@ walk_req = open(os.path.join(WALK, "requirements.md"), encoding="utf-8").read()
 task_id = re.search(r"^#\s+([^:\n]+):", walk_req, re.M).group(1).strip()
 closing = write("close/requirements.md", walk_req + "\nMissed by internal review: 0\n")
 deliv = write("close/deliveries.md", f"| {task_id} | 4 h | 5 h |\n")
-case("check_matrix close needs the deliveries record", CM2 + [closing, "--stage", "close"], 1,
+case("check_matrix close needs the deliveries record", CM2 + [closing, "--stage", "close", "--spec", WSPEC], 1,
      "--deliveries <records.deliveries> is required", cwd=WALK)
-case("check_matrix close passes with the record", CM2 + [closing, "--stage", "close", "--deliveries", deliv], 0,
+case("check_matrix close passes with the record", CM2 + [closing, "--stage", "close", "--spec", WSPEC, "--deliveries", deliv], 0,
      "matrix ready for stage 'close'", cwd=WALK)
 missed = write("close2/requirements.md", walk_req + "\nMissed by internal review: 2\n")
-case("check_matrix close needs an incident line when review missed defects", CM2 + [missed, "--stage", "close",
+case("check_matrix close needs an incident line when review missed defects", CM2 + [missed, "--stage", "close", "--spec", WSPEC,
      "--deliveries", deliv], 1, "2 defects missed by internal review", cwd=WALK)
 
 # walkthrough stays in sync with the scripts
