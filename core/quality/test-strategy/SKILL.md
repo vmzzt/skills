@@ -78,13 +78,15 @@ test over budget moves to a later stage with a reason, never deleted (`reference
 
 ```bash
 git diff --name-only origin/main...HEAD > changed.txt
-"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files changed.txt --risk R2 [--rules .agent/test-rules.json] [--strict]
+git show origin/main:.agent/test-rules.json > base-rules.json   # the rules of the target branch
+"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files changed.txt --risk R2 [--rules .agent/test-rules.json --base-rules base-rules.json] [--strict]
 ```
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
 repository, external client, auth, dependency, CI, infra, mobile, tests, docs) and prints the test
 types each area requires, with the owner skill. Rules of the profile (`--rules`) add areas and tests,
-never remove a default test type. `--strict` exits 1 when a source file matched no area: classify it by hand.
+never remove a default test type; the rules of the target branch (`--base-rules`, `none` when it has
+no rules file) keep their areas and tests whatever the change does to its own copy. `--strict` exits 1 when a source file matched no area: classify it by hand.
 
 Then the `strong` role adjusts the plan with step 1 and writes it in the spec:
 `<scenario or risk> | <test type> | <layer and file> | <criterion> | <stage>`. A type the script
@@ -105,10 +107,11 @@ after the run; every test process capped in memory and time. Detail: `references
 ## Step 6. Suite quarantine with an expiry (`scripts/flaky_report.py`)
 
 Detect by rerunning the same commit at least 5 times with JUnit XML and
-`"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze run-*.xml`. A quarantine entry has test id, owner, tracker item, cause hypothesis,
+`"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze --runs runs.json` (each run: the id its
+executor gave, the commit it ran, its report). A quarantine entry has test id, owner, tracker item, cause hypothesis,
 added date and expiry at most 14 days later; the test still runs in a non-blocking job, never
 deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>
---previous <the file of the target branch>`; an expired entry means fix the cause now or delete the
+--previous <the file of the target branch>` (`--first` only in the change that adds the file); an expired entry means fix the cause now or delete the
 test with the owner OK, never a new expiry (a moved date fails as `renewed`). A test
 that fails every time is a defect. Steps: `references/quarantine.md`.
 

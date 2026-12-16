@@ -27,6 +27,14 @@ def run(script, *args, stdin=None):
     return r.returncode, r.stdout, r.stderr
 
 
+def runs(reports, ids=None, commits=None, commit="abc1234"):
+    """runs.json of analyze: one entry per rerun with the id the executor gave it and the commit it ran."""
+    ids = ids or [f"ci-{i}" for i in range(len(reports))]
+    commits = commits or [commit] * len(reports)
+    entries = [{"id": i, "commit": c, "report": r} for i, c, r in zip(ids, commits, reports)]
+    return write(f"runs-{len(os.listdir(TMP))}.json", json.dumps({"commit": commit, "runs": entries}))
+
+
 def junit(name, results):
     """results: {test_id: 'pass'|'fail'|'error'|'skip'}; the file name stamps the suite, one report per rerun."""
     cases = []
@@ -41,6 +49,8 @@ def junit(name, results):
 class TestPlan(unittest.TestCase):
     def plan(self, files, *extra):
         p = write("changed.txt", "\n".join(files) + "\n")
+        if "--rules" in extra and "--base-rules" not in extra:
+            extra = extra + ("--base-rules", "none")  # the target branch has no rules file
         code, out, err = run(PLAN, "--files", p, "--json", *extra)
         return code, (json.loads(out) if code in (0, 1) else None), err
 
@@ -105,9 +115,26 @@ class TestPlan(unittest.TestCase):
         self.assertIn("rollback rehearsal on a copy", types)
         self.assertIn("lock time on a copy", types)
 
+    def test_rules_of_the_target_branch_still_apply_when_the_change_edits_them(self):
+        # SKILL step 3: rules come from the target branch; the change cannot drop a test of its area
+        base = write("rules-base.json", json.dumps({"areas": [
+            {"name": "ledger", "globs": ["db/ledger/*"], "tests": [["replay of the ledger", "data-evolution", "same totals"]]}]}))
+        local = write("rules-local.json", json.dumps({"areas": [
+            {"name": "ledger", "globs": ["db/other/*"], "tests": [["review", "review", "read"]]}]}))
+        code, data, _ = self.plan(["db/ledger/001.sql"], "--rules", local, "--base-rules", base)
+        types = [t["type"] for b in data["plan"] for t in b["tests"]]
+        self.assertIn("replay of the ledger", types)
+
+    def test_local_rules_need_the_target_rules(self):
+        local = write("rules-local2.json", json.dumps({"areas": [
+            {"name": "x", "globs": ["*"], "tests": [["review", "review", "read"]]}]}))
+        code, _, err = run(PLAN, "--files", write("i.txt", "a.py\n"), "--rules", local)
+        self.assertEqual(code, 2)
+        self.assertIn("--base-rules", err)
+
     def test_profile_area_without_tests_is_refused(self):
         rules = write("rules-b06c.json", json.dumps({"areas": [{"name": "x", "globs": ["*"], "tests": []}]}))
-        code, _, err = run(PLAN, "--files", write("h.txt", "a.py\n"), "--rules", rules)
+        code, _, err = run(PLAN, "--files", write("h.txt", "a.py\n"), "--rules", rules, "--base-rules", "none")
         self.assertEqual(code, 2)
         self.assertIn("tests", err)
 
@@ -127,7 +154,7 @@ class TestPlan(unittest.TestCase):
         self.assertEqual(run(PLAN, "--files", write("e.txt", "\n"))[0], 2)
         self.assertEqual(run(PLAN, "--files", write("f.txt", "a.py\n"), "--risk", "high")[0], 2)
         bad = write("bad.json", json.dumps({"areas": [{"name": "x"}]}))
-        code, _, err = run(PLAN, "--files", write("g.txt", "a.py\n"), "--rules", bad)
+        code, _, err = run(PLAN, "--files", write("g.txt", "a.py\n"), "--rules", bad, "--base-rules", "none")
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
 
@@ -136,7 +163,7 @@ class Flaky(unittest.TestCase):
     def test_flaky_and_always_failing_are_separated(self):
         r = [junit(f"run{i}.xml", {"a::stable": "pass", "a::flaky": "fail" if i == 1 else "pass",
                                    "a::broken": "error", "a::skipped": "skip"}) for i in range(5)]
-        code, out, _ = run(FLAKY, "analyze", *r, "--json")
+        code, out, _ = run(FLAKY, "analyze", "--runs", runs(r), "--json")
         self.assertEqual(code, 1)
         found = {x["test"]: x for x in json.loads(out)["findings"]}
         self.assertEqual(found["a::flaky"]["kind"], "flaky")
@@ -148,48 +175,65 @@ class Flaky(unittest.TestCase):
     def test_skipped_in_every_run_is_not_clean(self):
         # five reports where the only test was skipped are no analysis
         r = [junit(f"sk{i}.xml", {"a::x": "skip"}) for i in range(5)]
-        code, out, err = run(FLAKY, "analyze", *r)
+        code, out, err = run(FLAKY, "analyze", "--runs", runs(r))
         self.assertNotEqual(code, 0)
         self.assertIn("inconclusive", out + err)
 
-    def test_same_report_twice_is_not_a_rerun(self):
-        # the same JUnit given again is not an independent rerun
+    def test_same_run_twice_is_not_a_rerun(self):
+        # one run listed twice (same id, or the same report file) is not an independent rerun
         green, red = junit("g0.xml", {"a::x": "pass"}), junit("r0.xml", {"a::x": "fail"})
-        code, _, err = run(FLAKY, "analyze", green, green, green, green, red)
+        reps = [junit(f"g{i}.xml", {"a::x": "pass"}) for i in range(1, 4)] + [red]
+        code, _, err = run(FLAKY, "analyze", "--runs", runs(reps + [green], ids=["a", "b", "c", "d", "a"]))
         self.assertEqual(code, 2)
-        self.assertIn("same report", err)
-        copy = write("g0-copy.xml", open(green, encoding="utf-8").read())
-        code, _, err = run(FLAKY, "analyze", green, copy, junit("g1.xml", {"a::x": "pass"}),
-                           junit("g2.xml", {"a::x": "pass"}), red)
+        self.assertIn("run id", err)
+        code, _, err = run(FLAKY, "analyze", "--runs", runs([green] * 4 + [red]))
         self.assertEqual(code, 2)
         self.assertIn("same report", err)
 
+    def test_runs_of_another_commit_are_refused(self):
+        reps = [junit(f"c{i}.xml", {"a::x": "pass" if i else "fail"}) for i in range(5)]
+        code, _, err = run(FLAKY, "analyze", "--runs", runs(reps, commits=["abc1234"] * 4 + ["def5678"]))
+        self.assertEqual(code, 2)
+        self.assertIn("commit", err)
+
+    def test_identical_reports_of_independent_runs_count(self):
+        # a deterministic JUnit (no clock) is the same bytes in five real reruns: five runs, not one
+        body = open(junit("same0.xml", {"a::x": "pass"}), encoding="utf-8").read()
+        reps = [write(f"same-run{i}.xml", body) for i in range(5)]
+        code, out, err = run(FLAKY, "analyze", "--runs", runs(reps))
+        self.assertEqual(code, 0, out + err)
+
+    def test_positional_reports_without_run_ids_are_refused(self):
+        reps = [junit(f"pos{i}.xml", {"a::x": "pass"}) for i in range(5)]
+        code, _, err = run(FLAKY, "analyze", *reps)
+        self.assertEqual(code, 2)
+
     def test_default_minimum_is_five_reruns(self):
         r = [junit(f"m{i}.xml", {"a::x": "pass"}) for i in range(4)]
-        code, _, err = run(FLAKY, "analyze", *r)
+        code, _, err = run(FLAKY, "analyze", "--runs", runs(r))
         self.assertEqual(code, 2)
         self.assertIn("min-runs 5", err)
 
     def test_all_stable_exits_0(self):
         r = [junit(f"ok{i}.xml", {"a::x": "pass"}) for i in range(5)]
-        self.assertEqual(run(FLAKY, "analyze", *r)[0], 0)
+        self.assertEqual(run(FLAKY, "analyze", "--runs", runs(r))[0], 0)
 
     def test_propose_writes_entries_with_expiry(self):
         r = [junit(f"p{i}.xml", {"a::f": "fail" if i else "pass"}) for i in range(5)]
-        code, out, _ = run(FLAKY, "analyze", *r, "--propose", "--owner", "team-a", "--tracker", "TRK-1",
+        code, out, _ = run(FLAKY, "analyze", "--runs", runs(r), "--propose", "--owner", "team-a", "--tracker", "TRK-1",
                            "--today", "2026-12-01", "--days", "14")
         e = json.loads(out)["entries"][0]
         self.assertEqual((e["test"], e["expires"]), ("a::f", "2026-12-15"))
 
     def test_too_few_runs_is_usage_error(self):
         r = junit("one.xml", {"a::x": "pass"})
-        code, _, err = run(FLAKY, "analyze", r)
+        code, _, err = run(FLAKY, "analyze", "--runs", runs([r]))
         self.assertEqual(code, 2)
         self.assertIn("min-runs", err)
 
     def test_doctype_refused(self):
         p = write("evil.xml", '<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "b">]><testsuite/>')
-        code, _, err = run(FLAKY, "analyze", p, p, p, p, p)
+        code, _, err = run(FLAKY, "analyze", "--runs", runs([write(f"evil{i}.xml", open(p).read()) for i in range(5)]))
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
 
@@ -203,12 +247,12 @@ class Flaky(unittest.TestCase):
         return e
 
     def test_check_ok(self):
-        self.assertEqual(run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-05")[0], 0)
+        self.assertEqual(run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-05", "--first")[0], 0)
 
     def test_check_expired_missing_too_long_duplicate(self):
         q = self.quarantine([self.good(), self.good(), self.good(test="b::g", owner=""),
                              self.good(test="c::h", expires="2027-02-01")])
-        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-11", "--json")
+        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-11", "--first", "--json")
         self.assertEqual(code, 1)
         kinds = sorted({f["kind"] for f in json.loads(out)["findings"]})
         self.assertEqual(kinds, ["duplicate", "expired", "invalid", "too-long"])
@@ -216,7 +260,7 @@ class Flaky(unittest.TestCase):
     def test_future_added_date_is_invalid(self):
         # an entry cannot start in the future to dodge the 14 day limit
         q = self.quarantine([self.good(added="2027-12-01", expires="2027-12-15")])
-        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-15")
+        code, out, _ = run(FLAKY, "check", q, "--today", "2026-12-15", "--first")
         self.assertEqual(code, 1)
         self.assertIn("future", out)
 
@@ -230,17 +274,36 @@ class Flaky(unittest.TestCase):
         code, out, _ = run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-05", "--previous", prev)
         self.assertEqual(code, 0, out)
 
+    def test_previous_file_that_cannot_be_read_as_entries_is_refused(self):
+        # a renewal is judged against the target file; an entry of it that is not readable hides one
+        for prev in ({"entries": [{"test": 7, "added": "2026-12-01", "expires": "2026-12-10"}]},
+                     {"entries": [{"test": "a::f", "added": "2026-12-01"}]}, {"entries": ["a::f"]}):
+            with self.subTest(prev=prev):
+                p = write("q-prev-bad.json", json.dumps(prev))
+                q = self.quarantine([self.good(added="2026-12-09", expires="2026-12-20")])
+                code, out, err = run(FLAKY, "check", q, "--today", "2026-12-11", "--previous", p)
+                self.assertEqual(code, 2, out + err)
+
+    def test_check_needs_the_previous_file_or_first(self):
+        q = self.quarantine([self.good()])
+        code, _, err = run(FLAKY, "check", q, "--today", "2026-12-05", "--no-previous-check")
+        self.assertEqual(code, 2)
+        code, _, err = run(FLAKY, "check", q, "--today", "2026-12-05")
+        self.assertEqual(code, 2)
+        self.assertIn("--previous", err)
+        self.assertEqual(run(FLAKY, "check", q, "--today", "2026-12-05", "--first")[0], 0)
+
     def test_release_candidates(self):
         r = [junit(f"rc{i}.xml", {"a::f": "pass"}) for i in range(3)]
-        code, out, _ = run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-02", "--reports", *r)
+        code, out, _ = run(FLAKY, "check", self.quarantine([self.good()]), "--today", "2026-12-02", "--first", "--reports", *r)
         self.assertEqual(code, 0)
         self.assertIn("release-candidate a::f", out)
 
     def test_usage_errors(self):
         self.assertEqual(run(FLAKY)[0], 2)
-        self.assertEqual(run(FLAKY, "check", "/nonexistent/q.json", "--today", "2026-12-01")[0], 2)
-        self.assertEqual(run(FLAKY, "check", self.quarantine([]), "--today", "yesterday")[0], 2)
-        code, _, err = run(FLAKY, "check", write("nj.json", "not json"), "--today", "2026-12-01")
+        self.assertEqual(run(FLAKY, "check", "/nonexistent/q.json", "--today", "2026-12-01", "--first")[0], 2)
+        self.assertEqual(run(FLAKY, "check", self.quarantine([]), "--today", "yesterday", "--first")[0], 2)
+        code, _, err = run(FLAKY, "check", write("nj.json", "not json"), "--today", "2026-12-01", "--first")
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
 

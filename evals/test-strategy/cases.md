@@ -30,7 +30,7 @@ With `--strict` and an unclassified `weird/thing.py`: exit 1.
 
 ### C2: flaky detection and quarantine check (deterministic)
 Input: 4 JUnit reports of the same commit; `a::flaky` fails in 1 of 4, `a::broken` errors in all 4.
-Command: `scripts/flaky_report.py analyze run*.xml`.
+Command: `scripts/flaky_report.py analyze --runs runs.json --min-runs 4` (each run with its own id and the same commit).
 Expected: `a::flaky` is `flaky` (1/4), `a::broken` is `always-failing` and is NOT proposed for
 quarantine; exit 1. `check` on a file with an expired entry, an entry without owner, a 60-day entry
 and a duplicate: findings `expired`, `invalid`, `too-long`, `duplicate`; exit 1.

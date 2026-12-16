@@ -12,13 +12,16 @@ Input:
   --rules FILE   optional JSON: {"areas": [{"name": "...", "globs": ["..."], "tests": [["type",
                  "owner skill", "criterion"], ...]}]}; globs and tests never empty; an area with a
                  default name adds its tests to the default ones
+  --base-rules FILE|none  required with --rules: the rules file of the target branch (git show), or
+                 none when it has no rules file; its areas and tests stay in the plan whatever the
+                 change does to its own copy of the rules
   --strict       exit 1 when a source file matched no area (classify it by hand)
   --json         machine output
 
 Output: one block per area with its files and the required test types, then the unclassified files.
 Exit 0: plan printed. Exit 1: --strict and an unclassified source file. Exit 2: usage error.
 
-Usage: test_plan.py --files changed.txt [--risk R2] [--rules rules.json] [--strict] [--json]
+Usage: test_plan.py --files changed.txt [--risk R2] [--rules rules.json --base-rules base.json|none] [--strict] [--json]
 """
 import argparse
 import fnmatch
@@ -183,10 +186,11 @@ def classify(path, areas):
 
 def main(argv=None):
     ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-                                 usage="test_plan.py --files FILE [--risk R0..R3] [--rules FILE] [--strict] [--json]")
+                                 usage="test_plan.py --files FILE [--risk R0..R3] [--rules FILE --base-rules FILE|none] [--strict] [--json]")
     ap.add_argument("--files", required=True)
     ap.add_argument("--risk", action="append")
     ap.add_argument("--rules")
+    ap.add_argument("--base-rules")
     ap.add_argument("--strict", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
@@ -204,10 +208,18 @@ def main(argv=None):
     files = sorted({line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")})
     if not files:
         die("no changed file in the input (empty list)")
-    areas = merge(DEFAULT_AREAS, load_rules(a.rules)) if a.rules else DEFAULT_AREAS
+    if a.rules and not a.base_rules:
+        die("--rules needs --base-rules: the rules file of the target branch (git show origin/<target>:<rules>), "
+            "or 'none' when the target branch has none")
+    base_areas = DEFAULT_AREAS
+    if a.base_rules and a.base_rules != "none":
+        base_areas = merge(DEFAULT_AREAS, load_rules(a.base_rules))
+    areas = merge(base_areas, load_rules(a.rules)) if a.rules else base_areas
     found, unclassified = {}, []
     for f in files:
-        names = [n for n in dict.fromkeys((classify(f, areas), classify(f, DEFAULT_AREAS))) if n]
+        # the area of the target rules and the default area of a file always keep their tests
+        names = [n for n in dict.fromkeys((classify(f, areas), classify(f, base_areas),
+                                           classify(f, DEFAULT_AREAS))) if n]
         for name in names:  # the default area of a file always keeps its tests
             found.setdefault(name, []).append(f)
         if not names:

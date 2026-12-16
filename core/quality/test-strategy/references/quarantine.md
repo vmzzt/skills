@@ -8,7 +8,8 @@ A test that fails and passes on the same code blocks everyone. Quarantine keeps 
 removes the block, for a limited time.
 
 1. Detect on the suite: rerun the same commit N times (N at least 5, the profile may raise it) with
-   JUnit XML output, one report per rerun (a report given twice is refused), then `"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze run-*.xml`. Exit 1 lists each test that
+   JUnit XML output, one report per rerun, listed in `runs.json` with the run id of the executor and
+   the commit (a run listed twice or of another commit is refused), then `"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze --runs runs.json`. Exit 1 lists each test that
    both passed and failed, with its fail rate.
 2. Quarantine entry (`flaky_report.py analyze ... --propose --owner <id> --tracker <item>`):
    test id, owner, tracker item, cause hypothesis, added date, expiry at most 14 days later.
