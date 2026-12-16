@@ -1,6 +1,18 @@
 # Time, status and cost: the full rules
 
-Read at `deliver-task` Step 4.
+Read at `deliver-task` Step 1 item 6 and Step 4.
+
+## Estimate
+
+Estimate by reference class, never by invented hours: each item gets a class, R0 to R3 and its
+uncertainty factors; `plan-and-execute` Step 2 runs `estimate.py` on `estimates.history` (agent hours
+per PR, the size) and `estimates.wave_history` (clock hours per wave with waits per owner OK and
+clicked test, the only source of the date) and gives P50, P80 and P90 of both. Before G2 give P50 to
+P90; after G2 promise P80. History empty or the class thin: write "no calibration base" or "thin
+reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.per_conflict_min`
+(default 30 min) to its item. Half of P50 spent: compare (Step 4).
+
+## During the task
 
 - Midpoint check at half the estimate. Deviation above `estimates.deviation_stop` (default 30%): stop,
   tell the owner the cause and the new number. The owner chooses: continue, cut scope to "Out of PR",
