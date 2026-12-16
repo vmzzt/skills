@@ -36,7 +36,9 @@ MONEY_ROWS = (("double spend", re.compile(r"double[- ]spend|parallel spends?\b",
               ("replay", re.compile(r"\breplay|idempoten", re.I), "idempotency"))
 NOT_DONE = re.compile(r"out[- ]of[- ]scope|not applicable|\bn/a\b|descoped|deferred|won'?t (do|fix)|"
                       r"fora do escopo|n[ãa]o se aplica|adiad[oa]", re.I)
-TEST_REF = re.compile(r"\btests?\b|test_|::|\.spec\.|\.test\.|Tests?\b")
+# a named test: path::name, test_name, file.spec.ts, file.test.js, name_test.go, TestName; the bare word
+# "test" names nothing
+TEST_REF = re.compile(r"\S::\S|\btest_\w|\w\.(spec|test)\.\w|\w_test\.\w|\bTest[A-Z_]\w*")
 
 
 def money_row_gaps(text):
@@ -80,7 +82,7 @@ def money_row_gaps(text):
         skip = {"how i prove", "evidence", "state"}
         return " | ".join(v for i, v in enumerate(cells[1:], 1) if i >= len(head) or head[i] not in skip)
 
-    gaps = []
+    gaps, usable = [], []
     for label, rx, kind in MONEY_ROWS:
         cands = [(c, h) for c, h in rows if rx.search(subject(c, h))]
         if not cands:
@@ -89,6 +91,10 @@ def money_row_gaps(text):
         why = [(c[0], problem(c, h, kind)) for c, h in cands]
         if all(w for _, w in why):
             gaps.append(f"REQ row for {label} not usable: " + "; ".join(f"{i} {w}" for i, w in why))
+        usable.append({i for i, w in why if not w})
+    if not gaps and len(usable) == 2 and not any(x != y for x in usable[0] for y in usable[1]):
+        gaps.append("double spend and replay need two REQ rows, each with its own test; "
+                    f"one row ({', '.join(sorted(usable[0] | usable[1]))}) cannot be both")
     return gaps
 
 
@@ -183,10 +189,18 @@ def close_errors(text, req_rows, header, a):
     return errs
 
 
+class Once(argparse.Action):
+    """A gate asks for one stage: a repeated --stage is a usage error, never 'the last one wins'."""
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, self.dest, None) is not None:
+            parser.error(f"{option_string} given twice")
+        setattr(namespace, self.dest, values)
+
+
 def main(argv=None):
     p = argparse.ArgumentParser()
     p.add_argument("matrix")
-    p.add_argument("--stage", choices=["spec", "code", "ship", "close"], required=True)
+    p.add_argument("--stage", choices=["spec", "code", "ship", "close"], required=True, action=Once)
     p.add_argument("--deliveries")
     p.add_argument("--incidents")
     p.add_argument("--g2-skipped", action="store_true")
