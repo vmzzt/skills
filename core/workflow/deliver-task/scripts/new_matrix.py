@@ -50,7 +50,7 @@ TEMPLATE = os.path.join(HERE, "..", "references", "matrix-template.md")
 TASK = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")
 
 
-class Parser(argparse.ArgumentParser):
+class Parser(OnceParser):
     def error(self, message):
         print(f"new_matrix.py: {message}\nusage: new_matrix.py <task-id> [--title TEXT] [--base REV | --profile PATH] [--out PATH]",
               file=sys.stderr)

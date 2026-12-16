@@ -257,6 +257,9 @@ case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "t
 # an option given twice is a usage error in every script, never "the last one wins" (a repeated --envs
 # replaced the gate list of environments and let a registry without staging pass)
 import ast as _ast
+import argparse
+import contextlib
+import io
 _once_missing = []
 for _dir in ("core", "adapters"):
     for _dp, _dn, _fn in os.walk(os.path.join(ROOT, _dir)):
@@ -272,8 +275,33 @@ for _dir in ("core", "adapters"):
             _once = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "OnceParser"]
             _finite = [n for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name == "Once"
                        and "must be a finite number" in _ast.unparse(n)]
+            _rel = os.path.relpath(os.path.join(_dp, _f), ROOT)
             if _plain or not _once or not _finite:
-                _once_missing.append(f"{os.path.relpath(os.path.join(_dp, _f), ROOT)}:{_plain or 'no OnceParser'}")
+                _once_missing.append(f"{_rel}:{_plain or 'no OnceParser'}")
+                continue
+            # another ArgumentParser subclass would bypass the rule: every parser class is OnceParser's
+            _other = [n.name for n in _ast.walk(_tree) if isinstance(n, _ast.ClassDef) and n.name != "OnceParser"
+                      and any(_ast.unparse(b) in ("argparse.ArgumentParser", "ArgumentParser") for b in n.bases)]
+            if _other:
+                _once_missing.append(f"{_rel}: parser class {_other} is not a OnceParser")
+                continue
+            # the rule itself, run: the classes of this file, a value option and a float option given
+            # twice, and a nan, are usage errors (exit 2) before any gate logic
+            _ns = {"argparse": argparse}
+            _mod = _ast.Module(body=[n for n in _tree.body if isinstance(n, _ast.ClassDef)
+                                     and n.name in ("Once", "OnceParser")], type_ignores=[])
+            exec(compile(_mod, _rel, "exec"), _ns)
+            for _argv in (["--v", "a", "--v", "b"], ["--n", "1", "--n", "2"], ["--n", "nan"]):
+                _p = _ns["OnceParser"](prog=_rel, add_help=False)
+                _p.add_argument("--v")
+                _p.add_argument("--n", type=float)
+                try:
+                    with contextlib.redirect_stderr(io.StringIO()):
+                        _p.parse_args(_argv)
+                    _once_missing.append(f"{_rel}: OnceParser accepted {' '.join(_argv)}")
+                except SystemExit as _e:
+                    if _e.code != 2:
+                        _once_missing.append(f"{_rel}: OnceParser exit {_e.code} on {' '.join(_argv)}")
 case("every argparse script refuses a repeated option (OnceParser)", [PY, "-c",
      f"import sys; m = {_once_missing!r}; print(*m, sep=chr(10)); sys.exit(1 if m else 0)"], 0)
 _fl = write("flags/reg.json", json.dumps({"flags": [{"name": "x", "type": "release", "owner": "team", "created":

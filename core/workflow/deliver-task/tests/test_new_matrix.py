@@ -85,6 +85,11 @@ class NewMatrix(unittest.TestCase):
         self.assertIn("## Profile", r.stderr)
         self.assertFalse(self.created(".agent/matrix/T8.md"))
 
+    def test_an_option_given_twice_is_a_usage_error(self):
+        r = self.run_script("T12", "--out", "a.md", "--out", "b.md")
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertFalse(self.created("b.md"))
+
     def test_existing_matrix_is_never_overwritten(self):
         p = self.profile("profile.md", "records: {matrix: \"x/<task>.md\"}\n")
         self.assertEqual(self.run_script("T9", "--profile", p).returncode, 0)
