@@ -109,6 +109,11 @@ Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix>`; it
 `Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --digest`; a later change of a requirement
 makes the OK stale. No OK: register and take the next task.
+
+A change asked after the OK (a new column, field or limit) is a delta through this skill, never an
+edit of the approved spec: a new scenario per changed rule in the Step 2 format (concrete values,
+named test `path::name`, layer), the Step 4 contract rows with the consumers that can break, the
+Step 5 review for the size, and a new owner OK sent as above.
 Size M and L continue in `plan-and-execute` (tasks, fronts, agent hours) before G4.
 
 ## Never

@@ -71,7 +71,9 @@ violates (or `none`) and the screenshot. A problem found outside the panel (by t
 or a later check) is written the same way: element, state, law id and the screenshot of that state
 (`before-<state>-<width>.png` or `?state=<name>`), and fixed in the prototype before approval. Consolidate with `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`
 (it refuses evaluations of another sha256); fix every
-agreed issue of severity 3 or 4, ask the owner on every divergent group. Method:
+agreed issue of severity 3 or 4, ask the owner on every divergent group. An evaluator never receives
+the author's or the owner's opinion, nor another evaluator's output: a divergent group goes to the
+owner, never back to its evaluator with the team's view. Method:
 `references/usability-panel.md`.
 
 ## Step 5. Approval (the prototype becomes the source)

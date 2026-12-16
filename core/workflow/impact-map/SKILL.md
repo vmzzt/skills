@@ -97,6 +97,8 @@ deploy order, today and after, no guard, depth, decisions to confirm, not in ind
 - **No guard**: rule without a test. It goes to `tdd` and to the PR as a test that is born.
 - **Decision to confirm**: the change alters a rule that no doc or record covers. Never implement it
   silently; it goes to the spec with context, options and a recommendation.
+- **Not in index**: every rule or source of this map that has no line in `records.rules_index`, by
+  name and file:line, also when a theme of the index already exists; Step 6 then adds each one.
 
 ## Step 6. Update the index
 

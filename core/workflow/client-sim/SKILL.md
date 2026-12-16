@@ -74,7 +74,8 @@ once out of two is filed as `intermittent` with both runs.
 
 ## Step 5. Every bug becomes a test
 
-The conductor, for each bug:
+The conductor writes this order for every bug of the report, minor ones included (a minor left
+open goes to "Out of PR" with owner OK and keeps its order for when it is taken):
 
 1. Reproduce it with the client's steps on the same build.
 2. `debugging` for the root cause.

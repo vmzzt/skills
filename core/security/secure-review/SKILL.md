@@ -97,7 +97,9 @@ RAG or agent tool adds `references/llm-top10.md`.
 Walk the three checklists of `references/checklists.md` on the diff: (A) a missing config crashes or
 denies, never runs weak (fail-open reachable in production is Critical); (B) third-party content
 reaching an agent or model is data, outbound or destructive tools need human approval after reading
-it, and a test feeds embedded instructions (`references/prompt-injection.md`,
+it, and a test feeds embedded instructions to a stub model scripted to obey, asserts on the recorded
+tool calls that nothing ran, and has a positive control (the same call with no untrusted content in
+context passes the gate); a real model that refused proves nothing (`references/prompt-injection.md`,
 `references/llm-top10.md`); (C) a destructive path needs run-time human approval, its own step,
 dry run by default, backup or reversibility, a log, and complete selection before a batch.
 
