@@ -52,7 +52,8 @@ npx tsc --noEmit -p tsconfig.json
 ## Module rule (software-architecture, step 6)
 
 - Layout: `src/modules/<name>/api/`, `src/modules/<name>/impl/`, `src/kernel/`, `src/main.ts` or
-  `src/app/` as root. Adjust `ROOT` and prefixes in `module-layout.cjs` if the repo differs
+  `src/app/` as root, `src/test-support/` for fakes (only test files may import it). A test file
+  belongs to the module of its folder; a test outside every module fails MR-0. Adjust `ROOT` and prefixes in `module-layout.cjs` if the repo differs
   (monorepo packages work the same with package folders).
 - Files to copy to the repo root (they are versioned there):
 
@@ -71,6 +72,9 @@ cp "$a/module-layout.cjs" "$a/stale-exceptions.mjs" .
 npx depcruise src --config .dependency-cruiser.cjs                                   # MR-0 to MR-6, EX-1, EX-2
 npx depcruise src --config .dependency-cruiser.cjs --output-type json | node stale-exceptions.mjs   # EX-3
 ```
+
+`stale-exceptions.mjs` exits 2 (`not covered`) on a graph that read nothing and 1 when
+dependency-cruiser reported an error, so the second command keeps the verdict of the first.
 
 - Exceptions entry: `{ "from": "orders-impl", "to": "payments-impl", "reason": "...", "until": "YYYY-MM-DD" }`.
   An exception only relaxes its own pair; cycles (MR-1) and classification (MR-0) never take exceptions.

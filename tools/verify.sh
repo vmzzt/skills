@@ -6,6 +6,7 @@
 #   behavior       evals/<skill>/behavior.md format (no model call) and the rejudge logic (fake judge)
 #   catalog        every SKILL.md has name and description, no duplicate names
 #   harness        harness/tests/test_guard.py (the optional Claude Code hook)
+#   adapters       adapters/tests/test_adapters.py (module rule helpers of the language adapters)
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
 #   install        tools/test-install.sh (throwaway folders, never the real HOME)
@@ -57,6 +58,7 @@ if want '(SKILL\.md$|^tools/generate-catalog)'; then
   step "catalog" python3 -I tools/generate-catalog.py; rm -f CATALOG.md
 fi
 want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
+want '^adapters/' && step "adapters: module rule helpers (Python, TypeScript)" python3 -I adapters/tests/test_adapters.py
 want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
 if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/lint-skills|install/roles)'; then
   step "core scripts and walkthrough" python3 -I tools/test-scripts.py

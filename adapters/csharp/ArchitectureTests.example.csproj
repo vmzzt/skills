@@ -15,7 +15,8 @@
     <PackageReference Include="NetArchTest.Rules" Version="1.3.2" />
   </ItemGroup>
   <ItemGroup>
-    <!-- One line per product project; a project not referenced here is not checked. -->
+    <!-- One line per product project; Product_assemblies_are_found fails on a product project of the
+         solution that is not referenced here. -->
     <ProjectReference Include="..\..\src\Shop.Kernel\Shop.Kernel.csproj" />
     <ProjectReference Include="..\..\src\Shop.Orders.Api\Shop.Orders.Api.csproj" />
     <ProjectReference Include="..\..\src\Shop.Orders.Impl\Shop.Orders.Impl.csproj" />
