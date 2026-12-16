@@ -86,6 +86,24 @@ class BisectTags(unittest.TestCase):
         self.assertNotEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertNotIn("first bad commit:", r.stdout)
 
+    def test_git_that_quotes_the_term_still_converges(self):
+        # newer git prints "<sha> is the first 'bad' commit" (CI runner); older git has no quotes
+        shim = tempfile.mkdtemp(prefix="bisect-git-")
+        real = subprocess.run(["sh", "-c", "command -v git"], capture_output=True, text=True).stdout.strip()
+        with open(os.path.join(shim, "git"), "w") as f:
+            f.write(f"""#!/bin/sh
+case "$*" in *"bisect run"*) {real} "$@" > "$0.out" 2>&1; rc=$?
+  sed "s/first bad commit/first 'bad' commit/" "$0.out"; exit $rc ;; esac
+exec {real} "$@"
+""")
+        os.chmod(os.path.join(shim, "git"), 0o755)
+        d, s = repo([0, 1, 1])
+        r = subprocess.run(["bash", BISECT, "--test", 'exit "$(cat state.txt)"', "--good", s[0], "--bad", s[2]],
+                           cwd=d, capture_output=True, text=True,
+                           env=dict(ENV, PATH=shim + os.pathsep + ENV.get("PATH", "")))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("first bad commit: " + s[1][:7], r.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

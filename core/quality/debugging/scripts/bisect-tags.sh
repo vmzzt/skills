@@ -76,7 +76,7 @@ cat "$LOG.run" >>"$LOG"
 # A first bad commit exists only when git converged: exit 0 and "is the first bad commit". Only skipped
 # candidates left (exit 125 = cannot test) or an error is inconclusive, never the --bad ref read back.
 FIRST=""
-if [ "$run_rc" = 0 ] && grep -q "is the first bad commit" "$LOG.run"; then
+if [ "$run_rc" = 0 ] && grep -Eq "is the first '?bad'? commit" "$LOG.run"; then
   FIRST=$(git rev-parse --verify --quiet refs/bisect/bad)
 fi
 git bisect log > "$(dirname "$WT")/bisect.log"
