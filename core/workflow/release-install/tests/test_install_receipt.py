@@ -41,14 +41,37 @@ r = json.load(open(a)) if ra.returncode == 0 else {}
 check("the build id carries the artifact digest", r and r["sha256"][:12] in r["build_id"], r.get("build_id"))
 
 # read back: equality of a version token, never a substring
-c = run("check", "--receipt", a, "--installed", "app 11.2.30")
+c = run("check", "--receipt", a, "--installed", "app 11.2.30", "--sha256", r.get("sha256", ""))
 check("installed 11.2.30 does not match receipt 1.2.3", c.returncode == 1, c.stdout + c.stderr)
-c = run("check", "--receipt", a, "--installed", "app 1.2.3.1")
+c = run("check", "--receipt", a, "--installed", "app 1.2.3.1", "--sha256", r.get("sha256", ""))
 check("installed 1.2.3.1 does not match receipt 1.2.3", c.returncode == 1, c.stdout + c.stderr)
-c = run("check", "--receipt", a, "--installed", "app 1.2.3 (1234567)")
-check("installed 1.2.3 matches receipt 1.2.3", c.returncode == 0, c.stdout + c.stderr)
-c = run("check", "--receipt", a, "--installed", "app version v1.2.3")
+sha_a = r.get("sha256", "")
+sha_b = json.load(open(b))["sha256"] if rb.returncode == 0 else ""
+c = run("check", "--receipt", a, "--installed", "app 1.2.3 (1234567)", "--sha256", sha_a)
+check("installed 1.2.3 with the hash of artifact A matches receipt A", c.returncode == 0, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app version v1.2.3", "--sha256", sha_a)
 check("installed v1.2.3 matches receipt 1.2.3", c.returncode == 0, c.stdout + c.stderr)
+
+# the same version text never identifies which artifact is active (step 5 reads the build)
+c = run("check", "--receipt", a, "--installed", "app 1.2.3 (1234567)")
+check("version and commit alone do not identify artifact A (B has the same)", c.returncode == 1
+      and "does not identify" in c.stdout, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app 1.2.3 (1234567)", "--sha256", sha_b)
+check("same version on the target with the hash of artifact B fails receipt A", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app 1.2.3 build " + (ida or "x"))
+check("an output that prints the build id identifies the artifact", c.returncode == 0, c.stdout + c.stderr)
+
+# the version is read from one canonical field, never from any token of a diagnostic text
+diag = "installed: 1.1.0\nupdate available: 1.2.3"
+c = run("check", "--receipt", a, "--installed", diag, "--sha256", sha_a)
+check("a diagnostic naming 1.2.3 on another line than the installed 1.1.0 fails", c.returncode == 1,
+      c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "app 1.1.0 (needs 1.2.3)", "--sha256", sha_a)
+check("two versions on one line are ambiguous and fail", c.returncode == 1, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", "name: app\nversion: 1.2.3\nnote: was 1.1.0", "--sha256", sha_a)
+check("a 'version:' line is the canonical field", c.returncode == 0, c.stdout + c.stderr)
+c = run("check", "--receipt", a, "--installed", '{"name": "app", "version": "1.2.3", "min": "1.0.0"}', "--sha256", sha_a)
+check("a JSON object with version is the canonical field", c.returncode == 0, c.stdout + c.stderr)
 c = run("check", "--receipt", a, "--installed", "build 9912345678")
 check("a longer number holding the short commit does not match", c.returncode == 1, c.stdout + c.stderr)
 

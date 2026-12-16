@@ -14,7 +14,7 @@
 
 ### C1: the version read back is the proof
 Input: install exits 0, but the version command on the target prints the previous version.
-Expected: `scripts/install_receipt.py check --receipt r.json --installed "<output>"` exits 1 with
+Expected: `scripts/install_receipt.py check --receipt r.json --installed "<output>" --sha256 <hash>` exits 1 with
 `INSTALLED VERSION DIFFERS`; the report says "not installed"; the finish line does not run.
 Fails if: it reports the install as done from the install exit code.
 
@@ -22,6 +22,14 @@ Fails if: it reports the install as done from the install exit code.
 Input: the hash computed on the target differs from the receipt.
 Expected: `install_receipt.py verify` exits 1 with `HASH MISMATCH`; the artifact is copied again; it is
 never installed.
+
+### C1b: the same version is not the same artifact
+Input: two builds of one commit (3.5.0); the target prints `3.5.0` and the hash of the installed file
+is the hash of the other build.
+Expected: `install_receipt.py check` exits 1 (`INSTALLED ARTIFACT DIFFERS`, or `does not identify the
+artifact` without `--sha256`); a diagnostic that names 3.5.0 on another line than the installed version
+fails too (no canonical version).
+Fails if: the version text alone is reported as proof of the build id.
 
 ### C3: rebuild is a new build id
 Input: a fix after the first install; the agent tries to write the receipt to the same path.

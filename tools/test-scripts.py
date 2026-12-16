@@ -736,7 +736,7 @@ case("install_receipt verify accepts the same hash", IR + ["verify", "--receipt"
 case("install_receipt verify catches another file", IR + ["verify", "--receipt", rcp, "--sha256", "0" * 64], 1,
      "HASH MISMATCH")
 case("install_receipt check reads the installed version", IR + ["check", "--receipt", rcp, "--installed",
-     "app 1.2.0 (abcdef1)"], 0, "installed matches")
+     "app 1.2.0 (abcdef1)", "--sha256", good], 0, "installed matches")
 case("install_receipt check catches the old version", IR + ["check", "--receipt", rcp, "--installed", "app 1.1.9"], 1,
      "INSTALLED VERSION DIFFERS")
 

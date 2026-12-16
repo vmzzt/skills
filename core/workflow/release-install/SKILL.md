@@ -60,10 +60,13 @@ that launches the installer must be running again after it.
 
 ## Step 5. Read back
 
-Read the installed version on the target, then
-`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>"`. Exit 0 only when a token of the output equals the version, the commit or the build id of the receipt
-(`11.2.30` never matches `1.2.3`). Services and
-ports of the pre-flight table answer.
+Read the installed version on the target and the hash of the installed artifact (the file the product
+runs or keeps from this install), then
+`"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>" --sha256 <hash read on the target>`.
+Exit 0 only when the output prints the build id, or its one canonical version (`version` of a JSON
+object, one `version:` line, or the one version on a one-line output) equals the receipt AND the hash
+equals the receipt. A version alone never names the artifact: two builds of one commit share it.
+Services and ports of the pre-flight table answer.
 
 ## Step 6. Prove on the target
 
