@@ -2,6 +2,7 @@
 """check_spec.py, rules of spec-bdd Step 2 and Step 4: every scenario names its test (path::name and
 layer) and its finish line (`FLn step m` or `none: reason`), technical scenarios too; every section
 has content, an empty one says "None" or "not applicable" with one line why."""
+import json
 import os
 import re
 import subprocess
@@ -65,6 +66,44 @@ code, out = run_fl(SPEC.replace("Finish line: FL1 step 1", "Finish line: FL1 ste
 check("a step the finish line does not have is refused", code == 1 and "step 900" in out, out)
 code, out = run_fl(SPEC)
 check("steps inside the finish line pass", code == 0, out)
+# the step count is counted, never only declared (finish-line template: "Steps: <n> (the numbered steps
+# of the script)"): a numbered list under the FL heading, or the steps of a journey JSON script
+
+
+def run_own_fl(fl_text, ref, files=()):
+    d = tempfile.mkdtemp(prefix="spec-fl-")
+    for name, body in files:
+        with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+            f.write(body)
+    fl = os.path.join(d, "finish-line.md")
+    with open(fl, "w", encoding="utf-8") as f:
+        f.write(fl_text)
+    p = os.path.join(d, "spec.md")
+    with open(p, "w", encoding="utf-8") as f:
+        f.write(re.sub(r"Finish line: FL1[^\n]*", "Finish line: " + ref, SPEC))
+    r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--matrix", os.path.join(WALK, "requirements.md"),
+                        "--finish-line", fl], capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+FL_ONE = "## FL1: save\n- Steps: 900\n1. Save the note.\n"
+code, out = run_own_fl(FL_ONE, "FL1 step 900")
+check("'Steps: 900' over 1 numbered step is refused", code == 1 and "counted" in out, out)
+FL_TWO = "## FL1: save\n- Steps: 2\n1. Save the note.\n2. Read it back.\n"
+code, out = run_own_fl(FL_TWO, "FL1 step 2")
+check("step 2 of 2 numbered steps passes", code == 0, out)
+code, out = run_own_fl(FL_TWO, "FL1 step 3")
+check("step 3 of 2 numbered steps is refused", code == 1 and "step 3" in out, out)
+journey = json.dumps({"name": "j", "steps": [{"do": "http"}, {"do": "http"}, {"do": "http"}]})
+FL_JSON = "## FL1: api\n- Steps: 3\n- Script: `journey.json` (driver: api)\n"
+code, out = run_own_fl(FL_JSON, "FL1 step 3", [("journey.json", journey)])
+check("steps counted from a journey JSON script pass", code == 0, out)
+code, out = run_own_fl(FL_JSON.replace("Steps: 3", "Steps: 4"), "FL1 step 4", [("journey.json", journey)])
+check("'Steps: 4' over a journey of 3 steps is refused", code == 1 and "counted" in out, out)
+FL_TS = "## FL1: ui\n- Steps: 4\n- Script: `e2e/save.spec.ts` (driver: playwright)\n"
+code, out = run_own_fl(FL_TS, "FL1 step 2")
+check("steps that cannot be counted are refused (list them under the heading)", code == 1
+      and "numbered list" in out, out)
 code, out = run_fl(SPEC)
 check("walkthrough spec passes with its finish line file", code == 0, out)
 body = re.search(r"## Observability\n\n.*?\n\n", SPEC, re.S).group(0)

@@ -8,12 +8,14 @@ least one scenario; required sections exist and have content (an empty one says 
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
 
 A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
---finish-line, FLn must be a heading of that file and each step m within its '- Steps: n' line.
+--finish-line, FLn must be a heading of that file and each step m within its steps, COUNTED from the
+numbered list under the heading or the journey JSON of its Script line; '- Steps: n' must equal the count.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 otherwise.
 """
 import argparse
+import os
 import re
 import sys
 
@@ -85,14 +87,36 @@ def check_ac(sid, ac, reqs, rules, seen, errors):
 FL_REF = re.compile(r"(FL\d+)[ \t]+steps?[ \t]+\d+(?:(?:[ \t]*,[ \t]*|[ \t]+and[ \t]+|[ \t]+to[ \t]+)\d+)*\b", re.I)
 
 
-def finish_line_steps(text):
-    """{FLn: number of steps or None} from the `## FLn` sections and their '- Steps: n' line."""
+def finish_line_steps(text, folder="."):
+    """{FLn: (steps, problem)} from the `## FLn` sections. The steps are COUNTED: the numbered list under
+    the heading (`1. ...`), else the "steps" of a journey JSON named on its Script line (relative to the
+    finish line file). The '- Steps: n' line must equal the count; a section whose steps cannot be
+    counted is a problem, never trusted as declared."""
+    import json
     out = {}
     parts = re.split(r"^(#{2,3}[ \t]+FL\d+\b.*)$", text, flags=re.M)
     for head, body in zip(parts[1::2], parts[2::2]):
         fid = re.search(r"FL\d+", head).group(0)
-        m = re.search(r"^[ \t]*-?[ \t]*Steps:[ \t]*(\d+)[ \t]*$", body, re.M)
-        out[fid] = int(m.group(1)) if m else None
+        m = re.search(r"^[ \t]*-?[ \t]*Steps:[ \t]*(\d+)\b", body, re.M)
+        declared = int(m.group(1)) if m else None
+        counted = len(re.findall(r"^[ \t]*\d+[.)][ \t]+\S", body, re.M)) or None
+        sm = re.search(r"^[ \t]*-?[ \t]*Script:[ \t]*`?([^`\s]+\.json)`?", body, re.M)
+        if counted is None and sm:
+            try:
+                data = json.load(open(os.path.join(folder, sm.group(1)), encoding="utf-8"))
+                steps = data.get("steps") if isinstance(data, dict) else data
+                counted = len(steps) if isinstance(steps, list) and steps else None
+            except (OSError, ValueError):
+                counted = None
+        if declared is None:
+            out[fid] = (None, f"{fid} has no 'Steps: n' line in the finish line file")
+        elif counted is None:
+            out[fid] = (None, f"the steps of {fid} cannot be counted: list them as a numbered list under its "
+                              "heading (one line per step of the script), or name a journey JSON on its Script line")
+        elif counted != declared:
+            out[fid] = (None, f"{fid} declares 'Steps: {declared}' but {counted} steps are counted")
+        else:
+            out[fid] = (counted, None)
     return out
 
 
@@ -116,10 +140,10 @@ def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
     elif m and fl_ids is not None and m.group(1) not in fl_ids:
         errors.append(f"{sid}: finish line {m.group(1)} is not in the finish line file")
     elif m and fl_ids is not None:
-        n = fl_ids[m.group(1)]
+        n, why = fl_ids[m.group(1)]
         for step in (int(x) for x in re.findall(r"\d+", m.group(0)[len(m.group(1)):])):
             if n is None:
-                errors.append(f"{sid}: {m.group(1)} has no 'Steps: n' line in the finish line file")
+                errors.append(f"{sid}: {why}")
                 break
             if not 1 <= step <= n:
                 errors.append(f"{sid}: {m.group(1)} step {step} does not exist ({m.group(1)} has steps 1 to {n})")
@@ -150,7 +174,8 @@ def main(argv=None):
     try:
         text = open(a.spec, encoding="utf-8").read()
         mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
-        fl_ids = finish_line_steps(open(a.finish_line, encoding="utf-8").read()) if a.finish_line else None
+        fl_ids = finish_line_steps(open(a.finish_line, encoding="utf-8").read(),
+                                   os.path.dirname(os.path.abspath(a.finish_line))) if a.finish_line else None
     except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
