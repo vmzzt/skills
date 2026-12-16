@@ -56,6 +56,10 @@ For each scenario of the slice, in the order of the spec:
    `gate.typecheck_changed`). Read the last line of the runner. Never the full suite here.
 4. Refactor only under green, one move at a time, inside the scope of the task (Step 3).
 5. Mark the matrix row `in code` with the test name.
+6. Error handling: name the test of each row of the spec's error-state table (timeout, 5xx, 409,
+   malformed body, ...) as `path::name` before its branch is written; a row with no test yet gets
+   its name here and is written red by `tdd` first. An external write that is retried carries an
+   idempotency key in this slice, never later.
 
 New behavior found mid-way that no scenario covers: stop, add the scenario through `spec-bdd`
 (delta OK from the owner if it changes scope), then continue. Never implement it silently.

@@ -36,7 +36,8 @@ A change that touches the **perimeter** (firewall, route, load balancer, DNS, en
 **identity** (role, policy, binding, key, trust) or **data** (store, key, backup, retention) is R3:
 the owner OKs it before apply, and the way back is proven before apply. Never remove the old access
 path before the new one is proven from where the real client stands; never close your own
-break-glass path in the same change.
+break-glass path in the same change; keep a session open on it while the old path is removed, with
+the revert command written and tested on staging first.
 
 ## Step 2. Identity: least privilege
 
@@ -63,7 +64,8 @@ break-glass path in the same change.
 
 Inside the cloud: the attached role or workload identity; CI: OIDC federation per run trusted for one
 repository and branch or environment; outside: workload identity federation; never a key file, a
-key in an environment variable or a cloud key as CI secret. The OIDC trust pins issuer, audience and
+key in an environment variable or a cloud key as CI secret, not even as a provisional fix: a leaked
+or old key is revoked and replaced by federation, never by a new key. The OIDC trust pins issuer, audience and
 subject (a wildcard is `oidc-unscoped`). Existing keys: list with age, plan removal, rotate, alert on
 use of an old key (`references/controls.md`).
 

@@ -63,7 +63,10 @@ reopen).
 ## Rules
 
 - Status stays `proposed` until the owner or the team closes it; only then `accepted` (`--accept`), with
-  who and when in `decided_by` and `date`. A proposal never retires the record in force.
+  who and when in `decided_by` and `date`. Meeting notes that record the agreement (file:line) close it:
+  accept with the people and the date of those notes. A proposal never retires the record in force.
+- After `--accept`, the new record says `supersedes ADR-NNN` and the old one `superseded by ADR-<new>`;
+  read both files and `INDEX.md` to check the two links.
 - No secret, token, real customer data or personal data in the record; examples are synthetic.
 - No em dash. Code vocabulary, not invented synonyms.
 - Accepted records are not edited to change the decision; a new record supersedes them.
