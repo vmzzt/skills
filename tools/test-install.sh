@@ -11,6 +11,7 @@
 #  7) --entry: the lane block (at most 15 lines) lands in CLAUDE.md, a rerun replaces it (one block,
 #     house text kept), a planted CLAUDE.md symlink is refused
 #  8) a regular .agent/profile.md already in the project is refused before any write
+#  9) the lane block works for an agent with no Skill tool (load the skill by its SKILL.md)
 #
 # Usage: tools/test-install.sh   (exit 0 when every case passes)
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
@@ -104,6 +105,9 @@ out="$(bash install/install.sh --root "$r10" --tool claude-code --project "$r10/
 # Lane entry block: the agent loads a lane skill only when the project instruction file says so.
 lines=$(wc -l < install/lane-entry.md)
 [ "$lines" -le 15 ] && ok "lane block has $lines lines (at most 15)" || bad "lane block has $lines lines"
+# an agent without a Skill tool can still comply: the block says how to load the skill by its SKILL.md
+grep -q 'SKILL.md' install/lane-entry.md && ! grep -q 'without that Skill call' install/lane-entry.md \
+  && ok "lane block: load the skill by the Skill tool or by its SKILL.md" || bad "lane block demands a Skill tool only"
 e="$w/h8/p"; mkdir -p "$e"; printf '# House rules\n\nkeep me\n' > "$e/CLAUDE.md"
 bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" >/dev/null 2>&1
 out="$(bash install/install.sh --root "$w/h8" --tool claude-code --entry "$e" 2>&1)"; rc=$?
