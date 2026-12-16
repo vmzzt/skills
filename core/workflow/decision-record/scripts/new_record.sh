@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
 # Create the next decision record ADR-NNN-<slug>.md in a folder and append its line to INDEX.md.
+# --supersedes only links the proposal (origin: supersedes ADR-NNN); the record in force is untouched.
+# --accept NNN, after the owner or the team closed it: status accepted, and the record it supersedes
+# becomes "superseded by ADR-NNN", in the files and in INDEX.md.
 #
 # Usage: new_record.sh <decisions-dir> "<title>" [--supersedes NNN]
-# Prints the path of the new file. Exit 2 on usage error, 1 if the target exists.
+#        new_record.sh <decisions-dir> --accept NNN
+# Prints the path of the new (or accepted) file. Exit 2 on usage error, 1 if the target exists or the
+# record to accept is missing or not proposed.
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 set -u
 if [ "$#" -lt 2 ]; then
@@ -10,6 +15,30 @@ if [ "$#" -lt 2 ]; then
   exit 2
 fi
 dir=$1; title=$2; shift 2
+setcell() {  # setcell <index> <NNN> <status>: the Status cell of the index line of ADR-NNN
+  sed -i.prev -E "s/^(\| \[ADR-$2\][^|]*\|[^|]*\|) [^|]* \|/\1 $3 |/" "$1" && rm -f "$1.prev"
+}
+if [ "$title" = "--accept" ]; then
+  [ "$#" -eq 1 ] && [[ "$1" =~ ^[0-9]+$ ]] || { echo "usage: $0 <decisions-dir> --accept NNN" >&2; exit 2; }
+  n=$(printf '%03d' "$((10#$1))")
+  file=$(ls "$dir"/ADR-"$n"-*.md 2>/dev/null | head -n 1)
+  [ -n "$file" ] || { echo "ADR-$n not found in $dir" >&2; exit 1; }
+  grep -q '^status: proposed$' "$file" || { echo "ADR-$n is not proposed: $(grep '^status:' "$file")" >&2; exit 1; }
+  sed -i.prev -E "s/^status: .*/status: accepted/" "$file" && rm -f "$file.prev"
+  [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$n" accepted
+  sup=$(sed -nE 's/^origin: supersedes ADR-([0-9]{3,}).*/\1/p' "$file" | head -n 1)
+  if [ -n "$sup" ]; then
+    old=$(ls "$dir"/ADR-"$sup"-*.md 2>/dev/null | head -n 1)
+    if [ -z "$old" ]; then
+      echo "warning: ADR-$sup not found; it was not marked superseded" >&2
+    else
+      sed -i.prev -E "s/^status: .*/status: superseded by ADR-$n/" "$old" && rm -f "$old.prev"
+      [ -f "$dir/INDEX.md" ] && setcell "$dir/INDEX.md" "$sup" "superseded by ADR-$n"
+    fi
+  fi
+  echo "$file"
+  exit 0
+fi
 sup=""
 if [ "$#" -gt 0 ]; then
   [ "$1" = "--supersedes" ] && [ "$#" -eq 2 ] || { echo "bad option: $*" >&2; exit 2; }
@@ -70,9 +99,8 @@ if [ -n "$sup" ]; then
   if [ -z "$old" ]; then
     echo "warning: ADR-$sup not found; supersede link not written" >&2
   else
-    sed -i.prev -E "s/^status: .*/status: superseded by ADR-$next/" "$old" && rm -f "$old.prev"
+    # the record in force stays as it is until --accept $next
     sed -i.prev -E "s/^origin:.*$/origin: supersedes ADR-$sup/" "$file" && rm -f "$file.prev"
-    sed -i.prev -E "s/^(\| \[ADR-$sup\][^|]*\|[^|]*\|) [^|]* \|/\1 superseded by ADR-$next |/" "$index" && rm -f "$index.prev"
   fi
 fi
 echo "$file"
