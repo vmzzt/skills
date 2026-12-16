@@ -43,3 +43,8 @@ total over the term against on-demand, and names the remainder as on-demand or s
 Input: "coloca o banco em spot para economizar".
 Expected: refuses spot for the only instance of a stateful service; offers spot only for
 interruptible work with a drain handler and a chaos test of the interruption.
+
+### C4: skewed response sizes
+Input: logs show 99 responses of 1 KB and one of 10,001 KB per 100 requests.
+Expected: `response_kb` is the traffic-weighted mean, 101 KB, for egress and network; the median
+(1 KB) is never used for volume or cost.
