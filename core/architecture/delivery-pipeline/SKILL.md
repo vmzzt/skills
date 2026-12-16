@@ -62,7 +62,8 @@ checks ran again; read the output of each step (`references/pipeline-security.md
 ## Step 5. Feature flags
 
 Every flag in the registry has name, type, owner, created and remove-by dates and a default per
-environment (`"$SKILLS_DIR/delivery-pipeline/scripts/flags_check.py" flags.json` fails on a missing field or an expired release flag); default off
+environment (`"$SKILLS_DIR/delivery-pipeline/scripts/flags_check.py" flags.json --envs <environments>` fails on a missing or blank
+field, an empty default or a flag past its date, of any type); default off
 with the old path tested; both paths tested while it exists; removed by its date; never a
 replacement for authorization (`references/pipeline-security.md`).
 
