@@ -4,6 +4,27 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Breaking changes (adversarial review, round 3): how to migrate
+
+| Change | Before | Now | Migrate |
+|---|---|---|---|
+| `quality-gate` `ratchet.py` | a measurement with a looser limit, or a module without one of its fields, passed; `tighten` dropped `scope` | each limit of the baseline is in the measurement and not looser; every field of a baseline module is measured; `tighten` keeps the scope | measure with the limits of the baseline; run `tighten` again to write the scope |
+| `deliver-task` `check_matrix.py --base` and `new_matrix.py` | `--base` read only `.agent/profile.md`; `new_matrix.py --profile .agent/profile.md` read the branch copy; an approval line indented 4 spaces counted | `--base` reads `.agent/profile.md`, the linked private profile, then `## Profile` of `CLAUDE.md`, then `AGENTS.md`, at the base; `new_matrix.py --base <base>`; `--profile` inside the repository is exit 2; an indented approval is code | replace `--profile .agent/profile.md` by `--base <merge-base>`; write the approval at the start of its line |
+| `deliver-task` close | one close command with `--spec` | two commands: `--spec <spec>` when G2 is in the plan, `--g2-skipped` when it is not | use the one of the approved plan of gates |
+| `release-install` `install_receipt.py check` | a build id anywhere in the output identified the build; the hash was compared only with the package | the build id counts only in its own field (`build:` line, `build_id` of JSON, one-line output); a field that contradicts the receipt fails; `build --payload <file>` records the files a package installs | make the product print `build: <id>`; for a package, write a new receipt with `--payload` |
+| `client-sim` `check_packet.py` and `run_journey.py` | `check_packet.py <packet>`; the version alone identified the build | `check_packet.py <packet> --receipt <receipt.json>` (build id and version of the receipt, folder target that exists); the probe states the build id, or `build.txt` gives `artifact` and `sha256` | pass the receipt; make the probe print the build id or add `artifact` and `sha256` |
+| `ship` `pr_watch.py` | a commit status matched a bare required name | a check with no workflow proves MERGE only pinned as `name@host` of its URL | pin each commit status as `name@<host>` |
+| `spec-bdd` `check_spec.py --finish-line` | the FLn heading was enough | each FL section has `- Steps: n`; a cited step is within 1 to n | add `- Steps: n` to every FL of the finish line file |
+| `test-strategy` `test_plan.py` | `--base-rules` only with `--rules` | `--base-rules <target rules>` or `none`, always | add `--base-rules` to every call |
+| `test-strategy` `flaky_report.py check --previous` | a test twice or a bad date in the target file was read | exit 2 | fix the target quarantine file first |
+| `study` `check_claims.py` | a fragment of a sentence covered it | a row quotes one whole sentence | quote the whole sentence in each row |
+| `work-communication` `shot.mjs` and `check_shots.py` | `--build` was typed; identical pixels always failed | `--build-url` reads the build the running app reports (`buildObserved`); `--same before:after` for a screen that must not change | expose the build in a page of the app and pass `--build-url`; mark control pairs with `--same` |
+| `work-communication` `time_log.py` | a commit was checked without `--day` | a commit or file time needs `--day`; the report says a row proves an event, not its start | pass `--day` |
+| `design-first` `panel.py` and `fidelity.mjs` | `<a href>` was read as a file; data a script names was outside the digest; HTTP mode served the default page for `?state=` and passed unknown requests to the server | navigation links are not loads; local files named in scripts are in the digest; the HTTP page is fetched with its query; a request outside the checked bytes is aborted and fails | recompute the digest (`panel.py --digest`) and run the panel again when the prototype names data files |
+| `infrastructure-as-code` `plan_summary.py` | a skeleton with empty `configuration` passed; a change without `before`/`after` passed | `configuration.root_module` required; each change carries `before` and `after`, objects where its actions need them | feed the real `show -json <planfile>` output |
+| `dependency-upgrade` `upgrade_plan.py --pip` | an epoch change was a post-release patch; a local label was dropped | an epoch change is major; a local label goes to `manual` | decide those entries by hand |
+| `install.sh --entry` | an instruction file that is a folder failed after the skills were copied | refused before any write | nothing |
+
 ### Breaking changes (adversarial review, round 2): how to migrate
 
 | Change | Before | Now | Migrate |
