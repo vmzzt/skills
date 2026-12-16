@@ -29,7 +29,7 @@ a task, size it, study, map, review) takes its own row below even when the task 
 trigger such as an ambiguous requirement; the trigger goes in the brief. Then decide the lane, go
 down the table; the first row that matches is the owner. The first
 message, before any edit, opens with `fast lane` or `slow lane: <trigger>`, and the final report
-too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/install.sh --entry REPO`
+too; a status answer on a task already in a lane opens with its state instead (`deliver-task` Step 4). A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/install.sh --entry REPO`
 (the lane block, at most 15 lines); without it an agent rarely loads a skill for a small task.
 
 | The request is | Lane | Owner |
@@ -41,7 +41,8 @@ too. A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/in
 | A vague task to understand and describe, no code yet | none | `task-intake` |
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |
 | A read-only question, feasibility, gap matrix, or a text to fact-check | none | `study` |
-| Review of a PR, ours or someone else's, or answering review comments | none | `review` (`secure-review` for a security pass) |
+| Review of a PR, ours or someone else's, or a reply to its comments without code | none | `review` (`secure-review` for a security pass) |
+| Fix the review comments on our open PR ("resolve") | slow | `deliver-task` route "Review round on our PR" (same PR, `review` answers each comment) |
 | Build, install on a target and prove it there | slow | `release-install` |
 | Open the PR, update the card, watch the PR until merge | either | `ship` |
 | A message, status, card update, time log, bad news or request for a person | none | `work-communication` (`clear-writing` to tighten a text or write a doc) |
