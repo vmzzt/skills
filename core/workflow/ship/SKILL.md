@@ -76,7 +76,8 @@ the package will hold is not a package):
   change from `tracker.card_states`;
 - team message drafts in the profile style, 2 to 4 lines each, written in full now even when they go
   out later; before the PR exists, the URL is the literal `<PR URL>` inside the full text. A text that
-  is only named ("the PR body will cover the filter") is a missing text.
+  is only named ("the PR body will cover the filter") is a missing text. The package states how the
+  PR will open: ready for review (never draft), reviewers from `pr.reviewers`, target `pr.target`.
 
 Each text follows its `work-communication` mold and human checklist and the `clear-writing` check.
 Before it goes out, `study` in verify-text mode (an agent that did not write it) checks every text
