@@ -847,9 +847,20 @@ def check_ship_items(rep, root=None):
             if (SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
                     or (near and re.search(r"\bitems? \d", line))):
                 rep.add("ERROR", f"{p}:{i}", "ship items: cite `ship` Step 1 items by name (\"Finish line\"), not by number")
-            for m in SHIP_NAME.finditer(line):
-                if m.group(1) not in names:
-                    rep.add("ERROR", f"{p}:{i}", f"ship items: \"{m.group(1)}\" is not an item of `ship` Step 1 {sorted(names)}")
+            cited = [m.group(1) for m in SHIP_NAME.finditer(line)]
+            # a capitalized quoted name in the same paragraph, up to 2 lines after the citation (blank
+            # line, list item or table row ends it) is an item name too: "Matrix ready" becomes ...
+            for back in range(0, 3):
+                j = i - 1 - back
+                if j < 0 or (back and (not lines[j + 1].strip() or re.match(r"\s*(\||- |\d+\. )", lines[j + 1]))):
+                    break
+                if "`ship` Step 1" in lines[j]:
+                    tail = line.split("`ship` Step 1", 1)[1] if back == 0 else line
+                    cited += [m.group(1) for m in re.finditer(r'"([A-Z][^"]*)"', tail) if m.group(1) not in cited]
+                    break
+            for name in cited:
+                if name not in names:
+                    rep.add("ERROR", f"{p}:{i}", f"ship items: \"{name}\" is not an item of `ship` Step 1 {sorted(names)}")
 
 
 def main(argv=None):
