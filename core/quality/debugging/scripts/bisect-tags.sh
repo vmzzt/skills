@@ -8,6 +8,7 @@
 #   --good    ref known good; if absent, tags matching --pattern are tried from newest to oldest
 #   --pattern tag glob (default '*'); --max-tags how many tags to try (default 20)
 # Output: tag table, first bad commit, bisect log path, and the command to remove the worktree.
+# Exit 0 only when git bisect converged on one commit; 1 when it did not (only skipped commits left).
 set -uo pipefail
 TEST_CMD=""; BAD="HEAD"; GOOD=""; PATTERN="*"; MAX=20
 while [ $# -gt 0 ]; do
@@ -17,7 +18,7 @@ while [ $# -gt 0 ]; do
     --good) GOOD="$2"; shift 2 ;;
     --pattern) PATTERN="$2"; shift 2 ;;
     --max-tags) MAX="$2"; shift 2 ;;
-    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,12p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -60,8 +61,14 @@ echo; echo "good $GOOD ($GOOD_SHA)"
 
 cd "$WT" || exit 2
 git bisect start "$BAD_SHA" "$GOOD_SHA" >/dev/null || { echo "bisect start failed"; exit 2; }
-git bisect run bash -c "$TEST_CMD" >>"$LOG" 2>&1
-FIRST=$(git rev-parse --verify --quiet refs/bisect/bad)
+git bisect run bash -c "$TEST_CMD" >"$LOG.run" 2>&1; run_rc=$?
+cat "$LOG.run" >>"$LOG"
+# A first bad commit exists only when git converged: exit 0 and "is the first bad commit". Only skipped
+# candidates left (exit 125 = cannot test) or an error is inconclusive, never the --bad ref read back.
+FIRST=""
+if [ "$run_rc" = 0 ] && grep -q "is the first bad commit" "$LOG.run"; then
+  FIRST=$(git rev-parse --verify --quiet refs/bisect/bad)
+fi
 git bisect log > "$(dirname "$WT")/bisect.log"
 git bisect reset >/dev/null 2>&1
 echo
@@ -69,7 +76,8 @@ if [ -n "$FIRST" ]; then
   echo "first bad commit: $(git log -1 --format='%h %s (%ad)' --date=short "$FIRST")"
   echo "tags containing it: $(git tag --contains "$FIRST" -l "$PATTERN" --sort=v:refname | head -n 3 | tr '\n' ' ')"
 else
-  echo "bisect did not converge; see $LOG"
+  echo "bisect did not converge (only skipped commits left, or an error); no first bad commit; see $LOG"
+  grep -A20 "only 'skip'ped commits left" "$LOG.run" | head -n 12
   echo "bisect log: $(dirname "$WT")/bisect.log | test output: $LOG"
   exit 1
 fi
