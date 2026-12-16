@@ -35,7 +35,7 @@ Called alone, `task-intake` creates the file with only these sections; `deliver-
 | Proof | <environment + check the owner will see> | [assumption] |
 | Rollout and rollback | <deploy order, flag, way back> | unknown |
 
-Brief approved by owner at: <dd/mm hh:mm>
+Brief approved by owner at: <dd/mm hh:mm sha256:<check_brief.py --digest>>
 
 ## Questions for the owner
 

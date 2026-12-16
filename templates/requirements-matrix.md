@@ -26,7 +26,7 @@
 | Proof | unknown | |
 | Rollout and rollback | unknown | |
 
-Brief approved by owner at: <dd/mm hh:mm or empty>
+Brief approved by owner at: <dd/mm hh:mm sha256:<check_brief.py --digest> or empty>
 
 ## Questions for the owner
 
@@ -36,7 +36,7 @@ Brief approved by owner at: <dd/mm hh:mm or empty>
 Size: S|M|L   Risk: R0|R1|R2|R3   Gates: <base gates and marked rows of gate-selection.md>
 Estimate: <range before G2 | number per gate after G2; "no calibration base" when fewer than 3 deliveries>
 Cost ceiling: <number> <unit>
-Spec approved by owner at: <dd/mm hh:mm or empty>
+Spec approved by owner at: <dd/mm hh:mm sha256:<check_matrix.py --digest> or empty>
 Missed by internal review: <N, written at close>
 
 ## Requirements

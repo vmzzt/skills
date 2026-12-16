@@ -113,7 +113,8 @@ Render the brief as the task description in the card format of the profile (sect
 `clear-writing` (result first, one term per concept, its checklist). Show it with the state
 `awaiting owner OK`. After the OK:
 
-1. Write the approval line in the brief: `Brief approved by owner at: dd/mm hh:mm`.
+1. Write the approval line in the brief, on its own line: `Brief approved by owner at: dd/mm hh:mm sha256:<digest>`,
+   the digest from `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --digest`. A later edit makes it stale.
 2. Publish the description to the tracker only when `human_ok` allows and the owner said yes; read it
    back and diff it against the file. A tracker write without the OK never happens.
 3. Run `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --stage approved`: no `unknown`, no `[assumption]`, the approval

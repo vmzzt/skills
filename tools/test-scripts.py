@@ -638,8 +638,12 @@ FIELDS = ["Objective", "Why", "Today", "Expected", "Scope", "Out of scope", "Con
           "Proof", "Rollout and rollback"]
 def brief(name, values, approved=False):
     rows = "\n".join(f"| {f} | {v} | {s} |" for f, (v, s) in zip(FIELDS, values))
-    tail = "\nBrief approved by owner at: 08/12 10:30\n" if approved else "\n"
-    return write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n{tail}")
+    path = write(f"brief/{name}.md", f"# TRK-1: t\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n{rows}\n\n")
+    if approved:  # the approval line carries the digest of the approved brief (check_brief.py --digest)
+        dig = subprocess.run(CB + [path, "--digest"], capture_output=True, text=True).stdout.strip()
+        with open(path, "a", encoding="utf-8") as f:
+            f.write(f"Brief approved by owner at: 08/12 10:30 {dig}\n")
+    return path
 full = [("a value", "[src 1]")] * 10
 vague = [("unknown", "")] * 4 + [("a value", "[repo a.py:3]")] * 6
 case("check_brief vague task asks for discovery", CB + [brief("vague", vague), "--stage", "draft"], 1,
