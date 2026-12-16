@@ -51,7 +51,8 @@ Kubernetes; OCI labels for source, commit and date. Detail and a full example:
 
 1. `trivy image --exit-code 1 --severity HIGH,CRITICAL <image@digest>` in the pipeline, on the
    exact digest that will ship; never `--ignore-unfixed` in the gate (it hides a finding with no fix
-   before a human sees it). A finding is fixed (base bump, dependency upgrade, another base) or
+   before a human sees it). A finding is fixed first (base bump, dependency upgrade, another base,
+   or the package removed from the image) or
    accepted in `.trivyignore` with the identifier, a reason, an owner and an expiry date; a finding
    with no fix yet takes the same accepted-risk line, signed by a human.
 2. hadolint on each Dockerfile; `trivy config` and Checkov on the Dockerfile and manifests (Pod
