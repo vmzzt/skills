@@ -89,4 +89,19 @@ for sh in SCRIPTS:
     after = run(sh, wt, base).stdout
     check(f"{tag}: same code before and after commit gives the same hash", before == after and len(before.strip()) == 64)
 
+    # 5. a symlink is its target bytes, all of them: two targets that differ only by a trailing
+    # newline are two git objects, so two code states
+    wt = repo()
+    base = commit(wt, "a.txt", "1\n", "base")
+    os.symlink("target", os.path.join(wt, "link"))
+    plain = run(sh, wt, base).stdout
+    os.remove(os.path.join(wt, "link"))
+    os.symlink("target\n", os.path.join(wt, "link"))
+    newline = run(sh, wt, base).stdout
+    check(f"{tag}: link targets that differ by a trailing newline give different hashes",
+          plain.strip() and newline.strip() and plain != newline, f"{plain.strip()} vs {newline.strip()}")
+    git(wt, "add", "link")
+    git(wt, "commit", "-qm", "link")
+    check(f"{tag}: the link with a newline hashes the same after commit", run(sh, wt, base).stdout == newline)
+
 sys.exit(1 if fails else 0)

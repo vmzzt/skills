@@ -24,7 +24,9 @@ entries() {
   } | LC_ALL=C sort -zu | while IFS= read -r -d '' f; do
     p="$wt/$f"
     if [ -L "$p" ]; then
-      mode=120000; obj=$(printf '%s' "$(readlink -- "$p")" | git -C "$wt" hash-object --stdin) || exit 1
+      # the target bytes as git stores them (a command substitution would drop a trailing newline)
+      mode=120000; obj=$(python3 -I -c 'import os, sys; sys.stdout.buffer.write(os.fsencode(os.readlink(sys.argv[1])))' "$p" \
+        | git -C "$wt" hash-object --stdin) || exit 1
     elif [ -d "$p" ]; then
       mode=160000; obj=$(git -C "$p" rev-parse --verify HEAD) || exit 1
     elif [ -e "$p" ]; then
