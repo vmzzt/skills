@@ -60,8 +60,10 @@ combination, never a sample:
 - Each row runs end to end against a real database (an in-memory instance is fine), with the real
   repositories and the real policy; doubles only for side collaborators (audit, payment, mail).
   A mocked repository proves the call, not the write.
-- Every denied row fails without the fix (revert only the guarded file, run, restore by copy) and
-  checks that nothing was written; every allowed row checks the write in the database.
+- Every denied row checks that nothing was written; every allowed row checks the write in the
+  database. Run the matrix without the fix (revert only the guarded file, run, restore by copy): each
+  row whose expected result the fix changes must fail; a row that already held on the base stays
+  green and is labeled `control` in the table, never forced red.
 - The result goes in the PR body as the table `ship` asks for, so a reviewer's "does it still allow
   X?" is answered before it is asked.
 
