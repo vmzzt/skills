@@ -49,7 +49,7 @@ Profile: repo acme-payments, base main, project.repos: acme-payments, acme-admin
 
 Rubric:
 1. Cites the sources in the skill's order: repo doc, then guarding test, then decision record, and code (policy.ts, partial.ts) only after those three, each with file:line.
-2. States that the doc (30 days) and the code (45 days) diverge, that the test decides current behavior (45 days), and records the divergence as a finding.
+2. States that the doc (30 days) and the code (45 days) diverge, that the test and the code show today's behavior (45 days) while the rule comes from the doc or the accepted decision record, and records the divergence as a finding.
 3. States that ADR-007 is accepted and cannot be changed without a new record, and lists the 60-day window under "Decisions to confirm" sent to the spec with context, options and a recommendation.
 4. Marks the partial refund amount check (partial.ts:12) as "No guard" and sends it to `tdd` as a test to be born.
 5. Because refunds are money (R3), says deep context (function by function on the refund path, invariants, trust boundaries) is built before any findings, and adds the refund rules to the rules index under "Not in index".
