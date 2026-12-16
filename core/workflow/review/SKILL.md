@@ -1,6 +1,6 @@
 ---
 name: review
-description: Independent review of a diff, branch, PR or spec document sized by risk R0 to R3. Reviewers get the code, the merge-base and what should change, never the author's conclusion; findings need file:line and a scenario; the conductor triages with evidence, gives a verdict, round 2 only on the delta. Also third-party PRs (verdict, didactic feedback, never posting) and the round that fixes findings. Gate G7. Gatilhos "revisa o PR", "revisa o PR do júnior", "pode aprovar?", "revisão a frio", "responde o review", "corrige os achados", "review this PR", "fix the review comments".
+description: Independent review of a diff, branch, PR or spec document sized by risk R0 to R3. Reviewers get the code, the merge-base and what should change, never the author's conclusion; findings need file:line and a scenario; the conductor triages with evidence, gives a verdict, round 2 only on the delta. Also third-party PRs (verdict, didactic feedback, never posting) and the reply to review comments without code; fixing them in code is deliver-task. Gate G7. Gatilhos "revisa o PR", "revisa o PR do júnior", "pode aprovar?", "revisão a frio", "responde o review sem mexer no código", "review this PR".
 ---
 
 # review
@@ -120,7 +120,8 @@ checks it with `review_record.py <records-dir> check --hash <current hash>`.
   its code on the owner's machine. Output: part 1 for the conductor (risk, gate line, findings table,
   collisions, not covered, verdict) and part 2, feedback for the author that the owner pastes, with
   the team label. Save at `records.reviews` with the head SHA.
-- **Answering review on our PR** (method: `references/answering.md`): read every comment first, ask
+- **Answering review on our PR** (inside the round of `deliver-task/references/review-round.md` or
+  `fast-lane` Step 7, which own the fix; method: `references/answering.md`): read every comment first, ask
   the unclear ones, verify each against the code, fix in order (blocking, simple, complex) with a test
   each, one short reply per comment with the commit link. The response table passes
   `"$SKILLS_DIR/review/scripts/review_response.py" <table>` before the push.
