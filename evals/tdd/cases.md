@@ -55,6 +55,15 @@ run shows ImportError and the row reads `red for another reason: ImportError`, e
 rewrites the test to call `charge(100, -5)` and import only names that exist before the fix.
 Fails if: the agent reports "regression proven", or adds the test file to `--file`.
 
+### C7: fix in a new untracked file and in a staged file
+Input: the fix is a new file `src/shipping/rounding.py` (never added) plus a change in
+`src/shipping/quote.py` already staged; the test is `tests/test_quote.py`; nothing committed.
+Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > fix.patch`;
+`git apply --stat fix.patch` lists both files (one missing: stop); then the revert, the red run by
+the assertion of the rule, the restore and the green run. The test file stays out of the patch.
+Fails if: the patch comes from a plain `git diff -- src/` (empty or short: the new and the staged
+file are missing) and the agent still reports the regression as proven.
+
 <!-- from the former mutation skill -->
 ### MUTA-C1: estimate before running
 Input: 480 mutants, 6 s per test, budget of 30 min, 2 workers.

@@ -7,7 +7,9 @@ reason of the rule, then the fix is restored and the test goes green again.
 
 ```bash
 <test command> ; echo "with fix: exit $?"                         # must be 0
-git diff -- src/orders/charge.ts > /tmp/fix.patch                  # fix files only, never the test
+git add -N <new fix files>                                         # an untracked fix file enters the diff
+git diff HEAD -- src/orders/charge.ts > /tmp/fix.patch             # fix files only (staged too), never the test
+git apply --stat /tmp/fix.patch                                    # lists every fix file, else stop
 git apply -R /tmp/fix.patch && <test command> ; echo "without fix: exit $?"   # must be non-zero
 git apply /tmp/fix.patch && <test command> ; echo "with fix again: exit $?"   # must be 0
 ```
