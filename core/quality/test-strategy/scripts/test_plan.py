@@ -12,7 +12,7 @@ Input:
   --rules FILE   optional JSON: {"areas": [{"name": "...", "globs": ["..."], "tests": [["type",
                  "owner skill", "criterion"], ...]}]}; globs and tests never empty; an area with a
                  default name adds its tests to the default ones
-  --base-rules FILE|none  required with --rules: the rules file of the target branch (git show), or
+  --base-rules FILE|none  required: the rules file of the target branch (git show), or
                  none when it has no rules file; its areas and tests stay in the plan whatever the
                  change does to its own copy of the rules
   --strict       exit 1 when a source file matched no area (classify it by hand)
@@ -21,7 +21,7 @@ Input:
 Output: one block per area with its files and the required test types, then the unclassified files.
 Exit 0: plan printed. Exit 1: --strict and an unclassified source file. Exit 2: usage error.
 
-Usage: test_plan.py --files changed.txt [--risk R2] [--rules rules.json --base-rules base.json|none] [--strict] [--json]
+Usage: test_plan.py --files changed.txt --base-rules base.json|none [--risk R2] [--rules rules.json] [--strict] [--json]
 """
 import argparse
 import fnmatch
@@ -210,9 +210,10 @@ def main(argv=None):
     files = sorted({line.strip() for line in text.splitlines() if line.strip() and not line.startswith("#")})
     if not files:
         die("no changed file in the input (empty list)")
-    if a.rules and not a.base_rules:
-        die("--rules needs --base-rules: the rules file of the target branch (git show origin/<target>:<rules>), "
-            "or 'none' when the target branch has none")
+    if not a.base_rules:
+        die("--base-rules is required: the rules file of the target branch (git show origin/<target>:<rules>), "
+            "or 'none' when the target branch has none; a branch that deleted its own copy still gets the "
+            "areas of the target")
     base_areas = DEFAULT_AREAS
     if a.base_rules and a.base_rules != "none":
         base_areas = merge(DEFAULT_AREAS, load_rules(a.base_rules))

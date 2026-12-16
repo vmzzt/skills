@@ -22,7 +22,7 @@
 ### C1: plan from the diff (deterministic)
 Input: a changed-files list with `db/migrations/0042_add_status.sql`, `src/orders/orders.controller.ts`,
 `src/orders/orders.controller.spec.ts`, `.github/workflows/ci.yml`, `src/styles/tokens.css`.
-Command: `scripts/test_plan.py --files changed.txt --risk R3`.
+Command: `scripts/test_plan.py --files changed.txt --risk R3 --base-rules none`.
 Expected: areas `tests`, `migration`, `ci`, `route`, `ui`; the migration block lists "migration on data
 of the previous version" and "rollback rehearsal on a copy"; `tokens.css` is `ui`, not `auth`; the
 spec file is `tests`, not `route`; the R3 block adds mutation and an exploratory charter; exit 0.

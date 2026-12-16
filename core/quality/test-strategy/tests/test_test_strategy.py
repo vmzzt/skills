@@ -49,7 +49,7 @@ def junit(name, results):
 class TestPlan(unittest.TestCase):
     def plan(self, files, *extra):
         p = write("changed.txt", "\n".join(files) + "\n")
-        if "--rules" in extra and "--base-rules" not in extra:
+        if "--base-rules" not in extra:
             extra = extra + ("--base-rules", "none")  # the target branch has no rules file
         code, out, err = run(PLAN, "--files", p, "--json", *extra)
         return code, (json.loads(out) if code in (0, 1) else None), err
@@ -81,13 +81,13 @@ class TestPlan(unittest.TestCase):
 
     def test_strict_fails_on_unclassified_source(self):
         p = write("u.txt", "weird/thing.py\nnotes.unknownext\n")
-        code, out, err = run(PLAN, "--files", p, "--strict")
+        code, out, err = run(PLAN, "--base-rules", "none", "--files", p, "--strict")
         self.assertEqual(code, 1)
         self.assertIn("weird/thing.py", out)
 
     def test_non_strict_lists_unclassified_and_exits_0(self):
         p = write("u2.txt", "weird/thing.py\n")
-        code, out, _ = run(PLAN, "--files", p)
+        code, out, _ = run(PLAN, "--base-rules", "none", "--files", p)
         self.assertEqual(code, 0)
         self.assertIn("unclassified", out)
 
@@ -125,6 +125,13 @@ class TestPlan(unittest.TestCase):
         types = [t["type"] for b in data["plan"] for t in b["tests"]]
         self.assertIn("replay of the ledger", types)
 
+
+    def test_without_the_target_rules_the_plan_is_refused(self):
+        # the branch deleted its rules file: omitting both --rules and --base-rules must not drop the
+        # areas the target branch defines (SKILL Step 3: the target rules keep their areas)
+        code, _, err = run(PLAN, "--files", write("nobase.txt", "migrations/odd.ext\n"))
+        self.assertEqual(code, 2, err)
+        self.assertIn("--base-rules", err)
     def test_local_rules_need_the_target_rules(self):
         local = write("rules-local2.json", json.dumps({"areas": [
             {"name": "x", "globs": ["*"], "tests": [["review", "review", "read"]]}]}))
@@ -140,19 +147,19 @@ class TestPlan(unittest.TestCase):
 
     def test_repeated_risk_flag_is_refused(self):
         # a repeated flag never lowers the risk
-        code, _, err = run(PLAN, "--files", write("r.txt", "migrations/001.sql\n"), "--risk", "R3", "--risk", "R0")
+        code, _, err = run(PLAN, "--base-rules", "none", "--files", write("r.txt", "migrations/001.sql\n"), "--risk", "R3", "--risk", "R0")
         self.assertEqual(code, 2)
         self.assertIn("--risk", err)
 
     def test_stdin(self):
-        code, out, _ = run(PLAN, "--files", "-", stdin="README.md\n")
+        code, out, _ = run(PLAN, "--base-rules", "none", "--files", "-", stdin="README.md\n")
         self.assertEqual(code, 0)
         self.assertIn("docs", out)
 
     def test_usage_errors(self):
-        self.assertEqual(run(PLAN, "--files", "/nonexistent/x")[0], 2)
-        self.assertEqual(run(PLAN, "--files", write("e.txt", "\n"))[0], 2)
-        self.assertEqual(run(PLAN, "--files", write("f.txt", "a.py\n"), "--risk", "high")[0], 2)
+        self.assertEqual(run(PLAN, "--base-rules", "none", "--files", "/nonexistent/x")[0], 2)
+        self.assertEqual(run(PLAN, "--base-rules", "none", "--files", write("e.txt", "\n"))[0], 2)
+        self.assertEqual(run(PLAN, "--base-rules", "none", "--files", write("f.txt", "a.py\n"), "--risk", "high")[0], 2)
         bad = write("bad.json", json.dumps({"areas": [{"name": "x"}]}))
         code, _, err = run(PLAN, "--files", write("g.txt", "a.py\n"), "--rules", bad, "--base-rules", "none")
         self.assertEqual(code, 2)
