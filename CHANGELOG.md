@@ -13,7 +13,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 | `infrastructure-as-code` `plan_summary.py --repo` | read `*.tf` only | reads `.tf.json` too (`prevent_destroy` per resource); any override file (`override.tf`, `*_override.tf`, and `.tf.json` forms) added, changed or deleted is an `override` flag (R3) | a plan with an override file needs the owner OK |
 | `quality-gate` `metrics.py --run-lizard` | an extension lizard has no reader for (`.mts`, `.svelte`, `.sh`) got `max_ccn 0` | exit 2 naming the extension | leave it out of `--ext`, or measure it with a tool that reads it |
 | `review` and `ship` `diff_hash.sh` | a submodule not initialized hashed as `uninitialized+<gitlink>` | its gitlink, the same as a clean initialized submodule at that gitlink | review records of a worktree with an uninitialized submodule are stale once |
-| Routing | a major upgrade, a public field rename or retries on an API client to do fired the specialist | a request to do them is `deliver-task` (START slow row, `fast-lane` trigger 8), which calls `dependency-upgrade`, `api-contract` or `distributed-systems`; the specialist answers the plan or the question | nothing |
+| Routing | a major upgrade, a public field rename or retries on an API client to do fired the specialist | a request to do them is `deliver-task` (START slow row, `fast-lane` triggers 8, 10 and 11), which calls `dependency-upgrade`, `api-contract` or `distributed-systems`; the specialist answers the plan or the question | nothing |
 
 ### Fixed (adversarial review, round 6)
 
@@ -24,6 +24,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   pre-PR rerun when the base change touches the diff).
 - `impact-map`: a decision record known only by its id is located first, or its row says "location not
   verified"; eval B2 gives the record path.
+- Model-backed trigger and behavior evals for round 6 are deferred. The repository gate checks the
+  case format and evaluator logic locally.
 
 ### Breaking changes (adversarial review, round 5): how to migrate
 
