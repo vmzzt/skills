@@ -92,11 +92,20 @@ def check_words(w, cwd):
     return ""
 
 
+REQUIRED = {"Bash": "command", "Read": "file_path", "Edit": "file_path", "Write": "file_path",
+            "NotebookEdit": "notebook_path"}
+
+
 def verdict(event):
     tool = event.get("tool_name", "")
     data = event.get("tool_input") or {}
+    field = REQUIRED.get(tool)
+    if field and (not isinstance(data.get(field), str) or not data[field].strip()):
+        return f"the {tool} event has no {field} text to judge"
+    if tool == "Grep" and "path" in data and not isinstance(data["path"], str):
+        return "the Grep event has a path that is not text"
     if tool == "Bash":
-        for words in segments(str(data.get("command", ""))):
+        for words in segments(data["command"]):
             why = check_words(words, event.get("cwd", ""))
             if why:
                 return why
