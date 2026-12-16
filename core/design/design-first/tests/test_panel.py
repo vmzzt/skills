@@ -120,6 +120,35 @@ class PanelBoundToTheRenderedBundle(unittest.TestCase):
         self.assertEqual(code, 0, after)
         self.assertNotEqual(before, after)
 
+    def test_a_file_name_built_at_run_time_is_refused(self):
+        # a name the script builds (`data/${state}.json`, 'data/' + state + '.json') loads a file the
+        # digest cannot name, so an edit of that data would not make the verdict stale: fail closed
+        for js in ("const s = 'empty'; fetch(`data/${s}.json`).then(r => r.json())\n",
+                   "const s = 'empty'; fetch('data/' + s + '.json').then(r => r.json())\n",
+                   "const s = 'empty'; fetch(s + '.json')\n"):
+            d = tempfile.mkdtemp(prefix="panel-computed-")
+            p = os.path.join(d, "p.html")
+            with open(p, "w") as f:
+                f.write('<button id="b"></button><script src="app.js"></script>\n')
+            with open(os.path.join(d, "app.js"), "w") as f:
+                f.write(js)
+            code, out = panel("--digest", p)
+            self.assertEqual(code, 2, (js, out))
+            self.assertIn("built at run time", out)
+            if __import__("shutil").which("node"):
+                r = subprocess.run(["node", os.path.join(HERE, "scripts", "fidelity.mjs"), "--digest", p],
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 2, (js, r.stdout + r.stderr))
+                self.assertIn("built at run time", r.stderr)
+
+    def test_a_template_literal_that_names_no_file_is_fine(self):
+        d = tempfile.mkdtemp(prefix="panel-tpl-")
+        p = os.path.join(d, "p.html")
+        with open(p, "w") as f:
+            f.write('<h1 id="t"></h1><script>const n = 2; t.textContent = `Hello ${n} items`</script>\n')
+        code, dig = panel("--digest", p)
+        self.assertEqual(code, 0, dig)
+
     def test_self_contained_file_digest_is_its_sha256(self):
         code, dig = panel("--digest", PROTO)
         self.assertEqual((code, dig.strip()), (0, SHA))

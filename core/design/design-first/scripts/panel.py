@@ -133,6 +133,20 @@ NAV = {"a", "area", "base", "form"}   # their href is where a click goes, never 
 REF_CSS = re.compile(r"""url\(\s*["']?([^"')]+?)["']?\s*\)|@import\s+["']([^"']+)["']""", re.I)
 LITERAL = re.compile(r"""["'`]([^"'`\s<>(){}]+\.[A-Za-z0-9]{1,5})(?:[?#][^"'`\s]*)?["'`]""")
 SCANNED = (".html", ".htm", ".css", ".js", ".mjs")
+# a file name a script builds at run time: a template literal whose fixed text has a path shape
+# (`data/${s}.json`), or a concatenation of a folder or an extension ('data/' + s, s + '.json')
+TEMPLATE = re.compile(r"`([^`]*\$\{[^`]*)`")
+PATH_SHAPE = re.compile(r"[\w.\x00-]/[\w.\x00-]|\.[A-Za-z0-9]{1,5}(?:$|[?#\x00])")
+CONCAT = re.compile(r"""["'][^"'\s]*/["']\s*\+|\+\s*["']\.[A-Za-z0-9]{1,5}(?:[?#][^"']*)?["']""")
+
+
+def computed_name(text):
+    """The first file name the text builds at run time, or None."""
+    for body in TEMPLATE.findall(text):
+        if PATH_SHAPE.search(re.sub(r"\$\{[^}]*\}", "\x00", body)):
+            return "`" + body + "`"
+    m = CONCAT.search(text)
+    return m.group(0) if m else None
 
 
 def html_refs(text):
@@ -152,7 +166,8 @@ def bundle_digest(main):
     """Digest of the prototype as rendered: the HTML and every local file it loads (src, poster, srcset,
     object data and link href, CSS url() and @import, followed through CSS, HTML and scripts), plus
     every local file a script or the page names in a string literal ('data/labels.json': data the
-    script may load), resolved inside its folder. A navigation link (a or area href) is not a load.
+    script may load), resolved inside its folder. A file name built at run time (`data/${s}.json`,
+    'data/' + s + '.json') is a ValueError: no digest can name what it loads. A navigation link (a or area href) is not a load.
     A file with no reference keeps its plain sha256. Same algorithm as fidelity.mjs bundleDigest.
     ValueError on a missing loaded file or a loaded reference that leaves the folder."""
     main = os.path.abspath(main)
@@ -197,6 +212,10 @@ def bundle_digest(main):
             todo.append(q)
         if low.endswith((".css",)):
             continue
+        built = computed_name(text)
+        if built:
+            raise ValueError(f"{os.path.relpath(p, root)}: {built[:80]} is a file name built at run time; the "
+                             "digest cannot name the file it loads. Name each file in a literal or inline the data")
         for r in LITERAL.findall(text):          # a name in a script: followed only when the file exists
             if re.match(r"^[a-z][a-z0-9+.-]*:", r, re.I) or r.startswith("//"):
                 continue
