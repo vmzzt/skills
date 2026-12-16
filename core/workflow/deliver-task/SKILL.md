@@ -24,7 +24,7 @@ first line; without it this skill failed.
 | The request | First line | Route |
 |---|---|---|
 | Only estimate or size (no code, no PR) | none | not this skill: `task-intake`, `impact-map`, then `plan-and-execute` Steps 2 and 3 |
-| Fix the review comments on our open PR ("resolve") | `slow lane: review round on <PR>` | `references/review-round.md`: same PR, one round, no new intake (a fast-lane PR goes to `fast-lane` Step 7) |
+| Fix the review comments on our open PR ("resolve") | `slow lane: review round on <PR>`; a fast-lane PR with no trigger in the comments: `fast lane: review round on <PR>` | `references/review-round.md`: same PR, one round, no new intake (a fast-lane PR goes to `fast-lane` Step 7) |
 | Status or progress of a task in this lane | the profile state | Step 4, status block only |
 | Someone else's PR, investigation, text to check, change without PR, infra only, push to our PR, 2 or more repos, teammate problem, missing access, hotfix | `slow lane: <situation>` | `references/special-paths.md` |
 | Any other change | `slow lane: <trigger>` | Steps 0 to 5; scope of the session in `references/gate-rules.md` |
@@ -52,8 +52,9 @@ first line; without it this skill failed.
    `Cost ceiling: <number> <unit>` from `limits.task_cost_max`, or ask the owner before G0.
 7. Open the matrix `task-intake` created; none: `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base>`.
    One row per sentence of the request and of each reviewer or QA comment. Answer D1 to D11.
-8. Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec|code|ship --base <base>`
-   plus `--spec <spec>` when G2 is in the plan, `--money` when money moves, and `--g2-skipped` only
+8. Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>`
+   (`--stage code` comes before the first commit in `implement`, `--stage ship` in `ship`), plus
+   `--spec <spec>` when G2 is in the plan, `--money` when money moves, and `--g2-skipped` only
    when the matrix reads R0 or R1 and its `Gates:` line has no G2 (never with `--money`).
 
 Go when: repo, environment of proof, size, risk, plan of gates and matrix file exist.

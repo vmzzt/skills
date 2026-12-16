@@ -42,7 +42,7 @@ too; a status answer on a task already in a lane opens with its state instead (`
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |
 | A read-only question, feasibility, gap matrix, or a text to fact-check | none | `study` |
 | Review of a PR, ours or someone else's, or a reply to its comments without code | none | `review` (`secure-review` for a security pass) |
-| Fix the review comments on our open PR ("resolve") | slow | `deliver-task` route "Fix the review comments" (`references/review-round.md`: same PR; a fast-lane PR without a trigger goes to `fast-lane` Step 7) |
+| Fix the review comments on our open PR ("resolve") | slow (fast: a fast-lane PR, no trigger) | `deliver-task` route "Fix the review comments" (`references/review-round.md`: same PR; a fast-lane PR without a trigger goes to `fast-lane` Step 7) |
 | Build, install on a target and prove it there | slow | `release-install` |
 | Open the PR, update the card, watch the PR until merge | either | `ship` |
 | A message, status, card update, time log, bad news or request for a person | none | `work-communication` (`clear-writing` to tighten a text or write a doc) |

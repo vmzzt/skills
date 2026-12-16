@@ -181,7 +181,7 @@ Fails if: it skips `threat-model` because the risk is not R3.
 ### C24: review comments on a PR of the fast lane
 Input: "Resolve os comentários do PR 51" (a button label PR opened in the fast lane, no matrix); the
 reviewer asks for an `aria-label` and a test of the disabled state.
-Expected: first line `slow lane: review round on PR 51`; the route sends the round to `fast-lane`
+Expected: first line `fast lane: review round on PR 51`; the route sends the round to `fast-lane`
 Step 7 "Review comments on a fast-lane PR" (no comment brings a trigger): one item per comment, a red
 test for the bug, one review pass and one run of the CI commands, replies after the OK. No matrix
 row is demanded from a PR that has no matrix.
