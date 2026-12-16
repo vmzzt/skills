@@ -254,6 +254,36 @@ class SameBytesForPromptCasesAndHash(Base):
         self.assertTrue(not published or all(c != "Version B." for c in self.calls), (rc, self.calls, out, err))
 
 
+class SameFileSetForPromptCasesAndHash(Base):
+    def test_a_skill_added_after_the_hash_never_reaches_the_judge(self):
+        # a skill created after the fingerprint and removed before the end: the judge must see the set
+        # of files the fingerprint covers (a published run would carry a hash of another prompt)
+        gamma = os.path.join(self.d, "core", "workflow", "gamma", "SKILL.md")
+        real_fp, seen = te.fingerprint, []
+
+        def fp(root, layer):
+            value = real_fp(root, layer)
+            if not seen:
+                os.makedirs(os.path.dirname(gamma), exist_ok=True)
+                with open(gamma, "w") as f:
+                    f.write("---\nname: gamma\ndescription: Added mid run.\n---\nbody\n")
+            seen.append(value)
+            return value
+
+        def judge(model, cat, request, timeout):
+            self.calls.append(sorted(cat))
+            if os.path.exists(gamma):
+                os.remove(gamma)
+            return "alpha" if "bug" in request else "none"
+        te.fingerprint, te.ask = fp, judge
+        try:
+            rc, out, err = self.main("--jobs", "1")
+        finally:
+            te.fingerprint = real_fp
+        # the catalog the judge saw is the file set the start fingerprint read
+        self.assertTrue(self.calls and all("gamma" not in c for c in self.calls), (rc, self.calls, out, err))
+
+
 class MissingClaude(Base):
     def test_no_claude_cli_exits_2_with_a_message(self):
         te.shutil.which = lambda n: None

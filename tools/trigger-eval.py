@@ -55,7 +55,8 @@ SYSTEM = ("You route requests to skills. You receive a catalog of skills (name a
           "in the catalog fits. No other text.")
 
 
-_SNAPSHOT = None  # path -> bytes read once during a run: prompt, cases and fingerprint use the same bytes
+_SNAPSHOT = None  # path -> bytes (and glob -> file list) read once during a run: prompt, cases and
+#                   fingerprint use the same files and the same bytes
 
 
 def read_bytes(path):
@@ -66,6 +67,17 @@ def read_bytes(path):
         with open(path, "rb") as f:
             _SNAPSHOT[path] = f.read()
     return _SNAPSHOT[path]
+
+
+def listing(pattern, recursive=False):
+    """Files of a glob, read once during a run like their bytes: a file created or removed after the
+    fingerprint never enters the catalog or the cases the judge sees."""
+    if _SNAPSHOT is None:
+        return sorted(glob.glob(pattern, recursive=recursive))
+    key = ("glob", pattern)
+    if key not in _SNAPSHOT:
+        _SNAPSHOT[key] = sorted(glob.glob(pattern, recursive=recursive))
+    return _SNAPSHOT[key]
 
 
 def frontmatter(path):
@@ -87,7 +99,7 @@ def frontmatter(path):
 
 def catalog(root, layer):
     skills = {}
-    for p in sorted(glob.glob(os.path.join(root, layer, "**", "SKILL.md"), recursive=True)):
+    for p in listing(os.path.join(root, layer, "**", "SKILL.md"), recursive=True):
         n, d = frontmatter(p)
         if n:
             skills[n] = d
@@ -100,7 +112,7 @@ def fingerprint(root, layer):
     h = hashlib.sha256()
     for n, d in sorted(catalog(root, layer).items()):
         h.update(f"{n}\0{d}\0".encode("utf-8"))
-    for p in sorted(glob.glob(os.path.join(root, "evals", "*", "cases.md"))):
+    for p in listing(os.path.join(root, "evals", "*", "cases.md")):
         h.update(os.path.relpath(p, root).encode("utf-8"))
         h.update(read_bytes(p))
     return h.hexdigest()[:12]
@@ -108,7 +120,7 @@ def fingerprint(root, layer):
 
 def cases(root, skill, names):
     path = os.path.join(root, "evals", skill, "cases.md")
-    if not os.path.isfile(path):
+    if path not in listing(os.path.join(root, "evals", "*", "cases.md")):
         return None
     out = []
     for line in read_bytes(path).decode("utf-8").splitlines():
