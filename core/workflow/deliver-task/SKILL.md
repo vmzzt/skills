@@ -188,7 +188,8 @@ Open PRs: <n> of max <limits.open_prs_max>
 Tested in: <environment of each green run>
 ```
 
-When a stop applies, the options follow, each with its cost:
+When a stop applies, the options follow, each with its cost as a number of hours estimated now from
+the remaining gates (never "to confirm"):
 
 ```text
 1. Continue: <hours> more, total <n>
