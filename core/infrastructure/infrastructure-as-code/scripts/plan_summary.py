@@ -36,7 +36,8 @@ create with no after value, with nothing unknown until apply: the entry does not
 
 Usage: plan_summary.py PLAN.json [--json] [--repo WT --base REV]
   --repo, --base  the worktree of the change and the base it is compared with: the script runs
-             `git diff <base> -- '*.tf'` itself (plus the untracked .tf files), since the plan JSON
+             `git diff --text --no-textconv <base> -- '*.tf'` itself (plus the untracked .tf files; no
+             .gitattributes hides a hunk), since the plan JSON
              does not carry the lifecycle block; a removed prevent_destroy is read there, per file and
              resource address (an addition elsewhere never offsets a removal). A diff file is never
              taken: one from another revision would hide the removal. --tf-diff is exit 2.
@@ -215,10 +216,13 @@ def tf_diff_of(repo, base):
             die(f"git {' '.join(args[:2])} failed in {repo}: {r.stderr.strip()[:200]}")
         return r.stdout
     git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
-    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", base, "--", "*.tf")
+    # --text --no-textconv: a .gitattributes of the branch (`*.tf -diff`, a textconv driver) never turns
+    # the hunk into "Binary files differ" or into converted text; the bytes are read as they are
+    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--text", "--no-textconv", base, "--", "*.tf")
     for f in git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf").split("\0"):
         if f:
-            out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--", "/dev/null", f, ok=(0, 1))
+            out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--text", "--no-textconv", "--",
+                       "/dev/null", f, ok=(0, 1))
     return out
 
 

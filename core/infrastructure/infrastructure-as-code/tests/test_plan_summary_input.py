@@ -221,6 +221,29 @@ class PreventDestroy(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("aws_db_instance.r", r.stdout)
 
+    def test_gitattributes_of_the_branch_never_hides_the_removal(self):
+        # the branch marks *.tf as binary (-diff) or gives it a textconv driver: git would print "Binary
+        # files differ" or the converted text, and the removal would vanish. The script reads the bytes.
+        block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
+        diff = ("--- a/db.tf\n+++ b/db.tf\n@@ -1,5 +1,3 @@\n" + "".join(f" {l}\n" for l in block[:1])
+                + "".join(f"-{l}\n" for l in block[1:4]) + " }\n")
+        for attr in ("*.tf -diff", "*.tf diff=hide"):
+            with self.subTest(attr=attr):
+                wt, base = repo_from_diff(diff, untracked=True)
+                with open(os.path.join(wt, ".gitattributes"), "w") as f:
+                    f.write(attr + "\n")
+                subprocess.run(GIT + ["-C", wt, "config", "diff.hide.textconv", "true"], check=True)
+                subprocess.run(GIT + ["-C", wt, "add", "-A"], check=True)
+                subprocess.run(GIT + ["-C", wt, "commit", "-qm", "task"], check=True)
+                d = tempfile.mkdtemp(prefix="plan-attr-")
+                p = os.path.join(d, "plan.json")
+                with open(p, "w") as f:
+                    json.dump(EMPTY_PLAN, f)
+                r = subprocess.run([sys.executable, "-I", SCRIPT, p, "--repo", wt, "--base", base],
+                                   capture_output=True, text=True)
+                self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+                self.assertIn("aws_db_instance.r", r.stdout)
+
     def test_a_new_untracked_tf_file_counts_as_added(self):
         block = ['resource "aws_db_instance" "r" {', "  lifecycle {", "    prevent_destroy = true", "  }", "}"]
         diff = ("--- a/modules/db/old.tf\n+++ /dev/null\n@@ -1,5 +0,0 @@\n" + "".join(f"-{l}\n" for l in block)
