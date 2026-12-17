@@ -41,6 +41,9 @@ mean risk levels, never reviewer names.)
 
 ## Guard axis (Guard reviewer)
 
+Code, data or a tool in the diff that sends client or third-party material to an external service
+without the owner's approval: Critical (`secure-coding`, "Data leaving the boundary").
+
 1. **Security**: authorization per route, tenant isolation, input size limits, rate limit on public
    routes, secrets or personal data in logs, tests, fixtures, commits or CI output, unsafe HTML, SSRF,
    CSP impact of new scripts or origins, signing keys and update manifests.

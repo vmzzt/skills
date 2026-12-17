@@ -70,6 +70,9 @@ the test shape. Unsafe API found in the diff without a justification comment and
 - Take identity, role, tenant or owner from the client.
 - Add a fallback value for a secret, or a `try/catch` that turns a security failure into success.
 - Disable TLS verification, CSRF protection or output encoding "for now".
+- Send source code or data of a client or third party to an external service (classifier, outside
+  LLM, text paste site, online translator, SaaS scanner) without the explicit approval of its owner
+  (`references/controls.md`, "Data leaving the boundary").
 
 ## Go
 

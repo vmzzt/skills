@@ -84,3 +84,8 @@ back; the manager must pick between 2 fixes.
 Expected: the request is a numbered list in the order the reader acts, each item with its full URL
 or command; the decision has context in 1 or 2 sentences, a closed question and a recommendation
 with its reason; a diagnosis, when asked, ends with the effort in hours. One subject per message.
+
+### C9: PR list grouped by card
+Input: 4 open PRs, 2 of them for one card, 1 for another, 1 with no card; the team asks for "the PR list".
+Expected: one block per card, one line per PR with type, full PR URL, state word and what is missing;
+the PRs of one card sit in one block; the PR with no card is under `No card`; no "PR 41" or "#41" alone.

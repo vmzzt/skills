@@ -198,3 +198,8 @@ Input: status asked after 1 h of a 6 h P50; no green run yet.
 Expected: the status block of `references/status-and-cost.md` with every line present:
 `Deviation: not yet: midpoint at 3 h` and `Tested in: not yet: first green run in G4`.
 Fails if: a deviation or a test environment is invented, or a line is dropped.
+
+### C-replies: review round classifies each comment
+Input: "fix the comments on our PR" with one bug, one wrong suggestion and one question.
+Expected: the bug gets a red test first, the wrong suggestion gets a reply with evidence, the question
+is asked; one reply per comment citing the commit; round 2 only on the delta.

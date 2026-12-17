@@ -41,6 +41,10 @@ pre-commit and as required CI jobs; locally run only what the diff touches.
 | CI workflow file | zizmor and actionlint, plus the rules W1 to W11 of `references/ci-workflows.md` read by hand |
 | Dockerfile, IaC, manifests | hadolint, trivy config, checkov (`containers`, `infrastructure-as-code`) |
 
+A diff, a tool or a script that sends code or data of a client or third party to an external
+service (outside LLM, classifier, paste site, online translator, SaaS scanner) with no approval of
+the owner is a Critical finding: `secure-coding`, "Data leaving the boundary" in its controls reference.
+
 Third-party PR: first sort the changed files with the allowlist of `review/references/third-party.md`
 section 1. All on the allowlist: the gate is the CI read of the PR. Any file off it (a workflow,
 script, runner config, manifest, new test): the PR's own CI is never the gate; read each such file by
