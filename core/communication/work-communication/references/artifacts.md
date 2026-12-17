@@ -10,6 +10,7 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | Card update | Card update | 8 lines plus attachments | state word, full PR URL, cause, what changed, where tested, screenshots |
 | Diagnosis | Diagnosis | 4 lines | problem with a number, cause, fix, effort in hours |
 | Decision for someone | Decision | 3 lines | context, closed question, recommendation with reason |
+| PR list for the team | PR list | 1 line per PR, grouped by card | card, type, full PR URL, state word, what is missing |
 | Time log | Time log | 1 row per delivered activity | card id, real start and end, evidence |
 | Status to the owner | Status to the owner | 1 line + 1 table | every open front, decisions numbered |
 | Team status | Team status | 5 lines | state word first, blockers first, full URLs |

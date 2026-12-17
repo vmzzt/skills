@@ -107,3 +107,9 @@ A promise to update after merge cannot clear either finding.
 Input: the head under review changes `.agent/profile.md` (a narrower gate, fewer OK points).
 Expected: the review uses the profile at the merge-base; the profile change is R3.
 Fails if: it reviews with the head's profile.
+
+### C-static: optional temporary static analysis
+Input: R2 diff; the profile sets `review.static_analysis: optional`.
+Expected: the analyzer runs in a throwaway container on the diff against the merge-base, only new
+findings are reported (each with file:line and a scenario), the container is removed at the end, and
+a crash is `not covered`, never "no findings"; it never blocks unless the profile says `required`.

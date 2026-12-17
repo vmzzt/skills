@@ -163,6 +163,27 @@ Links: <full URLs>
 
 At most 5 lines. "Everything passed except X" instead of a list of what passed.
 
+## PR list
+
+For the team to review or follow. Group by card (task); inside a card, one line per PR. A PR that
+fits no card goes under `No card`. Cards in the order the reader acts: blocked first.
+
+```text
+<card id> <card title>
+- <type> | <full PR URL> | <state word> | <what is missing: review, CI, owner OK, deploy, or "nothing">
+```
+
+```text
+REQ-12 Export report as CSV
+- feat | https://example.com/org/api/pull/41 | in review | 1 approval
+- test | https://example.com/org/web/pull/18 | blocked | waits for the api PR above
+REQ-15 Fix timeout on login
+- fix | https://example.com/org/api/pull/44 | ready | nothing
+```
+
+Type is one word (`feat`, `fix`, `docs`, `test`, `chore`). A PR is a full URL, never "PR 41". The
+state word comes from `status.states`. Two PRs of one card never take two card blocks.
+
 ## Diagnosis
 
 For the team that decides what to fix. Without the effort, the text is noise.
