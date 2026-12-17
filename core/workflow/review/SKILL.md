@@ -48,7 +48,11 @@ author's story about the code. The conductor keeps only findings it can reproduc
    (checklist: `references/tools.md`). Red by a real defect blocks; red caused by someone else is
    registered, not fixed here.
 
-9. **Rules check at every risk.** Compare the changed behavior with the matrix, spec and scoped
+9. **Optional temporary static analysis** (R2 and up, or when the profile asks): a disposable
+   analyzer run only on the diff against the merge-base, new findings only, torn down at the end.
+   Never a mandatory gate by default; the profile decides (`references/static-analysis.md`).
+
+10. **Rules check at every risk.** Compare the changed behavior with the matrix, spec and scoped
    book (`domain-knowledge` step 1). Check each AC against a real, distinct test that asserts its
    outcome. Check each new, changed or retired rule against its owning node and card history.
    See `references/dimensions.md` for evidence, including a book outside the diff.

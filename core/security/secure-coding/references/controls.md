@@ -261,6 +261,17 @@ Model input that a third party can write (documents, web pages, e-mails, tickets
 model output is untrusted input to every sink. The ten risks, their controls and the test that is
 born per item are in `secure-review/references/llm-top10.md`.
 
+## Data leaving the boundary
+
+Code or data that belongs to a client or a third party (source, documents, personal data, logs,
+tickets, screenshots) never goes to an external service without the explicit approval of its owner,
+in writing, naming the service and the data. External service means any outside classifier, LLM,
+text paste site, online translator or converter, SaaS scanner, or analyzer that uploads the input.
+Unapproved: use a local tool, or send a synthetic or redacted sample, and say so. The approval
+covers one service and one purpose; a new service asks again. A test that sends no real data
+proves the control: the code path to the outside service is off by default and fails closed when
+the approval flag is missing.
+
 ## Mobile client
 
 A mobile app is a client the attacker owns: every control that matters runs on the server. On the
