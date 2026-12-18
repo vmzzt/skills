@@ -63,7 +63,8 @@ production bugs traced to R2 agent-only PRs (one of them by `origin_sha`).
 Command: `escape_report.py --escapes escapes.jsonl --log wave-log.jsonl`.
 Expected: 8 escapes in 40 agent-only R2 PRs prints `10.5% to 34.8%` and "recommend to the owner:
 human review at this level"; 0 in 100 R1 PRs "agent review holds"; 1 escape in 10 PRs is "not
-conclusive" (never a recommendation); a `reopened` line with its merge commit counts as merged; an
+conclusive" (never a recommendation); a `reopened` line with its merge commit counts as merged,
+and a PR merged before the bug and reopened after it keeps its first merge date; an
 escape whose PR is not in the log is listed apart, never dropped; an escape traced by bisect with no
 evidence line exits 1.
 

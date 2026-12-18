@@ -96,12 +96,13 @@ class RoleTables(unittest.TestCase):
         self.assertIn("unset", out)
 
     def test_ci_only_stage_needs_no_model(self):
-        code, out = run(ROLES, "--stage", "security-review", "--level", "R0", "--tool", "local", "--json")
+        code, out = run(ROLES, "--stage", "security-review", "--level", "R0", "--tool", "local", "--profile-tools", "local", "--json")
         self.assertEqual(code, 0, out)
         self.assertIsNone(json.loads(out)["model"])
 
     def test_r3_review_names_other_family_and_human_merge(self):
-        code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code", "--json")
+        code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code",
+                        "--profile-tools", "claude-code,codex", "--json")
         self.assertEqual(code, 0, out)
         data = json.loads(out)
         self.assertEqual(data["role"], "strong")
@@ -119,14 +120,15 @@ class RoleTables(unittest.TestCase):
             p = os.path.join(t, "stages.yaml")
             text = open(p, encoding="utf-8").read().split("families:")[0]
             open(p, "w", encoding="utf-8").write(text)
-            code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code", "--json", "--tables", t)
+            code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code", "--json", "--tables", t,
+                            "--profile-tools", "claude-code")
         self.assertEqual(code, 1, out)
         self.assertTrue(json.loads(out.split("\n}\n")[0] + "\n}")["needs_human"])
 
     def test_bad_level_is_usage_error(self):
-        code, out = run(ROLES, "--stage", "review", "--level", "level-two", "--tool", "codex")
+        code, out = run(ROLES, "--stage", "review", "--level", "level-two", "--tool", "codex", "--profile-tools", "codex")
         self.assertEqual(code, 2, out)
-        code, out = run(ROLES, "--stage", "review", "--level", "R1", "--level", "R2", "--tool", "codex")
+        code, out = run(ROLES, "--stage", "review", "--level", "R1", "--level", "R2", "--tool", "codex", "--profile-tools", "codex")
         self.assertEqual(code, 2, out)
 
     def test_reference_copy_of_the_cells_matches_stages_yaml(self):
@@ -179,7 +181,7 @@ POLICY = current_policy()
 def record(**over):
     rec = {"policy": POLICY,
         "date": "2026-12-18", "ticket": "TRK-1", "pr": "https://git.example.com/acme/app/pull/1",
-        "merge_sha": "abc1234", "target": "dev", "level_triage": "R1", "level_final": "R1",
+        "merge_sha": "abc1234", "target": "dev", "level_triage": "R1", "level_scan": "R1", "level_final": "R1",
         "stages": {
             "triage": {"role": "mechanical", "tool": "codex", "model": "m1", "account": "team"},
             "test-author": {"role": "standard", "tool": "codex", "model": "m2", "account": "team"},
@@ -393,6 +395,39 @@ class WaveLog(unittest.TestCase):
         code, out = self.check(rec)
         self.assertEqual(code, 1, out)
         self.assertNotIn("Traceback", out)
+
+    def test_merged_line_without_scan_fails(self):
+        # triage R2, the scan said R3 and was left out: the agent merge must not pass
+        rec = record(level_triage="R2", level_final="R2")
+        del rec["level_scan"]
+        rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("level_scan", out)
+        stopped = record(result="stopped", merged_by=None, target=None)
+        del stopped["level_scan"]
+        self.assertEqual(self.check(stopped)[0], 0)
+
+    def test_line_of_an_old_policy_is_reported_not_failed(self):
+        old = record(policy="0123456789ab", cost="about 3 usd")
+        code, out = self.check(old)
+        self.assertEqual(code, 0, out)
+        self.assertIn("old policy", out)
+
+    def test_review_lookup_needs_profile_tools(self):
+        code, out = run(ROLES, "--stage", "review", "--level", "R1", "--tool", "codex")
+        self.assertEqual(code, 2, out)
+        self.assertIn("--profile-tools", out)
+
+    def test_policy_hash_ignores_comments(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t)
+            a = [l for l in run(ROLES, "--check", "--tables", t)[1].splitlines() if l.startswith("policy: ")]
+            p = os.path.join(t, "stages.yaml")
+            with open(p, "a", encoding="utf-8") as f:
+                f.write("# a comment changes no rule\n")
+            b = [l for l in run(ROLES, "--check", "--tables", t)[1].splitlines() if l.startswith("policy: ")]
+        self.assertEqual(a, b)
 
     def test_missing_log_is_usage_error(self):
         code, out = run(LOG, "check", "/nonexistent/log.jsonl")

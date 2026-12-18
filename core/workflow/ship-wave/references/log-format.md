@@ -11,8 +11,8 @@ log only grows: `check --previous <log at the base>` fails when an old line chan
 | `pr` | URL or `null` | full URL |
 | `merge_sha` | commit or `null` | the merge commit; `incident-response` Step 7 joins on it |
 | `target` | branch merged into | an agent merge only into the integration branch |
-| `policy` | 12 hex characters | the hash `roles.py` printed; `append` refuses another one |
-| `level_triage`, `level_scan`, `level_final` | `R0` to `R3` | scan: `risk_scan.py` on the merged head; the merge level is the highest of the three |
+| `policy` | 12 hex characters | the hash `roles.py` printed (of the parsed tables: comments do not change it); `append` refuses another one; `check` reports a line of an older hash as "old policy" |
+| `level_triage`, `level_scan`, `level_final` | `R0` to `R3` | scan: `risk_scan.py` on the merged head, required unless the result is stopped, needs-human or waiting-human; the merge level is the highest of the three |
 | `owner_override` | `{date, text}` | required when `level_final` is below triage or scan: the owner's words, 20 characters or more; then the merge level is `level_final` |
 | `stages` | `{stage: {role, tool, model, account, level, climb, strong_failures}}` | `level`: the level in force when the stage ran (default `level_final`); role never below the cell of that level; above it one role with `climb.reason`; `frontier` only with `strong_failures` >= 2; on a merge, review and security-review also meet the merge level |
 | `review` | `{type, seats, rounds, first_pass}` | `type` agent, human or both; every seat names a tool with a role table; seats as the policy asks at the merge level; more than `--max-rounds` (default 3) on an agent-reviewed merge fails |

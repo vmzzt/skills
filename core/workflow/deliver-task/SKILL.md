@@ -39,7 +39,8 @@ first line; without it this skill failed.
 3. Roles, never models: `mechanical`, `standard`, `strong`, `frontier` (`../_roles.yaml`; none: the
    session model for every role, said in the first status). The role of each stage per risk is the
    cell of `../_stages.yaml` (checked by `ship-wave/scripts/roles.py`): never below it, one role above only
-   with a written reason.
+   with a written reason. A role `unset` in the table of the tool is `needs-human`, never a silent
+   fallback to another model.
 
 ## Step 1. Intake (before any code)
 

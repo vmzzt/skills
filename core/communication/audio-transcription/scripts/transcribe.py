@@ -281,7 +281,11 @@ def main(argv=None):
     fillers = load_fillers(FILLERS, a.fillers)
     os.makedirs(a.outdir, exist_ok=True)
     failed = 0
-    loaded = load_faster_whisper(a) if a.engine == "faster-whisper" else None
+    try:
+        loaded = load_faster_whisper(a) if a.engine == "faster-whisper" else None
+    except (OSError, RuntimeError, ValueError) as e:  # model not in cache with --offline, bad name, no memory
+        print(f"FAIL model {a.model}: {type(e).__name__}: {e}", file=sys.stderr)
+        return 1
     for f in a.files:
         t0 = time.time()
         try:

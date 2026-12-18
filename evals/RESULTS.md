@@ -22,6 +22,11 @@ percent and was not published: it moved `frontend-craft` F9 (audit of a live scr
 `design-first` and `incident-response` N6 three times; `design-first` now says "not for auditing a
 live screen" and `incident-response` keeps "Use when users are harmed now".
 
+Second review round: only Expected behavior sections of `evals/ship-wave/cases.md` and
+`evals/incident-response/cases.md` changed after this run, which moves the fingerprint to
+`75576cf8af58`; no description and no Trigger row changed, so the judge inputs are the ones measured
+above and the trigger eval was not run again.
+
 Behavior: the 9 skills whose SKILL.md or references changed, local judge; cycles in
 `evals/BEHAVIOR-LOG.md`. Last cycle of each skill: **105 of 105 items, 100 percent**
 (`evals/BEHAVIOR.md`). First cycle: 100 of 105.

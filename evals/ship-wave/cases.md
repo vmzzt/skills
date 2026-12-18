@@ -76,3 +76,8 @@ Command: `roles.py --stage review --level R3 --tool <tool A> --profile-tools <to
 tables of tools A and B installed.
 Expected: exit 1, `needs_human` true, `other_family_tools` empty.
 
+### C12: the scan cannot be skipped (deterministic)
+Expected: a `merged` line without `level_scan` fails ("risk_scan.py on the head is required"); a
+`stopped` line without it passes. A line of an older policy hash is reported "old policy" and not
+failed; a review lookup without `--profile-tools` exits 2.
+

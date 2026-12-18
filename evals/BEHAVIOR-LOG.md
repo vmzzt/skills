@@ -11,7 +11,7 @@ here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 and `audio-transcription` (new), `incident-response`, `observability`, `quality-gate`, `design-first`,
 `deliver-task`, `review`, `plan-and-execute`. Cycle 1: 100 of 105. Cycle 2 reran the three below
 target on a fresh cache; `ship-wave` ran cycles 3 and 4 after each fix. `evals/BEHAVIOR.md` is the
-report of the last cycle of each skill: 105 of 105 (after the review fixes too).
+report of the last cycle of each skill: 105 of 105 (after the review fixes too). After the second review round, `ship-wave` and `deliver-task` ran again on their new text: 100 percent.
 
 | Skill | Cycle | Missed | Change |
 |---|---|---|---|

@@ -26,7 +26,9 @@ Rules checked against the stage policy (roles.py tables):
     tool's, or review type both/human
   * more than --max-rounds review rounds (default 3) on an agent-reviewed merge fails: needs-human
   * a merged ticket with post_deploy red fails: it is reopened, with the fix-forward PR
-  * append: the record's policy equals the hash of the tables in force
+  * level_scan is required unless the result is stopped, needs-human or waiting-human
+  * append: the record's policy equals the hash of the tables in force; check: a line of an older
+    policy hash is reported as "old policy" and not judged against today's tables
   * the log only grows: with --previous, every line of the previous log is still the same line
 
 Usage:
@@ -106,6 +108,8 @@ def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, s
         out.append(f"date '{rec['date']}' is not YYYY-MM-DD")
     if not re.fullmatch(r"[0-9a-f]{12}", str(rec["policy"])):
         out.append("policy must be the 12-character hash that roles.py printed (which tables answered)")
+    if "level_scan" not in rec and rec["result"] not in ("stopped", "needs-human", "waiting-human"):
+        out.append("missing field 'level_scan': risk_scan.py on the head is required before a merge or a reopen")
     lt, lf, ls = _lv(rec["level_triage"]), _lv(rec["level_final"]), _lv(rec.get("level_scan", rec["level_triage"]))
     if lt is None or lf is None or ls is None:
         return out + ["level_triage, level_scan and level_final must be R0..R3"]
@@ -280,8 +284,8 @@ def main(argv=None):
             print(f"wave_log.py: cannot read the record: {e}", file=sys.stderr)
             return 2
         bad = problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
-        if isinstance(rec, dict) and rec.get("policy") != roles.policy_hash(folder):
-            bad.append(f"policy {rec.get('policy')!r} is not the hash of the tables in force ({roles.policy_hash(folder)}): look the roles up again")
+        if isinstance(rec, dict) and rec.get("policy") != roles.policy_hash(tools, stages):
+            bad.append(f"policy {rec.get('policy')!r} is not the hash of the tables in force ({roles.policy_hash(tools, stages)}): look the roles up again")
         if bad:
             for b in bad:
                 print(f"FAIL {rec.get('ticket', '?') if isinstance(rec, dict) else '?'}: {b}")
@@ -299,7 +303,14 @@ def main(argv=None):
         ap.error("check takes no --record")
     fails = 0
     recs = read_log(a.log)
+    current = roles.policy_hash(tools, stages)
+    old = 0
     for n, _, rec in recs:
+        if isinstance(rec, dict) and re.fullmatch(r"[0-9a-f]{12}", str(rec.get("policy", ""))) and rec["policy"] != current:
+            print(f"old policy line {n} ({rec.get('ticket', '?')}): policy {rec['policy']}, tables now {current}; "
+                  "not judged against the current tables")
+            old += 1
+            continue
         bad = [f"not JSON: {rec}"] if isinstance(rec, Exception) else problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
         for b in bad:
             ticket = rec.get("ticket", "?") if isinstance(rec, dict) else "?"
@@ -314,7 +325,7 @@ def main(argv=None):
         if new[:len(old)] != old:
             print("FAIL the log was rewritten: a previous line changed or was removed (the log only grows)")
             fails += 1
-    print(f"wave_log: {'ok' if not fails else f'FAIL {fails}'} ({len(recs)} line(s))")
+    print(f"wave_log: {'ok' if not fails else f'FAIL {fails}'} ({len(recs)} line(s), {old} of an old policy)")
     return 1 if fails else 0
 
 

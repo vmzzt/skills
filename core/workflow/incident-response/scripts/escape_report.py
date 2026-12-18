@@ -20,7 +20,8 @@ never changes a policy: the owner applies a recommendation with a reviewed chang
 (human-merge of that level, or a human review seat) or a house rule of the profile.
 
 A line with result "reopened" and a merge_sha counts as merged: the PR reached the branch, and a bug
-it caused is its escape.
+it caused is its escape. A PR with several lines counts once, at its earliest date (a later reopen
+never moves the merge after the bug).
 
 An escape is joined to its PR by "pr" or, when "pr" is null, by "origin_sha" against merge_sha. An
 escape whose PR is not in the log is listed apart (level and review type unknown), never dropped; one
@@ -138,7 +139,9 @@ def main(argv=None):
             if level not in LEVELS or review not in REVIEW_TYPES or not DATE.fullmatch(date):
                 bad.append(f"{path}:{n}: merged line needs date, level_final R0..R3 and review.type agent|human|both")
                 continue
-            merged[rec["pr"]] = (level, review, date, rec.get("merge_sha"))
+            prev = merged.get(rec["pr"])
+            if prev is None or date < prev[2]:  # the first time the PR reached the branch is its merge date
+                merged[rec["pr"]] = (level, review, date, rec.get("merge_sha") or (prev[3] if prev else None))
     by_sha = {v[3]: pr for pr, v in merged.items() if v[3]}
 
     counts = {}

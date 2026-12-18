@@ -128,7 +128,7 @@ on the integration branch, never on a protected one. No check listed: write `non
 ## Step 8. Log
 
 One JSON line per ticket touched in this run, with
-`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family>`
+`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family> --max-rounds <wave.max_regates>`
 (fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
 and final, any `owner_override`, the level each stage ran at, role,
 tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
@@ -137,8 +137,9 @@ post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below 
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
 agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without `owner_override` and a merged
 line with a red post-deploy: fix the record, never the check. Then `wave_log.py check <wave.log>
---previous <log at the base>` with the same `--integration`, `--protected` and `--same-family` exits
-0: the log only grows. This log is the input of the defect escape report of
+--previous <log at the base>` with the same `--integration`, `--protected`, `--same-family` and `--max-rounds` exits
+0: the log only grows. A line written under an older policy hash is reported as "old policy", not
+judged against today's tables. This log is the input of the defect escape report of
 `incident-response` Step 7; never summarize it away.
 
 ## Step 9. Report

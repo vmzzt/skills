@@ -68,6 +68,15 @@ class EscapeReport(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("| R1 | agent | 10 | 1 | 10.0% |", out)
 
+    def test_later_reopened_line_keeps_the_first_merge_date(self):
+        # merged 2026-12-01, bug seen 2026-12-05, the ticket reopened 2026-12-06: still one escape of that PR
+        log = [merged(i, "R1", "agent") for i in range(1, 11)]
+        log[0]["date"] = "2026-12-01"
+        again = dict(log[0], date="2026-12-06", result="reopened")
+        code, out = self.run_report(log + [again], [esc("bug-a", pr=1, date="2026-12-05")], "--min-prs", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| R1 | agent | 10 | 1 | 10.0% |", out)
+
     def test_escape_outside_the_log_is_listed_not_dropped(self):
         code, out = self.run_report([merged(1, "R1", "agent")], [esc("bug-x", pr=99), esc("bug-y", traced="unknown", evidence="")])
         self.assertEqual(code, 0, out)

@@ -228,13 +228,11 @@ def family(stages, tool, same_family=None):
     return stages.get("families", {}).get(tool, tool)
 
 
-def policy_hash(folder):
-    """Short sha256 of the tables that answer (stage policy and every role table), for the wave log."""
-    h = hashlib.sha256()
-    for f in sorted(os.listdir(folder)):
-        if re.fullmatch(r"_?(stages|roles\.[a-z0-9-]+)\.ya?ml", f):
-            h.update(f.lstrip("_").encode() + b"\0" + open(os.path.join(folder, f), "rb").read() + b"\0")
-    return h.hexdigest()[:12]
+def policy_hash(tools, stages):
+    """Short sha256 of the PARSED tables (stage policy and every role table): a comment or spacing
+    change keeps the hash, a changed cell, model or seat changes it. The wave log records it."""
+    blob = json.dumps({"roles": tools, "stages": stages}, sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()[:12]
 
 
 def lookup(tools, stages, stage, level, tool, author_tool=None, profile_tools=None, same_family=None):
@@ -294,7 +292,7 @@ def main(argv=None):
             unset = [r for r in ROLES if tools[t][r] == "unset"]
             print(f"{'warn' if unset else 'ok  '} roles.{t}.yaml" + (f": unset {', '.join(unset)}" if unset else ""))
         print(f"ok   stages: {len(STAGES)} stages x {len(LEVELS)} levels, no cell below its floor")
-        print(f"policy: {policy_hash(folder)}")
+        print(f"policy: {policy_hash(tools, stages)}")
         print("roles: ok")
         return 0
     if not a.tool:
@@ -316,6 +314,8 @@ def main(argv=None):
         return 0
     if not (a.stage and a.level):
         ap.error("a lookup needs --stage and --level (or --role)")
+    if a.stage in ("review", "security-review") and a.profile_tools is None:
+        ap.error("a review lookup needs --profile-tools (roles.tools of the profile): a table alone is not a reviewer")
     if a.stage not in STAGES:
         ap.error(f"unknown stage '{a.stage}' ({', '.join(STAGES)})")
     level = a.level.upper()
@@ -335,7 +335,7 @@ def main(argv=None):
                 ap.error("--same-family takes tool=family pairs, comma separated")
             same_family[k] = v
     out = lookup(tools, stages, a.stage, level, a.tool, a.author_tool, profile_tools, same_family)
-    out["policy"] = policy_hash(folder)
+    out["policy"] = policy_hash(tools, stages)
     if a.json:
         print(json.dumps(out, indent=2))
     else:
