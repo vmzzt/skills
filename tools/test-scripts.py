@@ -404,8 +404,9 @@ mp = write("minimal/profile.md", open(os.path.join(ROOT, "profiles", "_template"
 case("minimal profile generates AGENTS.md", [PY, os.path.join(ROOT, "tools", "generate-agents.py"), "--profile",
      os.path.dirname(mp)], 0, "# AGENTS.md: my-app", "## Roles", "`merge_r3`", "npx vitest run {area}")
 
-# role tables: the four roles, nothing else, read by deliver-task as _roles.yaml
-for tool in ("claude-code", "codex"):
+# role tables: the four roles, nothing else, read by deliver-task as _roles.yaml and by ship-wave
+for tool in sorted(f[len("roles."):-len(".yaml")] for f in os.listdir(os.path.join(ROOT, "install"))
+                   if f.startswith("roles.") and f.endswith(".yaml")):
     rp = os.path.join(ROOT, "install", f"roles.{tool}.yaml")
     keys = sorted(l.split(":")[0] for l in open(rp, encoding="utf-8") if l.strip() and not l.startswith("#"))
     results.append(keys == ["frontier", "mechanical", "standard", "strong"])

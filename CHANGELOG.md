@@ -4,6 +4,39 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (roles as data, waves, defect escape, performance gate, design critique, transcription)
+
+- Model roles as versioned data: `install/roles.gemini-cli.yaml` and `install/roles.local.yaml` (unset
+  until filled from the tool's own list) beside the existing tables, and `install/stages.yaml`, the
+  stage x risk policy (triage, spec, test-author, implement, review, security-review x R0 to R3), with
+  review seats, the other-family rule (required at R3) and the levels a person merges.
+  `ship-wave/scripts/roles.py --check` rejects a cell below its floor, `frontier` as a cell and a
+  hidden character. The installer links `_stages.yaml` and every `_roles.<tool>.yaml`. Which account
+  pays a stage is profile data (`roles` in `profiles/_template/profile.md`).
+- `ship-wave` (workflow): a batch of ready tickets in waves with one owner approval, one writer per
+  file, gates on one head, merge into the integration branch only (never a protected branch, never
+  R3), post-deploy check, and one JSON log line per ticket checked by `wave_log.py` (climb of one role
+  with a reason, `frontier` after two failed `strong` attempts, cost read from the runtime, the log
+  only grows).
+- `incident-response` Step 7: every production bug traced to its PR (bisect or blame, with evidence)
+  and `escape_report.py`, the escape rate per risk level and review type from the wave log.
+- `observability` Step 6 and `quality-gate` Step 3: benchmark gate of declared hot paths with a
+  P50/P95/P99 budget, warmup, minimum runs and a noise threshold, on the same head
+  (`bench_budget.py`).
+- `design-first` Step 8: critique of the built screens with worst-case data and every state at
+  desktop and mobile, free checks, and recurring corrections written back to the design document
+  (`critique.py check` and `recurring`). Done and Output are now Steps 9 and 10.
+- Review fixes of the same change: the wave log compares each stage with the level it ran at,
+  records the scan level and a policy hash, accepts a lower level only with `owner_override`, needs
+  a tool in every review seat and caps review rounds; `roles.py --profile-tools` counts only the tools
+  the owner pays for; the escape report decides on a Wilson interval with a minimum of escapes and
+  only recommends; `bench_budget.py --base-budget` refuses a loosened budget; `critique.py` checks the
+  head, caps "cannot judge" and wants the marker on a rule line; minutes of a private recording need
+  a local model or the owner's written OK.
+- `audio-transcription` (communication): local transcription (faster-whisper or whisper.cpp), language
+  limited to the expected list, filler hallucinations dropped only with no-speech or energy evidence,
+  timestamps.
+
 ### Fixed (risk routing, evals, design and mutation)
 
 - The `fast-lane` scan pins base, merge base and head before scanning. It refuses unreadable or

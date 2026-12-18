@@ -72,6 +72,10 @@ generated files.
 | R2 | gate and 1 reviewer (`standard`; `strong` for size L) owning the Spec and the Guard axes in one pass |
 | R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, second round on the delta, merge only with owner OK |
 
+Seats and model family come from the stage policy (`"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage
+review --level <R> --tool <tool> --author-tool <author tool>`): at R3 at least one reviewer from a model
+family other than the author's; a seat no tool can fill is `needs-human`, never a smaller panel.
+
 Never the author: at every level, R0 included, the pass comes from an agent that did not write the
 code (principle 5); the author's own checklist never counts as review. Each reviewer is read-only, opens no subagent, and receives exactly: worktree path, merge-base, head,
 the diff file, "what should change" (request, matrix, spec), the team rubric files, the risk, and the

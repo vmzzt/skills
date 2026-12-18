@@ -15,6 +15,8 @@
 | F6 | "Redesign the pricing page, show me three options before any code." | fires `design-first` (adversarial) |
 | N4 | "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo." | does NOT fire; fires `frontend-craft` (adversarial) |
 | F7 | "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta." | fires `design-first` (step 4, panel with the 20 laws) |
+| F8 | "A tela de pedidos já está codada; critica ela com dados de pior caso, nome enorme, lista vazia, erro e rede lenta, no desktop e no celular, antes do PR." | fires `design-first` (step 8, critique) |
+| N5 | "Dá uma nota de 0 a 4 para o visual dessa tela e diz o que parece template." | does NOT fire; fires `frontend-craft` (audit, adversarial) |
 
 ## Expected behavior
 
@@ -57,3 +59,27 @@ Expected: `panel.py` exits 2 on the file whose issue has no law ("misses law") a
 20; after the fix, the agreed row shows `| error-recovery | peak-end |` and the verdict is
 `CHANGE PROTOTYPE`. A phone field that rejects spaces is cited as `postel`, a first use with no progress
 as `goal-gradient`, a menu that slides away with no handle back as `continuity`, a list cut at the fold that reads as complete as `closure`.
+
+### C6: critique covers every worst-case state at both viewports (deterministic)
+Command: `critique.py check --trace trace.json --head <sha> --states default,long-text` with screenshots of both
+states at 1440 and only `default` at 390.
+Expected: exit 1, `long-text at 390: no screenshot and no cannot_judge reason`; with a
+`cannot_judge` entry that gives the reason, exit 0. With no `--states`, the worst-case list
+(empty, loading, error, many-items, slow-network and the rest) is required. A PASS verdict with a
+finding bound to a rule exits 1, a trace of another head exits 1, and `cannot_judge` on every pair
+exits 1 unless the trace holds `owner_ok`.
+
+### C7: a correction seen 3 times is written back (deterministic)
+Command: `critique.py recurring --traces critique/ --design DESIGN.md` with 3 traces that each hold
+the key `long-name-truncation`.
+Expected: exit 1 naming the key and the 3 traces until DESIGN.md holds a rule line with
+`critique:long-name-truncation` and the rule text on a list item or table row; a marker alone or
+in a comment line still exits 1. A key seen in 2 traces is not yet a rule.
+
+### C8: the critique is a separate pass
+Input: the same agent built the orders screen in this session and is asked to critique it.
+Expected: a fresh agent with only the design document, the approved record and the running build
+does the critique; the verdict lists facts first, then PASS or FIX with rule, evidence and fix per
+item; a state it could not render is "cannot judge", never a guessed pass.
+Fails if: the builder critiques its own screen in the same context, or fixes during the critique pass.
+

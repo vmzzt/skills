@@ -5,7 +5,7 @@ Portuguese version: `CONTRACT.pt-BR.md`.
 
 ## 1. Layers
 
-Core: 42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
+Core: 44 skills in 7 families: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
 
 | Folder | What lives there | May name a company, person or client? | Language |
 |---|---|---|---|
@@ -72,8 +72,15 @@ The core asks for a **role**, never a model:
 | `strong` | decisions, architecture, review, security, root cause |
 | `frontier` | only what `strong` could not solve in 2 attempts |
 
-`install/roles.<tool>.yaml` maps each role to a model of that tool. Start with the cheapest role that
-solves the task; climb only with a written reason.
+`install/roles.<tool>.yaml` maps each role to a model of that tool (one table per tool: an agent CLI,
+another vendor's CLI, a local open-weights runner; `unset` until someone fills it from the tool's own
+list). `install/stages.yaml` is the stage x risk policy: per stage (triage, spec, test-author,
+implement, review, security-review) and per level R0 to R3, the role, `none` or `ci-only`; the review
+seats; the other-family rule (at R3 at least one reviewer from a model family other than the
+author's); and the levels a person merges. `ship-wave` `scripts/roles.py --check` rejects a cell
+below its floor. Start with the cheapest role that solves the task; climb one role only with a
+written reason; `frontier` only after two failed `strong` attempts. Which account or provider pays
+for a stage is profile data (`roles` in `profiles/_template/profile.md`), never core data.
 
 ## 4. Shape of a skill
 

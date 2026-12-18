@@ -1,0 +1,10 @@
+# Core role -> model in Gemini CLI (CONTRACT section 3). The core never names a model: change it here.
+# Read by ship-wave (scripts/roles.py) as _roles.gemini-cli.yaml once installed.
+# PLACEHOLDER: no model id of this tool was checked against a primary source for this table. Fill each
+# role with the id that /model prints in Gemini CLI, write the date and the source here, then run
+# roles.py --check. While a role is unset, a lookup of it exits 1: no dispatch, never a guess.
+# Rule: start with the cheapest role that solves the task; climb only with a written reason.
+mechanical: unset                # a fast model of the tool; grep, scan, run a suite, the R0 review pass
+standard: unset                  # volume: a specified slice, a listed test, the R1 review pass
+strong: unset                    # decision, architecture, review from R2, security, root cause
+frontier: unset                  # the largest thinking budget; only what strong could not solve in 2 attempts

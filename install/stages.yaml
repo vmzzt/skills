@@ -1,0 +1,65 @@
+# Stage x risk -> role, and the reviewer policy (CONTRACT section 3). Data, never a model id: the role
+# tables install/roles.<tool>.yaml say which model fills a role. Read by ship-wave (scripts/roles.py),
+# installed as _stages.yaml. Risk levels are the R0 to R3 of deliver-task Step 2.
+# A cell is a role (mechanical, standard, strong) or a value that calls no model:
+#   none     the stage does not run at that level (the gate is skipped by deliver-task Step 2)
+#   ci-only  the CI scanners of the head are the step; nobody dispatches an agent for it
+# frontier is never a cell: it is the escalation after two failed strong attempts on the same problem.
+# roles.py --check rejects a cell below its floor (FLOORS in roles.py): a cell may ask for more, never
+# for less. Climbing above a cell at run time is one role at a time with a written reason, recorded in
+# the wave log (wave_log.py check enforces it).
+# The cells match deliver-task Step 2 (gates per risk) and review Step 1 (reviewers per risk).
+triage:
+  R0: mechanical             # fast-lane risk_scan.py decides; the role only summarizes
+  R1: mechanical
+  R2: mechanical
+  R3: strong                 # explains the risk to the owner in plain words
+spec:
+  R0: none                   # G2 skipped at R0 and R1
+  R1: none
+  R2: strong                 # spec-bdd scenarios, approved by the owner
+  R3: strong
+test-author:
+  R0: none                   # G4 skipped at R0
+  R1: standard               # red tests from the criteria at the base commit, by another agent
+  R2: standard
+  R3: strong
+implement:
+  R0: standard
+  R1: standard
+  R2: standard
+  R3: strong                 # small PRs in sequence
+review:
+  R0: mechanical             # review Step 1: one independent pass, "does the diff change behavior?"
+  R1: standard               # one pass with the layer checklist
+  R2: standard               # one reviewer owning Spec and Guard; climb to strong for size L (reason: size L)
+  R3: strong                 # Spec and Guard reviewers in parallel, round 2 on the delta
+security-review:
+  R0: ci-only                # the CI security job on the head is the step
+  R1: ci-only
+  R2: ci-only                # a gate-selection row that names secure-review climbs it to strong (that row is the reason)
+  R3: strong                 # secure-review, the security seat of the R3 panel
+
+# Reviewer policy. Not stages: roles.py --check validates them and a review lookup returns them.
+# A seat that cannot be filled, or an other-family rule that cannot be met, is needs-human: the wave
+# stops that ticket for a person, it never merges with fewer seats.
+review-seats:                # one fresh reviewer per seat; security uses the security-review role
+  R0: spec-guard
+  R1: spec-guard
+  R2: spec-guard
+  R3: spec guard security
+other-family:                # at least one seat filled by a tool of a family other than the author's
+  R0: preferred
+  R1: preferred
+  R2: preferred
+  R3: required
+human-merge:                 # a person merges; the wave never does, not even into the integration branch
+  R0: no
+  R1: no
+  R2: no
+  R3: yes
+families:                    # tool -> model family; a tool missing here is its own family
+  claude-code: claude-code
+  codex: codex
+  gemini-cli: gemini-cli
+  local: local               # a profile that runs an open model of a vendor family declares it (roles.same_family)

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Install tests in throwaway folders (never the real HOME):
-#  1) plain install: every core skill, _adapters and _roles.yaml linked; second run links nothing new
+#  1) plain install: every core skill, _adapters, _roles.yaml, _stages.yaml and every _roles.<tool>.yaml
+#     linked, ship-wave roles.py --check passes from the install; second run links nothing new
 #  2) the command of profiles/example/README.md (project inside --root, AGENTS.md written)
 #  3) a foreign skill named like a core skill: WARNING NAME COLLISION and exit 3
 #  4) the same folder with --prefix sk-: exit 0, sk-review has the prefix note and name sk-review,
@@ -24,15 +25,19 @@ fails=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails+1)); }
 n_core=$(find core -mindepth 3 -maxdepth 3 -name SKILL.md | wc -l)
+n_tables=$(find install -maxdepth 1 -name "roles.*.yaml" | wc -l)   # each linked as _roles.<tool>.yaml
+n_extra=$((2 + 1 + n_tables))   # _adapters, _roles.yaml, _stages.yaml, the role tables
 w="$(mktemp -d)"; trap 'rm -rf "$w"' EXIT
 
 out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"; rc=$?
 d="$w/h1/.claude/skills"
 links=$(find "$d" -mindepth 1 -maxdepth 1 -type l | wc -l)
-[ $rc = 0 ] && [ "$links" = $((n_core + 2)) ] && [ -L "$d/_adapters" ] && [ -L "$d/_roles.yaml" ] \
-  && ok "plain install: $n_core skills + _adapters + _roles.yaml" || bad "plain install (exit $rc, $links links): $out"
+[ $rc = 0 ] && [ "$links" = $((n_core + n_extra)) ] && [ -L "$d/_adapters" ] && [ -L "$d/_roles.yaml" ] \
+  && [ -L "$d/_stages.yaml" ] && [ -L "$d/_roles.codex.yaml" ] \
+  && python3 -I "$d/ship-wave/scripts/roles.py" --check >/dev/null \
+  && ok "plain install: $n_core skills + _adapters + _roles.yaml + _stages.yaml + $n_tables role tables (roles.py --check passes installed)" || bad "plain install (exit $rc, $links links): $out"
 out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"
-grep -q "0 linked, $((n_core + 2)) already linked" <<<"$out" && ok "second run is idempotent" || bad "idempotent: $out"
+grep -q "0 linked, $((n_core + n_extra)) already linked" <<<"$out" && ok "second run is idempotent" || bad "idempotent: $out"
 
 h="$w/h2"; mkdir -p "$h"; git init -q "$h/acme-ledger"
 out="$(bash install/install.sh --root "$h" --project "$h/acme-ledger" --profile example --agents-md 2>&1)"; rc=$?

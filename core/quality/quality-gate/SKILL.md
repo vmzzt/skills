@@ -55,6 +55,11 @@ change at a time (step 4). Commands: `references/measure.md`.
 3. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json
    --base-baseline .quality/base-baseline.json`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
+5. Performance: when the profile declares `performance.hot_paths` and the diff touches one, the
+   benchmark gate of `observability` Step 6 runs on the same head (`bench_budget.py --head <sha>
+   --base-budget <budget at the base>`); `bench: ok` is its only pass and its FAIL or UNSTABLE fails
+   this gate too. A budget loosened in the diff fails the script and is the same Critical finding as
+   a loosened baseline.
 
 The check fails when:
 
@@ -98,6 +103,7 @@ an agent can read and fix the rows without rerunning).
 - [ ] Measurement produced by script; every absent metric listed as `not measured` with the reason.
 - [ ] `ratchet.py check` with `--base-baseline` printed `ratchet: ok`.
 - [ ] No exclusion, limit or threshold changed in the diff (grep the tool configs in the diff).
+- [ ] Hot path touched: `bench_budget.py` printed `bench: ok` on this head; no budget or `noise_pct` loosened.
 - [ ] Baseline tightened when a metric improved; loosening only in its own change with a record.
 - [ ] Gate introduction: its own change, `--introducing` passed, no target value in the baseline.
 
