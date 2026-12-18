@@ -129,6 +129,33 @@ class RoleTables(unittest.TestCase):
         code, out = run(ROLES, "--stage", "review", "--level", "R1", "--level", "R2", "--tool", "codex")
         self.assertEqual(code, 2, out)
 
+    def test_reference_copy_of_the_cells_matches_stages_yaml(self):
+        # references/roles.md shows the default cells; a copy that drifts would mislead the approval table
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("roles", ROLES)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        stages = mod.read_stages(os.path.join(INSTALL, "stages.yaml"))
+        text = open(os.path.join(HERE, "references", "roles.md"), encoding="utf-8").read()
+        for stage in mod.STAGES:
+            row = "| " + stage + " | " + " | ".join(stages[stage][lv] for lv in mod.LEVELS) + " |"
+            self.assertIn(row, text, stage)
+
+    def test_other_family_tool_outside_the_profile_is_needs_human(self):
+        # the codex table is installed, but the owner pays only for claude-code: no other family to call
+        code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code",
+                        "--profile-tools", "claude-code", "--json")
+        self.assertEqual(code, 1, out)
+        data = json.loads(out[:out.rindex("}") + 1])
+        self.assertTrue(data["needs_human"])
+        self.assertEqual(data["review"]["other_family_tools"], [])
+
+    def test_same_family_of_the_profile_counts(self):
+        # a local runner serving the author's family is not another family
+        code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code",
+                        "--profile-tools", "claude-code,local", "--same-family", "local=claude-code", "--json")
+        self.assertEqual(code, 1, out)
+
     def test_installed_layout_is_found_without_tables_flag(self):
         # install.sh links the skill folder and _stages.yaml, _roles.<tool>.yaml into the skills folder
         with tempfile.TemporaryDirectory() as t:
@@ -141,8 +168,16 @@ class RoleTables(unittest.TestCase):
         self.assertNotIn("roles.claude-code.yaml", out)
 
 
+def current_policy():
+    out = subprocess.run([sys.executable, "-I", ROLES, "--check"], capture_output=True, text=True).stdout
+    return [l.split()[1] for l in out.splitlines() if l.startswith("policy: ")][0]
+
+
+POLICY = current_policy()
+
+
 def record(**over):
-    rec = {
+    rec = {"policy": POLICY,
         "date": "2026-12-18", "ticket": "TRK-1", "pr": "https://git.example.com/acme/app/pull/1",
         "merge_sha": "abc1234", "target": "dev", "level_triage": "R1", "level_final": "R1",
         "stages": {
@@ -234,11 +269,11 @@ class WaveLog(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("never an estimate", out)
 
-    def test_lowered_level_needs_owner_reason(self):
+    def test_lowered_level_needs_owner_override(self):
         rec = record(level_triage="R2")
         code, out = self.check(rec)
         self.assertEqual(code, 1, out)
-        rec["level_reason"] = "owner: the route is internal only, decided 2026-12-18"
+        rec["owner_override"] = {"date": "2026-12-18", "text": "owner: the route is internal only"}
         self.assertEqual(self.check(rec)[0], 0)
 
     def test_missing_seat_fails(self):
@@ -268,6 +303,96 @@ class WaveLog(unittest.TestCase):
             self.assertEqual(code, 0, out)
             with open(p, encoding="utf-8") as f:
                 self.assertEqual(len(f.read().splitlines()), 1)
+
+    def test_level_raised_mid_way_keeps_the_honest_line(self):
+        # R1 at triage, implement ran at R1 with standard; the scan on the head said R3: a person merged
+        rec = record(level_triage="R1", level_scan="R3", level_final="R3", merged_by="person")
+        for s in ("triage", "test-author", "implement"):
+            rec["stages"][s]["level"] = "R1"
+        rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        rec["stages"]["review"] = {"role": "strong", "tool": "claude-code", "model": "m5", "account": "personal"}
+        rec["stages"]["security-review"] = {"role": "strong", "tool": "claude-code", "model": "m5", "account": "personal"}
+        rec["review"]["seats"] = [{"seat": x, "tool": "claude-code"} for x in ("spec", "guard", "security")]
+        code, out = self.check(rec)
+        self.assertEqual(code, 0, out)
+
+    def test_review_at_a_lower_level_does_not_count_for_the_merge(self):
+        rec = record(level_triage="R1", level_scan="R3", level_final="R3", merged_by="person")
+        for s in rec["stages"]:
+            rec["stages"][s]["level"] = "R1"
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("the merge is at R3", out)
+
+    def test_lowered_by_the_owner_compares_stages_where_they_ran(self):
+        # triage ran strong at R3; the owner lowered to R2 with a recorded override: no "two roles" climb
+        rec = record(level_triage="R3", level_scan="R2", level_final="R2",
+                     owner_override={"date": "2026-12-18", "text": "owner: internal admin route only, no tenant data"})
+        rec["stages"]["triage"].update(role="strong", level="R3")
+        rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        code, out = self.check(rec)
+        self.assertEqual(code, 0, out)
+
+    def test_lowering_needs_a_real_owner_override(self):
+        rec = record(level_triage="R3", level_scan="R3", level_final="R1", level_reason="x")
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("without owner_override", out)
+        self.assertIn("a person merges this level", out)
+        rec["owner_override"] = {"date": "2026-12-18", "text": "x"}
+        self.assertIn("without owner_override", self.check(rec)[1])
+
+    def test_scan_above_final_blocks_the_agent_merge(self):
+        code, out = self.check(record(level_scan="R3"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("a person merges this level", out)
+
+    def test_seat_without_tool_cannot_satisfy_other_family(self):
+        rec = record(level_triage="R3", level_final="R3", merged_by="person")
+        for s in ("triage", "spec", "test-author", "implement", "review", "security-review"):
+            rec["stages"][s] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        rec["review"]["seats"] = [{"seat": "spec", "tool": "codex"}, {"seat": "guard", "tool": "codex"},
+                                  {"seat": "security"}]
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("tool '' missing", out)
+        self.assertIn("other-family required", out)
+
+    def test_r3_without_security_seat_fails(self):
+        rec = record(level_triage="R3", level_final="R3", merged_by="person")
+        for s in ("triage", "spec", "test-author", "implement", "review", "security-review"):
+            rec["stages"][s] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        rec["review"]["seats"] = [{"seat": "spec", "tool": "claude-code"}, {"seat": "guard", "tool": "codex"}]
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("seat(s) security", out)
+
+    def test_too_many_review_rounds_is_needs_human(self):
+        rec = record()
+        rec["review"]["rounds"] = 4
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("needs-human", out)
+
+    def test_red_post_deploy_is_not_merged(self):
+        code, out = self.check(record(post_deploy="red"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("reopened", out)
+
+    def test_append_refuses_an_old_policy(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "log.jsonl")
+            code, out = run(LOG, "append", p, "--record", "-", stdin=json.dumps(record(policy="000000000000")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not the hash of the tables in force", out)
+
+    def test_bad_types_are_findings_not_tracebacks(self):
+        rec = record(level_triage="R3", level_final="R3", merged_by="person")
+        rec["stages"]["implement"].update(role="frontier", strong_failures="two", climb="x")
+        rec["review"]["seats"] = "spec"
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("Traceback", out)
 
     def test_missing_log_is_usage_error(self):
         code, out = run(LOG, "check", "/nonexistent/log.jsonl")

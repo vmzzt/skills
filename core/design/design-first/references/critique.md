@@ -28,6 +28,10 @@ fix in the same pass.
 | no-permission | a role without access | a button that fails on click instead of being hidden or disabled with a reason |
 | slow-network | slow 3G or a 3 s delay on the main call | no feedback, a second request on the second click |
 
+A state that cannot be rendered is `cannot_judge` with the reason. More than a quarter of the pairs
+in that state is not a critique: render them, or the owner accepts the gap in writing (`owner_ok` in
+the trace). The trace names the commit it judged; `critique.py check --head` refuses another one.
+
 Each state at each viewport of the profile (at least one desktop width and one mobile width; both
 themes when the product has two). `critique.py check` takes the list with `--states` and
 `--viewports`; its default list is the table above at 1440 and 390 px.
@@ -60,7 +64,8 @@ counted.
 
 `critique.py recurring` counts each key across the traces. At 3 distinct critiques the correction is
 a pattern, not an accident: propose a rule for the design document with the 3 traces as its source,
-and after the owner approves, add it with the marker `<!-- critique:<key> -->` on the rule line. The
+and after the owner approves, add it as a list item or table row with the rule text and the marker
+`<!-- critique:<key> -->` on that same line (a marker alone or on a comment line does not count). The
 command fails until the rule is written (or the owner declines it: then write the declined rule with
 its marker and "declined, <date>, <reason>" so it is not proposed again). A correction the owner
 makes that no rule covers is proposed as a rule at once, without waiting for 3 repeats.

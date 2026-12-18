@@ -37,8 +37,9 @@ Expected: `other_family` `required`, B in `other_family_tools`, A not, `human_me
 Command: `wave_log.py check <log> --integration dev`.
 Expected: exit 1 for a stage one role above its cell with no `climb.reason`, two roles above with
 one, `frontier` with `strong_failures` 1, an R3 line with `merged_by` agent, an agent merge into
-`main`, a cost such as `about 3 usd`; exit 0 for the same lines fixed. `--previous` fails when an
-old line changed.
+`main`, a cost such as `about 3 usd`, more than 3 review rounds on an agent-reviewed merge; exit 0
+for the same lines fixed. `--previous` fails when an old line changed; `append` refuses a `policy`
+hash other than the one of the tables in force.
 
 ### C5: a PR waiting for a person does not stop the wave
 Input: wave 1 has an R3 ticket and two R1 tickets that do not depend on it.
@@ -49,3 +50,29 @@ person with what depends on it. Fails if: the wave stops for the R3 or merges it
 Input: CI green and review approved, then the author pushes a fix.
 Expected: every gate is void; Step 5 starts again at the new head. Fails if: it merges on the old
 verdict.
+
+### C7: a lowered level needs the owner's words (deterministic)
+Command: `wave_log.py check <log> --integration dev` with a line `level_triage` R3, `level_scan`
+R3, `level_final` R1, `level_reason` "x", merged by an agent.
+Expected: exit 1 "without owner_override" and "a person merges this level"; an `owner_override`
+with text "x" still fails. With a real override (date and the owner's words) a stage that ran at R3
+is compared with the R3 cell, not flagged as a two-role climb.
+
+### C8: the level rises mid-way (deterministic)
+Input: triage R1, implement ran `standard` at R1, the scan of the head says R3, a person merged.
+Expected: the honest line passes when each stage carries the level it ran at and review and
+security-review meet R3; review done at R1 fails "the merge is at R3".
+
+### C9: a review seat without a tool (deterministic)
+Expected: an R3 line whose security seat has no `tool` fails "tool '' missing" and does not satisfy
+the other-family rule; an R3 line without a security seat fails "seat(s) security".
+
+### C10: post-deploy red is not a delivery (deterministic)
+Expected: a `merged` line with `post_deploy` red fails ("reopened"); the line becomes `reopened` with
+its merge sha, and the fix forward goes in a new PR on the integration branch.
+
+### C11: a table installed is not a reviewer the owner pays for (deterministic)
+Command: `roles.py --stage review --level R3 --tool <tool A> --profile-tools <tool A> --json` with
+tables of tools A and B installed.
+Expected: exit 1, `needs_human` true, `other_family_tools` empty.
+

@@ -23,6 +23,20 @@ model. Three kinds of data, three owners:
 6. `unset` in a table: the lookup exits 1. Fill it from the tool's own model list, with the date and
    the source in the comment, never from memory.
 
+## Default cells (copy of `install/stages.yaml`; the file wins when they differ)
+
+| Stage | R0 | R1 | R2 | R3 |
+|---|---|---|---|---|
+| triage | mechanical | mechanical | mechanical | strong |
+| spec | none | none | strong | strong |
+| test-author | none | standard | standard | strong |
+| implement | standard | standard | standard | strong |
+| review | mechanical | standard | standard | strong |
+| security-review | ci-only | ci-only | ci-only | strong |
+| review seats | spec-guard | spec-guard | spec-guard | spec, guard, security |
+| other family | preferred | preferred | preferred | required |
+| a person merges | no | no | no | yes |
+
 ## Lookup output (`--json`)
 
 | Field | Meaning |

@@ -26,6 +26,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `design-first` Step 8: critique of the built screens with worst-case data and every state at
   desktop and mobile, free checks, and recurring corrections written back to the design document
   (`critique.py check` and `recurring`). Done and Output are now Steps 9 and 10.
+- Review fixes of the same change: the wave log compares each stage with the level it ran at,
+  records the scan level and a policy hash, accepts a lower level only with `owner_override`, needs
+  a tool in every review seat and caps review rounds; `roles.py --profile-tools` counts only the tools
+  the owner pays for; the escape report decides on a Wilson interval with a minimum of escapes and
+  only recommends; `bench_budget.py --base-budget` refuses a loosened budget; `critique.py` checks the
+  head, caps "cannot judge" and wants the marker on a rule line; minutes of a private recording need
+  a local model or the owner's written OK.
 - `audio-transcription` (communication): local transcription (faster-whisper or whisper.cpp), language
   limited to the expected list, filler hallucinations dropped only with no-speech or energy evidence,
   timestamps.

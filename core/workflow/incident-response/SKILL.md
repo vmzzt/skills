@@ -3,11 +3,11 @@ name: incident-response
 description: >-
   Handles a production incident from alert to postmortem: size it, stabilize first with the fastest
   reversible mitigation, each production action with owner OK, a live timeline, recovery proven on
-  the symptom, root cause, regression test, blameless postmortem. Security branch:
-  evidence before rollback, revoke credentials, LGPD and GDPR clock. Also traces a production bug to
-  its origin PR; escape rate by risk and review type. Gatilhos: "produção caiu",
-  "incidente", "vazamento de dados", "postmortem", "taxa de escape", "production is down", "outage",
-  "data breach", "defect escape rate".
+  the symptom, root cause, regression test, blameless postmortem. Security branch: evidence before
+  rollback, revoke credentials, LGPD and GDPR clock. Also traces a production bug to its PR; escape
+  rate by risk and review type. Use when users are harmed now. Gatilhos: "produção caiu",
+  "incidente", "vazamento de dados", "postmortem", "taxa de escape", "production is down",
+  "outage", "data breach".
 ---
 
 # incident-response
@@ -133,10 +133,13 @@ decides by data where human review stays mandatory. Method and commands: `refere
    caught it (a missing test, a review seat, a scan).
 4. Periodic report, at the cadence of the profile (default monthly) or when the owner asks:
    `"$SKILLS_DIR/incident-response/scripts/escape_report.py" --escapes <records.escapes> --log <wave.log> --since <date> --until <date>`.
-   It prints the escape rate per level and review type and a decision per cell: above the threshold
-   (profile `escapes.threshold`, default 5 percent) agent-only review stops at that level and a
-   person reviews; a cell with fewer PRs than `escapes.min_prs` (default 10) is "too few to decide".
-   The owner decides the change of policy; the agent drafts it with the table.
+   It prints the escape rate per level and review type with its 95 percent Wilson interval. A cell
+   recommends human review only when the lower bound passes the threshold (profile
+   `escapes.threshold`, default 5 percent) with at least `escapes.min_escapes` escapes (default 2)
+   and `escapes.min_prs` PRs (default 10); one escape among 10 PRs is noise. It is a recommendation
+   to the owner, never a policy change: the owner applies it with a reviewed change to
+   `install/stages.yaml` (`human-merge` or a review seat at that level) or a house rule, and the
+   agent drafts that change with the table.
 
 ## Never
 

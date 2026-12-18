@@ -1,13 +1,12 @@
 ---
 name: design-first
 description: >-
-  Design before code for a new or changed screen: real-page screenshot, 3 HTML prototype directions,
-  usability panel of 3 cheap evaluators, approval that freezes the prototype, code that matches it,
-  fidelity measured, then a critique of the built screens with worst-case data. Use for a new
-  screen, redesign, porting an approved prototype. Not for tokens, a
-  color or image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "faz
-  igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade", "critica a tela
-  pronta", "new screen", "port the approved mockup".
+  Design before code for a new or changed screen: real-page screenshot, 3 HTML prototypes, panel
+  of 3 cheap evaluators, approval that freezes the prototype, code that matches it, fidelity
+  measured, then a pre-PR critique of the screens this change built, with worst-case data. Use for a new screen, redesign, porting a prototype. Not for auditing a live
+  screen, tokens, a color or image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho",
+  "protótipo", "faz igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade",
+  "critica a tela antes do PR", "new screen".
 ---
 
 # design-first
@@ -118,12 +117,13 @@ conversation. Method: `references/critique.md`.
    state, viewport, the rule of the design document it breaks (or `none`), evidence (screenshot,
    file:line or measured number), the concrete fix. A state that cannot be seen is "cannot judge"
    with what is missing, never a guessed pass.
-4. Save the trace and run `"$SKILLS_DIR/design-first/scripts/critique.py" check --trace <trace.json>`
-   (every state at every viewport, or its reason). FIX items go back to Step 6 or to a new
+4. Save the trace and run `"$SKILLS_DIR/design-first/scripts/critique.py" check --trace <trace.json> --head <sha>`
+   (the commit under review; every state at every viewport, or its reason; "cannot judge" on more
+   than a quarter of them needs the owner's OK in the trace). FIX items go back to Step 6 or to a new
    prototype version.
 5. Write back: `"$SKILLS_DIR/design-first/scripts/critique.py" recurring --traces <critique dir> --design <design document>`.
-   A correction seen in 3 critiques becomes a rule of the design document (marker
-   `critique:<key>`) after the owner approves it; until then the command fails, so the same
+   A correction seen in 3 critiques becomes a rule of the design document (a list item or table row
+   with the rule text and the marker `critique:<key>`) after the owner approves it; until then the command fails, so the same
    correction does not come back a fourth time.
 
 ## Step 9. Done (G3, and the UI part of G6 and G7)

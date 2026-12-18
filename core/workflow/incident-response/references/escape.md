@@ -54,15 +54,20 @@ copied here: the report joins them from the wave log, so one record never disagr
 
 ## 4. The report
 
-`escape_report.py` counts, per level and review type, the PRs merged in the window and the escapes
-that point to them. Read the table this way:
+`escape_report.py` counts, per level and review type, the PRs merged in the window (a `reopened`
+line with its merge commit counts: the PR reached the branch) and the escapes that point to them. It
+prints the rate and its 95 percent Wilson interval, because a rate from few PRs swings: 1 escape in
+10 PRs is 10 percent, with an interval from about 2 to 40 percent. A cell decides only when the
+interval clears the threshold and it has at least `--min-escapes` escapes and `--min-prs` PRs. Read
+the table this way:
 
 | Cell | Decision printed | What the owner does |
 |---|---|---|
-| agent review, rate above the threshold | human review mandatory at this level | add a human seat at that level (profile `review` or `human_ok`), and find the missing check |
-| agent review, rate within it, enough PRs | agent review holds; keep measuring | nothing; the next report checks again |
+| agent review, lower bound above the threshold | recommend to the owner: human review at this level | decide; to apply, a reviewed change to `install/stages.yaml` (`human-merge: yes` or a human seat at that level) or a house rule, and find the missing check |
+| agent review, upper bound within the threshold | agent review holds; keep measuring | nothing; the next report checks again |
+| interval across the threshold | not conclusive; keep measuring | wait for more data |
 | any review, fewer PRs than `min_prs` | too few PRs to decide | wait for more data; never generalize from 3 PRs |
-| human or both, above the threshold | above threshold: find the missing check | the gap is a test or a scan, not who reviewed |
+| human or both, lower bound above the threshold | recommend to the owner: find the missing check | the gap is a test or a scan, not who reviewed |
 
 Escapes whose PR is outside the wave log are listed apart: they show work that skipped the wave or a
 log that was not written. Both are findings for the owner. Compare reports only over windows of the

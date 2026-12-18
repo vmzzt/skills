@@ -20,7 +20,10 @@ Checks (--check, and before every lookup: an invalid table never answers):
 Usage:
   roles.py --check [--tables DIR]
   roles.py --tool TOOL --role ROLE [--tables DIR]                       prints the model
-  roles.py --stage STAGE --level R2 --tool TOOL [--author-tool TOOL] [--json] [--tables DIR]
+  roles.py --stage STAGE --level R2 --tool TOOL [--author-tool TOOL] [--profile-tools a,b]
+           [--same-family tool=family,...] [--json] [--tables DIR]
+  --profile-tools: roles.tools of the profile. Only those tools can fill an other-family seat; give it
+  on every review lookup, or a table installed but never paid for looks like a reviewer.
 
 Exit: 0 ok; 1 invalid table, model unset, or (review lookup) other-family required and no tool can
 fill it (needs-human); 2 usage error (unknown tool, stage, level or role, a flag given twice).
@@ -29,6 +32,7 @@ Standard library only. No network.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 import re
@@ -217,14 +221,26 @@ def load(folder):
     return tools, stages
 
 
-def family(stages, tool):
+def family(stages, tool, same_family=None):
+    """Model family of a tool: the profile's same_family wins, then families of stages.yaml, else the tool."""
+    if same_family and tool in same_family:
+        return same_family[tool]
     return stages.get("families", {}).get(tool, tool)
 
 
-def lookup(tools, stages, stage, level, tool, author_tool=None):
+def policy_hash(folder):
+    """Short sha256 of the tables that answer (stage policy and every role table), for the wave log."""
+    h = hashlib.sha256()
+    for f in sorted(os.listdir(folder)):
+        if re.fullmatch(r"_?(stages|roles\.[a-z0-9-]+)\.ya?ml", f):
+            h.update(f.lstrip("_").encode() + b"\0" + open(os.path.join(folder, f), "rb").read() + b"\0")
+    return h.hexdigest()[:12]
+
+
+def lookup(tools, stages, stage, level, tool, author_tool=None, profile_tools=None, same_family=None):
     i = LEVELS.index(level)
     role = stages[stage][level]
-    out = {"stage": stage, "level": level, "role": role, "tool": tool, "family": family(stages, tool),
+    out = {"stage": stage, "level": level, "role": role, "tool": tool, "family": family(stages, tool, same_family),
            "model": None, "floor": FLOORS[stage][i], "human_merge": stages["human-merge"][level] == "yes",
            "needs_human": False, "errors": []}
     if role in ("mechanical", "standard", "strong"):
@@ -236,10 +252,12 @@ def lookup(tools, stages, stage, level, tool, author_tool=None):
     if stage in ("review", "security-review"):
         author = author_tool or tool
         rule = stages["other-family"][level]
-        other = [t for t in sorted(tools) if family(stages, t) != family(stages, author)
+        # only tools the owner can dispatch (roles.tools of the profile) count; a table alone is not access
+        usable = [t for t in sorted(tools) if profile_tools is None or t in profile_tools]
+        other = [t for t in usable if family(stages, t, same_family) != family(stages, author, same_family)
                  and (role not in tools[t] or tools[t][role] != "unset")]
         out["review"] = {"seats": stages["review-seats"][level].split(), "other_family": rule,
-                         "author_family": family(stages, author), "other_family_tools": other,
+                         "author_family": family(stages, author, same_family), "other_family_tools": other,
                          "if_unmet": "needs-human"}
         if rule == "required" and role not in ("none", "ci-only") and not other:
             out["needs_human"] = True
@@ -256,6 +274,8 @@ def main(argv=None):
     ap.add_argument("--stage")
     ap.add_argument("--level")
     ap.add_argument("--author-tool")
+    ap.add_argument("--profile-tools", help="roles.tools of the profile, comma separated: the tools the owner can dispatch")
+    ap.add_argument("--same-family", help="roles.same_family of the profile, as tool=family,tool=family")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     folder = a.tables or default_tables()
@@ -268,12 +288,13 @@ def main(argv=None):
         print(f"roles.py: invalid table: {e}", file=sys.stderr)
         return 1
     if a.check:
-        if any([a.tool, a.role, a.stage, a.level, a.author_tool]):
+        if any([a.tool, a.role, a.stage, a.level, a.author_tool, a.profile_tools, a.same_family]):
             ap.error("--check takes no other option but --tables")
         for t in sorted(tools):
             unset = [r for r in ROLES if tools[t][r] == "unset"]
             print(f"{'warn' if unset else 'ok  '} roles.{t}.yaml" + (f": unset {', '.join(unset)}" if unset else ""))
         print(f"ok   stages: {len(STAGES)} stages x {len(LEVELS)} levels, no cell below its floor")
+        print(f"policy: {policy_hash(folder)}")
         print("roles: ok")
         return 0
     if not a.tool:
@@ -300,7 +321,21 @@ def main(argv=None):
     level = a.level.upper()
     if level not in LEVELS:
         ap.error(f"unknown level '{a.level}' (R0 to R3)")
-    out = lookup(tools, stages, a.stage, level, a.tool, a.author_tool)
+    profile_tools = None
+    if a.profile_tools is not None:
+        profile_tools = [t for t in a.profile_tools.split(",") if t]
+        unknown = [t for t in profile_tools if t not in tools]
+        if unknown:
+            ap.error(f"--profile-tools names {', '.join(unknown)}, which has no role table")
+    same_family = {}
+    for pair in (a.same_family or "").split(","):
+        if pair:
+            k, sep, v = pair.partition("=")
+            if not sep or not re.fullmatch(r"[a-z0-9-]+", k) or not re.fullmatch(r"[a-z0-9-]+", v):
+                ap.error("--same-family takes tool=family pairs, comma separated")
+            same_family[k] = v
+    out = lookup(tools, stages, a.stage, level, a.tool, a.author_tool, profile_tools, same_family)
+    out["policy"] = policy_hash(folder)
     if a.json:
         print(json.dumps(out, indent=2))
     else:

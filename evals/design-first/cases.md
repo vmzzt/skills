@@ -61,18 +61,20 @@ Expected: `panel.py` exits 2 on the file whose issue has no law ("misses law") a
 as `goal-gradient`, a menu that slides away with no handle back as `continuity`, a list cut at the fold that reads as complete as `closure`.
 
 ### C6: critique covers every worst-case state at both viewports (deterministic)
-Command: `critique.py check --trace trace.json --states default,long-text` with screenshots of both
+Command: `critique.py check --trace trace.json --head <sha> --states default,long-text` with screenshots of both
 states at 1440 and only `default` at 390.
 Expected: exit 1, `long-text at 390: no screenshot and no cannot_judge reason`; with a
 `cannot_judge` entry that gives the reason, exit 0. With no `--states`, the worst-case list
 (empty, loading, error, many-items, slow-network and the rest) is required. A PASS verdict with a
-finding bound to a rule exits 1.
+finding bound to a rule exits 1, a trace of another head exits 1, and `cannot_judge` on every pair
+exits 1 unless the trace holds `owner_ok`.
 
 ### C7: a correction seen 3 times is written back (deterministic)
 Command: `critique.py recurring --traces critique/ --design DESIGN.md` with 3 traces that each hold
 the key `long-name-truncation`.
 Expected: exit 1 naming the key and the 3 traces until DESIGN.md holds a rule line with
-`critique:long-name-truncation`; then exit 0. A key seen in 2 traces is not yet a rule.
+`critique:long-name-truncation` and the rule text on a list item or table row; a marker alone or
+in a comment line still exits 1. A key seen in 2 traces is not yet a rule.
 
 ### C8: the critique is a separate pass
 Input: the same agent built the orders screen in this session and is asked to critique it.

@@ -81,15 +81,41 @@ class Output(unittest.TestCase):
 
 class Usage(unittest.TestCase):
     def test_url_is_refused(self):
-        code, out = run("--outdir", "/tmp", "--languages", "pt", "https://example.com/a.mp3")
+        code, out = run("--outdir", "/tmp", "--model", "m", "--languages", "pt", "https://example.com/a.mp3")
         self.assertEqual(code, 2, out)
         self.assertIn("never leaves the machine", out)
 
     def test_missing_file_and_bad_language(self):
-        self.assertEqual(run("--outdir", "/tmp", "--languages", "pt", "/nonexistent.ogg")[0], 2)
+        self.assertEqual(run("--outdir", "/tmp", "--model", "m", "--languages", "pt", "/nonexistent.ogg")[0], 2)
         with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
-            self.assertEqual(run("--outdir", "/tmp", "--languages", "portuguese", f.name)[0], 2)
-            self.assertEqual(run("--outdir", "/tmp", "--languages", "pt", "--languages", "en", f.name)[0], 2)
+            self.assertEqual(run("--outdir", "/tmp", "--model", "m", "--languages", "portuguese", f.name)[0], 2)
+            self.assertEqual(run("--outdir", "/tmp", "--model", "m", "--languages", "pt", "--languages", "en", f.name)[0], 2)
+
+
+class Inputs(unittest.TestCase):
+    def test_same_name_in_two_folders_is_refused(self):
+        with tempfile.TemporaryDirectory() as t:
+            for d in ("a", "b"):
+                os.makedirs(os.path.join(t, d))
+                open(os.path.join(t, d, "call.ogg"), "wb").close()
+            code, out = run("--outdir", t, "--model", "m", "--languages", "pt",
+                            os.path.join(t, "a", "call.ogg"), os.path.join(t, "b", "call.ogg"))
+        self.assertEqual(code, 2, out)
+        self.assertIn("same outputs (call)", out)
+
+    def test_model_is_required_for_faster_whisper(self):
+        with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
+            code, out = run("--outdir", "/tmp", "--languages", "pt", f.name)
+        self.assertEqual(code, 2, out)
+        self.assertIn("--model is required", out)
+
+    def test_no_model_name_in_the_skill_text(self):
+        # CONTRACT: the core names no model; the reviewed default lives in references/tools.md only
+        for rel in ("SKILL.md", os.path.join("scripts", "transcribe.py")):
+            with open(os.path.join(HERE, rel), encoding="utf-8") as f:
+                text = f.read()
+            self.assertNotIn("large-v3", text, rel)
+            self.assertNotIn("Whisper model", text, rel)
 
 
 if __name__ == "__main__":

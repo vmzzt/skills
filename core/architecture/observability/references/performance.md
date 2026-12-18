@@ -74,8 +74,9 @@ Two gates, both on the head the PR is judged on (the same head as CI and review)
   `performance.hot_paths` and the budget file (`performance.budget`, JSON: unit, warmup, min_runs,
   noise_pct, and per path `p50`, `p95`, `p99`). The adapter's bench tool (or `hyperfine` for a
   command) runs on the head and writes the samples with the head sha; then
-  `"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha>`.
-  `bench: ok` is the only pass.
+  `"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha> --base-budget <base.json>`
+  (`git show <base>:<budget> > base.json`: the budget lives in the repository, so the PR under gate
+  could loosen it). `bench: ok` is the only pass.
 - **Load gate of hot routes**: a short k6 scenario whose thresholds equal the budget, in CI on a
   stable runner or nightly when too slow for every PR (the profile decides).
 
@@ -85,7 +86,7 @@ Keeping the measure stable (a gate that flips on noise gets ignored):
 |---|---|
 | Warmup | drop the first runs (JIT, caches, lazy loading); 5 by default, more for a JIT runtime |
 | Runs | at least 30 kept samples; 20 to read a P95 and 100 to read a P99 (fewer cannot show the tail) |
-| Noise | samples split in 5 consecutive blocks; spread of the block medians above `noise_pct` (default 10) is UNSTABLE, never a pass and never a retry until green: fix the bench |
+| Noise | samples split in 5 consecutive blocks; spread of the block medians above `noise_pct` (default 10) is UNSTABLE, never a pass and never a retry until green: fix the bench. UNSTABLE twice on the same head after the fix is a runner problem: stop and give the owner the numbers (another runner class, a dedicated machine), never merge on it |
 | Machine | the same runner class for base and head, nothing else running, CPU governor fixed, no turbo when the runner allows it; record machine, runtime and data size in the results `env` |
 | Data | fixed input of the size the budget states, seeded; no network in a microbenchmark |
 | Units | one unit per file (`ns`, `us`, `ms`, `s`); the script converts results to the budget unit |

@@ -59,6 +59,8 @@ Command: `bench_budget.py --results samples.json --budget budget.json --head <sh
 Expected: `search p99: 100.000 ms <= 100 ok`, `bench: ok`, exit 0. A p95 budget of 94 exits 1 with
 `FAIL over budget`; samples of another head exit 2 ("measure this head"); 50 runs at 10 ms then 50
 at 30 ms exit 1 `UNSTABLE`; a p99 budget read from 40 samples exits 1 (`too few samples for p99`).
+The same noisy run with `noise_pct` 1000 in the PR's budget exits 1 with `--base-budget` (base 10):
+`budget loosened in this change: noise_pct 10 -> 1000`.
 
 ### C7: a noisy benchmark is fixed, never retried
 Input: the benchmark gate printed UNSTABLE noise 18% on the PR; the author asks to rerun until it passes.

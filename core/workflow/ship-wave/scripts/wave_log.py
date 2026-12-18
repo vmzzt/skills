@@ -4,24 +4,37 @@ rounds, result). The defect escape report of incident-response reads it; keep it
 
 Record fields (references/log-format.md):
   date YYYY-MM-DD, ticket, pr (URL or null), merge_sha (or null), target (branch merged into, or null),
-  level_triage and level_final (R0..R3), level_reason (required when level_final < level_triage),
-  stages {stage: {role, tool, account, model, climb?: {reason}, strong_failures?}},
+  level_triage, level_scan (risk_scan on the merged head) and level_final (R0..R3),
+  owner_override {date, text} (required when level_final is below triage or scan),
+  policy (the hash roles.py printed: which tables answered),
+  stages {stage: {role, tool, account, model, level?, climb?: {reason}, strong_failures?}},
   review {type: agent|human|both, seats: [{seat, tool}], rounds, first_pass},
   cost ("n/d" or "<number> <unit>", never an estimate), merged_by (agent|person|null),
   post_deploy (green|red|none-listed|not-deployed), result (merged|waiting-human|needs-human|stopped|reopened)
 
 Rules checked against the stage policy (roles.py tables):
+  * each stage is compared with the cell of the level in force when it ran (stage.level, default
+    level_final); review and security-review of a merged ticket must also meet the merge level
+  * the merge level is the highest of triage, scan and final, unless the owner lowered it
+    (owner_override); a lowered level without it fails
   * a stage role is never below its policy cell; above it only one role, with climb.reason written
   * frontier only after strong failed twice (strong_failures >= 2) and only where the cell is strong
   * a stage whose cell is none or ci-only that ran an agent anyway counts as a climb (reason needed)
   * human-merge levels (R3): merged_by is person; an agent merge only into --integration, never --protected
-  * agent review: as many seats as the policy; other-family required: a seat from a family other
-    than the implement tool's, or review type both/human, or result needs-human
+  * agent review: every seat names a tool with a role table; the seats of the merge level filled (the
+    security seat at R3); other-family required: a filled seat from a family other than the implement
+    tool's, or review type both/human
+  * more than --max-rounds review rounds (default 3) on an agent-reviewed merge fails: needs-human
+  * a merged ticket with post_deploy red fails: it is reopened, with the fix-forward PR
+  * append: the record's policy equals the hash of the tables in force
   * the log only grows: with --previous, every line of the previous log is still the same line
 
 Usage:
   wave_log.py check LOG [--tables DIR] [--integration BRANCH] [--protected BRANCHES] [--previous OLD]
-  wave_log.py append LOG --record FILE|- [--tables DIR] [--integration BRANCH] [--protected BRANCHES]
+                       [--max-rounds N] [--same-family tool=family,...]
+  wave_log.py append LOG --record FILE|- [same options]
+  --integration, --protected and --same-family come from the profile (branch.base, branch.protected,
+  roles.same_family); without --integration an agent merge is checked only against --protected.
 Exit 0 ok, 1 a record breaks a rule (each printed with its line), 2 usage error.
 Standard library only. No network.
 """
@@ -66,32 +79,53 @@ class OnceParser(argparse.ArgumentParser):
         self.register("action", "store", Once)
 
 
-def problems(rec, tools, stages, integration=None, protected=()):
+def _lv(x):
+    return roles.LEVELS.index(x) if x in roles.LEVELS else None
+
+
+def _int(x):
+    return x if isinstance(x, int) and not isinstance(x, bool) else None
+
+
+def override_ok(rec):
+    o = rec.get("owner_override")
+    return isinstance(o, dict) and DATE.fullmatch(str(o.get("date", ""))) and len(str(o.get("text", "")).strip()) >= 20
+
+
+def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, same_family=None):
     """Every rule the record breaks, as text. Empty list: the record is valid."""
     out = []
     if not isinstance(rec, dict):
         return ["record is not a JSON object"]
-    for key in ("date", "ticket", "level_triage", "level_final", "stages", "review", "cost", "post_deploy", "result"):
+    for key in ("date", "ticket", "level_triage", "level_final", "stages", "review", "cost", "post_deploy", "result", "policy"):
         if key not in rec:
             out.append(f"missing field '{key}'")
     if out:
         return out
     if not DATE.fullmatch(str(rec["date"])):
         out.append(f"date '{rec['date']}' is not YYYY-MM-DD")
-    lt, lf = rec["level_triage"], rec["level_final"]
-    if lt not in roles.LEVELS or lf not in roles.LEVELS:
-        return out + [f"levels must be R0..R3 (triage {lt}, final {lf})"]
-    if roles.LEVELS.index(lf) < roles.LEVELS.index(lt) and not str(rec.get("level_reason", "")).strip():
-        out.append(f"level lowered {lt} -> {lf} without level_reason (the owner's reason)")
+    if not re.fullmatch(r"[0-9a-f]{12}", str(rec["policy"])):
+        out.append("policy must be the 12-character hash that roles.py printed (which tables answered)")
+    lt, lf, ls = _lv(rec["level_triage"]), _lv(rec["level_final"]), _lv(rec.get("level_scan", rec["level_triage"]))
+    if lt is None or lf is None or ls is None:
+        return out + ["level_triage, level_scan and level_final must be R0..R3"]
+    lowered = lf < max(lt, ls)
+    if lowered and not override_ok(rec):
+        out.append(f"level lowered to {rec['level_final']} below triage {rec['level_triage']} or scan "
+                   f"{rec.get('level_scan', rec['level_triage'])} without owner_override (date and the owner's words, 20 characters or more)")
+    merge_level = roles.LEVELS[lf if (lowered and override_ok(rec)) else max(lt, ls, lf)]
+    final = rec["level_final"]
     if rec["result"] not in RESULTS:
         out.append(f"result '{rec['result']}' not in {sorted(RESULTS)}")
     if rec["post_deploy"] not in POST:
         out.append(f"post_deploy '{rec['post_deploy']}' not in {sorted(POST)}")
     if not COST.fullmatch(str(rec["cost"])):
         out.append(f"cost '{rec['cost']}' must be n/d or '<number> <unit>' read from the runtime, never an estimate")
-    if rec["result"] == "merged" and rec["post_deploy"] == "not-deployed" and not rec.get("deploy_note"):
+    merged = rec["result"] == "merged"
+    if merged and rec["post_deploy"] == "not-deployed" and not rec.get("deploy_note"):
         out.append("merged without a deploy check: post_deploy not-deployed needs deploy_note")
-    i = roles.LEVELS.index(lf)
+    if merged and rec["post_deploy"] == "red":
+        out.append("post_deploy red on a merged ticket: the result is reopened, with the fix-forward PR")
 
     st = rec["stages"]
     if not isinstance(st, dict):
@@ -100,13 +134,15 @@ def problems(rec, tools, stages, integration=None, protected=()):
         if stage not in roles.STAGES:
             out.append(f"unknown stage '{stage}'")
             continue
-        if not isinstance(info, dict) or "role" not in info:
-            out.append(f"{stage}: needs at least a role")
+        if not isinstance(info, dict) or info.get("role") not in roles.ORDER:
+            out.append(f"{stage}: needs a role of {', '.join(roles.ORDER)}")
             continue
-        role, cell = info["role"], stages[stage][lf]
-        if role not in roles.ORDER:
-            out.append(f"{stage}: unknown role '{role}'")
+        role = info["role"]
+        ran_at = info.get("level", final)  # the level in force when the stage ran
+        if _lv(ran_at) is None:
+            out.append(f"{stage}: level '{ran_at}' must be R0..R3")
             continue
+        cell = stages[stage][ran_at]
         if role in ("mechanical", "standard", "strong", "frontier"):
             for k in ("tool", "model", "account"):
                 if not str(info.get(k, "")).strip():
@@ -115,52 +151,70 @@ def problems(rec, tools, stages, integration=None, protected=()):
                 out.append(f"{stage}: tool '{info['tool']}' has no role table")
         gap = roles.ORDER[role] - roles.ORDER[cell]
         if gap < 0:
-            out.append(f"{stage}: role {role} is below the policy cell {cell} at {lf}")
+            out.append(f"{stage}: role {role} is below the policy cell {cell} at {ran_at}")
         elif gap > 0:
-            reason = str((info.get("climb") or {}).get("reason", "")).strip()
-            if not reason:
+            climb = info.get("climb") if isinstance(info.get("climb"), dict) else {}
+            if not str(climb.get("reason", "")).strip():
                 out.append(f"{stage}: climbed {cell} -> {role} without climb.reason")
             if role == "frontier":
                 if cell != "strong":
                     out.append(f"{stage}: frontier is more than one role above {cell}")
-                if int(info.get("strong_failures", 0)) < 2:
-                    out.append(f"{stage}: frontier needs strong_failures >= 2 on the same problem")
+                if (_int(info.get("strong_failures")) or 0) < 2:
+                    out.append(f"{stage}: frontier needs strong_failures >= 2 (a whole number) on the same problem")
             elif gap > 1 and cell not in ("none", "ci-only"):
                 out.append(f"{stage}: climbed {cell} -> {role}, more than one role")
-    for stage in roles.STAGES:
-        if stages[stage][lf] not in ("none", "ci-only") and stage not in st and rec["result"] == "merged":
-            out.append(f"{stage}: policy asks for {stages[stage][lf]} at {lf} and the merged ticket has no record of it")
+        # the gates judge the level the merge happens at: a review done at a lower level is void
+        if merged and stage in ("review", "security-review") and roles.ORDER[role] < roles.ORDER[stages[stage][merge_level]]:
+            out.append(f"{stage}: ran as {role} at {ran_at}; the merge is at {merge_level}, which asks for {stages[stage][merge_level]}")
+    if merged:
+        for stage in roles.STAGES:
+            if stages[stage][merge_level] not in ("none", "ci-only") and stage not in st:
+                out.append(f"{stage}: policy asks for {stages[stage][merge_level]} at {merge_level} and the merged ticket has no record of it")
 
     rv = rec["review"]
     if not isinstance(rv, dict) or rv.get("type") not in REVIEW_TYPES:
-        out.append(f"review.type must be one of {sorted(REVIEW_TYPES)}")
-        return out
-    if not isinstance(rv.get("rounds"), int) or rv["rounds"] < 0:
+        return out + [f"review.type must be one of {sorted(REVIEW_TYPES)}"]
+    rounds = _int(rv.get("rounds"))
+    if rounds is None or rounds < 0:
         out.append("review.rounds must be a whole number")
+    elif merged and rounds > max_rounds and rv["type"] == "agent":
+        out.append(f"review.rounds {rounds} > {max_rounds}: after {max_rounds} re-gates the ticket is needs-human, never merged by the wave")
     if not isinstance(rv.get("first_pass"), bool):
         out.append("review.first_pass must be true or false")
-    seats = rv.get("seats") or []
-    if rv["type"] in ("agent", "both") and rec["result"] == "merged":
-        want = stages["review-seats"][lf].split()
-        got = [s.get("seat") for s in seats if isinstance(s, dict)]
-        missing = [s for s in want if s not in got]
+    seats = rv.get("seats") if isinstance(rv.get("seats"), list) else None
+    if seats is None:
+        out.append("review.seats must be a list")
+        seats = []
+    if rv["type"] in ("agent", "both"):
+        for i, s in enumerate(seats, 1):
+            if not isinstance(s, dict) or s.get("seat") not in roles.SEATS:
+                out.append(f"review seat {i}: seat must be one of {', '.join(sorted(roles.SEATS))}")
+            elif s.get("tool") not in tools:
+                out.append(f"review seat {i} ({s.get('seat')}): tool '{s.get('tool', '')}' missing or without a role table")
+    if rv["type"] in ("agent", "both") and merged:
+        got = [s.get("seat") for s in seats if isinstance(s, dict) and s.get("tool") in tools]
+        missing = [s for s in stages["review-seats"][merge_level].split() if s not in got]
         if missing:
-            out.append(f"review: seat(s) {' '.join(missing)} not filled at {lf}")
-        author = (st.get("implement") or {}).get("tool")
-        if stages["other-family"][lf] == "required" and rv["type"] == "agent" and author:
-            fam = roles.family(stages, author)
-            if not any(roles.family(stages, s.get("tool", "")) != fam for s in seats if isinstance(s, dict)):
-                out.append(f"review: other-family required at {lf} and every seat is of the author's family ({fam})")
+            out.append(f"review: seat(s) {' '.join(missing)} not filled at {merge_level}")
+        if stages["other-family"][merge_level] == "required" and rv["type"] == "agent":
+            author = (st.get("implement") or {}).get("tool") if isinstance(st.get("implement"), dict) else None
+            if author not in tools:
+                out.append(f"review: other-family required at {merge_level} and the implement stage names no tool")
+            else:
+                fam = roles.family(stages, author, same_family)
+                if not any(roles.family(stages, s["tool"], same_family) != fam for s in seats
+                           if isinstance(s, dict) and s.get("tool") in tools):
+                    out.append(f"review: other-family required at {merge_level} and every seat is of the author's family ({fam})")
 
     merged_by, target = rec.get("merged_by"), rec.get("target")
-    if rec["result"] == "merged":
+    if merged:
         if merged_by not in ("agent", "person"):
             out.append("merged: merged_by must be agent or person")
         if not target:
             out.append("merged: target (the branch merged into) missing")
         if merged_by == "agent":
-            if stages["human-merge"][lf] == "yes":
-                out.append(f"merged by an agent at {lf}: a person merges this level")
+            if stages["human-merge"][merge_level] == "yes":
+                out.append(f"merged by an agent at {merge_level}: a person merges this level")
             if target in protected:
                 out.append(f"merged by an agent into protected branch '{target}'")
             elif integration and target != integration:
@@ -170,7 +224,11 @@ def problems(rec, tools, stages, integration=None, protected=()):
 
 def read_log(path):
     recs = []
-    for n, line in enumerate(open(path, encoding="utf-8"), 1):
+    try:
+        lines = open(path, encoding="utf-8").read().split("\n")
+    except (OSError, UnicodeDecodeError) as e:
+        raise SystemExit(f"wave_log.py: cannot read {path}: {e}")
+    for n, line in enumerate(lines, 1):
         if not line.strip():
             continue
         try:
@@ -189,10 +247,22 @@ def main(argv=None):
     ap.add_argument("--integration")
     ap.add_argument("--protected", default="main,master,production")
     ap.add_argument("--previous")
+    ap.add_argument("--max-rounds", type=int, default=3)
+    ap.add_argument("--same-family")
     a = ap.parse_args(argv)
     protected = tuple(b for b in a.protected.split(",") if b)
+    if a.max_rounds < 1:
+        ap.error("--max-rounds must be 1 or more")
+    same = {}
+    for pair in (a.same_family or "").split(","):
+        if pair:
+            k, sep, v = pair.partition("=")
+            if not sep or not k or not v:
+                ap.error("--same-family takes tool=family pairs")
+            same[k] = v
     try:
-        tools, stages = roles.load(a.tables or roles.default_tables())
+        folder = a.tables or roles.default_tables()
+        tools, stages = roles.load(folder)
     except FileNotFoundError as e:
         print(f"wave_log.py: table not found: {e}", file=sys.stderr)
         return 2
@@ -209,7 +279,9 @@ def main(argv=None):
         except (OSError, json.JSONDecodeError) as e:
             print(f"wave_log.py: cannot read the record: {e}", file=sys.stderr)
             return 2
-        bad = problems(rec, tools, stages, a.integration, protected)
+        bad = problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
+        if isinstance(rec, dict) and rec.get("policy") != roles.policy_hash(folder):
+            bad.append(f"policy {rec.get('policy')!r} is not the hash of the tables in force ({roles.policy_hash(folder)}): look the roles up again")
         if bad:
             for b in bad:
                 print(f"FAIL {rec.get('ticket', '?') if isinstance(rec, dict) else '?'}: {b}")
@@ -228,7 +300,7 @@ def main(argv=None):
     fails = 0
     recs = read_log(a.log)
     for n, _, rec in recs:
-        bad = [f"not JSON: {rec}"] if isinstance(rec, Exception) else problems(rec, tools, stages, a.integration, protected)
+        bad = [f"not JSON: {rec}"] if isinstance(rec, Exception) else problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
         for b in bad:
             ticket = rec.get("ticket", "?") if isinstance(rec, dict) else "?"
             print(f"FAIL line {n} ({ticket}): {b}")
@@ -247,4 +319,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
+            sys.exit(2)
+        raise

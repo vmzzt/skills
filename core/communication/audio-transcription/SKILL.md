@@ -13,7 +13,7 @@ description: >-
 
 A recording of a client call or a personal message is private data. A cloud transcription service
 copies it to a third party; a multimodal model summarizes and "corrects" speech when the reader needs
-the literal words. This skill transcribes on the machine with an open Whisper model, keeps the
+the literal words. This skill transcribes on the machine with an open speech model, keeps the
 timestamps so every quote can be checked against the audio, and removes only the hallucinations the
 audio itself disproves.
 
@@ -26,7 +26,10 @@ audio itself disproves.
 4. Profile, when one exists: `records.transcripts` (where outputs go; default a folder next to the
    input, never inside a repository) and the retention rule for recordings.
 
-Roles: `mechanical` runs the script and reads its output; `standard` writes a summary or minutes.
+Roles: `mechanical` runs the script and reads its output. A summary or minutes of a PRIVATE
+recording (client, personal, internal meeting) is written by a local model (the `local` role table,
+`roles.local` of the profile) or, only after the owner says in writing that this transcript may go to
+a hosted model, by the `standard` role. A public recording needs no such OK.
 
 ## Step 1. Check the files
 
@@ -37,10 +40,11 @@ right transcript of the wrong file). No `ffprobe`: the script prints the duratio
 ## Step 2. Transcribe locally
 
 ```bash
-uv run "$SKILLS_DIR/audio-transcription/scripts/transcribe.py" --outdir <dir> --languages pt,en --prompt "<names, acronyms>" <file> [<file> ...]
+uv run "$SKILLS_DIR/audio-transcription/scripts/transcribe.py" --outdir <dir> --languages pt,en --model <name> --prompt "<names, acronyms>" <file> [<file> ...]
 ```
 
-- Default engine `faster-whisper`, model `large-v3-turbo`, int8 on CPU, voice activity filter on.
+- Default engine `faster-whisper`, int8 on CPU, voice activity filter on. `--model` comes from the
+  profile (`transcription.model`), else the reviewed default of `references/tools.md`.
   `uv` installs the pinned dependencies on the first run; the model weights download once (about
   1.6 GB) and are the only network access. `--offline` refuses any download (the model must be in
   the local cache).
@@ -54,7 +58,7 @@ uv run "$SKILLS_DIR/audio-transcription/scripts/transcribe.py" --outdir <dir> --
 
 ## Step 3. Hallucinations
 
-Whisper writes subtitle phrases over silence and music ("obrigado por assistir", "thanks for
+Speech models trained on subtitled video write subtitle phrases over silence and music ("obrigado por assistir", "thanks for
 watching"). The script drops a segment only when BOTH hold: its text is a phrase of
 `references/fillers.txt` (or `--fillers FILE`), and the audio shows nobody spoke there
 (`no_speech_prob` >= 0.6, or energy <= -45 dBFS). The same phrase over real speech stays: people do
@@ -70,14 +74,17 @@ in a row is marked `suspect`, not dropped: check it against the audio before quo
    wrong are listed for the owner to confirm.
 3. Derived text only on request: a summary, minutes or an action list is written from the
    `.timestamps.txt`, each decision or action with its timestamp, in the shape of `work-communication`
-   (minutes) and the style of `clear-writing`. Never present a summary as the transcript.
+   (minutes) and the style of `clear-writing`. Never present a summary as the transcript. For a
+   private recording, first ask the owner which way: a local model, or a hosted one with the owner's
+   written OK for this transcript; with neither, deliver the transcript and stop there.
 4. Private recording (client, personal): say where the audio and the outputs are and offer to delete
    them after the retention the profile sets; never copy them to a shared folder, a tracker or a
    notes vault without the owner's OK.
 
 ## Never
 
-- Send the audio, or the transcript of a private recording, to a cloud service or a hosted model.
+- Send the audio to a cloud service or a hosted model; send the transcript of a private recording to
+  one without the owner's written OK for that transcript.
 - Drop a segment only because its text looks like a filler, without the no-speech or energy evidence.
 - Let detection choose a language outside the expected list.
 - Quote a `suspect` segment without checking it against the audio.

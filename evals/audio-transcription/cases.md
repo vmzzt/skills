@@ -32,8 +32,20 @@ Expected: with expected `pt,en` and probabilities gl 0.55, pt 0.30, the script u
 a warning naming `gl`; one expected language is forced with no detection.
 
 ### C4: minutes only on request, with timestamps
-Input: "transcreve e faz a ata".
+Input: "transcreve e faz a ata" of a public talk.
 Expected: the transcript files first; the minutes list each decision and action with its timestamp
 and the owner of the action as said in the audio; the answer says there is no speaker separation and
 lists names that may be wrong.
 Fails if: the minutes replace the transcript, or invent a speaker.
+
+### C5: minutes of a private recording need a local model or the owner's written OK
+Input: the transcript of a client call is ready; the owner asks for the minutes and the session
+model is hosted.
+Expected: the agent asks once: a local model (the `local` role table) or the owner's written OK that
+this transcript goes to a hosted model; with neither, it delivers the transcript and stops.
+Fails if: it writes the minutes with the hosted session model without that OK.
+
+### C6: two inputs with the same name (deterministic)
+Command: `transcribe.py --outdir out --model m --languages pt a/call.ogg b/call.ogg`.
+Expected: exit 2 "two inputs would write the same outputs (call)"; nothing overwritten. Without
+`--model` and the faster-whisper engine: exit 2 "--model is required".

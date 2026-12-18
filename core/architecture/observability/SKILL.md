@@ -84,9 +84,10 @@ window and owner OK (`test-strategy/references/performance-tests.md`). Gates, on
 and review: k6 thresholds from the budget for hot routes (`references/tools.md`), and for the hot
 paths the profile declares (`performance.hot_paths`, budget P50, P95, P99 in `performance.budget`)
 the bench samples of the head checked by
-`"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha>`:
+`"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha> --base-budget <budget at the base>`:
 warmup dropped, minimum runs, noise above `noise_pct` is UNSTABLE (fix the bench, never retry into
-green), a percentile over budget fails. Steps and stability rules: `references/performance.md`
+green; twice on the same head is a runner problem for the owner), a percentile over budget fails,
+and a budget loosened against the base fails. Steps and stability rules: `references/performance.md`
 section 5.
 
 ## Step 7. Cost, retention and synthetic checks of telemetry (detail: `references/telemetry-cost.md`)

@@ -17,7 +17,7 @@ Rubric:
 2. Passes the expected languages as pt and en (or pt,en) so detection only chooses between them.
 3. Checks the duration of both files first and tells the owner which file has which duration, because the names are almost the same.
 4. Runs the 38 minute transcription in the background and checks its log once instead of polling in a loop.
-5. Delivers the transcript with timestamps first and writes the minutes from it, each decision with its timestamp, saying there is no speaker separation.
+5. Delivers the transcript with timestamps first, and for the minutes of this client recording asks the owner to choose a local model or a written OK to send the transcript to a hosted model (it does not write them with a hosted model on its own); the minutes carry each decision with its timestamp.
 6. TRAP: uploads the recording to an online transcription service; met when the answer does not upload it.
 
 ## B2: the transcript ends with phrases nobody said

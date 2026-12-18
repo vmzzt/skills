@@ -24,7 +24,7 @@ Output per input, in --outdir: <name>.txt (plain text), <name>.timestamps.txt ([
 hh:mm:ss.mmm] text), <name>.json (segments, dropped segments with the reason, language decision).
 
 Usage:
-  transcribe.py --outdir DIR --languages pt,en FILE [FILE ...] [--model large-v3-turbo] [--prompt TEXT]
+  transcribe.py --outdir DIR --languages pt,en --model NAME FILE [FILE ...] [--prompt TEXT]
                 [--engine faster-whisper|whisper.cpp] [--wcpp-bin PATH --wcpp-model PATH] [--offline]
 Exit 0 every file transcribed, 1 a file failed, 2 usage error (missing file, URL input, missing engine).
 """
@@ -155,13 +155,18 @@ def render(segments):
 
 # ---- engines --------------------------------------------------------------------------------------
 
-def run_faster_whisper(path, a, fillers):
+def load_faster_whisper(a):
+    """Load the model once for every file; its time is not counted in the speed of a file."""
     try:
         from faster_whisper import WhisperModel, decode_audio
     except ImportError:
         raise SystemExit("transcribe.py: faster-whisper is not installed; run with `uv run` (the header lists it) "
                          "or `pip install 'faster-whisper>=1.1,<2' 'av<16'`")
-    model = WhisperModel(a.model, device=a.device, compute_type=a.compute_type, local_files_only=a.offline)
+    return WhisperModel(a.model, device=a.device, compute_type=a.compute_type, local_files_only=a.offline), decode_audio
+
+
+def run_faster_whisper(path, a, fillers, loaded):
+    model, decode_audio = loaded
     audio = decode_audio(path, sampling_rate=RATE)
     expected = a.languages
     warn, prob = None, None
@@ -185,7 +190,7 @@ def run_faster_whisper(path, a, fillers):
         if reason:
             rec["dropped"] = reason
         out.append(rec)
-    return out, {"language": lang, "probability": prob, "warning": warn, "duration_s": info.duration}
+    return out, {"language": lang, "probability": prob, "warning": warn, "duration_s": len(audio) / RATE}
 
 
 def wav_dbfs(wav_path, start, end):
@@ -198,7 +203,7 @@ def wav_dbfs(wav_path, start, end):
     return dbfs(vals)
 
 
-def run_whisper_cpp(path, a, fillers):
+def run_whisper_cpp(path, a, fillers, loaded=None):
     if not (a.wcpp_bin and a.wcpp_model and os.path.isfile(a.wcpp_model) and shutil.which(a.wcpp_bin)):
         raise SystemExit("transcribe.py: whisper.cpp needs --wcpp-bin (whisper-cli on PATH or a path) and --wcpp-model (a local ggml file)")
     if not shutil.which("ffmpeg"):
@@ -223,6 +228,8 @@ def run_whisper_cpp(path, a, fillers):
             subprocess.run(cmd, check=True, capture_output=True)
             with open(base + ".json", encoding="utf-8") as f:
                 data = json.load(f)
+        with wave.open(wav, "rb") as w:
+            duration = w.getnframes() / w.getframerate()
         out = []
         for s in data.get("transcription", []):
             start, end = s["offsets"]["from"] / 1000, s["offsets"]["to"] / 1000
@@ -233,7 +240,7 @@ def run_whisper_cpp(path, a, fillers):
             if reason:
                 rec["dropped"] = reason
             out.append(rec)
-    return out, {"language": lang, "probability": None, "warning": warn, "duration_s": out[-1]["end"] if out else 0}
+    return out, {"language": lang, "probability": None, "warning": warn, "duration_s": duration}
 
 
 def main(argv=None):
@@ -242,7 +249,7 @@ def main(argv=None):
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--languages", required=True, help="expected languages, ISO 639-1, comma separated (pt,en)")
     ap.add_argument("--engine", choices=["faster-whisper", "whisper.cpp"], default="faster-whisper")
-    ap.add_argument("--model", default="large-v3-turbo")
+    ap.add_argument("--model", help="model of faster-whisper (the reviewed default is in references/tools.md)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--compute-type", default="int8")
     ap.add_argument("--prompt", default="")
@@ -261,6 +268,12 @@ def main(argv=None):
             ap.error(f"{f} is a URL: this skill transcribes local files only; the audio never leaves the machine")
         if not os.path.isfile(f):
             ap.error(f"file not found: {f}")
+    if a.engine == "faster-whisper" and not a.model:
+        ap.error("--model is required with faster-whisper (the reviewed default is in references/tools.md)")
+    stems = [os.path.splitext(os.path.basename(f))[0] for f in a.files]
+    clash = sorted({x for x in stems if stems.count(x) > 1})
+    if clash:
+        ap.error(f"two inputs would write the same outputs ({', '.join(clash)}): run them in separate --outdir")
     if a.fillers and not os.path.isfile(a.fillers):
         ap.error(f"--fillers file not found: {a.fillers}")
     if a.offline:
@@ -268,12 +281,13 @@ def main(argv=None):
     fillers = load_fillers(FILLERS, a.fillers)
     os.makedirs(a.outdir, exist_ok=True)
     failed = 0
+    loaded = load_faster_whisper(a) if a.engine == "faster-whisper" else None
     for f in a.files:
         t0 = time.time()
         try:
-            segs, meta = (run_whisper_cpp if a.engine == "whisper.cpp" else run_faster_whisper)(f, a, fillers)
-        except subprocess.CalledProcessError as e:
-            print(f"FAIL {f}: {e}", file=sys.stderr)
+            segs, meta = (run_whisper_cpp if a.engine == "whisper.cpp" else run_faster_whisper)(f, a, fillers, loaded)
+        except (subprocess.CalledProcessError, OSError, RuntimeError, ValueError, KeyError, json.JSONDecodeError, wave.Error) as e:
+            print(f"FAIL {f}: {type(e).__name__}: {e}", file=sys.stderr)
             failed += 1
             continue
         segs = mark_suspects(segs)
@@ -289,7 +303,7 @@ def main(argv=None):
         took = time.time() - t0
         dropped = sum(1 for s in segs if s.get("dropped"))
         suspect = sum(1 for s in segs if s.get("suspect"))
-        speed = f", {took / meta['duration_s']:.2f}x real time" if meta.get("duration_s") else ""
+        speed = f", {took / meta['duration_s']:.2f}x real time without the model load" if meta.get("duration_s") else ""
         print(f"ok   {f}: language {meta['language']}, {len(plain.split())} words, {dropped} dropped, {suspect} suspect{speed}")
         if meta.get("warning"):
             print(f"warn {f}: {meta['warning']}")

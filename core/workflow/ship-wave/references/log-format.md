@@ -11,18 +11,20 @@ log only grows: `check --previous <log at the base>` fails when an old line chan
 | `pr` | URL or `null` | full URL |
 | `merge_sha` | commit or `null` | the merge commit; `incident-response` Step 7 joins on it |
 | `target` | branch merged into | an agent merge only into the integration branch |
-| `level_triage`, `level_final` | `R0` to `R3` | a lower final level needs `level_reason` (the owner's) |
-| `stages` | `{stage: {role, tool, model, account, climb, strong_failures}}` | role never below the policy cell; above it one role with `climb.reason`; `frontier` only with `strong_failures` >= 2 |
-| `review` | `{type, seats, rounds, first_pass}` | `type` agent, human or both; seats as the policy asks at the final level |
+| `policy` | 12 hex characters | the hash `roles.py` printed; `append` refuses another one |
+| `level_triage`, `level_scan`, `level_final` | `R0` to `R3` | scan: `risk_scan.py` on the merged head; the merge level is the highest of the three |
+| `owner_override` | `{date, text}` | required when `level_final` is below triage or scan: the owner's words, 20 characters or more; then the merge level is `level_final` |
+| `stages` | `{stage: {role, tool, model, account, level, climb, strong_failures}}` | `level`: the level in force when the stage ran (default `level_final`); role never below the cell of that level; above it one role with `climb.reason`; `frontier` only with `strong_failures` >= 2; on a merge, review and security-review also meet the merge level |
+| `review` | `{type, seats, rounds, first_pass}` | `type` agent, human or both; every seat names a tool with a role table; seats as the policy asks at the merge level; more than `--max-rounds` (default 3) on an agent-reviewed merge fails |
 | `cost` | `n/d` or `<number> <unit>` | read from the runtime; never an estimate |
 | `merged_by` | `agent`, `person` or `null` | `person` at every `human-merge: yes` level |
-| `post_deploy` | `green`, `red`, `none-listed`, `not-deployed` | `not-deployed` on a merged ticket needs `deploy_note` |
-| `result` | `merged`, `waiting-human`, `needs-human`, `stopped`, `reopened` | |
+| `post_deploy` | `green`, `red`, `none-listed`, `not-deployed` | `not-deployed` on a merged ticket needs `deploy_note`; `red` makes the result `reopened` |
+| `result` | `merged`, `waiting-human`, `needs-human`, `stopped`, `reopened` | a `reopened` line keeps its `merge_sha`: the escape report counts it as merged |
 
 Example (one line, wrapped here for reading):
 
 ```json
-{"date": "2026-12-18", "ticket": "TRK-7", "pr": "https://git.example.com/acme/app/pull/41",
+{"date": "2026-12-18", "ticket": "TRK-7", "policy": "e4948b0a635a", "level_scan": "R2", "pr": "https://git.example.com/acme/app/pull/41",
  "merge_sha": "3f2a9c1", "target": "dev", "level_triage": "R2", "level_final": "R2",
  "stages": {"triage": {"role": "mechanical", "tool": "tool-a", "model": "<id>", "account": "team"},
             "spec": {"role": "strong", "tool": "tool-a", "model": "<id>", "account": "team"},

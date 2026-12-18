@@ -9,6 +9,13 @@
 | Duration of a file | ffprobe | current release |
 | Running the script with its pinned dependencies | uv (`uv run` reads the inline header) | current release |
 
+## Default model
+
+`--model large-v3-turbo` for faster-whisper (multilingual, about 1.6 GB of weights), reviewed
+2026-12-18; the script prints the speed it measured on your machine; `small` for a quick draft. A profile sets its own in
+`transcription.model`. The model name lives here and in the profile, never in `SKILL.md` or the
+script (CONTRACT: the core names no model).
+
 ## Pitfalls
 
 - `uv` picks a Python without wheels for the runtime of the model on some machines: the header pins

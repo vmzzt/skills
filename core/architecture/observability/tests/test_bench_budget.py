@@ -25,13 +25,14 @@ def steady():
 
 
 class BenchBudget(unittest.TestCase):
-    def run_gate(self, results, budget, head=HEAD):
+    def run_gate(self, results, budget, head=HEAD, base=None):
         with tempfile.TemporaryDirectory() as t:
-            rp, bp = os.path.join(t, "r.json"), os.path.join(t, "b.json")
-            for p, data in ((rp, results), (bp, budget)):
+            rp, bp, basep = os.path.join(t, "r.json"), os.path.join(t, "b.json"), os.path.join(t, "base.json")
+            for p, data in ((rp, results), (bp, budget), (basep, base)):
                 with open(p, "w", encoding="utf-8") as f:
                     json.dump(data, f)
-            r = subprocess.run([sys.executable, "-I", SCRIPT, "--results", rp, "--budget", bp, "--head", head],
+            extra = ["--base-budget", basep] if base is not None else []
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "--results", rp, "--budget", bp, "--head", head, *extra],
                                capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr
 
@@ -88,6 +89,28 @@ class BenchBudget(unittest.TestCase):
         code, out = self.run_gate({"head": HEAD, "hyperfine": hf}, self.budget(p50=50))
         self.assertEqual(code, 0, out)
         self.assertIn("search p50: 50.000 ms", out)
+
+    def test_noise_threshold_loosened_in_the_pr_fails(self):
+        # the noisy run passes with noise_pct 1000, but the base budget says 10: loosening is caught
+        xs = [10.0] * 50 + [30.0] * 50
+        loose = self.budget(p50=1000)
+        loose["noise_pct"] = 1000
+        self.assertEqual(self.run_gate({"head": HEAD, "paths": {"search": xs}}, loose)[0], 0)
+        code, out = self.run_gate({"head": HEAD, "paths": {"search": xs}}, loose, base=self.budget(p50=1000))
+        self.assertEqual(code, 1, out)
+        self.assertIn("budget loosened in this change: noise_pct 10 -> 1000", out)
+
+    def test_raised_percentile_and_removed_path_fail_against_base(self):
+        base = self.budget(p50=50, p95=95)
+        base["paths"]["export"] = {"p50": 5}
+        code, out = self.run_gate({"head": HEAD, "paths": {"search": steady()}}, self.budget(p50=60, p95=95), base=base)
+        self.assertEqual(code, 1, out)
+        self.assertIn("search p50 50 -> 60", out)
+        self.assertIn("path export removed", out)
+
+    def test_same_budget_as_base_passes(self):
+        b = self.budget(p50=50)
+        self.assertEqual(self.run_gate({"head": HEAD, "paths": {"search": steady()}}, b, base=b)[0], 0)
 
     def test_bad_budget_is_usage_error(self):
         code, out = self.run_gate({"head": HEAD, "paths": {"search": steady()}}, self.budget(p50="fast"))

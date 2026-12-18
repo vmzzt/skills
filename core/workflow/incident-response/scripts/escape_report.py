@@ -10,7 +10,17 @@ Inputs:
   --log FILE       the wave log of ship-wave (repeatable): merged PRs with level_final and review.type
   --since, --until YYYY-MM-DD   window of merges counted (default: everything in the log)
   --min-prs N      fewer merged PRs than N in a cell: "too few to decide" (default 10)
-  --threshold X    escape rate above X: human review stays (or becomes) mandatory at that level (default 0.05)
+  --threshold X    escape rate the owner accepts (default 0.05)
+  --min-escapes N  fewer escapes than N in a cell never decide anything (default 2)
+
+Decision per cell: the 95 percent Wilson interval of escapes / merged PRs. Only when its LOWER bound is
+above the threshold, and the cell has at least --min-escapes escapes and --min-prs PRs, the report
+RECOMMENDS human review at that level. One escape among 10 PRs is noise, not evidence. The report
+never changes a policy: the owner applies a recommendation with a reviewed change to the stage policy
+(human-merge of that level, or a human review seat) or a house rule of the profile.
+
+A line with result "reopened" and a merge_sha counts as merged: the PR reached the branch, and a bug
+it caused is its escape.
 
 An escape is joined to its PR by "pr" or, when "pr" is null, by "origin_sha" against merge_sha. An
 escape whose PR is not in the log is listed apart (level and review type unknown), never dropped; one
@@ -57,23 +67,38 @@ class OnceParser(argparse.ArgumentParser):
 
 def jsonl(path):
     out = []
-    with open(path, encoding="utf-8") as f:
-        for n, line in enumerate(f, 1):
-            if line.strip():
-                try:
-                    out.append((n, json.loads(line)))
-                except json.JSONDecodeError as e:
-                    out.append((n, e))
+    try:
+        lines = open(path, encoding="utf-8").read().split("\n")
+    except UnicodeDecodeError as e:
+        raise SystemExit(f"escape_report.py: {path} is not UTF-8 text: {e}")
+    for n, line in enumerate(lines, 1):
+        if line.strip():
+            try:
+                out.append((n, json.loads(line)))
+            except json.JSONDecodeError as e:
+                out.append((n, e))
     return out
 
 
-def decide(n, escapes, min_prs, threshold, review):
+def wilson(k, n, z=1.96):
+    """95 percent Wilson score interval of k successes in n trials."""
+    p = k / n
+    den = 1 + z * z / n
+    mid = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return max(0.0, mid - half), min(1.0, mid + half)
+
+
+def decide(n, escapes, min_prs, min_escapes, threshold, review):
     if n < min_prs:
         return "too few PRs to decide"
-    rate = escapes / n
-    if rate > threshold:
-        return "human review mandatory at this level" if review == "agent" else "above threshold: find the missing check"
-    return "agent review holds; keep measuring" if review == "agent" else "within threshold"
+    low, high = wilson(escapes, n)
+    if escapes >= min_escapes and low > threshold:
+        return ("recommend to the owner: human review at this level" if review == "agent"
+                else "recommend to the owner: find the missing check")
+    if high <= threshold:
+        return "agent review holds; keep measuring" if review == "agent" else "within threshold"
+    return "not conclusive; keep measuring"
 
 
 def main(argv=None):
@@ -84,12 +109,13 @@ def main(argv=None):
     ap.add_argument("--until")
     ap.add_argument("--min-prs", type=int, default=10)
     ap.add_argument("--threshold", type=float, default=0.05)
+    ap.add_argument("--min-escapes", type=int, default=2)
     a = ap.parse_args(argv)
     for d in (a.since, a.until):
         if d and not DATE.fullmatch(d):
             ap.error(f"date '{d}' is not YYYY-MM-DD")
-    if a.min_prs < 1 or not 0 <= a.threshold <= 1:
-        ap.error("--min-prs must be 1 or more and --threshold between 0 and 1")
+    if a.min_prs < 1 or a.min_escapes < 1 or not 0 <= a.threshold <= 1:
+        ap.error("--min-prs and --min-escapes must be 1 or more and --threshold between 0 and 1")
     for p in [a.escapes, *a.log]:
         if not os.path.isfile(p):
             print(f"escape_report.py: file not found: {p}", file=sys.stderr)
@@ -102,7 +128,8 @@ def main(argv=None):
             if isinstance(rec, Exception) or not isinstance(rec, dict):
                 bad.append(f"{path}:{n}: not a JSON object")
                 continue
-            if rec.get("result") != "merged" or not rec.get("pr"):
+            reached = rec.get("result") == "merged" or (rec.get("result") == "reopened" and rec.get("merge_sha"))
+            if not reached or not rec.get("pr"):
                 continue
             date = str(rec.get("date", ""))
             if (a.since and date < a.since) or (a.until and date > a.until):
@@ -152,15 +179,19 @@ def main(argv=None):
         return 1
     window = f"{a.since or 'start'} to {a.until or 'end'}"
     print(f"# Defect escape report ({window})\n")
-    print(f"Threshold {a.threshold:.0%} escapes per merged PR; a cell with fewer than {a.min_prs} PRs is not decided.\n")
-    print("| Level | Review | Merged PRs | Escapes | Rate | Decision |")
-    print("|---|---|---|---|---|---|")
+    print(f"Threshold {a.threshold:.0%} escapes per merged PR. A cell is decided only with {a.min_prs} PRs and "
+          f"{a.min_escapes} escapes or more, on the 95% Wilson interval. A decision is a recommendation to the owner; "
+          "the owner applies it with a reviewed change to the stage policy or a house rule.\n")
+    print("| Level | Review | Merged PRs | Escapes | Rate | 95% interval | Decision |")
+    print("|---|---|---|---|---|---|---|")
     for level in LEVELS:
         for review in REVIEW_TYPES:
             if (level, review) not in counts:
                 continue
             n, e = counts[(level, review)]
-            print(f"| {level} | {review} | {n} | {e} | {e / n:.1%} | {decide(n, e, a.min_prs, a.threshold, review)} |")
+            low, high = wilson(e, n)
+            print(f"| {level} | {review} | {n} | {e} | {e / n:.1%} | {low:.1%} to {high:.1%} | "
+                  f"{decide(n, e, a.min_prs, a.min_escapes, a.threshold, review)} |")
     print(f"\nEscapes whose PR is not in the wave log (level and review unknown): {len(not_in_log)}")
     for line in not_in_log:
         print(f"- {line}")
@@ -171,4 +202,10 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        sys.exit(main())
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            print(e.code, file=sys.stderr)
+            sys.exit(2)
+        raise

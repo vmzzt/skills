@@ -40,16 +40,33 @@ class EscapeReport(unittest.TestCase):
             return r.returncode, r.stdout + r.stderr
 
     def test_rate_per_cell_and_decision(self):
-        # R2 agent: 20 PRs, 2 escapes = 10.0% > 5% -> human review mandatory
-        # R2 both: 10 PRs, 0 escapes -> within threshold; R1 agent: 3 PRs -> too few to decide
-        log = [merged(i, "R2", "agent") for i in range(1, 21)]
-        log += [merged(i, "R2", "both") for i in range(21, 31)]
-        log += [merged(i, "R1", "agent") for i in range(31, 34)]
-        code, out = self.run_report(log, [esc("bug-a", pr=3), esc("bug-b", sha="sha7", traced="blame")])
+        # Wilson 95% by hand: 8 of 40 -> 10.5% to 34.8% (lower bound above 5%: recommend);
+        # 0 of 100 -> 0.0% to 3.7% (upper bound under 5%: holds); 1 of 10 is not conclusive (next test)
+        log = [merged(i, "R2", "agent") for i in range(1, 41)]
+        log += [merged(i, "R1", "agent") for i in range(41, 141)]
+        log += [merged(i, "R2", "both") for i in range(141, 151)]
+        log += [merged(i, "R0", "agent") for i in range(151, 154)]
+        escapes = [esc(f"bug-{i}", pr=i) for i in range(1, 8)] + [esc("bug-sha", sha="sha8", traced="blame")]
+        escapes.append(esc("bug-both", pr=141))
+        code, out = self.run_report(log, escapes)
         self.assertEqual(code, 0, out)
-        self.assertIn("| R2 | agent | 20 | 2 | 10.0% | human review mandatory at this level |", out)
-        self.assertIn("| R2 | both | 10 | 0 | 0.0% | within threshold |", out)
-        self.assertIn("| R1 | agent | 3 | 0 | 0.0% | too few PRs to decide |", out)
+        self.assertIn("| R2 | agent | 40 | 8 | 20.0% | 10.5% to 34.8% | recommend to the owner: human review at this level |", out)
+        self.assertIn("| R1 | agent | 100 | 0 | 0.0% | 0.0% to 3.7% | agent review holds; keep measuring |", out)
+        self.assertIn("| R2 | both | 10 | 1 | 10.0% |", out)
+        self.assertIn("| R0 | agent | 3 | 0 | 0.0% | 0.0% to 56.2% | too few PRs to decide |", out)
+
+    def test_one_escape_among_ten_is_not_evidence(self):
+        code, out = self.run_report([merged(i, "R2", "agent") for i in range(1, 11)], [esc("bug-a", pr=1)])
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("recommend to the owner:", out.split("|---|")[-1])
+        self.assertIn("not conclusive; keep measuring", out)
+
+    def test_reopened_line_counts_as_merged(self):
+        log = [merged(i, "R1", "agent") for i in range(1, 11)]
+        log[0]["result"] = "reopened"
+        code, out = self.run_report(log, [esc("bug-a", pr=1)], "--min-prs", "1")
+        self.assertEqual(code, 0, out)
+        self.assertIn("| R1 | agent | 10 | 1 | 10.0% |", out)
 
     def test_escape_outside_the_log_is_listed_not_dropped(self):
         code, out = self.run_report([merged(1, "R1", "agent")], [esc("bug-x", pr=99), esc("bug-y", traced="unknown", evidence="")])

@@ -56,9 +56,10 @@ change at a time (step 4). Commands: `references/measure.md`.
    --base-baseline .quality/base-baseline.json`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
 5. Performance: when the profile declares `performance.hot_paths` and the diff touches one, the
-   benchmark gate of `observability` Step 6 runs on the same head (`bench_budget.py --head <sha>`);
-   `bench: ok` is its only pass and its FAIL or UNSTABLE fails this gate too. A budget loosened in
-   the diff is the same Critical finding as a loosened baseline.
+   benchmark gate of `observability` Step 6 runs on the same head (`bench_budget.py --head <sha>
+   --base-budget <budget at the base>`); `bench: ok` is its only pass and its FAIL or UNSTABLE fails
+   this gate too. A budget loosened in the diff fails the script and is the same Critical finding as
+   a loosened baseline.
 
 The check fails when:
 

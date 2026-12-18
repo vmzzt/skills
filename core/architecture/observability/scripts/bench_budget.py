@@ -10,6 +10,10 @@
                 {"unit": "ms", "warmup": 5, "min_runs": 30, "noise_pct": 10,
                  "paths": {"<hot path>": {"p50": 20, "p95": 40, "p99": 80}}}
 --head SHA      the head the gate judges; results of another head are refused (same head as every gate)
+--base-budget FILE  the budget as the base branch has it (git show <base>:<budget>). The budget file is
+                in the repository, so a PR could loosen it: any loosening against the base fails
+                (a higher percentile, a higher noise_pct, fewer min_runs, a changed warmup, a removed
+                path, another unit). Loosening is its own change with the owner OK.
 
 Rules:
   * the first `warmup` samples of each path are dropped; then at least `min_runs` must remain, and a
@@ -21,7 +25,9 @@ Rules:
   * a budget path with no samples is FAIL "not measured"; a measured value above its budget is FAIL
 
 Output: one row per path and percentile, last line `bench: ok` or `bench: FAIL <n>`.
-Exit 0 every path within budget, 1 a FAIL, 2 usage error. Standard library only. No network.
+Exit 0 every path within budget, 1 a FAIL (UNSTABLE included), 2 usage error. UNSTABLE twice on the
+same head is a runner problem: stop and tell the owner (another runner class, a quieter machine);
+never merge on it and never loosen noise_pct to pass. Standard library only. No network.
 """
 from __future__ import annotations
 
@@ -166,15 +172,43 @@ def gate(results, budget, head):
     return rows, fails
 
 
+def loosened(base, new):
+    """Rows where the budget of the change is looser than the budget of the base."""
+    out = []
+    if not isinstance(base, dict) or not isinstance(base.get("paths"), dict):
+        raise Usage("base budget needs 'paths'")
+    if new.get("unit", "ms") != base.get("unit", "ms"):
+        out.append(f"unit changed {base.get('unit', 'ms')} -> {new.get('unit', 'ms')}")
+    for key, default, worse in (("noise_pct", 10, lambda b, n: n > b), ("min_runs", 30, lambda b, n: n < b),
+                                ("warmup", 5, lambda b, n: n != b)):
+        b, n = base.get(key, default), new.get(key, default)
+        if worse(b, n):
+            out.append(f"{key} {b} -> {n}")
+    for path, limits in base["paths"].items():
+        if path not in (new.get("paths") or {}):
+            out.append(f"path {path} removed")
+            continue
+        for p in PCTS:
+            if p in limits and (p not in new["paths"][path] or float(new["paths"][path][p]) > float(limits[p])):
+                out.append(f"{path} {p} {limits[p]} -> {new['paths'][path].get(p, 'removed')}")
+    return out
+
+
 def main(argv=None):
     ap = OnceParser(description="Check benchmark samples of the head against a P50/P95/P99 budget.")
     ap.add_argument("--results", required=True)
     ap.add_argument("--budget", required=True)
     ap.add_argument("--head", required=True)
+    ap.add_argument("--base-budget")
     a = ap.parse_args(argv)
     try:
-        rows, fails = gate(load_json(a.results, "results"), load_json(a.budget, "budget"), a.head)
-    except Usage as e:
+        budget = load_json(a.budget, "budget")
+        rows, fails = gate(load_json(a.results, "results"), budget, a.head)
+        if a.base_budget:
+            for row in loosened(load_json(a.base_budget, "base budget"), budget):
+                rows.append(f"FAIL budget loosened in this change: {row}")
+                fails += 1
+    except (Usage, TypeError, ValueError) as e:
         print(f"bench_budget.py: {e}", file=sys.stderr)
         return 2
     for r in rows:
