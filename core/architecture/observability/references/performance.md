@@ -79,6 +79,11 @@ Two gates, both on the head the PR is judged on (the same head as CI and review)
   could loosen it). `bench: ok` is the only pass.
 - **Load gate of hot routes**: a short k6 scenario whose thresholds equal the budget, in CI on a
   stable runner or nightly when too slow for every PR (the profile decides).
+- **Regression against the baseline**: results saved as JSON; each metric is compared with the
+  recorded baseline (`perf/baseline.json` or the profile's path) with a 10% tolerance (lower is
+  better for latency and memory, higher for throughput); a regression beyond the tolerance or beyond
+  the absolute budget fails. The baseline changes only on purpose, in a reviewed commit, with the
+  reason (accepted regression or new hardware).
 
 Keeping the measure stable (a gate that flips on noise gets ignored):
 

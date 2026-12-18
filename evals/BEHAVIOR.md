@@ -86,9 +86,8 @@ None.
 
 ## Judge rejudges
 
-2 doubtful verdicts logged (2 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
+1 doubtful verdicts logged (1 quote not literal, 0 reason against the verdict); each item was judged again and decided by 2 of 3 coherent votes.
 
 - `plan-and-execute` B1 item 3, call 1: quote not literal
-- `ship-wave` B2 item 5, call 1: quote not literal
 
 Not run: agent-defense, api-contract, api-security-testing, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, delivery-pipeline, dependency-upgrade, distributed-systems, domain-knowledge, fast-lane, finish-line, frontend-craft, impact-map, implement, infrastructure-as-code, release-install, secure-coding, secure-review, ship, software-architecture, spec-bdd, study, supply-chain, task-intake, tdd, test-strategy, threat-model, vulnerability-management, work-communication.

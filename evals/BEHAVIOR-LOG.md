@@ -11,7 +11,7 @@ here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 and `audio-transcription` (new), `incident-response`, `observability`, `quality-gate`, `design-first`,
 `deliver-task`, `review`, `plan-and-execute`. Cycle 1: 100 of 105. Cycle 2 reran the three below
 target on a fresh cache; `ship-wave` ran cycles 3 and 4 after each fix. `evals/BEHAVIOR.md` is the
-report of the last cycle of each skill: 105 of 105.
+report of the last cycle of each skill: 105 of 105 (after the review fixes too).
 
 | Skill | Cycle | Missed | Change |
 |---|---|---|---|
@@ -20,6 +20,7 @@ report of the last cycle of each skill: 105 of 105.
 | `ship-wave` | 1, 3 | B2 item 5: said the climb would pass `wave_log.py check`, then did not record the climb | Step 8 now lists what `wave_log.py` refuses; cycle 4 met it (cycle 3 missed only the climb field in the proposed line) |
 | `deliver-task` | 1 | B2 item 3: one option without its full cost | none: the rule is explicit; cycle 2: 100 percent |
 | `plan-and-execute` | 1 | B1 item 5: plan table without hours per task | none: the rule is explicit; cycle 2: 100 percent |
+| `ship-wave`, `audio-transcription`, `incident-response`, `observability`, `quality-gate`, `design-first` | 5 (after the review fixes) | `observability` B2 item 5: no comparison with the recorded baseline at 10 percent | the benchmark section had dropped the baseline regression rule; restored in `references/performance.md` section 5; cycle 6: 100 percent. The other five: 100 percent; `audio-transcription` B1 item 5 now asks for a local model or the owner's written OK before minutes of a client recording |
 
 ## Fifth adversarial round (2026-12-16): local judge, 19 changed skills
 
