@@ -1,0 +1,35 @@
+# Phrases speech-to-text models trained on subtitled video write over silence or music, learned from subtitled video. One per line,
+# compared after lower case, accents and punctuation are removed. A line here drops a segment ONLY
+# when the audio also says nobody spoke (no_speech_prob or energy): scripts/transcribe.py.
+# Add the phrases your recordings show with --fillers FILE, never names of people.
+# Portuguese
+obrigado por assistir
+obrigada por assistir
+obrigado
+inscreva se no canal
+inscreva se no canal e ative o sininho
+deixe seu like
+legendas pela comunidade
+legenda por
+transcrição e legendas
+até a próxima
+tchau
+música
+# English
+thank you for watching
+thanks for watching
+thank you
+please subscribe
+like and subscribe
+subtitles by the community
+subtitles by
+transcribed by
+see you next time
+bye
+music
+you
+# Spanish
+gracias por ver el video
+suscríbete al canal
+subtítulos realizados por la comunidad
+gracias

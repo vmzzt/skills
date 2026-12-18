@@ -166,3 +166,21 @@ leaks, queues that never drain. Spike and stress tests change the rate instead. 
 ## quarantine (test)
 A flaky test moved out of the blocking suite with an owner, a cause ticket and an expiry date; an
 expired entry fails the check. Method: `test-strategy` (`flaky_report.py check`).
+
+## stage policy
+The table `install/stages.yaml` (installed as `_stages.yaml`): for each stage of the work (triage,
+spec, test-author, implement, review, security-review) and each risk R0 to R3, the role that does it,
+the review seats, the other-family rule and the levels a person merges. `ship-wave` checks it.
+
+## other model family
+A reviewer whose model comes from a family other than the author's model (another vendor, or a local
+model of another lineage). Required at R3: two models of one family tend to miss the same mistakes.
+
+## wave
+A set of tickets dispatched together, each with its own agent, worktree and files, gated PR by PR and
+merged into the integration branch. `ship-wave` runs waves; `plan-and-execute` sizes them.
+
+## defect escape
+A bug found in production, traced to the PR that introduced it. The escape rate per risk level and
+review type (`incident-response` Step 7) shows where agent-only review is enough and where a person
+must stay.

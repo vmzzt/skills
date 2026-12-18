@@ -5,6 +5,32 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Roles, waves, escape, performance, critique, transcription, 2026-12-18
+
+Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`). Not comparable
+run for run with a Jev record.
+
+Trigger, fingerprint `a697605c9385`, 433 cases, 44 skills, 3 runs: **1262 of 1299, 97.2 percent**
+(per run 421, 420, 421), 6 call errors counted as misses. Below the 98 percent target. The new and
+changed skills: `ship-wave` 30 of 30, `audio-transcription` 24 of 24, `design-first` 39 of 39,
+`observability` 45 of 45, `quality-gate` 24 of 24, `incident-response` 44 of 45 (N6, the gitleaks
+key with no use, once to `incident-response`). The other misses are in descriptions this change did
+not touch: `supply-chain` N4, `fast-lane` N7 and N15, `dependency-upgrade` N1 and N7, `cloud-security`
+F2, `clear-writing` N3, `test-strategy` N4, `ship` N2, `secure-coding` F3, `review` N4,
+`decision-record` N2, plus single misses. A first full run on the earlier descriptions measured 96.2
+percent and was not published: it moved `frontend-craft` F9 (audit of a live screen) to
+`design-first` and `incident-response` N6 three times; `design-first` now says "not for auditing a
+live screen" and `incident-response` keeps "Use when users are harmed now".
+
+Second review round: only Expected behavior sections of `evals/ship-wave/cases.md` and
+`evals/incident-response/cases.md` changed after this run, which moves the fingerprint to
+`75576cf8af58`; no description and no Trigger row changed, so the judge inputs are the ones measured
+above and the trigger eval was not run again.
+
+Behavior: the 9 skills whose SKILL.md or references changed, local judge; cycles in
+`evals/BEHAVIOR-LOG.md`. Last cycle of each skill: **105 of 105 items, 100 percent**
+(`evals/BEHAVIOR.md`). First cycle: 100 of 105.
+
 ## Fifth adversarial round, 2026-12-16
 
 Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`); Jev is without

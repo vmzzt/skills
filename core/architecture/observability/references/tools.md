@@ -6,6 +6,7 @@ maintained detector. No in-house gate or regex scanner.
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
 | Latency and error budgets in a load test | k6 thresholds | v2.4.0 |
+| Microbenchmark samples of a hot path | the adapter's bench tool, or hyperfine `--export-json` for a command; `scripts/bench_budget.py` only compares the samples with the budget | hyperfine v1.19 |
 | Personal data in a log sample | Microsoft Presidio (analyzer) | current release |
 | Secrets in a log sample | gitleaks `dir` | v8.30.1 |
 | Logging calls that write sensitive fields | Semgrep with a project rule | 1.188.0 |

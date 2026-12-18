@@ -68,13 +68,39 @@ Budgets become thresholds in the load test and the gate (step 5). Changing a bud
 
 ## 5. Regression gate
 
-- Microbenchmarks for hot functions (adapter tool) and a short load scenario for hot routes run in CI
-  on a stable runner, or nightly when too slow for every PR (the profile decides).
-- Results saved as JSON; k6 thresholds (budget from the baseline with a 10% tolerance) compare
-  each metric (lower is better for latency and memory, higher for throughput) and exits 1 on
-  regression beyond tolerance or beyond the absolute budget.
-- Baseline updated only on purpose, in a reviewed commit, with the reason (accepted regression or new
-  hardware).
+Two gates, both on the head the PR is judged on (the same head as CI and review):
+
+- **Benchmark gate of hot paths** (every PR that touches a declared hot path). The profile declares
+  `performance.hot_paths` and the budget file (`performance.budget`, JSON: unit, warmup, min_runs,
+  noise_pct, and per path `p50`, `p95`, `p99`). The adapter's bench tool (or `hyperfine` for a
+  command) runs on the head and writes the samples with the head sha; then
+  `"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha> --base-budget <base.json>`
+  (`git show <base>:<budget> > base.json`: the budget lives in the repository, so the PR under gate
+  could loosen it). `bench: ok` is the only pass.
+- **Load gate of hot routes**: a short k6 scenario whose thresholds equal the budget, in CI on a
+  stable runner or nightly when too slow for every PR (the profile decides).
+- **Regression against the baseline**: results saved as JSON; each metric is compared with the
+  recorded baseline (`perf/baseline.json` or the profile's path) with a 10% tolerance (lower is
+  better for latency and memory, higher for throughput); a regression beyond the tolerance or beyond
+  the absolute budget fails. The baseline changes only on purpose, in a reviewed commit, with the
+  reason (accepted regression or new hardware).
+
+Keeping the measure stable (a gate that flips on noise gets ignored):
+
+| Lever | Rule |
+|---|---|
+| Warmup | drop the first runs (JIT, caches, lazy loading); 5 by default, more for a JIT runtime |
+| Runs | at least 30 kept samples; 20 to read a P95 and 100 to read a P99 (fewer cannot show the tail) |
+| Noise | samples split in 5 consecutive blocks; spread of the block medians above `noise_pct` (default 10) is UNSTABLE, never a pass and never a retry until green: fix the bench. UNSTABLE twice on the same head after the fix is a runner problem: stop and give the owner the numbers (another runner class, a dedicated machine), never merge on it |
+| Machine | the same runner class for base and head, nothing else running, CPU governor fixed, no turbo when the runner allows it; record machine, runtime and data size in the results `env` |
+| Data | fixed input of the size the budget states, seeded; no network in a microbenchmark |
+| Units | one unit per file (`ns`, `us`, `ms`, `s`); the script converts results to the budget unit |
+
+- A budget is set with the owner from a measurement of the base (P50, P95, P99 plus a margin the owner
+  accepts), never from a wish. Loosening a budget is its own change with the reason and the owner OK,
+  like a quality baseline (`quality-gate` Step 4).
+- A FAIL is fixed in code (profile, fix the top item, measure again: section 3) or the budget change
+  goes through the owner; never by dropping a path from the budget or raising `noise_pct` to pass.
 - Frontend: bundle size budget per entry and web vitals lab budget in CI; field data reviewed weekly.
 
 ## 6. Checklist while building

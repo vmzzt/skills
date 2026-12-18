@@ -5,7 +5,7 @@ Versão em inglês (a que vale em caso de dúvida): `CONTRACT.md`.
 
 ## 1. Camadas
 
-Núcleo: 42 skills em 7 famílias: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
+Núcleo: 44 skills em 7 famílias: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
 
 | Pasta | O que mora | Pode citar empresa, pessoa ou cliente? | Idioma |
 |---|---|---|---|
@@ -67,8 +67,16 @@ O [exemplo](profiles/example/walkthrough/README.md) liga duas regras aos respect
 | `strong` | decisão, arquitetura, revisão, segurança, causa raiz |
 | `frontier` | só o que o `strong` não resolveu em 2 tentativas |
 
-`install/roles.<ferramenta>.yaml` traduz papel em modelo. Começar no papel mais barato que resolve;
-subir só com motivo escrito.
+`install/roles.<ferramenta>.yaml` traduz papel em modelo (uma tabela por ferramenta: uma CLI de
+agente, a CLI de outro fornecedor, um executor local de pesos abertos; `unset` até alguém preencher
+pela lista da própria ferramenta). `install/stages.yaml` é a política etapa x risco: por etapa
+(triage, spec, test-author, implement, review, security-review) e por nível R0 a R3, o papel, `none`
+ou `ci-only`; os assentos de revisão; a regra de outra família (no R3, ao menos um revisor de família
+de modelo diferente da do autor); e os níveis em que uma pessoa faz o merge. O `ship-wave`
+`scripts/roles.py --check` recusa célula abaixo do piso. Começar no papel mais barato que resolve;
+subir um papel só com motivo escrito; `frontier` só depois de duas tentativas falhas do `strong`.
+Qual conta ou provedor paga cada etapa é dado do perfil (`roles` em `profiles/_template/profile.md`),
+nunca do núcleo.
 
 ## 4. Formato de uma skill
 

@@ -1,0 +1,157 @@
+---
+name: ship-wave
+description: >-
+  Runs a batch of ready tickets in waves with ONE owner approval: risk and the role of each stage per
+  ticket (stage policy, role tables), parallel agents with one writer per file, every PR gated on
+  the same head (risk, CI, review seats from another model family, security), merge into the
+  integration branch only, post-deploy check, one log line per ticket. One task is fast-lane or
+  deliver-task; sizing only is plan-and-execute. Gatilhos "roda a onda", "entrega todos os cards
+  prontos", "lote de tickets", "ship the wave", "run the ticket loop".
+---
+
+# ship-wave
+
+The batch owner. One task is `fast-lane` or `deliver-task`; this skill is the layer around many of
+them: triage every ready ticket, ask the owner ONCE for the whole list, run the tickets in parallel
+waves, gate each PR as the coordinator, merge only where the policy lets an agent merge, and leave a
+log that later answers "which level, which roles, which models, what cost, how many review rounds,
+and did it escape to production". It reuses, never repeats: lanes and gates (`fast-lane`,
+`deliver-task`), parallel agents and ownership (`plan-and-execute` Step 5), review (`review`,
+`secure-review`), PR and tracker (`ship`).
+
+## Step 0. Inputs
+
+1. Profile, read at the base (`deliver-task` Step 0): `tracker.read_cmd`, `branch.base` (the
+   integration branch), `branch.protected`, `limits.local_subagents`, `human_ok`, and the sections
+   `wave` (log path, post-deploy checks per kind of change, scope) and `roles` (tools the owner can
+   dispatch, author tool, accounts and the order in which each stage spends them).
+2. The tables: `"$SKILLS_DIR/ship-wave/scripts/roles.py" --check` exits 0 and prints the `policy`
+   hash every log line records. An invalid table stops the wave before any dispatch; an `unset` role
+   of a tool the profile lists stops every stage that needs it (`needs-human`; the wave never falls
+   back to another model by itself).
+3. No integration branch other than a protected one: the PRs target that protected branch and the
+   wave merges none of them; a person merges every PR (say so in the approval of Step 3). This is the
+   only case a wave PR targets a protected branch.
+
+Roles of this skill: `mechanical` reads tickets and runs scripts; the stage roles come from the
+policy (Step 2); the coordinator that judges gates is `strong`.
+
+## Step 1. Discover
+
+Read every ticket in the scope the owner gave (a list, an epic, a status) with `tracker.read_cmd`, in
+full: description, comments, linked spec, dependencies. A ticket that is not ready (open question,
+missing access, blocked by a decision) is listed apart with the reason, never guessed past.
+
+Done when: every ready ticket of the scope is in hand.
+
+## Step 2. Triage every ticket
+
+1. Risk R0 to R3 by the table of `deliver-task` Step 2 and the triggers of `fast-lane` Step 2; with
+   a branch already open, `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --repo <wt> --base <base>`
+   and take the highest. Reason in one line with the trigger.
+2. Lane: R0 and R1 with no trigger go to `fast-lane`; anything else to `deliver-task`.
+3. Per stage (triage, spec, test-author, implement, review, security-review):
+   `"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage <stage> --level <R> --tool <tool> --profile-tools <roles.tools> --json`
+   (add `--same-family` from `roles.same_family`). The
+   tool and the account come from `roles.spend_order` of the profile (core data says the role; the
+   profile says which account pays). Exit 1 (unset model, or other family required and no tool can
+   fill it) marks that ticket `needs-human` now, not at merge time.
+4. Waves: `plan-and-execute` Step 5 rules. Tickets whose files, migration sequence or shared config
+   overlap go to different waves; a ticket that builds on another waits for its merge; everything
+   else is wave 1. A ticket over one day or about 400 changed lines is split before dispatch.
+
+Done when: one table per ticket (wave, ticket, level, reason, lane, role, tool and account of each
+stage, who merges) and the list of tickets left out with their reasons exist.
+
+## Step 3. One approval
+
+Show the tables: per ticket the wave, level, reason, lane, and per stage its role (the cell itself,
+written out: triage, spec, test-author, implement, review, security-review), tool and account, and
+who merges; never "roles after approval": the cells come from the policy (`../_stages.yaml`, default
+cells in `references/roles.md`) and are known as soon as the level is. Say which PRs the wave will merge by itself, which wait for a person (R3, anything
+bound for a protected branch, `human_ok` actions) and the first point where the plan stalls on a
+person. Ask ONCE and stop until the owner answers. The owner may raise a level; lowering one is the
+owner's decision in the owner's words, recorded as `owner_override` (date and text) in the log; a
+request such as "merge everything" never lowers a level. The scan of Step 5 can raise the level
+again; only a new `owner_override` lowers it, and an R3 that stays R3 is merged by a person. Then write the triage on each
+ticket (tracker write only if `human_ok` allows it with this approval).
+
+Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
+a list, recorded with its date.
+
+## Step 4. Dispatch the wave
+
+One fresh agent per ticket, in its own worktree from the integration tip fetched now, never this
+session's context. Its brief: the ticket text, owned and read-only paths (`owners.txt`), done
+criterion, lane, and the role of each stage from Step 2. Where the `test-author` cell is not `none`,
+a separate agent writes the red tests first at the base commit; the implementer may not touch them.
+Each agent runs its lane up to a PR against the integration branch (a protected one only in the case
+of Step 0.3) and does not merge. After each round `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py"` passes.
+A blocker is reported, never guessed past. A PR that waits for a person never stops the rest of the
+wave: keep dispatching every ticket that does not depend on it.
+
+## Step 5. Gate every PR on the same head
+
+Detail and commands: `references/gates.md`.
+
+1. Pin the snapshot: `head_sha` of the PR and `base_sha` of the integration branch, read now.
+2. Risk on that snapshot (`risk_scan.py --base <base_sha> --head <head_sha>`). A level that went up
+   voids every gate done at the lower level, and an R3 leaves the wave for a person.
+3. CI green on `head_sha` (`gate.ci_reads` of the profile), head unchanged after the read.
+4. Review by `review` on `head_sha` against `base_sha`, with every seat of
+   `roles.py --stage review --level <R> --tool <tool> --author-tool <implementer tool> --profile-tools <roles.tools>`: one fresh
+   reviewer per seat; when `other_family` is `required`, at least one seat from a tool of another
+   family; `preferred`: the same when the profile lists such a tool. Unmet: `needs-human`. The author's
+   self-report never counts.
+5. Security: the `security-review` cell; `ci-only` is the CI security job on `head_sha`; a role runs
+   `secure-review`.
+
+A new push, a moved base or a retargeted PR voids every gate: back to 5.1. A red CI or a blocking
+verdict stops that PR and goes into the batch message; never retried into green. After
+`wave.max_regates` review rounds (default 3) the PR is `needs-human`.
+
+## Step 6. Merge
+
+Only into the integration branch, only when Step 5 passed on the same snapshot and
+`human-merge` of the merge level is `no` (the highest of triage, scan and final, unless the owner
+lowered it with an `owner_override`). Never into `main` or any protected branch, never at a level a
+person merges, whatever the request says. Read head, base branch and base tip again just before the merge and merge with the
+head pinned (`references/gates.md`); any difference is Step 5 again.
+
+## Step 7. Post-deploy check
+
+After each deploy of the integration branch, run the checks `wave.post_deploy` lists for the kind of
+change (journey, smoke route, end-to-end suite) and wait for the result on the deployed version. Red
+is a failed delivery of that ticket: its log line is `reopened`, and the fix goes forward in a new PR
+on the integration branch, never on a protected one. No check listed: write `none-listed` and say it in the report; never invent one.
+
+## Step 8. Log
+
+One JSON line per ticket touched in this run, with
+`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family> --max-rounds <wave.max_regates>`
+(fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
+and final, any `owner_override`, the level each stage ran at, role,
+tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
+cost read from the runtime (`n/d` when it does not show one; never an estimate), who merged, the
+post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
+no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
+agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without `owner_override` and a merged
+line with a red post-deploy: fix the record, never the check. Then `wave_log.py check <wave.log>
+--previous <log at the base>` with the same `--integration`, `--protected`, `--same-family` and `--max-rounds` exits
+0: the log only grows. A line written under an older policy hash is reported as "old policy", not
+judged against today's tables. This log is the input of the defect escape report of
+`incident-response` Step 7; never summarize it away.
+
+## Step 9. Report
+
+One message: merged (PR and post-deploy result), waiting for a person (PR, level, why, what depends on
+it), stopped or `needs-human` (reason), levels that changed, climbs, and the log path.
+
+## Never
+
+- Dispatch before the owner approved the list, or ask again per ticket for what the list approved.
+- Merge into a protected branch, merge an R3, or merge with a gate read on another head.
+- A stage below its policy cell; a climb of more than one role or without a written reason;
+  `frontier` before two failed `strong` attempts on the same problem.
+- Two agents writing the same file, or an agent that branches from a stale integration tip.
+- A cost in the log that the runtime did not show.

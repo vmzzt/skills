@@ -1,7 +1,7 @@
 # skills
 
 Skills que fazem um agente de código entregar o trabalho pequeno rápido e o trabalho arriscado certo.
-Um núcleo agnóstico (42 skills em 7 famílias: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adaptadores por
+Um núcleo agnóstico (44 skills em 7 famílias: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3), adaptadores por
 linguagem e um perfil curto do projeto. Funciona com Claude Code, Codex e qualquer agente que leia
 pastas com `SKILL.md`.
 
@@ -73,14 +73,14 @@ nomes: `--prefix sk-`. Só Codex: `--tool codex`. Qualquer pasta: `--target DIR`
 ## Estrutura
 
 ```text
-core/          42 skills em 7 famílias, cada SKILL.md com references/ e scripts/
+core/          44 skills em 7 famílias, cada SKILL.md com references/ e scripts/
 adapters/      typescript, python, rust, csharp: teste por área, regra de módulo, mutação, lint
 profiles/      _template (minimal.md, profile.md) e example (empresa fictícia, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças, matriz de requisitos
 harness/       guard.py, hook opcional que bloqueia deslize óbvio (force push, segredo impresso)
 evals/         casos de gatilho e de comportamento por skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (o portão do repositório), lint, trigger-eval, behavior-eval
-install/       install.sh e as tabelas de papel para modelo (roles.*.yaml)
+install/       install.sh, as tabelas de papel para modelo (roles.*.yaml) e a política etapa x risco (stages.yaml)
 ```
 
 ## As skills
@@ -99,16 +99,17 @@ install/       install.sh e as tabelas de papel para modelo (roles.*.yaml)
 | `client-sim` | Um agente separado usa o build distribuído como usuário e reporta bugs. |
 | `review` | Revisão independente pelo risco; PR de terceiros; a rodada que corrige os achados. |
 | `ship` | Pacote de saída para o OK do dono, commit e push juntos, PR, tracker, vigia do PR. |
+| `ship-wave` | Lote de tickets prontos em ondas: uma aprovação do dono, papel por etapa e risco, portões no mesmo head, merge só na integração, uma linha de log por ticket. |
 | `release-install` | Um build, hash conferido no alvo, versão lida de volta. |
 | `study` | Estudo só leitura de um tema ou código; confere as afirmações de um texto. |
 | `decision-record` | Registra decisão irreversível (MADR) com alternativas e consequências. |
-| `incident-response` | Usuário prejudicado agora: estabiliza, prova a recuperação, depois postmortem sem culpa. |
+| `incident-response` | Usuário prejudicado agora: estabiliza, prova a recuperação, postmortem sem culpa; bug de produção rastreado ao PR, taxa de escape. |
 | `tdd` | Teste antes, regressão provada vermelha sem a correção, teste intermitente, mutação, propriedades. |
 | `test-strategy` | Plano de teste pelo risco a partir do diff; critério por tipo de teste; quarentena com prazo. |
 | `debugging` | Causa raiz: reproduz, evidência por fronteira, uma hipótese por vez, bisect. |
 | `dependency-upgrade` | Upgrade em lotes por script, notas de versão lidas, rollback por lote. |
 | `quality-gate` | Catraca de cobertura, complexidade, tamanho e duplicação: nunca pior que a base. |
-| `design-first` | Tela nova: protótipo HTML, 3 direções, painel de usabilidade, aprovação antes do código. |
+| `design-first` | Tela nova: protótipo HTML, 3 direções, painel de usabilidade, aprovação antes do código, crítica com dados de pior caso. |
 | `frontend-craft` | Qualidade da interface: tokens com contraste conferido, todo estado, sem cara genérica. |
 | `threat-model` | STRIDE e casos de abuso antes de uma superfície nova; teste para cada lacuna. |
 | `secure-review` | Verificação de segurança do diff: scanners, fail-open, prompt injection, caça de variantes. |
@@ -121,7 +122,7 @@ install/       install.sh e as tabelas de papel para modelo (roles.*.yaml)
 | `api-contract` | Contratos REST e de evento que nunca quebram consumidor; teste de contrato. |
 | `data-evolution` | Mudança de schema e dado sem downtime, com backfill e caminho de volta. |
 | `distributed-systems` | Timeout, retry com orçamento, idempotência, outbox, modos de falha. |
-| `observability` | Log sem dado pessoal, métricas, SLO, alertas; performance medida antes. |
+| `observability` | Log sem dado pessoal, métricas, SLO, alertas; performance medida antes, portão de benchmark P50/P95/P99. |
 | `delivery-pipeline` | CI/CD, feature flags, versionamento e tags de release. |
 | `infrastructure-as-code` | Plano salvo revisado antes do apply; drift. |
 | `containers` | Dockerfile e Kubernetes: base fixada, sem root, scan, assinatura. |
@@ -129,6 +130,7 @@ install/       install.sh e as tabelas de papel para modelo (roles.*.yaml)
 | `capacity-and-cost` | Dimensionamento e custo mensal com fonte e data; orçamento e custo unitário. |
 | `clear-writing` | Regras da casa para todo texto que um humano lê; Vale. |
 | `work-communication` | Moldes de PR, card, status, e-mail, chat, má notícia. |
+| `audio-transcription` | Transcrição local de gravação com timestamps; o áudio nunca sai da máquina. |
 
 Catálogo completo com descriptions: `python3 tools/generate-catalog.py` (escreve `CATALOG.md`).
 
@@ -152,8 +154,8 @@ A detecção é das ferramentas mantidas no pre-commit e no CI (`templates/ci/se
 ## Resultados dos evals
 
 Dois evals. Gatilho: um juiz escolhe a skill certa só pela descrição. Comportamento: o agente que segue uma
-skill faz o que ela diz. Hoje o repositório tem 42 skills core, 388 casos de gatilho (linhas F e N em
-`evals/<skill>/cases.md`) e 84 cenários de comportamento (B1 e B2 por skill).
+skill faz o que ela diz. Hoje o repositório tem 44 skills core, 433 casos de gatilho (linhas F e N em
+`evals/<skill>/cases.md`) e 88 cenários de comportamento (B1 e B2 por skill).
 
 Os números não são copiados aqui, para não envelhecerem. O registro (data, juiz, acertos por skill, cada erro)
 está em `evals/RESULTS.md` (gatilho) e `evals/BEHAVIOR.md` (comportamento). Um registro só vale quando a data e a

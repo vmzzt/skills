@@ -1,13 +1,12 @@
 ---
 name: design-first
 description: >-
-  Design before code for a new or changed screen: real-page screenshot, 3 directions as HTML
-  prototypes (design tool optional), usability panel of 3 cheap evaluators, approval that freezes
-  the prototype as the source, code that matches it, fidelity measured against it. Use for a new
-  screen, redesign, or porting an approved prototype. Not for tokens, a color or image to HTML
-  (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "faz igual ao protótipo",
-  "porta o protótipo", "ficou diferente do desenho", "avalia a usabilidade", "new screen",
-  "redesign", "port the approved mockup".
+  Design before code for a new or changed screen: real-page screenshot, 3 HTML prototypes, panel
+  of 3 cheap evaluators, approval that freezes the prototype, code that matches it, fidelity
+  measured, then a pre-PR critique of the screens this change built, with worst-case data. Use for a new screen, redesign, porting a prototype. Not for auditing a live
+  screen, tokens, a color or image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho",
+  "protótipo", "faz igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade",
+  "critica a tela antes do PR", "new screen".
 ---
 
 # design-first
@@ -101,7 +100,33 @@ contrast, visible focus, 44x44 px touch targets and keyboard order in the same p
 in code, or in a new prototype version. Evidence is a real screenshot of the running app. Steps, spec
 format and pitfalls: `references/fidelity.md`.
 
-## Step 8. Done (G3, and the UI part of G6 and G7)
+## Step 8. Critique the built screens (last step, before the PR)
+
+Building and judging are separate passes: the critique runs in a fresh agent (role `standard`) that
+gets only the design document, the approved prototype and the running build, never the build
+conversation. Method: `references/critique.md`.
+
+1. Stress every changed screen with worst-case data, desktop and mobile (each viewport of the
+   profile): default, empty, loading, error, one item, many items (scroll, pagination), longest
+   strings (names, translations, numbers with many digits, negative values), missing optional
+   fields, no permission, slow network (throttled). Screenshot each state at each viewport.
+2. Run the free checks the project has (accessibility scanner, anti-generic-look detector of
+   `frontend-craft`, design document lint, a lab performance trace of the route) and merge their
+   findings; a tool that did not run is `not covered: <tool>, <reason>`.
+3. Write the facts of each screen first, then the verdict PASS or FIX with a numbered list: screen,
+   state, viewport, the rule of the design document it breaks (or `none`), evidence (screenshot,
+   file:line or measured number), the concrete fix. A state that cannot be seen is "cannot judge"
+   with what is missing, never a guessed pass.
+4. Save the trace and run `"$SKILLS_DIR/design-first/scripts/critique.py" check --trace <trace.json> --head <sha>`
+   (the commit under review; every state at every viewport, or its reason; "cannot judge" on more
+   than a quarter of them needs the owner's OK in the trace). FIX items go back to Step 6 or to a new
+   prototype version.
+5. Write back: `"$SKILLS_DIR/design-first/scripts/critique.py" recurring --traces <critique dir> --design <design document>`.
+   A correction seen in 3 critiques becomes a rule of the design document (a list item or table row
+   with the rule text and the marker `critique:<key>`) after the owner approves it; until then the command fails, so the same
+   correction does not come back a fourth time.
+
+## Step 9. Done (G3, and the UI part of G6 and G7)
 
 - [ ] `before-<state>-<width>.png` of the real page for every width in the profile.
 - [ ] Three directions with before/after and trade-offs; one recommended; owner picked one.
@@ -112,7 +137,9 @@ format and pitfalls: `references/fidelity.md`.
 - [ ] State table: one test id per row; row count equals test count.
 - [ ] `fidelity.mjs --prototype` report `OK` for each viewport, theme and interactive state.
 - [ ] Contrast, focus and target size measured on the render.
+- [ ] Critique of the built screens: `critique.py check` ok (every worst-case state at desktop and
+      mobile, or its reason), verdict PASS, `critique.py recurring` ok.
 
-## Step 9. Output
+## Step 10. Output
 
 Fill the template of `references/output.md`, every line.

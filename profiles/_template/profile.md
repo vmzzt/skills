@@ -101,6 +101,30 @@ quality:                   # ratchet of quality-gate; leave out to run without t
     module_lines: 300      # non-blank lines per file
   metrics: [branch_coverage_pct, coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
 
+performance:               # benchmark gate of observability Step 6; leave out to run without it
+  hot_paths: []            # paths (folders or files) whose change runs the benchmark gate
+  bench_cmd: ""            # command that writes the samples of the head as JSON (head sha inside)
+  budget: ".quality/perf-budget.json"   # unit, warmup, min_runs, noise_pct and p50/p95/p99 per hot path
+
+roles:                     # which tools and accounts pay each stage (ship-wave); the core only names roles
+  tools: []                # role tables the owner can dispatch (names of install/roles.<tool>.yaml)
+  author_tool: ""          # tool that implements by default
+  same_family: {}          # tools that serve the same model family, for example {local: <tool>}
+  spend_order: {}          # stage -> accounts spent in this order, for example {implement: [team-plan, personal-plan]}
+  accounts: {}             # account -> {tool, login_env}: the NAME of the login or key variable, never the value
+
+wave:                      # ship-wave
+  log: ".agent/wave-log.jsonl"   # one JSON line per ticket; incident-response Step 7 reads it
+  scope: ""                # default scope of "the ready tickets" (tracker query, column or label)
+  post_deploy: {}          # kind of change -> check after the integration deploy, for example {ui: "<journey command>"}
+  max_regates: 3           # review rounds of one PR before it becomes needs-human
+
+escapes:                   # defect escape report of incident-response Step 7
+  threshold: 0.05          # escape rate the owner accepts; a cell recommends human review when its Wilson lower bound passes it
+  min_escapes: 2           # fewer escapes in a cell never recommend anything
+  min_prs: 10              # fewer merged PRs in a cell: too few to decide
+  cadence: monthly         # when the report runs
+
 finish_line:
   default: ""              # default finish line (for example "staging route answers and the clicked screen passes")
   driver: ""               # playwright | cdp | cli | api | device
@@ -130,6 +154,12 @@ records:                   # where each record lives (notes vault or repo)
   decisions: ""            # folder of decision records (decision-record)
   deliveries: ""           # estimated vs real per delivery
   incidents: ""            # incident files and postmortems (incident-response); also items found after G2 or returned from QA
+  escapes: ""              # production bugs traced to their PR (incident-response Step 7); default <incidents>/escapes.jsonl
+  transcripts: ""          # outputs of audio-transcription; outside any repository
+
+transcription:             # audio-transcription
+  model: ""                # model of the local engine; empty = the reviewed default in its references/tools.md
+  languages: []            # expected languages of the speakers, for example [pt, en]
   rules_index: ""          # index of business rules (impact-map reads and updates it)
   reviews: ""              # where to save the review of a third-party PR
   studies: ".agent/studies/" # reports of study and verify-text

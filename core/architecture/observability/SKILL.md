@@ -3,10 +3,10 @@ name: observability
 description: >-
   Makes production measurable without leaking personal data, and owns performance: structured
   logs, RED and USE metrics, traces, SLOs with error budget, burn-rate alerts, log cost; performance
-  measured before any optimization (budget per path, profiling, load test, regression check on a
-  baseline). Use for logs, metrics, alerts, SLOs, a slow page or query, load tests. Gatilhos: "log
-  estruturado", "métrica", "alerta", "SLO", "dado pessoal no log", "custo de log", "está lento, otimiza", "teste de
-  carga", "p95", "regressão de performance no CI", "performance regression check", "load test".
+  measured before any optimization (budget P50/P95/P99 per hot path, benchmark gate on the head,
+  profiling, load test). Use for logs, metrics, alerts, SLOs, a slow page or query, load tests,
+  benchmarks. Gatilhos: "log estruturado", "métrica", "alerta", "SLO", "dado pessoal no log", "está
+  lento, otimiza", "teste de carga", "p95", "benchmark no CI", "performance regression check".
 ---
 
 # observability
@@ -80,8 +80,15 @@ Measure before changing (p50, p95, p99, max; 3 to 5 runs; spread above 10% is no
 machine, versions, data size and commit recorded). Budgets per user-facing path in the spec with the
 owner become load-test thresholds. Profile, fix only the top item, measure again, keep it only when
 the gain exceeds the noise. Load tests have no side effects and never hit production without plan,
-window and owner OK (`test-strategy/references/performance-tests.md`). Gate:
-k6 thresholds from the budget (`references/tools.md`). Steps: `references/performance.md`.
+window and owner OK (`test-strategy/references/performance-tests.md`). Gates, on the same head as CI
+and review: k6 thresholds from the budget for hot routes (`references/tools.md`), and for the hot
+paths the profile declares (`performance.hot_paths`, budget P50, P95, P99 in `performance.budget`)
+the bench samples of the head checked by
+`"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha> --base-budget <budget at the base>`:
+warmup dropped, minimum runs, noise above `noise_pct` is UNSTABLE (fix the bench, never retry into
+green; twice on the same head is a runner problem for the owner), a percentile over budget fails,
+and a budget loosened against the base fails. Steps and stability rules: `references/performance.md`
+section 5.
 
 ## Step 7. Cost, retention and synthetic checks of telemetry (detail: `references/telemetry-cost.md`)
 
