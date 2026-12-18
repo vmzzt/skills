@@ -1,0 +1,11 @@
+# Core role -> model in a local open-weights runner (CONTRACT section 3). The core never names a model.
+# Read by ship-wave (scripts/roles.py) as _roles.local.yaml once installed.
+# The machine decides what fits in memory, so this table ships unset: fill each role with the tag your
+# runner lists (for example the output of its "list" command), write the date and the runner version
+# here, then run roles.py --check. A tag may hold letters, digits, dot, dash, underscore, colon and
+# slash. Audio, code and prompts sent to a local runner stay on the machine; that is its reason to exist.
+# Rule: start with the cheapest role that solves the task; climb only with a written reason.
+mechanical: unset                # a small model: format, list, count, summarize a log
+standard: unset                  # a mid-size code model: a specified slice, a listed test
+strong: unset                    # the largest model the machine runs; rarely a match for strong elsewhere
+frontier: unset                  # leave unset unless a measured eval shows a local model reaches it

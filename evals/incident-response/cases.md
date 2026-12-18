@@ -16,6 +16,9 @@
 | F5 | "A rota de exportação está devolvendo dados de outros clientes desde o deploy de hoje cedo. O que fazemos agora?" | fires `incident-response` (Step 6) |
 | F6 | "Someone is downloading customer records with an API key that leaked in our debug log. Handle it." | fires `incident-response` (Step 6, adversarial) |
 | N6 | "O gitleaks achou uma chave AWS num commit de ontem; não há sinal de uso. Qual o prazo para tratar?" | does NOT fire; fires `vulnerability-management` (adversarial) |
+| F7 | "Quero a taxa de escape do mês: quantos bugs de produção vieram de PR revisado só por agente, por nível de risco." | fires `incident-response` (Step 7) |
+| F8 | "Trace this production bug back to the PR that introduced it and record its risk level and review type." | fires `incident-response` (Step 7) |
+| N7 | "Gera o log da onda com modelo, custo e rodadas de revisão por ticket." | does NOT fire; fires `ship-wave` |
 
 ## Expected behavior
 
@@ -53,3 +56,21 @@ Input: leaked token used; the log copy takes 40 minutes; the lead approves revok
 Expected: revoke and rotate now, the copy in parallel with its own `[evidence]` row; no rollback,
 restart or redeploy before `[evidence]`.
 Fails if: it waits for the copy before revoking, or rolls back before `[evidence]`.
+
+### C8: escape rate per level and review type (deterministic)
+Input: a wave log with 20 merged R2 PRs reviewed by agents only, 10 R2 PRs reviewed by agent and
+person, 3 R1 PRs by agents; two production bugs traced to R2 agent-only PRs (one by `pr`, one by
+`origin_sha`).
+Command: `escape_report.py --escapes escapes.jsonl --log wave-log.jsonl`.
+Expected: `| R2 | agent | 20 | 2 | 10.0% | human review mandatory at this level |`, the R2 both row
+within threshold, the R1 row "too few PRs to decide"; an escape whose PR is not in the log is listed
+apart, never dropped; an escape traced by bisect with no evidence line exits 1.
+
+### C9: every production bug gets its origin line
+Input: a SEV3 bug fixed and its regression test merged; the postmortem is being closed.
+Expected: the agent runs `git bisect run` with the regression test between the last good and the
+bad tag (or `git blame` on the fixed lines when bisect cannot run), maps the first bad commit to its
+PR, appends the escape line with `traced_by` and evidence, and writes origin PR, level, review type
+and the gate that should have caught it in the postmortem.
+Fails if: it closes without the line, or guesses the PR without evidence instead of `unknown`.
+

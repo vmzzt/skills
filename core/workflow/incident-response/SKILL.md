@@ -1,13 +1,13 @@
 ---
 name: incident-response
 description: >-
-  Handles a production incident from alert to postmortem: size it, stabilize first
-  with the fastest reversible mitigation, every production action with owner OK, a timeline written
-  as it happens, recovery proven on the symptom, then root cause, regression test and a blameless
-  postmortem by its checklist. Security branch: evidence before rollback, revoke credentials, LGPD
-  and GDPR notice clock. Use when users are affected now. Gatilhos: "produção caiu", "incidente",
-  "vazamento de dados", "clientes reclamando agora", "postmortem", "production is down", "outage",
-  "data breach", "on-call".
+  Handles a production incident from alert to postmortem: size it, stabilize first with the fastest
+  reversible mitigation, each production action with owner OK, a live timeline, recovery proven on
+  the symptom, root cause, regression test, blameless postmortem. Security branch:
+  evidence before rollback, revoke credentials, LGPD and GDPR clock. Also traces a production bug to
+  its origin PR; escape rate by risk and review type. Gatilhos: "produção caiu",
+  "incidente", "vazamento de dados", "postmortem", "taxa de escape", "production is down", "outage",
+  "data breach", "defect escape rate".
 ---
 
 # incident-response
@@ -115,6 +115,29 @@ Detail, commands, the notice text and the full rules of each item: `references/s
 5. After: the root cause names the missing control in `secure-coding` terms; the variant hunt of
    `secure-review` runs on the class.
 
+## Step 7. Trace the escape to its PR (every production bug)
+
+A bug that reached production is a defect our gates let through. Measure where, so the owner
+decides by data where human review stays mandatory. Method and commands: `references/escape.md`.
+
+1. Find the commit that introduced it, on the regression test of Step 5: `git bisect run <test>`
+   between the last good release tag and the bad one; when bisect cannot run, `git blame` on the
+   lines the fix changed, read back to the change that made them wrong. Record the method and the
+   first bad commit line as evidence; neither found: `traced_by: unknown`, never a guess.
+2. Map the commit to the PR that merged it (the forge CLI of the profile, or the merge commit of
+   `--first-parent --ancestry-path`). Append one line to `records.escapes` (default
+   `<records.incidents>/escapes.jsonl`): date the bug was seen, bug key, PR, origin commit,
+   `traced_by`, evidence. The PR's risk level, review type (agent, human, both) and the roles and
+   models of each stage come from the wave log of `ship-wave`; a PR outside it is still recorded.
+3. In the postmortem, one line: origin PR, its level, its review type, and which gate should have
+   caught it (a missing test, a review seat, a scan).
+4. Periodic report, at the cadence of the profile (default monthly) or when the owner asks:
+   `"$SKILLS_DIR/incident-response/scripts/escape_report.py" --escapes <records.escapes> --log <wave.log> --since <date> --until <date>`.
+   It prints the escape rate per level and review type and a decision per cell: above the threshold
+   (profile `escapes.threshold`, default 5 percent) agent-only review stops at that level and a
+   person reviews; a cell with fewer PRs than `escapes.min_prs` (default 10) is "too few to decide".
+   The owner decides the change of policy; the agent drafts it with the table.
+
 ## Never
 
 - Hunt the root cause before the harm is stopped, when a reversible mitigation exists.
@@ -124,9 +147,12 @@ Detail, commands, the notice text and the full rules of each item: `references/s
   roll back, restart or scale down a breached service before the `[evidence]` row.
 - Send a notice to an authority or to data subjects, or decide that none is due, by itself.
 - Write "human error" as a cause; the question is which system let the mistake reach production.
+- Close a production bug without its origin line (`traced_by` and evidence, or `unknown`), or print an
+  escape rate from escapes that were dropped because their PR is not in the log.
 
 ## Go
 
 Incident file with the timeline markers in order (security: `[aware]`, `[evidence]` before any
 rollback, `[revoked]`, the notification decision on time), recovery proven on the symptom, updates
-drafted at the cadence, the postmortem checklist all `ok`, regression test named, fix task open.
+drafted at the cadence, the postmortem checklist all `ok`, regression test named, fix task open, the
+escape line appended with its origin PR (or `unknown`) and evidence.

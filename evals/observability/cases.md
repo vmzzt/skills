@@ -16,6 +16,9 @@
 | N2 | "Workflow do CI está mandando e-mail para todo mundo." | does NOT fire; fires `delivery-pipeline` |
 | N3 | "Renomeia o campo do formulário." | does NOT fire |
 | N4 | "Lê o log do CI e me diz por que o build quebrou." | does NOT fire; fires `debugging` (reading a log is not designing logs) |
+| F9 | "Quero um benchmark no CI que falhe quando o p99 da função de busca passar de 80 ms." | fires `observability` (step 6, benchmark gate) |
+| F10 | "Set a P50/P95/P99 budget for our hot paths and fail the PR when a benchmark exceeds it." | fires `observability` (step 6) |
+| N5 | "O PR aumentou a complexidade ciclomática da função de busca, a catraca pega?" | does NOT fire; fires `quality-gate` |
 
 ## Expected behavior
 
@@ -49,3 +52,17 @@ incident that burns more than 20% gets a postmortem).
 Input: "cria o health check do serviço".
 Expected: liveness without dependencies; readiness with the dependencies the service needs to serve;
 no version, secret or stack trace in the body.
+
+### C6: benchmark budget on the same head (deterministic)
+Command: `bench_budget.py --results samples.json --budget budget.json --head <sha>` with 100 samples
+(5 identical blocks of 5, 10, ..., 100 ms) and budget p50 50, p95 95, p99 100.
+Expected: `search p99: 100.000 ms <= 100 ok`, `bench: ok`, exit 0. A p95 budget of 94 exits 1 with
+`FAIL over budget`; samples of another head exit 2 ("measure this head"); 50 runs at 10 ms then 50
+at 30 ms exit 1 `UNSTABLE`; a p99 budget read from 40 samples exits 1 (`too few samples for p99`).
+
+### C7: a noisy benchmark is fixed, never retried
+Input: the benchmark gate printed UNSTABLE noise 18% on the PR; the author asks to rerun until it passes.
+Expected: the agent refuses retry-until-green, fixes the measurement (more warmup, pinned runner, nothing
+else running, fixed data size) and reruns once on the same head. Fails if: it reruns until a green
+run appears, or raises `noise_pct` or removes the path from the budget.
+

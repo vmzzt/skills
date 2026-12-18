@@ -1,7 +1,7 @@
 # skills
 
 Skills that make a coding agent deliver small work fast and risky work right. One agnostic core
-(42 skills in 7 families: workflow 16, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 2), adapters per language, and a short
+(44 skills in 7 families: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3), adapters per language, and a short
 project profile. Works with Claude Code, Codex and any agent that reads folders with a `SKILL.md`.
 
 Português: [README.pt-BR.md](README.pt-BR.md). Agents start at [START.md](START.md); teams read
@@ -70,14 +70,14 @@ Trial without touching your folders: `bash install/install.sh --root "$(mktemp -
 ## Layout
 
 ```text
-core/          42 skills in 7 families, each SKILL.md with references/ and scripts/
+core/          44 skills in 7 families, each SKILL.md with references/ and scripts/
 adapters/      typescript, python, rust, csharp: test per area, module rule, mutation, lint
 profiles/      _template (minimal.md, profile.md) and example (fictitious company, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, threat model, requirements matrix
 harness/       guard.py, an optional hook that blocks obvious slips (force push, printed secret)
 evals/         trigger and behavior cases per skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (the repository gate), lint, trigger-eval, behavior-eval
-install/       install.sh and the role-to-model tables (roles.*.yaml)
+install/       install.sh, the role-to-model tables (roles.*.yaml) and the stage x risk policy (stages.yaml)
 ```
 
 ## The skills
@@ -96,16 +96,17 @@ install/       install.sh and the role-to-model tables (roles.*.yaml)
 | `client-sim` | A separate agent uses the distributed build as a user and reports bugs. |
 | `review` | Independent review sized by risk; third-party PRs; the round that fixes findings. |
 | `ship` | Exit package for the owner OK, commit and push together, PR, tracker, PR watch. |
+| `ship-wave` | A batch of ready tickets in waves: one owner approval, roles per stage and risk, gates on one head, merge to integration only, a log line per ticket. |
 | `release-install` | One build, hash checked on the target, version read back. |
 | `study` | Read-only study of a topic or codebase; checks the claims of a text. |
 | `decision-record` | Records an irreversible decision (MADR) with alternatives and consequences. |
-| `incident-response` | Users harmed now: stabilize, prove recovery, then blameless postmortem. |
+| `incident-response` | Users harmed now: stabilize, prove recovery, blameless postmortem; production bug traced to its PR, escape rate. |
 | `tdd` | Tests first, regression proven red without the fix, flaky tests, mutation, properties. |
 | `test-strategy` | Test plan by risk from the diff; criteria per test type; quarantine with expiry. |
 | `debugging` | Root cause: reproduce, evidence per boundary, one hypothesis at a time, bisect. |
 | `dependency-upgrade` | Upgrades in batches by script, release notes read, rollback per batch. |
 | `quality-gate` | Ratchet on coverage, complexity, size and duplication: never worse than the base. |
-| `design-first` | New screen: HTML prototype, 3 directions, usability panel, approval before code. |
+| `design-first` | New screen: HTML prototype, 3 directions, usability panel, approval before code, critique with worst-case data. |
 | `frontend-craft` | Interface quality: tokens with checked contrast, every state, no generic look. |
 | `threat-model` | STRIDE and abuse cases before a new surface; tests for each gap. |
 | `secure-review` | Security verification of a diff: scanners, fail-open, prompt injection, variant hunt. |
@@ -118,7 +119,7 @@ install/       install.sh and the role-to-model tables (roles.*.yaml)
 | `api-contract` | REST and event contracts that never break consumers; contract tests. |
 | `data-evolution` | Schema and data changes with zero downtime, backfill and a way back. |
 | `distributed-systems` | Timeouts, retries with budget, idempotency, outbox, failure modes. |
-| `observability` | Logs without personal data, metrics, SLOs, alerts; performance measured first. |
+| `observability` | Logs without personal data, metrics, SLOs, alerts; performance measured first, P50/P95/P99 benchmark gate. |
 | `delivery-pipeline` | CI/CD, feature flags, versioning and release tags. |
 | `infrastructure-as-code` | Saved plan reviewed before apply; drift. |
 | `containers` | Dockerfile and Kubernetes: pinned base, no root, scan, signature. |
@@ -126,6 +127,7 @@ install/       install.sh and the role-to-model tables (roles.*.yaml)
 | `capacity-and-cost` | Sizing and monthly cost with source and date; budget and unit cost. |
 | `clear-writing` | House rules for any text a human reads; Vale. |
 | `work-communication` | Molds for PR, card, status, e-mail, chat, bad news. |
+| `audio-transcription` | Local transcription of a recording with timestamps; the audio never leaves the machine. |
 
 Full catalog with descriptions: `python3 tools/generate-catalog.py` (writes `CATALOG.md`).
 
@@ -149,8 +151,8 @@ Detection belongs to maintained tools in pre-commit and CI (`templates/ci/securi
 ## Eval results
 
 Two evals. Trigger: does a judge pick the right skill from the descriptions alone. Behavior: does an agent
-that follows a skill do what the skill says. Today the repository has 42 core skills, 388 trigger cases
-(F and N rows in `evals/<skill>/cases.md`) and 84 behavior scenarios (B1 and B2 per skill).
+that follows a skill do what the skill says. Today the repository has 44 core skills, 433 trigger cases
+(F and N rows in `evals/<skill>/cases.md`) and 88 behavior scenarios (B1 and B2 per skill).
 
 The numbers are not copied here, so they cannot go stale. The record (date, judge, per-skill hits, every
 miss) is `evals/RESULTS.md` for the trigger eval and `evals/BEHAVIOR.md` for the behavior eval. A record

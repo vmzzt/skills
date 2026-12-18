@@ -1,6 +1,6 @@
 {
   "1. Workflow": {
-    "desc": "Fast lane for day-to-day changes (fast-lane); the slow lane cycle G0 to G8 (deliver-task), task intake, install on a target, read-only study, plus incident response.",
+    "desc": "Fast lane for day-to-day changes (fast-lane); the slow lane cycle G0 to G8 (deliver-task), task intake, a batch of tickets in waves (ship-wave), install on a target, read-only study, plus incident response.",
     "skills": [
       "fast-lane",
       "deliver-task",
@@ -14,6 +14,7 @@
       "client-sim",
       "review",
       "ship",
+      "ship-wave",
       "release-install",
       "study",
       "decision-record",
@@ -70,10 +71,11 @@
     ]
   },
   "7. Communication": {
-    "desc": "Clear technical text (house rules from ASD-STE100 and Smart Brevity) and the shape and tone of every work message.",
+    "desc": "Clear technical text (house rules from ASD-STE100 and Smart Brevity) and the shape and tone of every work message, and local transcription of recordings.",
     "skills": [
       "clear-writing",
-      "work-communication"
+      "work-communication",
+      "audio-transcription"
     ]
   }
 }

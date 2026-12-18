@@ -32,11 +32,12 @@
 #                                      copy that says the prefix, and every file that runs
 #                                      "$SKILLS_DIR/<skill>/..." (SKILL.md, references, _adapters) is a
 #                                      copy with "$SKILLS_DIR/P<skill>/"; rerun the installer after git pull
-#   --roles claude-code|codex          with --target: which role table to link as _roles.yaml
+#   --roles TOOL                       with --target: which role table (install/roles.TOOL.yaml) to link as _roles.yaml
 #   --allow-collision                  finish with exit 0 even when a name is taken by a foreign skill
 #
 # What goes where: every target gets core/*/* and adapters/ as <target>/_adapters, the role table of
-# the tool as <target>/_roles.yaml (read by deliver-task), plus the skills of each --profile-skills
+# the tool as <target>/_roles.yaml (read by deliver-task), every role table as <target>/_roles.<tool>.yaml
+# and the stage policy as <target>/_stages.yaml (read by ship-wave), plus the skills of each --profile-skills
 # folder. Two targets that are the same folder (symlink) are installed once.
 # Rule: an entry that did not come from this repository (or a given profile folder) is never removed:
 # it is reported as "skip" and left alone. A skipped skill name is a COLLISION: other skills call it by
@@ -69,7 +70,7 @@ while [ $# -gt 0 ]; do
     --agents-md) agents_md=1 ;;
     --entry) shift; entry="${1:?--entry needs a project folder}" ;;
     --prefix) shift; prefix="${1:?--prefix needs a text, for example sk-}" ;;
-    --roles) shift; roles="${1:?--roles needs claude-code or codex}" ;;
+    --roles) shift; roles="${1:?--roles needs a tool with a table in install/roles.<tool>.yaml}" ;;
     --allow-collision) allow_collision=1 ;;
     -h|--help) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -79,7 +80,7 @@ done
 if [ -n "$prefix" ] && ! [[ "$prefix" =~ ^[a-z0-9][a-z0-9-]*$ ]]; then
   echo "bad --prefix '$prefix': lowercase letters, digits and '-' only (for example sk-)" >&2; exit 2
 fi
-case "$roles" in ""|claude-code|codex) ;; *) echo "bad --roles '$roles' (claude-code or codex)" >&2; exit 2 ;; esac
+[ -z "$roles" ] || { [[ "$roles" =~ ^[a-z0-9-]+$ ]] && [ -f "$here/install/roles.$roles.yaml" ]; } || { echo "bad --roles '$roles' (a tool with install/roles.<tool>.yaml)" >&2; exit 2; }
 if [ "$dry" = 0 ] && [ -z "$root" ] && [ "$confirm" = 0 ]; then
   echo "refused: real install needs --confirm (owner OK). Use --dry-run or --root DIR to test." >&2; exit 2
 fi
@@ -331,6 +332,8 @@ for dest in "${dests[@]}"; do
   done
   if [ -n "$prefix" ]; then prefixed "$here/adapters" "$dest/_adapters"; else link "$here/adapters" "$dest/_adapters"; fi
   r="${dest_roles[$dest]:-}"; [ -n "$r" ] && link "$here/install/roles.$r.yaml" "$dest/_roles.yaml"
+  link "$here/install/stages.yaml" "$dest/_stages.yaml"   # stage x risk policy (ship-wave scripts/roles.py)
+  for rt in "$here"/install/roles.*.yaml; do t="${rt##*/roles.}"; link "$rt" "$dest/_roles.${t%.yaml}.yaml"; done
   echo "$dest: $n_new $(verb), $n_same already linked, $n_skip skipped (not from this repository)"; track=0
   done_dirs[$real]="$dest"
 done

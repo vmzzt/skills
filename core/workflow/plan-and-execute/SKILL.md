@@ -106,6 +106,9 @@ A roadmap is an ordered list of tasks by dependency with agent hours, never "day
 
 ## Step 5. Parallel agents (method: `references/parallel-agents.md`)
 
+A batch of several ready tickets run end to end with one owner approval is `ship-wave`, which uses
+these rules for each wave.
+
 Method: `references/parallel-agents.md`. The rules that never bend:
 
 1. Fan out only independent domains (different files or subsystems, different causes, read-only

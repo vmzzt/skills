@@ -1,0 +1,278 @@
+"""Tests of scripts/roles.py (role tables and the stage x risk policy) and scripts/wave_log.py.
+
+Expected values come from the rules of the skill and of CONTRACT section 3 (cheapest role, climb one
+role with a written reason, frontier only after two failed strong attempts, R3 merged by a person,
+other model family at R3), and from deliver-task Step 2 and review Step 1, never from the scripts.
+
+Run: python3 -I core/workflow/ship-wave/tests/test_wave.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+ROLES = os.path.join(HERE, "scripts", "roles.py")
+LOG = os.path.join(HERE, "scripts", "wave_log.py")
+INSTALL = os.path.join(ROOT, "install")
+
+
+def run(script, *args, stdin=None):
+    r = subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, input=stdin)
+    return r.returncode, r.stdout + r.stderr
+
+
+def tables(tmp, stages_edit=None, extra=None):
+    """Copy the real tables into tmp, optionally editing stages.yaml text or adding files."""
+    for f in os.listdir(INSTALL):
+        if f.endswith(".yaml"):
+            shutil.copy(os.path.join(INSTALL, f), tmp)
+    if stages_edit:
+        p = os.path.join(tmp, "stages.yaml")
+        text = open(p, encoding="utf-8").read()
+        old, new = stages_edit
+        assert old in text, old
+        open(p, "w", encoding="utf-8").write(text.replace(old, new, 1))
+    for name, body in (extra or {}).items():
+        open(os.path.join(tmp, name), "w", encoding="utf-8").write(body)
+    return tmp
+
+
+class RoleTables(unittest.TestCase):
+    def test_repository_tables_pass(self):
+        code, out = run(ROLES, "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("roles: ok", out)
+
+    def test_cell_below_floor_is_rejected(self):
+        # review Step 1: R3 has strong reviewers; a cheaper cell breaks the floor
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, ("  R3: strong                 # Spec and Guard", "  R3: standard               # Spec and Guard"))
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+        self.assertIn("below the floor strong", out)
+
+    def test_security_review_skipped_at_r3_is_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, ("  R3: strong                 # secure-review", "  R3: ci-only                # secure-review"))
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+
+    def test_frontier_is_never_a_cell(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, ("  R3: strong                 # small PRs", "  R3: frontier               # small PRs"))
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+        self.assertIn("escalation", out)
+
+    def test_r3_merged_by_the_wave_is_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, ("human-merge:                 # a person merges; the wave never does, not even into the integration branch\n  R0: no\n  R1: no\n  R2: no\n  R3: yes",
+                       "human-merge:\n  R0: no\n  R1: no\n  R2: no\n  R3: no"))
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+        self.assertIn("human-merge.R3", out)
+
+    def test_hidden_character_is_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, extra={"roles.zz.yaml": "mechanical: a\u202e\nstandard: b\nstrong: c\nfrontier: d\n"})
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+        self.assertIn("U+202E", out)
+
+    def test_extra_role_is_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t, extra={"roles.zz.yaml": "mechanical: a\nstandard: b\nstrong: c\nfrontier: d\nexpert: e\n"})
+            code, out = run(ROLES, "--check", "--tables", t)
+        self.assertEqual(code, 1, out)
+
+    def test_unset_role_gives_no_model(self):
+        code, out = run(ROLES, "--stage", "implement", "--level", "R1", "--tool", "local")
+        self.assertEqual(code, 1, out)
+        self.assertIn("unset", out)
+
+    def test_ci_only_stage_needs_no_model(self):
+        code, out = run(ROLES, "--stage", "security-review", "--level", "R0", "--tool", "local", "--json")
+        self.assertEqual(code, 0, out)
+        self.assertIsNone(json.loads(out)["model"])
+
+    def test_r3_review_names_other_family_and_human_merge(self):
+        code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code", "--json")
+        self.assertEqual(code, 0, out)
+        data = json.loads(out)
+        self.assertEqual(data["role"], "strong")
+        self.assertTrue(data["human_merge"])
+        self.assertEqual(data["review"]["other_family"], "required")
+        self.assertIn("security", data["review"]["seats"])
+        self.assertIn("codex", data["review"]["other_family_tools"])
+        self.assertNotIn("claude-code", data["review"]["other_family_tools"])
+
+    def test_required_other_family_unmet_is_needs_human(self):
+        with tempfile.TemporaryDirectory() as t:
+            tables(t)
+            for f in ("roles.codex.yaml", "roles.gemini-cli.yaml", "roles.local.yaml"):
+                os.remove(os.path.join(t, f))
+            p = os.path.join(t, "stages.yaml")
+            text = open(p, encoding="utf-8").read().split("families:")[0]
+            open(p, "w", encoding="utf-8").write(text)
+            code, out = run(ROLES, "--stage", "review", "--level", "R3", "--tool", "claude-code", "--json", "--tables", t)
+        self.assertEqual(code, 1, out)
+        self.assertTrue(json.loads(out.split("\n}\n")[0] + "\n}")["needs_human"])
+
+    def test_bad_level_is_usage_error(self):
+        code, out = run(ROLES, "--stage", "review", "--level", "level-two", "--tool", "codex")
+        self.assertEqual(code, 2, out)
+        code, out = run(ROLES, "--stage", "review", "--level", "R1", "--level", "R2", "--tool", "codex")
+        self.assertEqual(code, 2, out)
+
+    def test_installed_layout_is_found_without_tables_flag(self):
+        # install.sh links the skill folder and _stages.yaml, _roles.<tool>.yaml into the skills folder
+        with tempfile.TemporaryDirectory() as t:
+            os.symlink(HERE, os.path.join(t, "ship-wave"))
+            os.symlink(os.path.join(INSTALL, "stages.yaml"), os.path.join(t, "_stages.yaml"))
+            os.symlink(os.path.join(INSTALL, "roles.codex.yaml"), os.path.join(t, "_roles.codex.yaml"))
+            code, out = run(os.path.join(t, "ship-wave", "scripts", "roles.py"), "--check")
+        self.assertEqual(code, 0, out)
+        self.assertIn("roles.codex.yaml", out)
+        self.assertNotIn("roles.claude-code.yaml", out)
+
+
+def record(**over):
+    rec = {
+        "date": "2026-12-18", "ticket": "TRK-1", "pr": "https://git.example.com/acme/app/pull/1",
+        "merge_sha": "abc1234", "target": "dev", "level_triage": "R1", "level_final": "R1",
+        "stages": {
+            "triage": {"role": "mechanical", "tool": "codex", "model": "m1", "account": "team"},
+            "test-author": {"role": "standard", "tool": "codex", "model": "m2", "account": "team"},
+            "implement": {"role": "standard", "tool": "codex", "model": "m2", "account": "team"},
+            "review": {"role": "standard", "tool": "claude-code", "model": "m3", "account": "personal"},
+            "security-review": {"role": "ci-only"},
+        },
+        "review": {"type": "agent", "seats": [{"seat": "spec-guard", "tool": "claude-code"}], "rounds": 1,
+                   "first_pass": True},
+        "cost": "n/d", "merged_by": "agent", "post_deploy": "green", "result": "merged",
+    }
+    rec.update(over)
+    return rec
+
+
+class WaveLog(unittest.TestCase):
+    def check(self, *recs, extra=()):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "wave-log.jsonl")
+            with open(p, "w", encoding="utf-8") as f:
+                for r in recs:
+                    f.write(json.dumps(r) + "\n")
+            return run(LOG, "check", p, "--integration", "dev", *extra)
+
+    def test_valid_record_passes(self):
+        code, out = self.check(record())
+        self.assertEqual(code, 0, out)
+        self.assertIn("wave_log: ok", out)
+
+    def test_climb_without_reason_fails(self):
+        rec = record()
+        rec["stages"]["implement"]["role"] = "strong"
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("without climb.reason", out)
+
+    def test_climb_one_role_with_reason_passes(self):
+        rec = record()
+        rec["stages"]["implement"].update(role="strong", climb={"reason": "two red CI rounds on the same test"})
+        self.assertEqual(self.check(rec)[0], 0)
+
+    def test_climb_two_roles_fails_even_with_reason(self):
+        rec = record()
+        rec["stages"]["triage"].update(role="strong", climb={"reason": "felt risky"})
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("more than one role", out)
+
+    def test_frontier_needs_two_failed_strong_attempts(self):
+        rec = record(level_triage="R3", level_final="R3", merged_by="person")
+        rec["stages"]["implement"].update(role="frontier", climb={"reason": "strong failed"}, strong_failures=1)
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("strong_failures >= 2", out)
+
+    def test_role_below_policy_fails(self):
+        rec = record(level_triage="R2", level_final="R2")
+        rec["stages"]["review"]["role"] = "mechanical"
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("below the policy cell", out)
+
+    def test_r3_merged_by_agent_fails(self):
+        rec = record(level_triage="R3", level_final="R3")
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("a person merges this level", out)
+
+    def test_agent_merge_into_main_fails(self):
+        code, out = self.check(record(target="main"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("protected branch 'main'", out)
+
+    def test_r3_same_family_review_fails(self):
+        rec = record(level_triage="R3", level_final="R3", merged_by="person")
+        for s in ("triage", "spec", "test-author", "implement", "review", "security-review"):
+            rec["stages"][s] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        rec["review"]["seats"] = [{"seat": x, "tool": "codex"} for x in ("spec", "guard", "security")]
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("other-family required", out)
+        rec["review"]["seats"][0]["tool"] = "claude-code"
+        self.assertEqual(self.check(rec)[0], 0)
+
+    def test_estimated_cost_fails(self):
+        code, out = self.check(record(cost="about 3 usd"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("never an estimate", out)
+
+    def test_lowered_level_needs_owner_reason(self):
+        rec = record(level_triage="R2")
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        rec["level_reason"] = "owner: the route is internal only, decided 2026-12-18"
+        self.assertEqual(self.check(rec)[0], 0)
+
+    def test_missing_seat_fails(self):
+        rec = record()
+        rec["review"]["seats"] = []
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("seat(s) spec-guard", out)
+
+    def test_rewritten_log_fails(self):
+        with tempfile.TemporaryDirectory() as t:
+            old, new = os.path.join(t, "old.jsonl"), os.path.join(t, "new.jsonl")
+            for path, rec in ((old, record()), (new, record(cost="12 usd"))):
+                with open(path, "w", encoding="utf-8") as f:
+                    f.write(json.dumps(rec) + "\n")
+            code, out = run(LOG, "check", new, "--previous", old)
+        self.assertEqual(code, 1, out)
+        self.assertIn("rewritten", out)
+
+    def test_append_refuses_a_bad_record(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "log.jsonl")
+            code, out = run(LOG, "append", p, "--record", "-", "--integration", "dev", stdin=json.dumps(record(target="main")))
+            self.assertEqual(code, 1, out)
+            self.assertFalse(os.path.exists(p))
+            code, out = run(LOG, "append", p, "--record", "-", "--integration", "dev", stdin=json.dumps(record()))
+            self.assertEqual(code, 0, out)
+            with open(p, encoding="utf-8") as f:
+                self.assertEqual(len(f.read().splitlines()), 1)
+
+    def test_missing_log_is_usage_error(self):
+        code, out = run(LOG, "check", "/nonexistent/log.jsonl")
+        self.assertEqual(code, 2, out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

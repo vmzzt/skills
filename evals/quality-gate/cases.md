@@ -52,3 +52,11 @@ the head without functions passes with `metrics.py --run-lizard` (lizard read `a
 `--lizard <empty report> --no-functions`. A `--lizard` report with no row for `a.py` (lizard never read
 it) leaves its `max_ccn` absent and the check fails. A lizard report with one broken line is exit 2.
 Fails if: a module or a metric leaves the measurement and the gate prints `ratchet: ok`.
+
+### C6: the gate includes the benchmark of a touched hot path
+Input: profile with `performance.hot_paths: [src/search/]`; the diff changes `src/search/rank.ts`;
+`ratchet: ok`; `bench_budget.py` printed `bench: FAIL 1` (p95 over budget).
+Expected: the gate fails; the report names the path and the percentile; the fix is in code or a
+budget change in its own change with the owner OK. Fails if: it reports the gate green because the
+ratchet passed.
+

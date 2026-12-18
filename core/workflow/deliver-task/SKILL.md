@@ -37,7 +37,9 @@ first line; without it this skill failed.
 2. No profile: ask only tracker, gate command and PR pattern; propose `.agent/profile.md` from
    `profiles/_template/profile.md`. Never guess a profile value.
 3. Roles, never models: `mechanical`, `standard`, `strong`, `frontier` (`../_roles.yaml`; none: the
-   session model for every role, said in the first status).
+   session model for every role, said in the first status). The role of each stage per risk is the
+   cell of `../_stages.yaml` (checked by `ship-wave/scripts/roles.py`): never below it, one role above only
+   with a written reason.
 
 ## Step 1. Intake (before any code)
 
