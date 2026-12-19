@@ -153,7 +153,7 @@ Os 15 princípios do ciclo e as fontes estão em `PRINCIPLES.md`.
 | G0 | Linha de chegada escrita como roteiro executável | `finish-line` |
 | G1 | Mapa de impacto (hoje, consumidores, depois) | `impact-map` |
 | G2 | Cenários aceitos; ameaça modelada quando nasce superfície | `spec-bdd`, `threat-model` |
-| G3 | Design aprovado: protótipo, painel de usabilidade, aprovação registrada com o sha256 (só tela) | `design-first` |
+| G3 | Design aprovado: protótipo e canvas anotado, painel de usabilidade, aprovação registrada com o sha256 (só tela) | `design-first` |
 | G4 | Testes vermelhos antes do código; regra de módulo verde | `tdd`, `software-architecture` |
 | G5 | Implementação mínima; gate da área verde; nenhuma métrica de qualidade pior (`ratchet: ok`) quando o perfil tem baseline | `implement`, `quality-gate` |
 | G6 | Build instalado no alvo e provado lá; cliente simulado passa o roteiro do G0 no build distribuído | `release-install`, `client-sim` |

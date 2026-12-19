@@ -1,0 +1,1123 @@
+{
+  "pages": [
+    {
+      "id": "screens",
+      "name": "Screens for development",
+      "kind": "screens"
+    },
+    {
+      "id": "flow",
+      "name": "Flow",
+      "kind": "flow"
+    },
+    {
+      "id": "presentation",
+      "name": "Presentation",
+      "kind": "presentation"
+    },
+    {
+      "id": "changes",
+      "name": "Changes: UX and QA round 1",
+      "kind": "changes"
+    },
+    {
+      "id": "tokens",
+      "name": "Token sheet",
+      "kind": "tokens"
+    },
+    {
+      "id": "components",
+      "name": "Components",
+      "kind": "components"
+    },
+    {
+      "id": "handoff",
+      "name": "Handoff",
+      "kind": "handoff"
+    }
+  ],
+  "artboards": [
+    {
+      "file": "orders-before.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / before",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-default.html",
+      "x": 1780,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / default",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-default-390.html",
+      "x": 3560,
+      "y": 0,
+      "w": 390,
+      "h": 844,
+      "title": "orders / default / 390",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-empty.html",
+      "x": 4450,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / empty",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-loading.html",
+      "x": 6230,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / loading",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-partial.html",
+      "x": 8010,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / partial",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-error.html",
+      "x": 9790,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / error",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-success.html",
+      "x": 11570,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / success",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-permission-denied.html",
+      "x": 13350,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / permission-denied",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-long-text.html",
+      "x": 15130,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / long-text",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-offline.html",
+      "x": 16910,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / offline",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-destructive-confirm.html",
+      "x": 18690,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / destructive-confirm",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-default.html",
+      "x": 0,
+      "y": 2000,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / default",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-default-390.html",
+      "x": 1780,
+      "y": 2000,
+      "w": 390,
+      "h": 844,
+      "title": "order-detail / default / 390",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-loading.html",
+      "x": 2670,
+      "y": 2000,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / loading",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-error.html",
+      "x": 4450,
+      "y": 2000,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / error",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-permission-denied.html",
+      "x": 6230,
+      "y": 2000,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / permission-denied",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-long-text.html",
+      "x": 8010,
+      "y": 2000,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / long-text",
+      "page": "screens",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-default.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / default",
+      "page": "flow",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-default.html",
+      "x": 1700,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "order-detail / default",
+      "page": "flow",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-destructive-confirm.html",
+      "x": 3400,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / destructive-confirm",
+      "page": "flow",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-success.html",
+      "x": 0,
+      "y": 1300,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / success",
+      "page": "flow",
+      "is_interactive": true
+    },
+    {
+      "file": "tokens.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 1700,
+      "title": "Token sheet",
+      "page": "tokens"
+    },
+    {
+      "file": "c-button.html",
+      "x": 0,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "Button",
+      "page": "components"
+    },
+    {
+      "file": "c-status-badge.html",
+      "x": 1000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "StatusBadge",
+      "page": "components"
+    },
+    {
+      "file": "c-order-row.html",
+      "x": 2000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "OrderRow",
+      "page": "components"
+    },
+    {
+      "file": "c-toast.html",
+      "x": 3000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "Toast",
+      "page": "components"
+    },
+    {
+      "file": "c-confirm-dialog.html",
+      "x": 4000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "ConfirmDialog",
+      "page": "components"
+    },
+    {
+      "file": "c-banner.html",
+      "x": 5000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "Banner",
+      "page": "components"
+    },
+    {
+      "file": "c-empty-state.html",
+      "x": 6000,
+      "y": 0,
+      "w": 900,
+      "h": 700,
+      "title": "EmptyState",
+      "page": "components"
+    },
+    {
+      "file": "handoff.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 900,
+      "title": "Handoff checklist",
+      "page": "handoff"
+    },
+    {
+      "file": "orders-default.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "Orders at a glance",
+      "page": "presentation",
+      "is_interactive": true
+    },
+    {
+      "file": "order-detail-default.html",
+      "x": 1800,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "One order, two actions",
+      "page": "presentation",
+      "is_interactive": true
+    },
+    {
+      "file": "orders-long-text.html",
+      "x": 0,
+      "y": 0,
+      "w": 1280,
+      "h": 800,
+      "title": "orders / long-text (QA round 1)",
+      "page": "changes"
+    }
+  ],
+  "annotations": [
+    {
+      "id": "title-orders",
+      "x": 0,
+      "y": -120,
+      "w": 600,
+      "text": "1. Orders list",
+      "kind": "title1",
+      "page": "screens"
+    },
+    {
+      "id": "screens-orders-before-change-0",
+      "x": 1320,
+      "y": 0,
+      "w": 340,
+      "text": "[change]\nBefore: 5 columns, no status filter, raw ISO dates, totals left aligned, no empty, error or offline state\nAfter: the 10 states of this row; status as StatusBadge; totals right aligned with tabular figures\nWhy: support tickets: users could not tell paid from shipped, and an empty store showed a bare table header",
+      "kind": "change",
+      "page": "screens",
+      "for": "orders-before.html"
+    },
+    {
+      "id": "orders-before-note",
+      "x": 1320,
+      "y": 170,
+      "w": 340,
+      "kind": "note",
+      "page": "screens",
+      "for": "orders-before.html",
+      "text": "[note]\nExample canvas: this PNG stands in for the screenshot of the live page. In real use it is assets/before-default-1280.png taken from the running product with real data."
+    },
+    {
+      "id": "screens-orders-default-screen-0",
+      "x": 3100,
+      "y": 0,
+      "w": 340,
+      "text": "[screen]\nPurpose: Orders list: see every order and act on the paid ones\nGoal: ship paid orders fast and never cancel one by mistake\nEntry: main navigation Orders; the link in the new order e-mail",
+      "kind": "screen",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-interaction-170",
+      "x": 3100,
+      "y": 170,
+      "w": 340,
+      "text": "[interaction]\nHover: row background --surface-2\nFocus: 2 px --focus-ring outline on rows and buttons\nKeyboard: Tab moves row by row; Enter opens the order; Space on Mark as shipped ships\nTarget: buttons and rows at least 44 x 44 px\nTransition: color 120 ms --motion-fast --ease-standard; reduced motion: none",
+      "kind": "interaction",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-accessibility-340",
+      "x": 3100,
+      "y": 340,
+      "w": 340,
+      "text": "[accessibility]\nContrast: --text-1 on --surface-1 16.4:1; --text-2 on --surface-1 6.6:1; --on-action on --action 5.6:1\nLabels: table has column headers; each row aria-label Open order; status text never color only\nFocus order: title, table rows in order, row actions, then pagination",
+      "kind": "accessibility",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-change-510",
+      "x": 3100,
+      "y": 510,
+      "w": 340,
+      "text": "[change]\nBefore: see orders / before: raw dates, totals left aligned, status as plain text\nAfter: dates formatted, totals right aligned, StatusBadge, Mark as shipped on paid rows\nWhy: ship paid orders from the list without opening each one",
+      "kind": "change",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-implementation-680",
+      "x": 3100,
+      "y": 680,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-acceptance-850",
+      "x": 3100,
+      "y": 850,
+      "w": 340,
+      "text": "[acceptance]\nGiven: a store with 5 orders, one of them paid\nWhen: the user opens /orders\nThen: the table lists 5 rows with number, customer, date, total and status, newest first\nTest: orders.default",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-default.html"
+    },
+    {
+      "id": "screens-orders-default-390-implementation-0",
+      "x": 3990,
+      "y": 0,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-default-390.html"
+    },
+    {
+      "id": "screens-orders-default-390-acceptance-170",
+      "x": 3990,
+      "y": 170,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the default 390 condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / default-390 renders with the copy keys of the state note and no other text\nTest: orders.default-390",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-default-390.html"
+    },
+    {
+      "id": "screens-orders-empty-state-0",
+      "x": 5770,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: GET /api/orders returns total 0\nCopy: orders.empty.title, orders.empty.body, orders.empty.cta\nRecovery: Share your store link opens the share sheet",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-empty.html"
+    },
+    {
+      "id": "screens-orders-empty-implementation-170",
+      "x": 5770,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-empty.html"
+    },
+    {
+      "id": "screens-orders-empty-acceptance-340",
+      "x": 5770,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the empty condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / empty renders with the copy keys of the state note and no other text\nTest: orders.empty",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-empty.html"
+    },
+    {
+      "id": "screens-orders-loading-state-0",
+      "x": 7550,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: first GET /api/orders in flight for more than 300 ms\nCopy: orders.loading\nRecovery: none: skeleton rows keep the table height; no spinner",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-loading.html"
+    },
+    {
+      "id": "screens-orders-loading-implementation-170",
+      "x": 7550,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-loading.html"
+    },
+    {
+      "id": "screens-orders-loading-acceptance-340",
+      "x": 7550,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the loading condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / loading renders with the copy keys of the state note and no other text\nTest: orders.loading",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-loading.html"
+    },
+    {
+      "id": "screens-orders-partial-state-0",
+      "x": 9330,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: items arrive with total null (pricing service down)\nCopy: orders.partial.banner, orders.total.unavailable\nRecovery: the next refresh fills the totals; rows stay usable",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-partial.html"
+    },
+    {
+      "id": "screens-orders-partial-implementation-170",
+      "x": 9330,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-partial.html"
+    },
+    {
+      "id": "screens-orders-partial-acceptance-340",
+      "x": 9330,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the partial condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / partial renders with the copy keys of the state note and no other text\nTest: orders.partial",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-partial.html"
+    },
+    {
+      "id": "screens-orders-error-state-0",
+      "x": 11110,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: GET /api/orders fails (5xx or network) after one automatic retry\nCopy: orders.error.title, orders.error.body, common.retry\nRecovery: Try again repeats the request; the banner says nothing changed",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-error.html"
+    },
+    {
+      "id": "screens-orders-error-implementation-170",
+      "x": 11110,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-error.html"
+    },
+    {
+      "id": "screens-orders-error-acceptance-340",
+      "x": 11110,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the error condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / error renders with the copy keys of the state note and no other text\nTest: orders.error",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-error.html"
+    },
+    {
+      "id": "screens-orders-success-state-0",
+      "x": 12890,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: POST /api/orders/{id}/ship returns 200\nCopy: orders.toast.shipped, common.undo, common.dismiss\nRecovery: Undo within 4 s calls POST /api/orders/{id}/unship; the toast closes after 4 s, paused on hover or focus",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-success.html"
+    },
+    {
+      "id": "screens-orders-success-implementation-170",
+      "x": 12890,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-success.html"
+    },
+    {
+      "id": "screens-orders-success-acceptance-340",
+      "x": 12890,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the success condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / success renders with the copy keys of the state note and no other text\nTest: orders.success",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-success.html"
+    },
+    {
+      "id": "screens-orders-permission-denied-state-0",
+      "x": 14670,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: GET /api/me role has no orders permission (or the API returns 403)\nCopy: denied.title, denied.body, denied.cta\nRecovery: Back to home; the user asks an owner for the role",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-permission-denied.html"
+    },
+    {
+      "id": "screens-orders-permission-denied-implementation-170",
+      "x": 14670,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-permission-denied.html"
+    },
+    {
+      "id": "screens-orders-permission-denied-acceptance-340",
+      "x": 14670,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the permission denied condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / permission-denied renders with the copy keys of the state note and no other text\nTest: orders.permission-denied",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-permission-denied.html"
+    },
+    {
+      "id": "screens-orders-long-text-state-0",
+      "x": 16450,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: fixture with the longest real customer name and a seven digit total\nCopy: none: data only, the layout is the subject\nRecovery: none: name clipped with title, total never wraps",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-long-text.html"
+    },
+    {
+      "id": "screens-orders-long-text-implementation-170",
+      "x": 16450,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-long-text.html"
+    },
+    {
+      "id": "screens-orders-long-text-acceptance-340",
+      "x": 16450,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the long text condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / long-text renders with the copy keys of the state note and no other text\nTest: orders.long-text",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-long-text.html"
+    },
+    {
+      "id": "screens-orders-offline-state-0",
+      "x": 18230,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: navigator offline or the last request failed with no network\nCopy: offline.banner, offline.disabled\nRecovery: cached list stays visible; actions disabled until online, then the list refreshes",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-offline.html"
+    },
+    {
+      "id": "screens-orders-offline-implementation-170",
+      "x": 18230,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-offline.html"
+    },
+    {
+      "id": "screens-orders-offline-acceptance-340",
+      "x": 18230,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the offline condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / offline renders with the copy keys of the state note and no other text\nTest: orders.offline",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-offline.html"
+    },
+    {
+      "id": "screens-orders-destructive-confirm-state-0",
+      "x": 20010,
+      "y": 0,
+      "w": 340,
+      "text": "[state]\nTrigger: Cancel order on a paid or pending order\nCopy: confirm.cancel.title, confirm.cancel.body, confirm.cancel.keep, confirm.cancel.confirm\nRecovery: Keep order closes with no change; focus starts on Keep order; Escape equals Keep order",
+      "kind": "state",
+      "page": "screens",
+      "for": "orders-destructive-confirm.html"
+    },
+    {
+      "id": "screens-orders-destructive-confirm-implementation-170",
+      "x": 20010,
+      "y": 170,
+      "w": 340,
+      "text": "[implementation]\nComponent: OrderRow, StatusBadge, Button\nProps: OrderRow(order, onOpen, onShip); StatusBadge(status); Button(variant=primary)\nTokens: --surface-1, --surface-2, --text-2, --border-1, --space-3, --space-8, --text-xl\nData: orders.count, order.number, order.customer_name, order.created_at, order.total, order.status\nValidation: none: read-only list; Mark as shipped only when status is paid\nFormat: total as locale currency with tabular figures; date MMM d, HH:mm in the store time zone\ni18n: every string from the copy deck; customer name clipped to one line with the full value in title",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "orders-destructive-confirm.html"
+    },
+    {
+      "id": "screens-orders-destructive-confirm-acceptance-340",
+      "x": 20010,
+      "y": 340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the destructive confirm condition of the state note\nWhen: the user opens /orders\nThen: the artboard orders / destructive-confirm renders with the copy keys of the state note and no other text\nTest: orders.destructive-confirm",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "orders-destructive-confirm.html"
+    },
+    {
+      "id": "title-order-detail",
+      "x": 0,
+      "y": 1880,
+      "w": 600,
+      "text": "2. Order detail",
+      "kind": "title1",
+      "page": "screens"
+    },
+    {
+      "id": "screens-order-detail-default-screen-2000",
+      "x": 1320,
+      "y": 2000,
+      "w": 340,
+      "text": "[screen]\nPurpose: Order detail: check one order and ship or cancel it\nGoal: ship paid orders fast and never cancel one by mistake\nEntry: a row of the orders list; a link in an e-mail",
+      "kind": "screen",
+      "page": "screens",
+      "for": "order-detail-default.html"
+    },
+    {
+      "id": "screens-order-detail-default-interaction-2170",
+      "x": 1320,
+      "y": 2170,
+      "w": 340,
+      "text": "[interaction]\nHover: row background --surface-2\nFocus: 2 px --focus-ring outline on rows and buttons\nKeyboard: Tab moves row by row; Enter opens the order; Space on Mark as shipped ships\nTarget: buttons and rows at least 44 x 44 px\nTransition: color 120 ms --motion-fast --ease-standard; reduced motion: none",
+      "kind": "interaction",
+      "page": "screens",
+      "for": "order-detail-default.html"
+    },
+    {
+      "id": "screens-order-detail-default-accessibility-2340",
+      "x": 1320,
+      "y": 2340,
+      "w": 340,
+      "text": "[accessibility]\nContrast: --text-1 on --surface-1 16.4:1; --text-2 on --surface-1 6.6:1; --on-action on --action 5.6:1\nLabels: table has column headers; each row aria-label Open order; status text never color only\nFocus order: title, table rows in order, row actions, then pagination",
+      "kind": "accessibility",
+      "page": "screens",
+      "for": "order-detail-default.html"
+    },
+    {
+      "id": "screens-order-detail-default-implementation-2510",
+      "x": 1320,
+      "y": 2510,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-default.html"
+    },
+    {
+      "id": "screens-order-detail-default-acceptance-2680",
+      "x": 1320,
+      "y": 2680,
+      "w": 340,
+      "text": "[acceptance]\nGiven: a store with 5 orders, one of them paid\nWhen: the user opens /orders/1042\nThen: the table lists 5 rows with number, customer, date, total and status, newest first\nTest: order-detail.default",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-default.html"
+    },
+    {
+      "id": "screens-order-detail-default-390-implementation-2000",
+      "x": 2210,
+      "y": 2000,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-default-390.html"
+    },
+    {
+      "id": "screens-order-detail-default-390-acceptance-2170",
+      "x": 2210,
+      "y": 2170,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the default 390 condition of the state note\nWhen: the user opens /orders/1042\nThen: the artboard order-detail / default-390 renders with the copy keys of the state note and no other text\nTest: order-detail.default-390",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-default-390.html"
+    },
+    {
+      "id": "screens-order-detail-loading-state-2000",
+      "x": 3990,
+      "y": 2000,
+      "w": 340,
+      "text": "[state]\nTrigger: GET /api/orders/{id} in flight for more than 300 ms\nCopy: detail.loading\nRecovery: none: skeleton keeps the layout",
+      "kind": "state",
+      "page": "screens",
+      "for": "order-detail-loading.html"
+    },
+    {
+      "id": "screens-order-detail-loading-implementation-2170",
+      "x": 3990,
+      "y": 2170,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-loading.html"
+    },
+    {
+      "id": "screens-order-detail-loading-acceptance-2340",
+      "x": 3990,
+      "y": 2340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the loading condition of the state note\nWhen: the user opens /orders/1042\nThen: the artboard order-detail / loading renders with the copy keys of the state note and no other text\nTest: order-detail.loading",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-loading.html"
+    },
+    {
+      "id": "screens-order-detail-error-state-2000",
+      "x": 5770,
+      "y": 2000,
+      "w": 340,
+      "text": "[state]\nTrigger: GET /api/orders/{id} returns 404 or fails\nCopy: detail.error.title, detail.error.body, common.retry\nRecovery: Try again, or Back to orders",
+      "kind": "state",
+      "page": "screens",
+      "for": "order-detail-error.html"
+    },
+    {
+      "id": "screens-order-detail-error-implementation-2170",
+      "x": 5770,
+      "y": 2170,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-error.html"
+    },
+    {
+      "id": "screens-order-detail-error-acceptance-2340",
+      "x": 5770,
+      "y": 2340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the error condition of the state note\nWhen: the user opens /orders/1042\nThen: the artboard order-detail / error renders with the copy keys of the state note and no other text\nTest: order-detail.error",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-error.html"
+    },
+    {
+      "id": "screens-order-detail-permission-denied-state-2000",
+      "x": 7550,
+      "y": 2000,
+      "w": 340,
+      "text": "[state]\nTrigger: the API returns 403 for this order\nCopy: detail.denied.title, denied.body\nRecovery: Back to orders",
+      "kind": "state",
+      "page": "screens",
+      "for": "order-detail-permission-denied.html"
+    },
+    {
+      "id": "screens-order-detail-permission-denied-implementation-2170",
+      "x": 7550,
+      "y": 2170,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-permission-denied.html"
+    },
+    {
+      "id": "screens-order-detail-permission-denied-acceptance-2340",
+      "x": 7550,
+      "y": 2340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the permission denied condition of the state note\nWhen: the user opens /orders/1042\nThen: the artboard order-detail / permission-denied renders with the copy keys of the state note and no other text\nTest: order-detail.permission-denied",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-permission-denied.html"
+    },
+    {
+      "id": "screens-order-detail-long-text-state-2000",
+      "x": 9330,
+      "y": 2000,
+      "w": 340,
+      "text": "[state]\nTrigger: fixture with the longest name, a long address and a seven digit total\nCopy: none: data only\nRecovery: none: name and address wrap; totals never wrap",
+      "kind": "state",
+      "page": "screens",
+      "for": "order-detail-long-text.html"
+    },
+    {
+      "id": "screens-order-detail-long-text-implementation-2170",
+      "x": 9330,
+      "y": 2170,
+      "w": 340,
+      "text": "[implementation]\nComponent: Button, StatusBadge\nProps: Button(variant=danger | primary); StatusBadge(status)\nTokens: --surface-1, --border-1, --shadow-1, --space-4, --space-6, --radius-2\nData: order.number, order.items[].name, order.items[].quantity, order.items[].price, order.total, order.customer_name, order.customer_email, order.shipping_address\nValidation: none: read-only; actions follow the order status\nFormat: prices as locale currency; address lines as given\ni18n: every string from the copy deck; item names wrap, never clip",
+      "kind": "implementation",
+      "page": "screens",
+      "for": "order-detail-long-text.html"
+    },
+    {
+      "id": "screens-order-detail-long-text-acceptance-2340",
+      "x": 9330,
+      "y": 2340,
+      "w": 340,
+      "text": "[acceptance]\nGiven: the long text condition of the state note\nWhen: the user opens /orders/1042\nThen: the artboard order-detail / long-text renders with the copy keys of the state note and no other text\nTest: order-detail.long-text",
+      "kind": "acceptance",
+      "page": "screens",
+      "for": "order-detail-long-text.html"
+    },
+    {
+      "id": "flow-orders-default.html",
+      "x": 0,
+      "y": 840,
+      "w": 600,
+      "kind": "note",
+      "page": "flow",
+      "for": "orders-default.html",
+      "text": "[note]\nJourney step: orders / default"
+    },
+    {
+      "id": "flow-order-detail-default.html",
+      "x": 1700,
+      "y": 840,
+      "w": 600,
+      "kind": "note",
+      "page": "flow",
+      "for": "order-detail-default.html",
+      "text": "[note]\nJourney step: order-detail / default"
+    },
+    {
+      "id": "flow-orders-destructive-confirm.html",
+      "x": 3400,
+      "y": 840,
+      "w": 600,
+      "kind": "note",
+      "page": "flow",
+      "for": "orders-destructive-confirm.html",
+      "text": "[note]\nJourney step: orders / destructive-confirm"
+    },
+    {
+      "id": "flow-orders-success.html",
+      "x": 0,
+      "y": 2140,
+      "w": 600,
+      "kind": "note",
+      "page": "flow",
+      "for": "orders-success.html",
+      "text": "[note]\nJourney step: orders / success"
+    },
+    {
+      "id": "tokens-note",
+      "x": 1320,
+      "y": 0,
+      "w": 400,
+      "kind": "note",
+      "page": "tokens",
+      "for": "tokens.html",
+      "text": "[note]\nSource of truth: spec.json tokens. tokens.css is generated from it; canvas.py fails when they differ. Contrast pairs are measured per theme by canvas.py check."
+    },
+    {
+      "id": "comp-Button",
+      "x": 0,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-button.html",
+      "text": "[note]\nButton (src/components/Button.tsx). Props: variant: primary | secondary | danger; loading: boolean; disabled: boolean. Variants: primary, secondary, danger. Key component: redlines on."
+    },
+    {
+      "id": "comp-StatusBadge",
+      "x": 1000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-status-badge.html",
+      "text": "[note]\nStatusBadge (src/components/StatusBadge.tsx). Props: status: paid | shipped | cancelled | pending. Variants: paid, shipped, cancelled, pending."
+    },
+    {
+      "id": "comp-OrderRow",
+      "x": 2000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-order-row.html",
+      "text": "[note]\nOrderRow (src/pages/orders/OrderRow.tsx). Props: order: Order; onOpen: (id) => void; onShip: (id) => void; disabled: boolean. Variants: table row, card (below 640 px). Key component: redlines on."
+    },
+    {
+      "id": "comp-Toast",
+      "x": 3000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-toast.html",
+      "text": "[note]\nToast (src/components/Toast.tsx). Props: message: string; action: {label, onClick}?; duration: ms, default 4000. Variants: success."
+    },
+    {
+      "id": "comp-ConfirmDialog",
+      "x": 4000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-confirm-dialog.html",
+      "text": "[note]\nConfirmDialog (src/components/ConfirmDialog.tsx). Props: title: string; body: ReactNode; confirmLabel: string; tone: danger; onConfirm: () => Promise<void>. Variants: danger. Key component: redlines on."
+    },
+    {
+      "id": "comp-Banner",
+      "x": 5000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-banner.html",
+      "text": "[note]\nBanner (src/components/Banner.tsx). Props: tone: warning | error; action: {label, onClick}?. Variants: warning, error."
+    },
+    {
+      "id": "comp-EmptyState",
+      "x": 6000,
+      "y": 740,
+      "w": 900,
+      "kind": "note",
+      "page": "components",
+      "for": "c-empty-state.html",
+      "text": "[note]\nEmptyState (src/components/EmptyState.tsx). Props: title: string; body: string; action: {label, onClick}?. Variants: default."
+    },
+    {
+      "id": "handoff-note",
+      "x": 1320,
+      "y": 0,
+      "w": 400,
+      "kind": "note",
+      "page": "handoff",
+      "for": "handoff.html",
+      "text": "[note]\nThe coding agent reads spec.json and this page first, then the screens page. It never re-decides a state, a string or a token that is here."
+    },
+    {
+      "id": "pres-0",
+      "x": 1320,
+      "y": 0,
+      "w": 400,
+      "kind": "note",
+      "page": "presentation",
+      "for": "orders-default.html",
+      "text": "[note]\nPaid orders carry a Mark as shipped button: no need to open each one."
+    },
+    {
+      "id": "pres-1",
+      "x": 3120,
+      "y": 0,
+      "w": 400,
+      "kind": "note",
+      "page": "presentation",
+      "for": "order-detail-default.html",
+      "text": "[note]\nCancel asks for confirmation and says the refund amount before it happens."
+    },
+    {
+      "id": "pres-title",
+      "x": 0,
+      "y": -120,
+      "w": 600,
+      "kind": "title1",
+      "page": "presentation",
+      "text": "Orders: what changes for the store owner"
+    },
+    {
+      "id": "changes-orders-long-text-change-0",
+      "x": 1320,
+      "y": 0,
+      "w": 340,
+      "text": "[change]\nBefore: a long customer name pushed Status and the action out of the row at 1280\nAfter: customer name clipped to 260 px with the full name in title; totals never wrap\nWhy: QA round 1 found it with the longest real name; it would hide the action of the row",
+      "kind": "change",
+      "page": "changes",
+      "for": "orders-long-text.html"
+    }
+  ],
+  "launch": {
+    "view": "canvas"
+  }
+}

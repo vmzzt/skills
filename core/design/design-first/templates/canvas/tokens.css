@@ -1,0 +1,67 @@
+/* Generated from spec.json tokens. Edit the sheet, never this file by hand. */
+:root {
+  /* color */
+  --surface-1: #ffffff;
+  --surface-2: #f4f6f8;
+  --border-1: #d5dae1;
+  --text-1: #1b1f24;
+  --text-2: #555d69;
+  --action: #1f5fd6;
+  --action-hover: #174bb0;
+  --on-action: #ffffff;
+  --danger: #b42318;
+  --on-danger: #ffffff;
+  --success: #1a7f45;
+  --warning-surface: #fff4d6;
+  --warning-text: #6b4b00;
+  --focus-ring: #1f5fd6;
+  --skeleton: #e6e9ee;
+  --scrim: rgb(16 24 40 / 0.45);
+  /* type */
+  --font-sans: system-ui, sans-serif;
+  --font-mono: ui-monospace, monospace;
+  --text-sm: 13px;
+  --text-md: 15px;
+  --text-lg: 20px;
+  --text-xl: 26px;
+  --leading: 1.45;
+  --weight-strong: 600;
+  /* space */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  /* radius */
+  --radius-1: 4px;
+  --radius-2: 8px;
+  --radius-3: 12px;
+  /* elevation */
+  --shadow-1: 0 1px 3px rgb(16 24 40 / 0.12);
+  --shadow-2: 0 12px 32px rgb(16 24 40 / 0.24);
+  /* motion */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+}
+[data-theme="dark"] {
+  --surface-1: #14171c;
+  --surface-2: #1d2128;
+  --border-1: #3a414c;
+  --text-1: #eef1f4;
+  --text-2: #aab2bd;
+  --action: #7aa7ff;
+  --action-hover: #a3c2ff;
+  --on-action: #0d1420;
+  --danger: #ff8a80;
+  --on-danger: #1a0d0c;
+  --success: #5fd08f;
+  --warning-surface: #3a3016;
+  --warning-text: #ffd98a;
+  --focus-ring: #7aa7ff;
+  --skeleton: #2a2f37;
+  --scrim: rgb(0 0 0 / 0.6);
+  --shadow-1: 0 1px 3px rgb(0 0 0 / 0.5);
+  --shadow-2: 0 12px 32px rgb(0 0 0 / 0.7);
+}

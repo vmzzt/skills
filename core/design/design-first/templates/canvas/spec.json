@@ -1,0 +1,674 @@
+{
+  "version": 1,
+  "title": "Orders (example)",
+  "language": "en",
+  "viewports": [
+    1280,
+    390
+  ],
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "screens": [
+    {
+      "id": "orders",
+      "title": "Orders list",
+      "route": "/orders",
+      "file": "src/pages/orders/OrdersPage.tsx",
+      "existing": true,
+      "states": {
+        "default": "shown",
+        "empty": "shown",
+        "loading": "shown",
+        "partial": "shown",
+        "error": "shown",
+        "success": "shown",
+        "permission-denied": "shown",
+        "long-text": "shown",
+        "offline": "shown",
+        "destructive-confirm": "shown"
+      }
+    },
+    {
+      "id": "order-detail",
+      "title": "Order detail",
+      "route": "/orders/:id",
+      "file": "src/pages/orders/OrderDetailPage.tsx",
+      "existing": false,
+      "states": {
+        "default": "shown",
+        "loading": "shown",
+        "error": "shown",
+        "permission-denied": "shown",
+        "long-text": "shown",
+        "empty": "n/a: a detail always has one order; an unknown id is the error state",
+        "partial": "n/a: GET /api/orders/{id} returns the order whole or fails",
+        "success": "n/a: mark as shipped from the detail returns to orders / success",
+        "offline": "n/a: same banner and disabled actions as orders / offline (Banner reused)",
+        "destructive-confirm": "n/a: Cancel order opens the same ConfirmDialog as orders / destructive-confirm"
+      }
+    }
+  ],
+  "components": [
+    {
+      "name": "Button",
+      "file": "src/components/Button.tsx",
+      "props": {
+        "variant": "primary | secondary | danger",
+        "loading": "boolean",
+        "disabled": "boolean"
+      },
+      "variants": [
+        "primary",
+        "secondary",
+        "danger"
+      ],
+      "key": true,
+      "states": {
+        "default": "shown",
+        "hover": "shown",
+        "focus": "shown",
+        "active": "shown",
+        "disabled": "shown",
+        "loading": "shown",
+        "error": "n/a: a button has no error look; the surrounding Banner or Toast shows the error"
+      }
+    },
+    {
+      "name": "StatusBadge",
+      "file": "src/components/StatusBadge.tsx",
+      "props": {
+        "status": "paid | shipped | cancelled | pending"
+      },
+      "variants": [
+        "paid",
+        "shipped",
+        "cancelled",
+        "pending"
+      ],
+      "key": false,
+      "states": {
+        "default": "shown",
+        "hover": "n/a: not interactive",
+        "focus": "n/a: not focusable",
+        "active": "n/a: not interactive",
+        "disabled": "n/a: not interactive",
+        "loading": "n/a: the row skeleton covers it",
+        "error": "n/a: an unknown status shows pending and is logged"
+      }
+    },
+    {
+      "name": "OrderRow",
+      "file": "src/pages/orders/OrderRow.tsx",
+      "props": {
+        "order": "Order",
+        "onOpen": "(id) => void",
+        "onShip": "(id) => void",
+        "disabled": "boolean"
+      },
+      "variants": [
+        "table row",
+        "card (below 640 px)"
+      ],
+      "key": true,
+      "states": {
+        "default": "shown",
+        "hover": "shown",
+        "focus": "shown",
+        "active": "shown",
+        "disabled": "n/a: offline disables the row actions, not the row (see orders / offline)",
+        "loading": "shown",
+        "error": "n/a: a failed action shows a Toast, the row does not change"
+      }
+    },
+    {
+      "name": "Toast",
+      "file": "src/components/Toast.tsx",
+      "props": {
+        "message": "string",
+        "action": "{label, onClick}?",
+        "duration": "ms, default 4000"
+      },
+      "variants": [
+        "success"
+      ],
+      "key": false,
+      "states": {
+        "default": "shown",
+        "hover": "shown",
+        "focus": "shown",
+        "active": "n/a: the toast itself is not a button",
+        "disabled": "n/a: never disabled",
+        "loading": "n/a: shown only after the request ends",
+        "error": "n/a: errors use Banner"
+      }
+    },
+    {
+      "name": "ConfirmDialog",
+      "file": "src/components/ConfirmDialog.tsx",
+      "props": {
+        "title": "string",
+        "body": "ReactNode",
+        "confirmLabel": "string",
+        "tone": "danger",
+        "onConfirm": "() => Promise<void>"
+      },
+      "variants": [
+        "danger"
+      ],
+      "key": true,
+      "states": {
+        "default": "shown",
+        "hover": "n/a: hover belongs to its Buttons",
+        "focus": "shown",
+        "active": "n/a: its Buttons",
+        "disabled": "n/a: never disabled",
+        "loading": "shown",
+        "error": "shown"
+      }
+    },
+    {
+      "name": "Banner",
+      "file": "src/components/Banner.tsx",
+      "props": {
+        "tone": "warning | error",
+        "action": "{label, onClick}?"
+      },
+      "variants": [
+        "warning",
+        "error"
+      ],
+      "key": false,
+      "states": {
+        "default": "shown",
+        "hover": "n/a: not interactive",
+        "focus": "n/a: its Button takes focus",
+        "active": "n/a: not interactive",
+        "disabled": "n/a: never disabled",
+        "loading": "n/a: not async",
+        "error": "shown"
+      }
+    },
+    {
+      "name": "EmptyState",
+      "file": "src/components/EmptyState.tsx",
+      "props": {
+        "title": "string",
+        "body": "string",
+        "action": "{label, onClick}?"
+      },
+      "variants": [
+        "default"
+      ],
+      "key": false,
+      "states": {
+        "default": "shown",
+        "hover": "n/a: not interactive",
+        "focus": "n/a: its Button takes focus",
+        "active": "n/a: not interactive",
+        "disabled": "n/a: never disabled",
+        "loading": "n/a: not async",
+        "error": "n/a: errors use Banner"
+      }
+    }
+  ],
+  "tokens": {
+    "color": {
+      "--surface-1": {
+        "light": "#ffffff",
+        "dark": "#14171c",
+        "role": "page background"
+      },
+      "--surface-2": {
+        "light": "#f4f6f8",
+        "dark": "#1d2128",
+        "role": "panel, table header, card"
+      },
+      "--border-1": {
+        "light": "#d5dae1",
+        "dark": "#3a414c",
+        "role": "dividers and input borders"
+      },
+      "--text-1": {
+        "light": "#1b1f24",
+        "dark": "#eef1f4",
+        "role": "primary text"
+      },
+      "--text-2": {
+        "light": "#555d69",
+        "dark": "#aab2bd",
+        "role": "secondary text, captions"
+      },
+      "--action": {
+        "light": "#1f5fd6",
+        "dark": "#7aa7ff",
+        "role": "primary button background, links"
+      },
+      "--action-hover": {
+        "light": "#174bb0",
+        "dark": "#a3c2ff",
+        "role": "primary button background on hover"
+      },
+      "--on-action": {
+        "light": "#ffffff",
+        "dark": "#0d1420",
+        "role": "text on the primary button"
+      },
+      "--danger": {
+        "light": "#b42318",
+        "dark": "#ff8a80",
+        "role": "destructive button, error text"
+      },
+      "--on-danger": {
+        "light": "#ffffff",
+        "dark": "#1a0d0c",
+        "role": "text on the destructive button"
+      },
+      "--success": {
+        "light": "#1a7f45",
+        "dark": "#5fd08f",
+        "role": "shipped status, success toast accent"
+      },
+      "--warning-surface": {
+        "light": "#fff4d6",
+        "dark": "#3a3016",
+        "role": "offline and partial data banner"
+      },
+      "--warning-text": {
+        "light": "#6b4b00",
+        "dark": "#ffd98a",
+        "role": "text on the warning banner"
+      },
+      "--focus-ring": {
+        "light": "#1f5fd6",
+        "dark": "#7aa7ff",
+        "role": "focus outline of every control"
+      },
+      "--skeleton": {
+        "light": "#e6e9ee",
+        "dark": "#2a2f37",
+        "role": "loading placeholder blocks"
+      },
+      "--scrim": {
+        "light": "rgb(16 24 40 / 0.45)",
+        "dark": "rgb(0 0 0 / 0.6)",
+        "role": "backdrop behind a dialog"
+      }
+    },
+    "type": {
+      "--font-sans": {
+        "value": "system-ui, sans-serif",
+        "role": "every text"
+      },
+      "--font-mono": {
+        "value": "ui-monospace, monospace",
+        "role": "order numbers"
+      },
+      "--text-sm": {
+        "value": "13px",
+        "role": "captions, table header, badges"
+      },
+      "--text-md": {
+        "value": "15px",
+        "role": "body, table cells, buttons"
+      },
+      "--text-lg": {
+        "value": "20px",
+        "role": "section and dialog titles"
+      },
+      "--text-xl": {
+        "value": "26px",
+        "role": "page title"
+      },
+      "--leading": {
+        "value": "1.45",
+        "role": "line height of body text"
+      },
+      "--weight-strong": {
+        "value": "600",
+        "role": "titles, buttons, totals"
+      }
+    },
+    "space": {
+      "--space-1": {
+        "value": "4px",
+        "role": "icon gap"
+      },
+      "--space-2": {
+        "value": "8px",
+        "role": "gap inside a control"
+      },
+      "--space-3": {
+        "value": "12px",
+        "role": "cell padding"
+      },
+      "--space-4": {
+        "value": "16px",
+        "role": "card padding, gap between controls"
+      },
+      "--space-6": {
+        "value": "24px",
+        "role": "gap between sections"
+      },
+      "--space-8": {
+        "value": "32px",
+        "role": "page padding on desktop"
+      }
+    },
+    "radius": {
+      "--radius-1": {
+        "value": "4px",
+        "role": "badges"
+      },
+      "--radius-2": {
+        "value": "8px",
+        "role": "buttons, inputs, cards"
+      },
+      "--radius-3": {
+        "value": "12px",
+        "role": "dialogs, toasts"
+      }
+    },
+    "elevation": {
+      "--shadow-1": {
+        "light": "0 1px 3px rgb(16 24 40 / 0.12)",
+        "dark": "0 1px 3px rgb(0 0 0 / 0.5)",
+        "role": "cards"
+      },
+      "--shadow-2": {
+        "light": "0 12px 32px rgb(16 24 40 / 0.24)",
+        "dark": "0 12px 32px rgb(0 0 0 / 0.7)",
+        "role": "dialogs, toasts"
+      }
+    },
+    "motion": {
+      "--motion-fast": {
+        "value": "120ms",
+        "role": "hover and focus color changes"
+      },
+      "--motion-base": {
+        "value": "200ms",
+        "role": "dialog and toast enter and leave"
+      },
+      "--ease-standard": {
+        "value": "cubic-bezier(0.2, 0, 0, 1)",
+        "role": "every transition"
+      }
+    }
+  },
+  "contrast": [
+    {
+      "fg": "--text-1",
+      "bg": "--surface-1",
+      "min": 4.5
+    },
+    {
+      "fg": "--text-2",
+      "bg": "--surface-1",
+      "min": 4.5
+    },
+    {
+      "fg": "--text-2",
+      "bg": "--surface-2",
+      "min": 4.5
+    },
+    {
+      "fg": "--on-action",
+      "bg": "--action",
+      "min": 4.5
+    },
+    {
+      "fg": "--on-action",
+      "bg": "--action-hover",
+      "min": 4.5
+    },
+    {
+      "fg": "--on-danger",
+      "bg": "--danger",
+      "min": 4.5
+    },
+    {
+      "fg": "--danger",
+      "bg": "--surface-2",
+      "min": 4.5
+    },
+    {
+      "fg": "--success",
+      "bg": "--surface-1",
+      "min": 4.5
+    },
+    {
+      "fg": "--warning-text",
+      "bg": "--warning-surface",
+      "min": 4.5
+    },
+    {
+      "fg": "--focus-ring",
+      "bg": "--surface-1",
+      "min": 3,
+      "ui": true
+    }
+  ],
+  "copy": {
+    "app.name": "Store admin",
+    "orders.title": "Orders",
+    "orders.count": "{count} orders",
+    "orders.col.number": "Order",
+    "orders.col.customer": "Customer",
+    "orders.col.date": "Date",
+    "orders.col.total": "Total",
+    "orders.col.status": "Status",
+    "orders.action.ship": "Mark as shipped",
+    "orders.action.cancel": "Cancel order",
+    "orders.action.open": "Open order",
+    "status.paid": "Paid",
+    "status.shipped": "Shipped",
+    "status.cancelled": "Cancelled",
+    "status.pending": "Pending payment",
+    "orders.empty.title": "No orders yet",
+    "orders.empty.body": "Orders appear here as soon as a customer pays.",
+    "orders.empty.cta": "Share your store link",
+    "orders.loading": "Loading orders",
+    "orders.error.title": "We could not load your orders",
+    "orders.error.body": "Check your connection and try again. Nothing was changed.",
+    "common.retry": "Try again",
+    "orders.partial.banner": "Totals are temporarily unavailable for some orders.",
+    "orders.total.unavailable": "Unavailable",
+    "orders.toast.shipped": "Order {number} marked as shipped",
+    "common.undo": "Undo",
+    "common.dismiss": "Dismiss",
+    "denied.title": "You do not have access to orders",
+    "denied.body": "Ask a store owner to give your account the Orders role.",
+    "denied.cta": "Back to home",
+    "offline.banner": "You are offline. Showing orders from {time}.",
+    "offline.disabled": "Actions return when you are back online.",
+    "confirm.cancel.title": "Cancel order {number}?",
+    "confirm.cancel.body": "The customer is refunded {total} and gets an e-mail. This cannot be undone.",
+    "confirm.cancel.keep": "Keep order",
+    "confirm.cancel.confirm": "Cancel order",
+    "detail.back": "Back to orders",
+    "detail.title": "Order {number}",
+    "detail.items": "Items",
+    "detail.qty": "Qty",
+    "detail.price": "Price",
+    "detail.shipping": "Ship to",
+    "detail.customer": "Customer",
+    "detail.summary": "Summary",
+    "detail.loading": "Loading order",
+    "detail.error.title": "This order could not be found",
+    "detail.error.body": "It may have been removed, or the link is wrong.",
+    "detail.denied.title": "You do not have access to this order"
+  },
+  "data": {
+    "orders.count": {
+      "source": "GET /api/orders -> total",
+      "type": "integer",
+      "format": "locale integer",
+      "examples": [
+        "5",
+        "0",
+        "1,284,503"
+      ]
+    },
+    "orders.synced_at": {
+      "source": "client cache -> last successful GET /api/orders",
+      "type": "datetime",
+      "format": "HH:mm, local time zone",
+      "examples": [
+        "10:42"
+      ]
+    },
+    "order.number": {
+      "source": "GET /api/orders -> items[].number",
+      "type": "string",
+      "format": "#{number}, monospace",
+      "examples": [
+        "#1042",
+        "#1041",
+        "#1040",
+        "#1039",
+        "#1038",
+        "#104299"
+      ]
+    },
+    "order.customer_name": {
+      "source": "GET /api/orders -> items[].customer.name",
+      "type": "string",
+      "format": "one line, ellipsis, full value in title",
+      "examples": [
+        "Marina Duarte",
+        "Tomás Okafor",
+        "Lea Fischer",
+        "Rafael Nunes",
+        "Aiko Tanaka",
+        "Maria Antonieta de Albuquerque Cavalcanti Sobrinho-Wellington"
+      ]
+    },
+    "order.created_at": {
+      "source": "GET /api/orders -> items[].created_at",
+      "type": "datetime (ISO 8601, UTC)",
+      "format": "MMM d, HH:mm in the store time zone",
+      "examples": [
+        "Dec 18, 14:05",
+        "Dec 18, 11:52",
+        "Dec 17, 19:30",
+        "Dec 17, 09:14",
+        "Dec 16, 16:48"
+      ]
+    },
+    "order.total": {
+      "source": "GET /api/orders -> items[].total {amount_minor, currency}",
+      "type": "money",
+      "format": "locale currency, tabular figures, right aligned; null shows orders.total.unavailable",
+      "examples": [
+        "$128.40",
+        "$54.00",
+        "$312.99",
+        "$76.25",
+        "$19.90",
+        "$1,284,503.17"
+      ]
+    },
+    "order.status": {
+      "source": "GET /api/orders -> items[].status",
+      "type": "enum paid | shipped | cancelled | pending",
+      "format": "StatusBadge with copy status.<value>",
+      "examples": [
+        "paid",
+        "shipped",
+        "cancelled",
+        "pending"
+      ]
+    },
+    "order.items[].name": {
+      "source": "GET /api/orders/{id} -> items[].name",
+      "type": "string",
+      "format": "wraps, no clip",
+      "examples": [
+        "Linen apron, natural",
+        "Ceramic mug, 350 ml",
+        "Gift wrap"
+      ]
+    },
+    "order.items[].quantity": {
+      "source": "GET /api/orders/{id} -> items[].quantity",
+      "type": "integer",
+      "format": "locale integer",
+      "examples": [
+        "2",
+        "1"
+      ]
+    },
+    "order.items[].price": {
+      "source": "GET /api/orders/{id} -> items[].price",
+      "type": "money",
+      "format": "locale currency",
+      "examples": [
+        "$38.00",
+        "$22.40",
+        "$30.00"
+      ]
+    },
+    "order.shipping_address": {
+      "source": "GET /api/orders/{id} -> shipping_address",
+      "type": "string (multi line)",
+      "format": "lines as given, no reformatting",
+      "examples": [
+        "Rua das Flores 120 Apt 32 Porto Alegre, RS 90010-000",
+        "Avenida Presidente Juscelino Kubitschek de Oliveira 4.501, Torre Norte Conjunto 1.802, Bloco C São José dos Campos, SP 12246-000"
+      ]
+    },
+    "order.customer_email": {
+      "source": "GET /api/orders/{id} -> customer.email",
+      "type": "string",
+      "format": "as given",
+      "examples": [
+        "marina.duarte@example.com"
+      ]
+    }
+  },
+  "flow": [
+    {
+      "from": "orders / default",
+      "to": "order-detail / default",
+      "label": "Open an order"
+    },
+    {
+      "from": "orders / default",
+      "to": "orders / success",
+      "label": "Mark as shipped"
+    },
+    {
+      "from": "order-detail / default",
+      "to": "orders / destructive-confirm",
+      "label": "Cancel order"
+    },
+    {
+      "from": "orders / destructive-confirm",
+      "to": "order-detail / default",
+      "label": "Keep order"
+    }
+  ],
+  "handoff": {
+    "read_first": [
+      "spec.json",
+      "handoff.html",
+      "the screens page (one artboard per state, notes beside it)"
+    ],
+    "fidelity": {
+      "viewports": [
+        1280,
+        390
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "interactive": [
+        "Button hover and focus",
+        "OrderRow hover and focus"
+      ]
+    }
+  }
+}

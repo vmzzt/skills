@@ -1,0 +1,59 @@
+/* Components of the example product. Only var(--token) below: canvas.py fails on a literal color. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-sans); font-size: var(--text-md); line-height: var(--leading);
+       color: var(--text-1); background: var(--surface-1); }
+.page { padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-6); }
+.page.narrow { padding: var(--space-4); gap: var(--space-4); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); flex-wrap: wrap; }
+.bar h1 { margin: 0; font-size: var(--text-xl); font-weight: var(--weight-strong); }
+.muted { color: var(--text-2); font-size: var(--text-sm); }
+.app { font-size: var(--text-sm); color: var(--text-2); font-weight: var(--weight-strong); }
+.table { width: 100%; border-collapse: collapse; }
+.table th { text-align: left; font-size: var(--text-sm); color: var(--text-2); background: var(--surface-2);
+            padding: var(--space-2) var(--space-3); font-weight: var(--weight-strong); }
+.table td { padding: var(--space-3); border-top: 1px solid var(--border-1); vertical-align: middle; }
+.table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.row:hover, .row[data-state="hover"] { background: var(--surface-2); }
+.row[data-state="active"] { background: var(--border-1); }
+.row:focus-visible, .row[data-state="focus"] { outline: 2px solid var(--focus-ring); outline-offset: -2px; }
+.mono { font-family: var(--font-mono); }
+.clip { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.badge { display: inline-block; padding: 0 var(--space-2); border-radius: var(--radius-1); font-size: var(--text-sm);
+         font-weight: var(--weight-strong); border: 1px solid var(--border-1); color: var(--text-1); background: var(--surface-2); }
+.badge.shipped { color: var(--success); border-color: var(--success); }
+.badge.cancelled { color: var(--danger); border-color: var(--danger); }
+.btn { font: inherit; font-weight: var(--weight-strong); min-height: 44px; padding: 0 var(--space-4);
+       border-radius: var(--radius-2); border: 1px solid var(--border-1); background: var(--surface-1); color: var(--text-1);
+       cursor: pointer; transition: background-color var(--motion-fast) var(--ease-standard); }
+.btn.primary { background: var(--action); color: var(--on-action); border-color: var(--action); }
+.btn.danger { background: var(--danger); color: var(--on-danger); border-color: var(--danger); }
+.btn:focus-visible, .btn[data-state="focus"] { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+.btn[data-state="hover"] { background: var(--surface-2); }
+.btn.primary:hover, .btn.primary[data-state="hover"] { background: var(--action-hover); border-color: var(--action-hover); }
+.btn[data-state="active"] { transform: translateY(1px); }
+.btn[disabled], .btn[data-state="disabled"] { opacity: 0.5; cursor: not-allowed; }
+.card { border: 1px solid var(--border-1); border-radius: var(--radius-2); padding: var(--space-4); background: var(--surface-1);
+        box-shadow: var(--shadow-1); display: flex; flex-direction: column; gap: var(--space-2); }
+.banner { padding: var(--space-3) var(--space-4); border-radius: var(--radius-2); background: var(--warning-surface);
+          color: var(--warning-text); display: flex; gap: var(--space-4); align-items: center; justify-content: space-between; }
+.banner.error { background: var(--surface-2); color: var(--danger); border: 1px solid var(--danger); }
+.empty { text-align: center; padding: var(--space-8); display: flex; flex-direction: column; gap: var(--space-2); align-items: center; }
+.empty h2 { margin: 0; font-size: var(--text-lg); }
+.sk { display: block; height: 14px; border-radius: var(--radius-1); background: var(--skeleton); }
+.toast { position: fixed; right: var(--space-6); bottom: var(--space-6); padding: var(--space-3) var(--space-4);
+         border-radius: var(--radius-3); background: var(--surface-1); border: 1px solid var(--success); box-shadow: var(--shadow-2);
+         display: flex; gap: var(--space-4); align-items: center; }
+.scrim { position: fixed; inset: 0; background: var(--scrim); display: flex; align-items: center; justify-content: center; }
+.dialog { width: 440px; max-width: calc(100% - 32px); background: var(--surface-1); border-radius: var(--radius-3);
+          box-shadow: var(--shadow-2); padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.dialog h2 { margin: 0; font-size: var(--text-lg); }
+.actions { display: flex; gap: var(--space-2); justify-content: flex-end; flex-wrap: wrap; }
+.grid { display: grid; grid-template-columns: 2fr 1fr; gap: var(--space-6); }
+.sheet { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-4); }
+.sheet .state { display: flex; gap: var(--space-4); align-items: center; }
+.sheet .label { width: 110px; font-size: var(--text-sm); color: var(--text-2); }
+.swatch { width: 40px; height: 40px; border-radius: var(--radius-2); border: 1px solid var(--border-1); }
+/* redlines: shown with ?redlines=1 (canvas.js); system colors, no literal color */
+.redlines [data-redline] { outline: 1px dashed; outline-offset: -1px; position: relative; }
+.redlines [data-redline]::after { content: attr(data-redline); position: absolute; left: 0; top: -18px; white-space: nowrap;
+  font: 11px/16px var(--font-mono); padding: 0 4px; background: Canvas; color: CanvasText; }
