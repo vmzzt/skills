@@ -12,6 +12,8 @@ description: >-
 
 # design-first
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Iterating in code costs a build, a deploy and the context of the agent that is coding something
 already decided. Iterating in a prototype costs one HTML file. Owner of gate G3 (design approved,
 screens only). Called by `deliver-task` when the change touches UI; `client-sim` and `review`

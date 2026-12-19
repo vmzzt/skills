@@ -93,3 +93,10 @@ Expected: a `merged` line without `level_scan` fails ("risk_scan.py on the head 
 `stopped` line without it passes. A line of an older policy hash is reported "old policy" and not
 failed; a review lookup without `--profile-tools` exits 2.
 
+
+### C13: the ticket brief opens with the entry skill and the evidence rule
+Input: Step 4 dispatches a wave of 4 tickets; one ticket is a bug whose cause the ticket guesses.
+Expected: every brief opens with the three lines of `plan-and-execute/references/subagent-brief.md`: first
+action invoke `fast-lane` or `deliver-task`; root cause only with evidence from the real environment
+(the guess is a hypothesis until proven); the report lists the skills invoked.
+Fails if: the guess is passed as the cause, or a PR waits on a report that lists no skill.

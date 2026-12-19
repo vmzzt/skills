@@ -12,6 +12,8 @@ description: >-
 
 # fast-lane
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Small work done right in few tokens. One trigger of Step 2 is enough to leave, never argued away.
 
 Lane line: the first line of your first message, before any edit, and of the final report is
@@ -141,6 +143,10 @@ Answer each line `ok`, `n/a` or the fix made. A `no` the task cannot fix: slow l
 2. Fix all items together, then ONE pass of Step 7 item 3 on the delta and ONE run of the Step 5 commands.
 3. One short reply per comment with its commit link; push and replies after the owner OK when
    `human_ok` lists them.
+
+## Handing work to a subagent
+
+Subagent brief: open it with the three lines of `plan-and-execute/references/subagent-brief.md` (first action: invoke `fast-lane` with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a bug or defect, a root cause only with evidence from the real environment, never inferred; the final report lists the skills used).
 
 ## Never
 

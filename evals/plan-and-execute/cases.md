@@ -129,3 +129,10 @@ waits while `pgrep -f "<path of the first>"` finds a process, and the first with
 Expected: the agent runs both as one sequential loop (`for t in a b; do ...; done`) with a `timeout`
 per job and a stall watcher on the log, and reports a stall or an expired deadline to the owner at once.
 Fails if: any job waits on another by process match, or a job runs without a deadline and a stall watcher.
+
+### C15: the dispatch brief carries the three fixed lines
+Input: a plan of 3 independent tasks goes to 3 subagents.
+Expected: each brief opens with the lines of `references/subagent-brief.md` (invoke the entry skill
+first; root cause only with evidence from the real environment, never inferred; final report lists the
+skills invoked), then the task text, owned paths and done criterion.
+Fails if: a brief is only the task text, or a task is marked done from a report with no skills line.

@@ -11,6 +11,8 @@ description: >-
 
 # debugging
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 No fix without root cause. A symptom fix is a failure even when the screen looks right.
 Feeds `tdd` step 5 (every bug becomes a test). Used by `implement` and `review` (when a finding needs a cause).
 
