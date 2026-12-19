@@ -197,14 +197,25 @@ def record(**over):
     return rec
 
 
+APPROVALS = [{"id": "approval-a", "date": "2026-12-18"}, {"id": "approval-b", "date": "2026-12-19"}]
+OVERRIDE = {"date": "2026-12-18", "approval": "approval-a"}
+
+
 class WaveLog(unittest.TestCase):
-    def check(self, *recs, extra=()):
+    def check(self, *recs, extra=(), approvals=APPROVALS):
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, "wave-log.jsonl")
             with open(p, "w", encoding="utf-8") as f:
                 for r in recs:
                     f.write(json.dumps(r) + "\n")
-            return run(LOG, "check", p, "--integration", "dev", *extra)
+            opts = []
+            if approvals is not None:
+                ap = os.path.join(t, "approvals.jsonl")
+                with open(ap, "w", encoding="utf-8") as f:
+                    for a in approvals:
+                        f.write(json.dumps(a) + "\n")
+                opts = ["--approvals", ap]
+            return run(LOG, "check", p, "--integration", "dev", *opts, *extra)
 
     def test_valid_record_passes(self):
         code, out = self.check(record())
@@ -275,7 +286,7 @@ class WaveLog(unittest.TestCase):
         rec = record(level_triage="R2")
         code, out = self.check(rec)
         self.assertEqual(code, 1, out)
-        rec["owner_override"] = {"date": "2026-12-18", "text": "owner: the route is internal only"}
+        rec["owner_override"] = dict(OVERRIDE)
         self.assertEqual(self.check(rec)[0], 0)
 
     def test_missing_seat_fails(self):
@@ -329,7 +340,7 @@ class WaveLog(unittest.TestCase):
     def test_lowered_by_the_owner_compares_stages_where_they_ran(self):
         # triage ran strong at R3; the owner lowered to R2 with a recorded override: no "two roles" climb
         rec = record(level_triage="R3", level_scan="R2", level_final="R2",
-                     owner_override={"date": "2026-12-18", "text": "owner: internal admin route only, no tenant data"})
+                     owner_override=dict(OVERRIDE))
         rec["stages"]["triage"].update(role="strong", level="R3")
         rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
         code, out = self.check(rec)
@@ -343,6 +354,45 @@ class WaveLog(unittest.TestCase):
         self.assertIn("a person merges this level", out)
         rec["owner_override"] = {"date": "2026-12-18", "text": "x"}
         self.assertIn("without owner_override", self.check(rec)[1])
+
+    def test_override_filler_text_is_not_an_approval(self):
+        # 20 or more characters of free text used to pass; now the override must name an approval
+        # of Step 3 that exists in the wave's approval record, on the same date
+        rec = record(level_triage="R2")
+        rec["owner_override"] = {"date": "2026-12-18", "text": "aaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("without owner_override", out)
+        rec["owner_override"] = {"date": "2026-12-18", "approval": "approval-z"}
+        self.assertIn("approval 'approval-z' is not in the approval record", self.check(rec)[1])
+        rec["owner_override"] = {"date": "2026-12-18", "approval": "approval-b"}
+        self.assertIn("approval 'approval-b' is dated 2026-12-19", self.check(rec)[1])
+        rec["owner_override"] = dict(OVERRIDE)
+        self.assertEqual(self.check(rec)[0], 0)
+
+    def test_override_without_an_approval_record_fails(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        code, out = self.check(rec, approvals=None)
+        self.assertEqual(code, 1, out)
+        self.assertIn("--approvals", out)
+
+    def test_stage_level_below_triage_fails(self):
+        # stage.level is self-declared; a stage cannot claim a level under the one triage set
+        rec = record(level_triage="R2", level_scan="R2", level_final="R2")
+        rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
+        for s in ("test-author", "implement"):
+            rec["stages"][s]["level"] = "R0"
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("implement: level R0 is below the floor R2", out)
+
+    def test_stage_level_below_an_override_floor_fails(self):
+        rec = record(level_triage="R3", level_scan="R2", level_final="R2", owner_override=dict(OVERRIDE))
+        rec["stages"]["triage"].update(role="strong", level="R3")
+        rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team", "level": "R1"}
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("spec: level R1 is below the floor R2", out)
 
     def test_scan_above_final_blocks_the_agent_merge(self):
         code, out = self.check(record(level_scan="R3"))

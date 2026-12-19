@@ -26,14 +26,14 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fails=$((fails+1)); }
 n_core=$(find core -mindepth 3 -maxdepth 3 -name SKILL.md | wc -l)
 n_tables=$(find install -maxdepth 1 -name "roles.*.yaml" | wc -l)   # each linked as _roles.<tool>.yaml
-n_extra=$((2 + 1 + n_tables))   # _adapters, _roles.yaml, _stages.yaml, the role tables
+n_extra=$((2 + 1 + 1 + n_tables))   # _adapters, _roles.yaml, _stages.yaml, _speech.yaml, the role tables
 w="$(mktemp -d)"; trap 'rm -rf "$w"' EXIT
 
 out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"; rc=$?
 d="$w/h1/.claude/skills"
 links=$(find "$d" -mindepth 1 -maxdepth 1 -type l | wc -l)
 [ $rc = 0 ] && [ "$links" = $((n_core + n_extra)) ] && [ -L "$d/_adapters" ] && [ -L "$d/_roles.yaml" ] \
-  && [ -L "$d/_stages.yaml" ] && [ -L "$d/_roles.codex.yaml" ] \
+  && [ -L "$d/_stages.yaml" ] && [ -L "$d/_speech.yaml" ] && [ -L "$d/_roles.codex.yaml" ] \
   && python3 -I "$d/ship-wave/scripts/roles.py" --check >/dev/null \
   && ok "plain install: $n_core skills + _adapters + _roles.yaml + _stages.yaml + $n_tables role tables (roles.py --check passes installed)" || bad "plain install (exit $rc, $links links): $out"
 out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"

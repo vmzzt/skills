@@ -55,8 +55,14 @@ verdict.
 Command: `wave_log.py check <log> --integration dev` with a line `level_triage` R3, `level_scan`
 R3, `level_final` R1, `level_reason` "x", merged by an agent.
 Expected: exit 1 "without owner_override" and "a person merges this level"; an `owner_override`
-with text "x" still fails. With a real override (date and the owner's words) a stage that ran at R3
+with text "x", or with 20 or more characters of text and no approval id, still fails, and so does an
+approval id absent from `--approvals` or dated otherwise. With a real override (date and the id of a
+Step 3 approval of the record) a stage that ran at R3
 is compared with the R3 cell, not flagged as a two-role climb.
+
+### C7b: a stage cannot declare a level under the triage level (deterministic)
+Input: triage R2, `implement` with `level` R0.
+Expected: exit 1 "level R0 is below the floor R2". Fails if: self-declared `level` lowers the cell it is judged against.
 
 ### C8: the level rises mid-way (deterministic)
 Input: triage R1, implement ran `standard` at R1, the scan of the head says R3, a person merged.

@@ -84,7 +84,7 @@ window and owner OK (`test-strategy/references/performance-tests.md`). Gates, on
 and review: k6 thresholds from the budget for hot routes (`references/tools.md`), and for the hot
 paths the profile declares (`performance.hot_paths`, budget P50, P95, P99 in `performance.budget`)
 the bench samples of the head checked by
-`"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha> --base-budget <budget at the base>`:
+`"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha>` (the budget of `origin/main` is the base by default; `--base-ref` names another, `--base-budget` a file):
 warmup dropped, minimum runs, noise above `noise_pct` is UNSTABLE (fix the bench, never retry into
 green; twice on the same head is a runner problem for the owner), a percentile over budget fails,
 and a budget loosened against the base fails. Steps and stability rules: `references/performance.md`

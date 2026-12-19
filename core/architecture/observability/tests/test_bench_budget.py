@@ -116,6 +116,83 @@ class BenchBudget(unittest.TestCase):
         code, out = self.run_gate({"head": HEAD, "paths": {"search": steady()}}, self.budget(p50="fast"))
         self.assertEqual(code, 2, out)
 
+    def test_unstable_run_prints_the_runner_escalation(self):
+        # the noisy-runner exit is documented in the output itself: not a pass, not a retry, tell the owner
+        xs = [10.0] * 50 + [30.0] * 50
+        code, out = self.run_gate({"head": HEAD, "paths": {"search": xs}}, self.budget(p50=1000))
+        self.assertEqual(code, 1, out)
+        self.assertIn("bench: UNSTABLE 1", out)
+        self.assertIn("runner problem", out)
+
+
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+
+
+class BaseBudgetByDefault(unittest.TestCase):
+    """Without --base-budget the budget file of the base branch is the reference (PR cannot omit the flag)."""
+
+    def repo(self, base_budget, pr_budget, ref=True):
+        t = tempfile.mkdtemp()
+        self.addCleanup(lambda: __import__("shutil").rmtree(t, ignore_errors=True))
+        sub = os.path.join(t, "perf")
+        os.makedirs(sub)
+        bp = os.path.join(sub, "budget.json")
+
+        def put(data):
+            with open(bp, "w", encoding="utf-8") as f:
+                json.dump(data, f)
+
+        def git(*a):
+            subprocess.run([*GIT, "-C", t, *a], check=True, capture_output=True)
+
+        git("init", "-q", "-b", "work")
+        put(base_budget)
+        git("add", "-A")
+        git("commit", "-q", "-m", "base")
+        if ref:
+            git("update-ref", "refs/remotes/origin/main", "HEAD")
+        put(pr_budget)
+        rp = os.path.join(t, "r.json")
+        xs = [10.0] * 50 + [30.0] * 50
+        with open(rp, "w", encoding="utf-8") as f:
+            json.dump({"head": HEAD, "paths": {"search": xs}}, f)
+        return rp, bp
+
+    def run_it(self, rp, bp, *extra):
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "--results", rp, "--budget", bp, "--head", HEAD, *extra],
+                           capture_output=True, text=True)
+        return r.returncode, r.stdout + r.stderr
+
+    def budget(self, noise):
+        return {"unit": "ms", "warmup": 0, "min_runs": 30, "noise_pct": noise, "paths": {"search": {"p50": 1000}}}
+
+    def test_loosened_noise_fails_without_the_flag(self):
+        rp, bp = self.repo(self.budget(10), self.budget(1000))
+        code, out = self.run_it(rp, bp)
+        self.assertEqual(code, 1, out)
+        self.assertIn("budget loosened in this change: noise_pct 10 -> 1000", out)
+
+    def test_base_ref_can_be_named(self):
+        rp, bp = self.repo(self.budget(10), self.budget(1000), ref=False)
+        code, out = self.run_it(rp, bp, "--base-ref", "HEAD")
+        self.assertEqual(code, 1, out)
+        self.assertIn("noise_pct 10 -> 1000", out)
+
+    def test_unknown_base_ref_is_a_usage_error_never_a_silent_pass(self):
+        # a shallow CI clone has no origin/main: the gate says so instead of skipping the comparison
+        rp, bp = self.repo(self.budget(10), self.budget(10), ref=False)
+        code, out = self.run_it(rp, bp)
+        self.assertEqual(code, 2, out)
+        self.assertIn("cannot read the base budget", out)
+
+    def test_budget_new_in_this_change_has_no_base(self):
+        rp, bp = self.repo({"unit": "ms", "paths": {"other": {"p50": 1}}}, self.budget(10))
+        os.rename(bp, bp + ".moved")
+        os.rename(bp + ".moved", os.path.join(os.path.dirname(bp), "new-budget.json"))
+        code, out = self.run_it(rp, os.path.join(os.path.dirname(bp), "new-budget.json"))
+        self.assertIn("no base budget at origin/main", out)
+        self.assertNotIn("loosened", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

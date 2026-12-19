@@ -4,6 +4,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (backlog of issue 10)
+
+- `ship-wave/scripts/wave_log.py`: a stage `level` never goes below the triage level (or the level the
+  owner lowered it to); `owner_override` names the id of the Step 3 approval, found with the same date
+  in the approval record (`--approvals`, `wave.approvals`), so 20 characters of free text no longer
+  lower a level.
+- `observability/scripts/bench_budget.py`: the budget of `origin/main` is the base by default
+  (`--base-ref`), so omitting `--base-budget` is not a way to loosen noise, runs or warmup; an
+  unresolvable base is exit 2; a noisy run prints `bench: UNSTABLE <k>` as the runner escalation.
+- `audio-transcription`: the speech model default moves to `install/speech.yaml` (installed as
+  `_speech.yaml`); CONTRACT (EN and pt-BR) allows model names there, and lint H5 recognizes speech
+  model names.
+
 ### Added (annotated design canvas)
 
 - `design-first`: the picked direction becomes an annotated canvas, the design the code reads

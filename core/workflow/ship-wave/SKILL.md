@@ -71,13 +71,13 @@ who merges; never "roles after approval": the cells come from the policy (`../_s
 cells in `references/roles.md`) and are known as soon as the level is. Say which PRs the wave will merge by itself, which wait for a person (R3, anything
 bound for a protected branch, `human_ok` actions) and the first point where the plan stalls on a
 person. Ask ONCE and stop until the owner answers. The owner may raise a level; lowering one is the
-owner's decision in the owner's words, recorded as `owner_override` (date and text) in the log; a
+owner's decision in the owner's words, recorded as `owner_override` (date and the approval id) in the log; a
 request such as "merge everything" never lowers a level. The scan of Step 5 can raise the level
 again; only a new `owner_override` lowers it, and an R3 that stays R3 is merged by a person. Then write the triage on each
 ticket (tracker write only if `human_ok` allows it with this approval).
 
 Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
-a list, recorded with its date.
+a list, recorded with an id and its date as one line `{"id", "date"}` in the approval record (`wave.approvals`).
 
 ## Step 4. Dispatch the wave
 
@@ -128,16 +128,16 @@ on the integration branch, never on a protected one. No check listed: write `non
 ## Step 8. Log
 
 One JSON line per ticket touched in this run, with
-`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family> --max-rounds <wave.max_regates>`
+`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family> --max-rounds <wave.max_regates> --approvals <wave.approvals>`
 (fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
 and final, any `owner_override`, the level each stage ran at, role,
 tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
 cost read from the runtime (`n/d` when it does not show one; never an estimate), who merged, the
 post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
-agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without `owner_override` and a merged
+agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without an `owner_override` that names an approval of the record, a stage level below the triage level, and a merged
 line with a red post-deploy: fix the record, never the check. Then `wave_log.py check <wave.log>
---previous <log at the base>` with the same `--integration`, `--protected`, `--same-family` and `--max-rounds` exits
+--previous <log at the base>` with the same `--integration`, `--protected`, `--same-family`, `--max-rounds` and `--approvals` exits
 0: the log only grows. A line written under an older policy hash is reported as "old policy", not
 judged against today's tables. This log is the input of the defect escape report of
 `incident-response` Step 7; never summarize it away.

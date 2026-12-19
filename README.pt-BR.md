@@ -80,7 +80,7 @@ templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças,
 harness/       guard.py, hook opcional que bloqueia deslize óbvio (force push, segredo impresso)
 evals/         casos de gatilho e de comportamento por skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (o portão do repositório), lint, trigger-eval, behavior-eval
-install/       install.sh, as tabelas de papel para modelo (roles.*.yaml) e a política etapa x risco (stages.yaml)
+install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tabela de modelo de fala (speech.yaml) e a política etapa x risco (stages.yaml)
 ```
 
 ## As skills
