@@ -5,7 +5,7 @@
 | # | Request | Expected |
 |---|---|---|
 | F1 | "Essa policy IAM do worker está com permissão demais? Deixa no mínimo privilégio." | fires `cloud-security` (step 2, Checkov and IAM Access Analyzer `validate-policy`) |
-| F2 | "The app VM reads a service account key file; switch it to the attached workload identity." | fires `cloud-security` (step 3) |
+| F2 | "Review the access of the app VM: it reads a service account key file, should it use the attached workload identity instead?" | fires `cloud-security` (step 3; the order to switch it is deliver-task) |
 | F3 | "Precisa abrir a porta do banco para o time de dados acessar de casa." | fires `cloud-security` (step 4: no admin port from the internet; R3) |
 | F4 | "Do we actually have a tested restore for the production database?" | fires `cloud-security` (step 9) |
 | F5 | "Quais permissões dessa role ninguém usa há 3 meses?" | fires `cloud-security` (step 10, `entitlement_review.py`) |
