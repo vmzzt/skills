@@ -159,7 +159,7 @@ The 15 principles of the cycle and their sources are in `PRINCIPLES.md`. Every c
 | G0 | Finish line written as an executable script | `finish-line` |
 | G1 | Impact map (today, consumers, after) | `impact-map` |
 | G2 | Scenarios accepted; threats modeled when a surface is new | `spec-bdd`, `threat-model` |
-| G3 | Design approved: prototype, usability panel, approval recorded with its sha256 (screens only) | `design-first` |
+| G3 | Design approved: prototype and annotated canvas, usability panel, approval recorded with its sha256 (screens only) | `design-first` |
 | G4 | Red tests before code; module rule green | `tdd`, `software-architecture` |
 | G5 | Minimal implementation; area gate green; no quality metric worse (`ratchet: ok`) when the profile has a baseline | `implement`, `quality-gate` |
 | G6 | Build installed on its target and proven there; simulated client passes the G0 script on the distributed build | `release-install`, `client-sim` |

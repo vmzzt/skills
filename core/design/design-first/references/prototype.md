@@ -11,7 +11,8 @@ design/<screen>/
   before-<state>-<width>.png      # step 1, the real page
   directions/a/index.html         # one folder per direction: the page and only the files it uses
   directions/b/index.html
-  approved/v1/index.html          # the approved version, committed, never edited in place
+  canvas/                         # the annotated canvas of the picked direction (references/canvas.md)
+  approved/v1/                    # the approved canvas (or page), committed, never edited in place
   panel/e1.json e2.json e3.json   # usability panel input
   panel.md                        # panel.py output
   approval.md                     # the approval record

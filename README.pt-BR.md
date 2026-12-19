@@ -109,7 +109,7 @@ install/       install.sh, as tabelas de papel para modelo (roles.*.yaml) e a po
 | `debugging` | Causa raiz: reproduz, evidência por fronteira, uma hipótese por vez, bisect. |
 | `dependency-upgrade` | Upgrade em lotes por script, notas de versão lidas, rollback por lote. |
 | `quality-gate` | Catraca de cobertura, complexidade, tamanho e duplicação: nunca pior que a base. |
-| `design-first` | Tela nova: protótipo HTML, 3 direções, painel de usabilidade, aprovação antes do código, crítica com dados de pior caso. |
+| `design-first` | Tela nova: protótipo HTML, 3 direções, canvas anotado de toda tela e estado, painel de usabilidade, aprovação antes do código, crítica com dados de pior caso. |
 | `frontend-craft` | Qualidade da interface: tokens com contraste conferido, todo estado, sem cara genérica. |
 | `threat-model` | STRIDE e casos de abuso antes de uma superfície nova; teste para cada lacuna. |
 | `secure-review` | Verificação de segurança do diff: scanners, fail-open, prompt injection, caça de variantes. |

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ConfirmDialog</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<script src="canvas.js"></script>
+</head>
+<body>
+<main class="sheet">
+<h1>ConfirmDialog</h1>
+<div class="state"><span class="label">default</span><div class="dialog" data-state="default" data-redline="width 440 / padding 24 / gap 16"><h2>Cancel order #1042?</h2><p>The customer is refunded $128.40 and gets an e-mail. This cannot be undone.</p><div class="actions"><button class="btn">Keep order</button><button class="btn danger">Cancel order</button></div></div></div><div class="state"><span class="label">focus</span><div class="dialog"><div class="actions"><button class="btn" data-state="focus">Keep order</button></div></div></div><div class="state"><span class="label">loading</span><div class="dialog"><div class="actions"><button class="btn danger" data-state="loading" aria-busy="true">Cancelling...</button></div></div></div><div class="state"><span class="label">error</span><div class="dialog" data-state="error"><p class="banner error">The order was not cancelled. Try again.</p></div></div>
+</main>
+</body>
+</html>

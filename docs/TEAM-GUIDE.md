@@ -32,7 +32,7 @@ path below. `START.md` has the decision table.
 | Gates chosen | Size S, M or L and risk R0 to R3 pick the gates | the gate table; the owner sees the list | a list of gates in the card |
 | Finish line (G0) | The goal written as a script that checks the real environment | the owner | the script and its first red run |
 | Impact and spec (G1, G2) | Every consumer of what changes; scenarios in Given/When/Then | the owner approves the spec | the matrix and the scenarios |
-| Design (G3) | Screens only: three HTML prototypes, a usability panel of three cheap evaluators, the owner picks; the approval freezes the prototype | the owner | the approved prototype and the panel report |
+| Design (G3) | Screens only: three HTML prototypes, the owner picks; the pick becomes an annotated canvas (every screen and state, notes for the coder), a usability panel of three cheap evaluators reviews it; the approval freezes the canvas | the owner | the approved canvas, its coverage matrix and the panel report |
 | Tests and code (G4, G5) | Red tests first, minimal code, clean code under green; the quality ratchet says no metric got worse | the agent | the PR diff and `ratchet: ok` |
 | Install and client (G6) | One build is installed on its target and proven there; a separate agent uses it as a user | the evidence | the install receipt and screenshots per step |
 | Review (G7) | Independent reviewers sized by risk, security for R3 | the findings | the review record |

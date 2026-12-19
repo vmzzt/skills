@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>orders / default / 390</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<script src="canvas.js"></script>
+</head>
+<body>
+<main class="page narrow" data-testid="screen-orders">
+<div class="bar"><div><div class="app" data-copy="app.name">Store admin</div><h1 data-copy="orders.title">Orders</h1><span class="muted" data-copy="orders.count" data-testid="orders-count"><span data-field="orders.count">5</span> orders</span></div></div><div class="card" data-testid="order-card"><div class="bar"><span class="mono" data-field="order.number">#1042</span><span class="badge paid" data-testid="order-status"><span data-copy="status.paid">Paid</span></span></div><div class="clip" data-field="order.customer_name" title="Marina Duarte">Marina Duarte</div><div class="bar"><span class="muted" data-field="order.created_at">Dec 18, 14:05</span><strong data-field="order.total">$128.40</strong></div><button class="btn primary" data-testid="order-ship" data-copy="orders.action.ship">Mark as shipped</button></div><div class="card" data-testid="order-card"><div class="bar"><span class="mono" data-field="order.number">#1041</span><span class="badge shipped" data-testid="order-status"><span data-copy="status.shipped">Shipped</span></span></div><div class="clip" data-field="order.customer_name" title="Tomás Okafor">Tomás Okafor</div><div class="bar"><span class="muted" data-field="order.created_at">Dec 18, 11:52</span><strong data-field="order.total">$54.00</strong></div></div><div class="card" data-testid="order-card"><div class="bar"><span class="mono" data-field="order.number">#1040</span><span class="badge pending" data-testid="order-status"><span data-copy="status.pending">Pending payment</span></span></div><div class="clip" data-field="order.customer_name" title="Lea Fischer">Lea Fischer</div><div class="bar"><span class="muted" data-field="order.created_at">Dec 17, 19:30</span><strong data-field="order.total">$312.99</strong></div></div><div class="card" data-testid="order-card"><div class="bar"><span class="mono" data-field="order.number">#1039</span><span class="badge cancelled" data-testid="order-status"><span data-copy="status.cancelled">Cancelled</span></span></div><div class="clip" data-field="order.customer_name" title="Rafael Nunes">Rafael Nunes</div><div class="bar"><span class="muted" data-field="order.created_at">Dec 17, 09:14</span><strong data-field="order.total">$76.25</strong></div></div>
+</main>
+</body>
+</html>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>order-detail / default / 390</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<script src="canvas.js"></script>
+</head>
+<body>
+<main class="page narrow" data-testid="screen-order-detail">
+<a href="#" class="muted" data-testid="detail-back" data-copy="detail.back">Back to orders</a><div class="bar"><h1 data-copy="detail.title">Order <span data-field="order.number">#1042</span></h1><span class="badge paid" data-testid="order-status"><span data-copy="status.paid">Paid</span></span></div><div class="page narrow"><section class="card"><h2 data-copy="detail.items">Items</h2><table class="table" data-testid="detail-items"><thead><tr><th data-copy="detail.items">Items</th><th class="num" data-copy="detail.qty">Qty</th><th class="num" data-copy="detail.price">Price</th></tr></thead><tbody><tr><td data-field="order.items[].name">Linen apron, natural</td><td class="num" data-field="order.items[].quantity">2</td><td class="num" data-field="order.items[].price">$38.00</td></tr><tr><td data-field="order.items[].name">Ceramic mug, 350 ml</td><td class="num" data-field="order.items[].quantity">1</td><td class="num" data-field="order.items[].price">$22.40</td></tr><tr><td data-field="order.items[].name">Gift wrap</td><td class="num" data-field="order.items[].quantity">1</td><td class="num" data-field="order.items[].price">$30.00</td></tr></tbody></table><div class="bar"><strong data-copy="detail.summary">Summary</strong><strong data-field="order.total">$128.40</strong></div></section><section class="card"><strong data-copy="detail.customer">Customer</strong><div data-field="order.customer_name">Marina Duarte</div><div class="muted" data-field="order.customer_email">marina.duarte@example.com</div><strong data-copy="detail.shipping">Ship to</strong><div data-field="order.shipping_address">Rua das Flores 120<br>Apt 32<br>Porto Alegre, RS 90010-000</div><div class="actions"><button class="btn danger" data-testid="detail-cancel" data-copy="orders.action.cancel">Cancel order</button><button class="btn primary" data-testid="detail-ship" data-copy="orders.action.ship">Mark as shipped</button></div></section></div>
+</main>
+</body>
+</html>

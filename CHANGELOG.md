@@ -4,6 +4,25 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (annotated design canvas)
+
+- `design-first`: the picked direction becomes an annotated canvas, the design the code reads
+  (`references/canvas.md`): pages for screens (one artboard per state), flow, token sheet, components
+  with redlines, handoff, and optional presentation and UX or QA change rounds; notes beside each
+  artboard by kind (screen, change, implementation, state, interaction, accessibility, acceptance,
+  question) with required fields; a copy deck with keys, data fields with their source, tokens with
+  contrast pairs. Built on the platform's design-canvas artifact type when it offers one, else as a
+  self-contained HTML canvas. Ten mandatory states per screen and seven per component, drawn or
+  `n/a: <reason>`.
+- `design-first/scripts/canvas.py`: `check` (coverage matrices screens x states and components x
+  states, required notes and fields, strings only from the copy deck, tokens only from the sheet,
+  no literal color, contrast per theme, flow, handoff; `--final` also fails on an open question),
+  `digest` (equal to `panel.py --digest <dir>/canvas.json`) and `render` (the viewer). Worked example
+  that passes it: `design-first/templates/canvas/`. Tests: `design-first/tests/test_canvas.py`.
+- Approval (Step 5) freezes the canvas with `check --final` and its digest; code (Step 6) reads the
+  handoff first and names one test per artboard state; fidelity (Step 7) runs per state artboard.
+  G3 in `CONTRACT.md` and the team guide say so in both languages.
+
 ### Added (roles as data, waves, defect escape, performance gate, design critique, transcription)
 
 - Model roles as versioned data: `install/roles.gemini-cli.yaml` and `install/roles.local.yaml` (unset
