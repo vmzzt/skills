@@ -197,12 +197,19 @@ def record(**over):
     return rec
 
 
-APPROVALS = [{"id": "approval-a", "date": "2026-12-18"}, {"id": "approval-b", "date": "2026-12-19"}]
-OVERRIDE = {"date": "2026-12-18", "approval": "approval-a"}
+# an approval names the ticket and the levels it lowers (from the highest of triage and scan, to the final)
+APPROVALS = [
+    {"id": "approval-a", "date": "2026-12-18", "ticket": "TRK-1", "from": "R2", "to": "R1"},
+    {"id": "approval-b", "date": "2026-12-18", "ticket": "TRK-1", "from": "R3", "to": "R2"},
+    {"id": "approval-c", "date": "2026-12-19", "ticket": "TRK-1", "from": "R2", "to": "R1"},
+    {"id": "approval-d", "date": "2026-12-18", "ticket": "TRK-9", "from": "R2", "to": "R1"},
+]
+OVERRIDE = {"date": "2026-12-18", "approval": "approval-a"}       # TRK-1 R2 -> R1
+OVERRIDE_B = {"date": "2026-12-18", "approval": "approval-b"}     # TRK-1 R3 -> R2
 
 
 class WaveLog(unittest.TestCase):
-    def check(self, *recs, extra=(), approvals=APPROVALS):
+    def check(self, *recs, extra=(), approvals=APPROVALS, base=("--no-base",)):
         with tempfile.TemporaryDirectory() as t:
             p = os.path.join(t, "wave-log.jsonl")
             with open(p, "w", encoding="utf-8") as f:
@@ -215,7 +222,7 @@ class WaveLog(unittest.TestCase):
                     for a in approvals:
                         f.write(json.dumps(a) + "\n")
                 opts = ["--approvals", ap]
-            return run(LOG, "check", p, "--integration", "dev", *opts, *extra)
+            return run(LOG, "check", p, "--integration", "dev", *opts, *base, *extra)
 
     def test_valid_record_passes(self):
         code, out = self.check(record())
@@ -340,7 +347,7 @@ class WaveLog(unittest.TestCase):
     def test_lowered_by_the_owner_compares_stages_where_they_ran(self):
         # triage ran strong at R3; the owner lowered to R2 with a recorded override: no "two roles" climb
         rec = record(level_triage="R3", level_scan="R2", level_final="R2",
-                     owner_override=dict(OVERRIDE))
+                     owner_override=dict(OVERRIDE_B))
         rec["stages"]["triage"].update(role="strong", level="R3")
         rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team"}
         code, out = self.check(rec)
@@ -365,10 +372,63 @@ class WaveLog(unittest.TestCase):
         self.assertIn("without owner_override", out)
         rec["owner_override"] = {"date": "2026-12-18", "approval": "approval-z"}
         self.assertIn("approval 'approval-z' is not in the approval record", self.check(rec)[1])
-        rec["owner_override"] = {"date": "2026-12-18", "approval": "approval-b"}
-        self.assertIn("approval 'approval-b' is dated 2026-12-19", self.check(rec)[1])
+        rec["owner_override"] = {"date": "2026-12-18", "approval": "approval-c"}
+        self.assertIn("approval 'approval-c' is dated 2026-12-19", self.check(rec)[1])
         rec["owner_override"] = dict(OVERRIDE)
         self.assertEqual(self.check(rec)[0], 0)
+
+    def test_approval_of_another_ticket_or_other_levels_does_not_count(self):
+        # one {id, date} line used to unlock any lowering of that day: now ticket and levels must match
+        rec = record(level_triage="R2", owner_override={"date": "2026-12-18", "approval": "approval-d"})
+        code, out = self.check(rec)
+        self.assertEqual(code, 1, out)
+        self.assertIn("approval 'approval-d' is for ticket TRK-9, not TRK-1", out)
+        rec["owner_override"] = dict(OVERRIDE_B)
+        self.assertIn("covers R3 -> R2, the record lowers R2 -> R1", self.check(rec)[1])
+
+    def git_check(self, rec, base_has, pr_has, *extra):
+        """The approval record read from the base ref: an entry added in the change itself does not count."""
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        with tempfile.TemporaryDirectory() as t:
+            def g(*a):
+                subprocess.run([*git, "-C", t, *a], check=True, capture_output=True)
+
+            def put(entries):
+                with open(os.path.join(t, "approvals.jsonl"), "w", encoding="utf-8") as f:
+                    for a in entries:
+                        f.write(json.dumps(a) + "\n")
+
+            g("init", "-q", "-b", "work")
+            put(base_has)
+            g("add", "-A")
+            g("commit", "-q", "-m", "base")
+            g("update-ref", "refs/remotes/origin/main", "HEAD")
+            put(pr_has)
+            g("add", "-A")
+            g("commit", "-q", "--allow-empty", "-m", "pr")
+            with open(os.path.join(t, "log.jsonl"), "w", encoding="utf-8") as f:
+                f.write(json.dumps(rec) + "\n")
+            return run(LOG, "check", os.path.join(t, "log.jsonl"), "--integration", "dev",
+                       "--approvals", os.path.join(t, "approvals.jsonl"), *extra)
+
+    def test_base_ref_that_is_the_head_is_refused(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        code, out = self.git_check(rec, [], APPROVALS, "--base-ref", "HEAD")
+        self.assertEqual(code, 2, out)
+        self.assertIn("is the head", out)
+
+    def test_approval_must_exist_in_the_base_ref(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        code, out = self.git_check(rec, base_has=[], pr_has=APPROVALS)
+        self.assertEqual(code, 1, out)
+        self.assertIn("approval 'approval-a' is not in the approval record at the base", out)
+        self.assertEqual(self.git_check(rec, base_has=APPROVALS, pr_has=APPROVALS)[0], 0)
+
+    def test_approvals_outside_git_need_no_base_flag(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        code, out = self.check(rec, base=())
+        self.assertEqual(code, 2, out)
+        self.assertIn("--no-base", out)
 
     def test_override_without_an_approval_record_fails(self):
         rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
@@ -387,7 +447,7 @@ class WaveLog(unittest.TestCase):
         self.assertIn("implement: level R0 is below the floor R2", out)
 
     def test_stage_level_below_an_override_floor_fails(self):
-        rec = record(level_triage="R3", level_scan="R2", level_final="R2", owner_override=dict(OVERRIDE))
+        rec = record(level_triage="R3", level_scan="R2", level_final="R2", owner_override=dict(OVERRIDE_B))
         rec["stages"]["triage"].update(role="strong", level="R3")
         rec["stages"]["spec"] = {"role": "strong", "tool": "codex", "model": "m4", "account": "team", "level": "R1"}
         code, out = self.check(rec)

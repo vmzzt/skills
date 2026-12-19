@@ -77,7 +77,7 @@ again; only a new `owner_override` lowers it, and an R3 that stays R3 is merged 
 ticket (tracker write only if `human_ok` allows it with this approval).
 
 Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
-a list, recorded with an id and its date as one line `{"id", "date"}` in the approval record (`wave.approvals`).
+a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowered ticket in the approval record (`wave.approvals`), committed to the base branch before the change that uses it: `wave_log.py` reads the record from the base, never from the change.
 
 ## Step 4. Dispatch the wave
 

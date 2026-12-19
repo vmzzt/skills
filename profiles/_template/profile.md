@@ -115,7 +115,7 @@ roles:                     # which tools and accounts pay each stage (ship-wave)
 
 wave:                      # ship-wave
   log: ".agent/wave-log.jsonl"   # one JSON line per ticket; incident-response Step 7 reads it
-  approvals: ".agent/wave-approvals.jsonl"   # one line {"id", "date"} per Step 3 approval; an owner_override names one of them
+  approvals: ".agent/wave-approvals.jsonl"   # one line {"id", "date", "ticket", "from", "to"} per Step 3 approval, committed to the base before use; an owner_override names one of them
   scope: ""                # default scope of "the ready tickets" (tracker query, column or label)
   post_deploy: {}          # kind of change -> check after the integration deploy, for example {ui: "<journey command>"}
   max_regates: 3           # review rounds of one PR before it becomes needs-human

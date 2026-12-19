@@ -31,7 +31,7 @@ class BenchBudget(unittest.TestCase):
             for p, data in ((rp, results), (bp, budget), (basep, base)):
                 with open(p, "w", encoding="utf-8") as f:
                     json.dump(data, f)
-            extra = ["--base-budget", basep] if base is not None else []
+            extra = ["--base-budget", basep] if base is not None else ["--no-base"]
             r = subprocess.run([sys.executable, "-I", SCRIPT, "--results", rp, "--budget", bp, "--head", head, *extra],
                                capture_output=True, text=True)
             return r.returncode, r.stdout + r.stderr
@@ -149,9 +149,12 @@ class BaseBudgetByDefault(unittest.TestCase):
         put(base_budget)
         git("add", "-A")
         git("commit", "-q", "-m", "base")
+        git("tag", "basetag")
         if ref:
             git("update-ref", "refs/remotes/origin/main", "HEAD")
         put(pr_budget)
+        git("add", "-A")
+        git("commit", "-q", "--allow-empty", "-m", "pr")   # the head under gate differs from the base
         rp = os.path.join(t, "r.json")
         xs = [10.0] * 50 + [30.0] * 50
         with open(rp, "w", encoding="utf-8") as f:
@@ -174,7 +177,7 @@ class BaseBudgetByDefault(unittest.TestCase):
 
     def test_base_ref_can_be_named(self):
         rp, bp = self.repo(self.budget(10), self.budget(1000), ref=False)
-        code, out = self.run_it(rp, bp, "--base-ref", "HEAD")
+        code, out = self.run_it(rp, bp, "--base-ref", "basetag")
         self.assertEqual(code, 1, out)
         self.assertIn("noise_pct 10 -> 1000", out)
 
@@ -185,11 +188,59 @@ class BaseBudgetByDefault(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn("cannot read the base budget", out)
 
+    def test_renamed_loosened_budget_is_compared_with_the_base_one(self):
+        # the same hot path moved to budget-v2.json, loosened: matched by hot-path id, never by file name
+        rp, bp = self.repo(self.budget(10), self.budget(1000))
+        v2 = os.path.join(os.path.dirname(bp), "budget-v2.json")
+        os.rename(bp, v2)
+        code, out = self.run_it(rp, v2)
+        self.assertEqual(code, 1, out)
+        self.assertIn("noise_pct 10 -> 1000", out)
+
+    def test_renamed_hot_path_with_the_base_budget_removed_is_compared(self):
+        # base budget file deleted and a new one with other path ids: the removed base paths count as removed
+        rp, bp = self.repo(self.budget(10), self.budget(10))
+        new = os.path.join(os.path.dirname(bp), "other.json")
+        data = self.budget(10)
+        data["paths"] = {"renamed-path": {"p50": 1000}}
+        with open(new, "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        os.remove(bp)
+        with open(rp, encoding="utf-8") as f:
+            r = json.load(f)
+        r["paths"] = {"renamed-path": r["paths"]["search"]}
+        with open(rp, "w", encoding="utf-8") as f:
+            json.dump(r, f)
+        code, out = self.run_it(rp, new)
+        self.assertEqual(code, 1, out)
+        self.assertIn("path search removed", out)
+
+    def test_budget_outside_git_is_a_usage_error_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as t:
+            rp, bp = os.path.join(t, "r.json"), os.path.join(t, "b.json")
+            with open(rp, "w", encoding="utf-8") as f:
+                json.dump({"head": HEAD, "paths": {"search": steady()}}, f)
+            with open(bp, "w", encoding="utf-8") as f:
+                json.dump(self.budget(50), f)
+            code, out = self.run_it(rp, bp)
+            self.assertEqual(code, 2, out)
+            self.assertIn("--no-base", out)
+            self.assertEqual(self.run_it(rp, bp, "--no-base")[0], 0)
+
+    def test_base_ref_that_is_the_head_is_refused(self):
+        rp, bp = self.repo(self.budget(10), self.budget(1000), ref=False)
+        code, out = self.run_it(rp, bp, "--base-ref", "HEAD")
+        self.assertEqual(code, 2, out)
+        self.assertIn("is the head", out)
+
     def test_budget_new_in_this_change_has_no_base(self):
+        # an unrelated budget (other hot path) stays in the tree; the new one shares no hot path with it
         rp, bp = self.repo({"unit": "ms", "paths": {"other": {"p50": 1}}}, self.budget(10))
-        os.rename(bp, bp + ".moved")
-        os.rename(bp + ".moved", os.path.join(os.path.dirname(bp), "new-budget.json"))
-        code, out = self.run_it(rp, os.path.join(os.path.dirname(bp), "new-budget.json"))
+        new = os.path.join(os.path.dirname(bp), "new-budget.json")
+        os.rename(bp, new)
+        with open(bp, "w", encoding="utf-8") as f:
+            json.dump({"unit": "ms", "paths": {"other": {"p50": 1}}}, f)
+        code, out = self.run_it(rp, new)
         self.assertIn("no base budget at origin/main", out)
         self.assertNotIn("loosened", out)
 

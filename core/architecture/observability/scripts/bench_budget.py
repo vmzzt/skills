@@ -16,9 +16,13 @@
                 path, another unit). Loosening is its own change with the owner OK.
 --base-ref REF  the comparison is the DEFAULT: without --base-budget the script reads the budget file
                 from REF (default origin/main, the protected base) with git, so omitting the flag is not
-                a way to pass a loosened budget. The budget not in a git work tree, or absent at REF
-                (a new budget), is noted and not compared. A REF git cannot resolve (a shallow clone
-                without the base) is exit 2: fetch the base, never skip the comparison.
+                a way to pass a loosened budget. The base is matched by hot-path id, not by file name: a
+                budget renamed or moved in the change is still compared with the one it replaces. A budget
+                whose hot paths have no budget at REF (a new budget) is noted, not compared. A REF git
+                cannot resolve (a shallow clone without the base), a REF that is the head itself, and a
+                budget outside a git work tree are exit 2: never a silent skip.
+--no-base       there is no base to compare with (a first budget, a lab run). The only way to skip the
+                comparison; the profile and CI never pass it.
 
 Rules:
   * the first `warmup` samples of each path are dropped; then at least `min_runs` must remain, and a
@@ -202,8 +206,15 @@ def loosened(base, new):
     return out
 
 
-def base_from_git(budget_path, ref):
-    """(base budget dict or None, note). None with a note when there is no base to compare with."""
+def budget_shaped(d):
+    return (isinstance(d, dict) and isinstance(d.get("paths"), dict) and d["paths"]
+            and all(isinstance(v, dict) for v in d["paths"].values()))
+
+
+def base_from_git(budget_path, ref, new):
+    """([base budget dicts], [notes]). The bases are matched by hot-path id, never by file name: the
+    budget of the same name at REF, and every budget-shaped JSON of REF that shares a hot path with the
+    new budget or no longer exists in the work tree (moved or renamed)."""
     folder = os.path.dirname(os.path.abspath(budget_path))
     name = os.path.basename(budget_path)
 
@@ -213,18 +224,40 @@ def base_from_git(budget_path, ref):
         except OSError as e:
             raise Usage(f"cannot read the base budget: git is not available ({e}); pass --base-budget")
 
-    if git("rev-parse", "--is-inside-work-tree").returncode != 0:
-        return None, "note: budget is not in a git work tree, base budget not compared"
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise Usage("cannot compare with a base budget: the budget is not in a git work tree. Give "
+                    "--base-budget FILE, or --no-base when there is no base (a first budget; never in CI)")
+    top = top.stdout.strip()
     if git("rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode != 0:
         raise Usage(f"cannot read the base budget: '{ref}' is not a commit here (shallow clone?); "
                     "fetch the base branch or pass --base-ref or --base-budget")
+    if git("rev-parse", ref + "^{commit}").stdout == git("rev-parse", "HEAD").stdout:
+        raise Usage(f"--base-ref '{ref}' is the head under gate: a change already committed would compare "
+                    "with itself; name the protected base (origin/main)")
+    bases = []
     shown = git("show", f"{ref}:./{name}")
-    if shown.returncode != 0:
-        return None, f"note: no base budget at {ref} ({name} is new in this change), nothing to compare"
-    try:
-        return json.loads(shown.stdout), None
-    except json.JSONDecodeError as e:
-        raise Usage(f"base budget at {ref} is not JSON: {e}")
+    if shown.returncode == 0:
+        try:
+            bases.append(json.loads(shown.stdout))
+        except json.JSONDecodeError as e:
+            raise Usage(f"base budget at {ref} is not JSON: {e}")
+    mine = set((new.get("paths") or {}).keys())
+    for f in git("-C", top, "ls-tree", "-r", "--name-only", ref).stdout.splitlines():
+        if not f.endswith(".json") or (shown.returncode == 0 and os.path.join(top, f) == os.path.abspath(budget_path)):
+            continue
+        blob = git("-C", top, "show", f"{ref}:{f}")
+        if blob.returncode != 0 or len(blob.stdout) > 1_000_000:
+            continue
+        try:
+            d = json.loads(blob.stdout)
+        except json.JSONDecodeError:
+            continue
+        if budget_shaped(d) and d not in bases and (mine & set(d["paths"]) or not os.path.exists(os.path.join(top, f))):
+            bases.append(d)
+    if not bases:
+        return [], [f"note: no base budget at {ref} for these hot paths ({name} is new in this change), nothing to compare"]
+    return bases, []
 
 
 def main(argv=None):
@@ -234,17 +267,20 @@ def main(argv=None):
     ap.add_argument("--head", required=True)
     ap.add_argument("--base-budget")
     ap.add_argument("--base-ref", default="origin/main")
+    ap.add_argument("--no-base", action="store_true")
     a = ap.parse_args(argv)
     try:
         budget = load_json(a.budget, "budget")
         rows, fails = gate(load_json(a.results, "results"), budget, a.head)
+        bases, notes = [], []
         if a.base_budget:
-            base, note = load_json(a.base_budget, "base budget"), None
+            bases = [load_json(a.base_budget, "base budget")]
+        elif a.no_base:
+            notes = ["note: --no-base given, the budget is not compared with a base (never in CI)"]
         else:
-            base, note = base_from_git(a.budget, a.base_ref)
-        if note:
-            rows.append(note)
-        if base is not None:
+            bases, notes = base_from_git(a.budget, a.base_ref, budget)
+        rows.extend(notes)
+        for base in bases:
             for row in loosened(base, budget):
                 rows.append(f"FAIL budget loosened in this change: {row}")
                 fails += 1

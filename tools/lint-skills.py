@@ -67,7 +67,7 @@ DASHES = re.compile("[\u2014\u2013]")
 TRACKERS = re.compile(r"\b(clickup|jira|worktally|trello|asana|monday\.com)\b", re.I)
 MODELS = re.compile(r"claude-?(opus|sonnet|haiku|fable)|\b(opus|sonnet|haiku|fable)[ -]?[0-9]|"
                     r"\b(opus|sonnet|haiku)\b|gpt-?[0-9]|gemini-?[0-9]|"
-                    r"\blarge-v[0-9]|\bdistil-(large|medium|small)|\bparakeet\b|\bwhisper-(tiny|base|small|medium|large)\b", re.I)
+                    r"--model[ =](tiny|base|small|medium|large)\b|\blarge-v[0-9]|\bdistil-(large|medium|small)|\bparakeet\b|\bwhisper-(tiny|base|small|medium|large)\b", re.I)
 # A personal path is the home folder of a user or a documents folder under it, in any language.
 # Heuristic and generic on purpose: it names nobody; the private-terms list (outside git) covers names.
 DOC_FOLDERS = ("Documents?|Documentos|Documentação|Documentacao|Dokumente|Documenti|Dokumenty|Dokument|"

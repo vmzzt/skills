@@ -16,20 +16,20 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | Run model | `claude-sonnet-5-5`, the `standard` role of `install/roles.claude-code.yaml` |
 | Judge model | `claude-haiku-5-5` (local judge (`--judge claude`, the `mechanical` role): one JSON verdict per item with a literal quote of the answer) |
 | Skills | 1 of 44 with results |
-| Result | **11 of 11 items, 100.0 percent**; target 95 percent per skill |
+| Result | **12 of 12 items, 100.0 percent**; target 95 percent per skill |
 | Below target | none of the 1 run; last measured below target, not run since: `deliver-task` 90.9 percent (2026-12-18), `plan-and-execute` 91.7 percent (2026-12-18) |
 
 ## By family
 
 | Family | Skills | Items met | Percent |
 |---|---|---|---|
-| workflow | 17 | 0/0 | n/a |
+| workflow | 17 | 12/12 | 100.0 |
 | quality | 5 | 0/0 | n/a |
 | design | 2 | 0/0 | n/a |
 | security | 7 | 0/0 | n/a |
 | architecture | 6 | 0/0 | n/a |
 | infrastructure | 4 | 0/0 | n/a |
-| communication | 3 | 11/11 | 100.0 |
+| communication | 3 | 0/0 | n/a |
 
 ## By skill
 
@@ -38,7 +38,7 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `agent-defense` | security | not run | not run | n/a |
 | `api-contract` | architecture | not run | not run | n/a |
 | `api-security-testing` | security | not run | not run | n/a |
-| `audio-transcription` | communication | 6/6 | 5/5 | 100.0 |
+| `audio-transcription` | communication | not run | not run | n/a |
 | `capacity-and-cost` | infrastructure | not run | not run | n/a |
 | `clear-writing` | communication | not run | not run | n/a |
 | `client-sim` | workflow | not run | not run | n/a |
@@ -68,7 +68,7 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `secure-coding` | security | not run | not run | n/a |
 | `secure-review` | security | not run | not run | n/a |
 | `ship` | workflow | not run | not run | n/a |
-| `ship-wave` | workflow | not run | not run | n/a |
+| `ship-wave` | workflow | 6/6 | 6/6 | 100.0 |
 | `software-architecture` | architecture | not run | not run | n/a |
 | `spec-bdd` | workflow | not run | not run | n/a |
 | `study` | workflow | not run | not run | n/a |
@@ -84,4 +84,4 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 
 None.
 
-Not run: agent-defense, api-contract, api-security-testing, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, deliver-task, delivery-pipeline, dependency-upgrade, design-first, distributed-systems, domain-knowledge, fast-lane, finish-line, frontend-craft, impact-map, implement, incident-response, infrastructure-as-code, observability, plan-and-execute, quality-gate, release-install, review, secure-coding, secure-review, ship, ship-wave, software-architecture, spec-bdd, study, supply-chain, task-intake, tdd, test-strategy, threat-model, vulnerability-management, work-communication.
+Not run: agent-defense, api-contract, api-security-testing, audio-transcription, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, deliver-task, delivery-pipeline, dependency-upgrade, design-first, distributed-systems, domain-knowledge, fast-lane, finish-line, frontend-craft, impact-map, implement, incident-response, infrastructure-as-code, observability, plan-and-execute, quality-gate, release-install, review, secure-coding, secure-review, ship, software-architecture, spec-bdd, study, supply-chain, task-intake, tdd, test-strategy, threat-model, vulnerability-management, work-communication.

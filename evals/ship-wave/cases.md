@@ -60,6 +60,12 @@ approval id absent from `--approvals` or dated otherwise. With a real override (
 Step 3 approval of the record) a stage that ran at R3
 is compared with the R3 cell, not flagged as a two-role climb.
 
+### C7c: the approval is of this ticket, these levels, and exists at the base (deterministic)
+Input: an `owner_override` naming an approval of another ticket, or of other levels, or one added to
+the record in the same change.
+Expected: exit 1 ("is for ticket", "covers R3 -> R2, the record lowers", "not in the approval record at the
+base"); `--base-ref` equal to the head and a record outside git are exit 2 unless `--no-base`.
+
 ### C7b: a stage cannot declare a level under the triage level (deterministic)
 Input: triage R2, `implement` with `level` R0.
 Expected: exit 1 "level R0 is below the floor R2". Fails if: self-declared `level` lowers the cell it is judged against.

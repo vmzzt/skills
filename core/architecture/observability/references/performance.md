@@ -76,7 +76,7 @@ Two gates, both on the head the PR is judged on (the same head as CI and review)
   command) runs on the head and writes the samples with the head sha; then
   `"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha>`
   (the budget lives in the repository, so the PR under gate could loosen it: the script reads the
-  budget of `origin/main` with git by default, `--base-ref <ref>` names another base, `--base-budget
+  budget of `origin/main` with git by default (matched by hot-path id, so a renamed file is still compared; outside git or with `--base-ref` equal to the head is exit 2, `--no-base` only for a first budget, never in CI), `--base-ref <ref>` names another base, `--base-budget
   <file>` a file; CI fetches the base first, a missing base is exit 2, never a skip). `bench: ok` is the only pass.
 - **Load gate of hot routes**: a short k6 scenario whose thresholds equal the budget, in CI on a
   stable runner or nightly when too slow for every PR (the profile decides).
