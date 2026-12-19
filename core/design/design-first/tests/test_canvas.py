@@ -378,5 +378,93 @@ class Spec(Base):
         self.fails_with("screen orders: no route", "fidelity.viewports missing or not in spec viewports")
 
 
+def literal_deck(test):
+    """Rewrites the worked example as an i18n deck whose keys are the literal source text: every key becomes
+    its own text, the value becomes a translation that differs from the key."""
+    spec_path = os.path.join(test.dir, "spec.json")
+    with open(spec_path, encoding="utf-8") as f:
+        spec = json.load(f)
+    mapping = {k: v for k, v in spec["copy"].items()}
+    spec["copy"] = {v: "T: " + v for v in mapping.values()}
+    spec["literal_keys"] = True
+    with open(spec_path, "w", encoding="utf-8") as f:
+        json.dump(spec, f)
+    import html as _h
+    order = sorted(mapping, key=len, reverse=True)
+    for name in sorted(os.listdir(test.dir)):
+        p = os.path.join(test.dir, name)
+        if name.endswith(".html"):
+            with open(p, encoding="utf-8") as f:
+                text = f.read()
+            for k in order:
+                text = re.sub(r'(data-copy(?:-[a-z-]+)?)="' + re.escape(k) + '"',
+                              lambda m: m.group(1) + '="' + _h.escape(mapping[k], quote=True) + '"', text)
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(text)
+    # state notes list their keys on a "Copy:" line; a literal key may hold a comma
+    def notes(d):
+        for n in d["annotations"]:
+            n["text"] = re.sub(r"(?m)^Copy: (.*)$", lambda m: "Copy: " + ", ".join(
+                mapping.get(x.strip(), x.strip()) for x in m.group(1).split(", ")), n["text"])
+    test.edit("canvas.json", notes)
+
+
+class Language(Base):
+    def viewer(self):
+        code, out = run("render", self.dir)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.dir, "index.html"), encoding="utf-8") as f:
+            return f.read()
+
+    def test_viewer_defaults_to_english_labels(self):
+        page = self.viewer()
+        self.assertIn('<html lang="en">', page)
+        self.assertIn("Copy deck", page)
+        self.assertIn("Redlines", page)
+
+    def test_viewer_labels_follow_the_declared_language(self):
+        self.edit("canvas.json", lambda d: d.update(lang="pt-BR"))
+        page = self.viewer()
+        self.assertIn('<html lang="pt-BR">', page)
+        for label in ("Textos", "Medidas", "Tema", "Reduzir zoom", "Ampliar zoom", "chave", "texto"):
+            self.assertIn(label, page)
+        for english in ("Copy deck", "Redlines", "Zoom out", "Zoom in"):
+            self.assertNotIn(english, page)
+
+    def test_unknown_language_is_refused_not_shown_in_english(self):
+        self.edit("canvas.json", lambda d: d.update(lang="xx"))
+        code, out = run("render", self.dir)
+        self.assertEqual(code, 2, out)
+        self.assertIn("lang 'xx'", out)
+
+
+class LiteralKeys(Base):
+    def test_literal_deck_passes_when_the_key_is_the_visible_text(self):
+        literal_deck(self)
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+
+    def test_literal_deck_fails_when_the_text_differs_from_the_key(self):
+        literal_deck(self)
+        self.replace("orders-empty.html", ">No orders yet<", ">No orders yet.<")
+        self.fails_with("text of data-copy=\"No orders yet\" is \"No orders yet.\", the key says")
+
+    def test_literal_deck_key_missing_from_the_deck_fails(self):
+        literal_deck(self)
+        self.edit("spec.json", lambda d: d["copy"].pop("No orders yet"))
+        self.fails_with("data-copy=\"No orders yet\" is not in the copy deck")
+
+    def test_without_the_option_the_value_still_must_match_the_text(self):
+        self.edit("spec.json", lambda d: d["copy"].update({"orders.title": "Orders list"}))
+        self.fails_with("the deck says \"Orders list\"")
+
+    def test_viewer_shows_key_and_translation(self):
+        literal_deck(self)
+        code, out = run("render", self.dir)
+        self.assertEqual(code, 0, out)
+        with open(os.path.join(self.dir, "index.html"), encoding="utf-8") as f:
+            self.assertIn("T: No orders yet", f.read())
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

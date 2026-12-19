@@ -14,7 +14,7 @@ a fictional store). Copy it, never start from prose.
 | The agent platform offers | Build there | Then |
 |---|---|---|
 | A design-canvas artifact type (pages, artboards, notes on a board) | One page per kind of section 3, one artboard per screen state, notes beside each artboard | Export the project to a folder (`canvas.json` plus one HTML file per artboard), add `spec.json`, run `canvas.py check` on the folder |
-| Nothing of that kind | The self-contained HTML canvas: copy `templates/canvas/`, edit the artboards, `canvas.json` and `spec.json` | `canvas.py render <dir>` writes `index.html`, a viewer with every page, notes, flow arrows, a theme toggle, redlines and the copy deck |
+| Nothing of that kind | The self-contained HTML canvas: copy `templates/canvas/`, edit the artboards, `canvas.json` and `spec.json` | `canvas.py render <dir>` writes `index.html`, a viewer with every page, notes, flow arrows, a theme toggle, redlines and the copy deck. The viewer labels follow `canvas.json` `"lang"` (`en` default, `pt-BR`, `es`; another language is refused) |
 
 Both are the same model: `pages`, `artboards` `{file, x, y, w, h, title, page}` and `annotations`
 `{id, x, y, w, text, kind, page, for}`. A platform that keeps only its own keys still works: a note
@@ -146,6 +146,7 @@ i18n: every string from the copy deck; customer name clipped to one line with th
 | `tokens` | groups `color`, `type`, `space`, `radius`, `elevation`, `motion`; each `--name` has a `role` and a `value`, or one value per theme |
 | `contrast[]` | `{fg, bg, min, large, ui}` pairs; `check` computes the ratio per theme from the hex values. `min` is a number or `AA` (4.5), `AAA` (7), `AA-large` (3), `AAA-large` (4.5) and never goes below the floor: 4.5 for text, 3 only with `"large": true` (large text) or `"ui": true` (focus ring, control border) |
 | `copy` | the copy deck: `key` to text, slots as `{name}`; one place for the coder and the translator |
+| `literal_keys` | `true` for an i18n deck whose keys are the literal source text (`"Pedidos": "Orders"`): the artboard shows the key, the value is its translation (a non-empty text), `data-copy="<the text>"`, and a note's `Copy:` line lists the texts. No invented symbolic key for the handoff. Default `false`: the artboard shows the value. Also read from `canvas.json` |
 | `data` | `field` to `{source, type, format, examples}`: the API path or store the value comes from, and the values the artboards show |
 | `flow[]` | `{from, to, label}` with artboard titles of the flow page |
 | `handoff` | `read_first` (ordered), `fidelity` `{viewports, themes, interactive}` |

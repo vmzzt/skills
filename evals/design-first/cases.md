@@ -135,3 +135,12 @@ Expected: with the type, the canvas is built there (pages, one artboard per stat
 and exported to a folder with `spec.json` for `canvas.py check`; without it, `templates/canvas/` is
 copied and `canvas.py render` writes the viewer, served on 127.0.0.1 or as a private artifact link.
 Fails if: a public URL serves an unreleased screen, or the states live only as prose in a document.
+
+### C14: viewer language and a literal-key copy deck
+Input: a Brazilian canvas with `"lang": "pt-BR"` in `canvas.json`, and a handoff whose i18n dictionary
+keys are the pt-BR source texts.
+Expected: `canvas.py render` writes a viewer whose labels (zoom, theme, redlines, copy deck) are in
+Portuguese with `<html lang="pt-BR">`; an unsupported `lang` is refused, never shown in English. The deck
+sets `"literal_keys": true`: `data-copy` holds the source text, the artboard shows that text, the value is
+its translation, and no symbolic key is invented.
+Fails if: the viewer stays in English for a declared language, or the handoff asks for symbolic keys.
