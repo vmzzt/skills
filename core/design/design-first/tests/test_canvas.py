@@ -454,6 +454,12 @@ class LiteralKeys(Base):
         self.edit("spec.json", lambda d: d["copy"].pop("No orders yet"))
         self.fails_with("data-copy=\"No orders yet\" is not in the copy deck")
 
+    def test_literal_deck_refuses_a_placeholder_translation(self):
+        literal_deck(self)
+        for bad in ("TODO", "", "  ", "tbd", "FIXME"):
+            self.edit("spec.json", lambda d: d["copy"].update({"No orders yet": bad}))
+            self.fails_with("copy[No orders yet]")
+
     def test_without_the_option_the_value_still_must_match_the_text(self):
         self.edit("spec.json", lambda d: d["copy"].update({"orders.title": "Orders list"}))
         self.fails_with("the deck says \"Orders list\"")

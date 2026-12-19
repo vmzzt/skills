@@ -11,7 +11,7 @@ description: >-
 
 # api-contract
 
-Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 A contract is a promise to code you do not see. The provider cannot know every consumer; the
 consumers can tell it what they use. Rules: the spec file is the truth, changes are additive by

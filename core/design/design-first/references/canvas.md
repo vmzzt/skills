@@ -146,7 +146,7 @@ i18n: every string from the copy deck; customer name clipped to one line with th
 | `tokens` | groups `color`, `type`, `space`, `radius`, `elevation`, `motion`; each `--name` has a `role` and a `value`, or one value per theme |
 | `contrast[]` | `{fg, bg, min, large, ui}` pairs; `check` computes the ratio per theme from the hex values. `min` is a number or `AA` (4.5), `AAA` (7), `AA-large` (3), `AAA-large` (4.5) and never goes below the floor: 4.5 for text, 3 only with `"large": true` (large text) or `"ui": true` (focus ring, control border) |
 | `copy` | the copy deck: `key` to text, slots as `{name}`; one place for the coder and the translator |
-| `literal_keys` | `true` for an i18n deck whose keys are the literal source text (`"Pedidos": "Orders"`): the artboard shows the key, the value is its translation (a non-empty text), `data-copy="<the text>"`, and a note's `Copy:` line lists the texts. No invented symbolic key for the handoff. Default `false`: the artboard shows the value. Also read from `canvas.json` |
+| `literal_keys` | `true` for an i18n deck whose keys are the literal source text (`"Pedidos": "Orders"`): the artboard shows the key, the value is its translation (a real text: empty, TODO, TBD and FIXME fail), `data-copy="<the text>"`, and a note's `Copy:` line lists the texts. No invented symbolic key for the handoff. Default `false`: the artboard shows the value. Also read from `canvas.json` |
 | `data` | `field` to `{source, type, format, examples}`: the API path or store the value comes from, and the values the artboards show |
 | `flow[]` | `{from, to, label}` with artboard titles of the flow page |
 | `handoff` | `read_first` (ordered), `fidelity` `{viewports, themes, interactive}` |

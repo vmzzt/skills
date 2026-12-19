@@ -6,11 +6,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Fixed (frictions of the agent loop)
 
-- `$SKILLS_DIR`: every SKILL.md that uses it carries `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`,
+- `$SKILLS_DIR`: every SKILL.md that uses it carries `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`,
   so a subagent with no variable still runs `risk_scan.py`, `review_record.py`, `panel.py`, `canvas.py`;
-  the lint fails a skill that uses it with no such line.
+  the lint fails a skill that uses it without that exact line. The fallback is lexical (`dirname` of the path as
+  loaded), because `..` resolves through the install symlink into `core/<group>`; the installer prints the
+  `export` and a settings `env` snippet; `tools/test-install.sh` runs the line across groups.
 - Subagent brief: `fast-lane`, `deliver-task`, `plan-and-execute` and `ship-wave` open it with three fixed lines
-  (invoke the entry skill first, root cause only with evidence, report lists skills invoked):
+  (invoke the entry skill first with the skill mechanism of the tool or by reading its SKILL.md, root cause of a bug only with evidence, report lists skills used):
   `plan-and-execute/references/subagent-brief.md`.
 - `test-strategy/references/shared-environment.md`: own worktree, `XDG_RUNTIME_DIR`, one build directory
   per worktree on a shared box; cited by `finish-line`.

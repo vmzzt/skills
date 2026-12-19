@@ -690,8 +690,9 @@ class Canvas:
             self.err("spec", "no copy deck")
         if self.literal:
             for k, v in copy.items():
-                if not isinstance(v, str) or not norm(v):
-                    self.err("spec", f"copy[{k}]: a literal-key deck needs the translation as a non-empty text")
+                if not isinstance(v, str) or not norm(v) or norm(v).strip(" .:!?-").lower() in PLACEHOLDERS:
+                    self.err("spec", f"copy[{k}]: a literal-key deck needs the translation as a real text "
+                                     "(not empty, TODO, TBD or FIXME)")
         for k, d in data.items():
             if not isinstance(d, dict) or not norm(d.get("source", "")) or not norm(d.get("type", "")):
                 self.err(f"data {k}", "needs source (API or store path) and type")
@@ -1021,6 +1022,7 @@ LABELS = {
                      "state": "estado", "interaction": "interacción", "accessibility": "accesibilidad",
                      "acceptance": "aceptación", "question": "pregunta", "note": "nota"}},
 }
+PLACEHOLDERS = {"todo", "tbd", "fixme", "xxx", "tk", "n/a", "na", "null", "none"}
 LANG_ALIASES = {"pt": "pt-BR", "pt-br": "pt-BR", "es": "es", "en": "en"}
 
 

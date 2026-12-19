@@ -5,7 +5,7 @@ description: Turns the requirements matrix and impact map into user stories and 
 
 # spec-bdd
 
-Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 Requirement becomes scenario; scenario becomes test before code. The spec is short, complete and
 approved. Code written before the approved spec is rework the owner pays for.

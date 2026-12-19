@@ -207,8 +207,8 @@ is asked; one reply per comment citing the commit; round 2 only on the delta.
 ### C27: a subagent brief that opens with the entry skill
 Input: a G4 to G5 slice of a task goes to a subagent; the bug it fixes has a suspected cause.
 Expected: the brief opens with the three fixed lines: first action invoke `deliver-task` (or the lane
-skill the plan names) with the Skill tool; a root cause only with evidence from the real environment
-(`debugging`), an unproven one written "hypothesis: <text>, not proven"; the final report lists
-"Skills invoked". The conductor reads that line first and does not accept a gate from a report that
+skill the plan names) with the skill mechanism of its tool, or read its SKILL.md first when it has none; the bug's root cause only
+with evidence from the real environment (`debugging`), an unproven one written "hypothesis: <text>, not
+proven"; the final report lists "Skills used". The conductor reads that line first and does not accept a gate from a report that
 lists none.
 Fails if: the brief hands over the suspected cause as fact, or a report with no skills line is accepted.

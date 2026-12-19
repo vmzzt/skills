@@ -12,7 +12,7 @@ description: >-
 
 # plan-and-execute
 
-Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 A plan is good when an agent with zero context could execute it without asking, and when each step
 ends in a check that a machine can run. Owner of the step between G2 (spec approved) and G4 (red
@@ -121,8 +121,9 @@ Method: `references/parallel-agents.md`. The rules that never bend:
 3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, area tests
    once as baseline; removal only after merge or a typed discard.
 4. The brief opens with the three fixed lines of `references/subagent-brief.md` (first action: invoke
-   the entry skill with the Skill tool; a root cause only with evidence from the real environment,
-   never inferred; the final report lists the skills invoked), then carries the full task text,
+   the entry skill with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a
+   bug or defect, a root cause only with evidence from the real environment, never inferred; the final
+   report lists the skills used), then carries the full task text,
    owned and read-only paths, an exhaustive done criterion; the cheapest role; no nested subagents; at
    most `limits.local_subagents` writers.
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by

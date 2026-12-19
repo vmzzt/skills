@@ -232,7 +232,7 @@ case("lint refuses a bare $SKILLS_DIR with no fallback line", LINT + [os.path.jo
 write("sdir4/skills/runner/scripts/go.py", "#!/usr/bin/env python3\n")
 os.chmod(os.path.join(TMP, "sdir4/skills/runner/scripts/go.py"), 0o755)
 write("sdir4/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. Use when testing.\n---\n# x\n\n"
-      "Unset `$SKILLS_DIR`: run `SKILLS_DIR=\"${SKILLS_DIR:-<dir of this SKILL.md>/..}\"` first.\n\n"
+      "Unset `$SKILLS_DIR`: run `SKILLS_DIR=\"${SKILLS_DIR:-$(dirname \"<dir of this SKILL.md>\")}\"` first.\n\n"
       "```bash\n\"$SKILLS_DIR/runner/scripts/go.py\" --all\n```\n")
 case("lint accepts $SKILLS_DIR with the fallback line", LINT + [os.path.join(TMP, "sdir4/skills/runner")], 1,
      "evals missing", absent=("with no fallback",))
@@ -970,6 +970,17 @@ case("check_matrix close needs an incident line when review missed defects", CM2
 # walkthrough stays in sync with the scripts
 case("walkthrough outputs match the scripts", ["bash", os.path.join(WALK, "regenerate.sh"), "--check"], 0, "outputs match")
 
+# lint accepts only the exact fallback form: the physical "/.." form (breaks through a symlink) and any other default fail
+for tag, line in (("physical dot-dot", 'SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"'),
+                  ("fixed folder", 'SKILLS_DIR="${SKILLS_DIR:-/opt/skills}"')):
+    d = "sdir6" + tag.split()[0]
+    write(f"{d}/skills/runner/scripts/go.py", "#!/usr/bin/env python3\n")
+    os.chmod(os.path.join(TMP, f"{d}/skills/runner/scripts/go.py"), 0o755)
+    write(f"{d}/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. Use when testing.\n---\n# x\n\n"
+          f"Unset: run `{line}` first.\n\n```bash\n\"$SKILLS_DIR/runner/scripts/go.py\" --all\n```\n")
+    case(f"lint refuses a {tag} SKILLS_DIR fallback", LINT + [os.path.join(TMP, d, "skills/runner")], 1,
+         "uses $SKILLS_DIR with no fallback")
+
 # rules that live in prose are pinned by a text check: a subagent brief carries the three fixed lines, and
 # the shared-box checklist keeps its items (the friction of a loop that ran without the skills)
 def has_text(name, rel, *needles):
@@ -980,9 +991,9 @@ def has_text(name, rel, *needles):
 
 for skill in ("workflow/fast-lane", "workflow/deliver-task", "workflow/plan-and-execute", "workflow/ship-wave"):
     has_text(f"{skill.split('/')[1]} brief carries the three fixed lines", skill + "/SKILL.md",
-             "subagent-brief.md", "Skill tool", "never inferred", "skills invoked")
+             "subagent-brief.md", "skill mechanism", "never inferred", "skills used")
 has_text("subagent-brief reference has the three lines", "workflow/plan-and-execute/references/subagent-brief.md",
-         "invoke the entry skill", "evidence from the real environment", "Skills invoked:")
+         "invoke the entry skill", "skill mechanism", "evidence from the real environment", "bug or a defect", "Skills used:")
 has_text("shared-environment checklist items", "quality/test-strategy/references/shared-environment.md",
          "worktree", "XDG_RUNTIME_DIR", "CARGO_TARGET_DIR", "main clone")
 has_text("test-strategy and finish-line cite the shared-environment checklist", "quality/test-strategy/SKILL.md",

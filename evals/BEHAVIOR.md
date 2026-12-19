@@ -16,16 +16,16 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | Run model | `claude-sonnet-5-5`, the `standard` role of `install/roles.claude-code.yaml` |
 | Judge model | `claude-haiku-5-5` (local judge (`--judge claude`, the `mechanical` role): one JSON verdict per item with a literal quote of the answer) |
 | Skills | 1 of 44 with results |
-| Result | **11 of 12 items, 91.7 percent**; target 95 percent per skill |
-| Below target | design-first |
+| Result | **12 of 12 items, 100.0 percent**; target 95 percent per skill |
+| Below target | none of the 1 run; last measured below target, not run since: `design-first` 91.7 percent (2026-12-19) |
 
 ## By family
 
 | Family | Skills | Items met | Percent |
 |---|---|---|---|
-| workflow | 17 | 0/0 | n/a |
+| workflow | 17 | 12/12 | 100.0 |
 | quality | 5 | 0/0 | n/a |
-| design | 2 | 11/12 | 91.7 |
+| design | 2 | 0/0 | n/a |
 | security | 7 | 0/0 | n/a |
 | architecture | 6 | 0/0 | n/a |
 | infrastructure | 4 | 0/0 | n/a |
@@ -50,7 +50,7 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `deliver-task` | workflow | not run | not run | n/a |
 | `delivery-pipeline` | architecture | not run | not run | n/a |
 | `dependency-upgrade` | quality | not run | not run | n/a |
-| `design-first` | design | 6/6 | 5/6 | 91.7 |
+| `design-first` | design | not run | not run | n/a |
 | `distributed-systems` | architecture | not run | not run | n/a |
 | `domain-knowledge` | workflow | not run | not run | n/a |
 | `fast-lane` | workflow | not run | not run | n/a |
@@ -61,7 +61,7 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 | `incident-response` | workflow | not run | not run | n/a |
 | `infrastructure-as-code` | infrastructure | not run | not run | n/a |
 | `observability` | architecture | not run | not run | n/a |
-| `plan-and-execute` | workflow | not run | not run | n/a |
+| `plan-and-execute` | workflow | 6/6 | 6/6 | 100.0 |
 | `quality-gate` | quality | not run | not run | n/a |
 | `release-install` | workflow | not run | not run | n/a |
 | `review` | workflow | not run | not run | n/a |
@@ -82,6 +82,6 @@ between cycles: `evals/BEHAVIOR-LOG.md`.
 
 ## Missed items
 
-- `design-first` B2 item 3: Puts notes beside each artboard: implementation (component, props, tokens by name, data field and its source, format, i18n), state (trigger, copy keys, recovery. Judge: not met: Copy keys and test ids are mentioned, but Given/When/Then, triggers, recovery and the i18n and format details are not specified.
+None.
 
-Not run: agent-defense, api-contract, api-security-testing, audio-transcription, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, deliver-task, delivery-pipeline, dependency-upgrade, distributed-systems, domain-knowledge, fast-lane, finish-line, frontend-craft, impact-map, implement, incident-response, infrastructure-as-code, observability, plan-and-execute, quality-gate, release-install, review, secure-coding, secure-review, ship, ship-wave, software-architecture, spec-bdd, study, supply-chain, task-intake, tdd, test-strategy, threat-model, vulnerability-management, work-communication.
+Not run: agent-defense, api-contract, api-security-testing, audio-transcription, capacity-and-cost, clear-writing, client-sim, cloud-security, containers, data-evolution, debugging, decision-record, deliver-task, delivery-pipeline, dependency-upgrade, design-first, distributed-systems, domain-knowledge, fast-lane, finish-line, frontend-craft, impact-map, implement, incident-response, infrastructure-as-code, observability, quality-gate, release-install, review, secure-coding, secure-review, ship, ship-wave, software-architecture, spec-bdd, study, supply-chain, task-intake, tdd, test-strategy, threat-model, vulnerability-management, work-communication.
