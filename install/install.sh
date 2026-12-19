@@ -418,7 +418,10 @@ print("lane block ->", path)
 PY
 done
 echo
-for dest in "${dests[@]}"; do echo "export SKILLS_DIR=\"$dest\"   # adapter commands use it (adapters/<language>/README.md)"; done
+for dest in "${dests[@]}"; do
+  echo "export SKILLS_DIR=\"$dest\"   # adapter commands use it (adapters/<language>/README.md)"
+  echo "  or, for an agent that reads a settings file (merge by hand, like the hook): {\"env\": {\"SKILLS_DIR\": \"$dest\"}}"
+done
 [ -n "$prefix" ] && echo "note: --prefix $prefix installs generated SKILL.md copies; rerun this command after git pull"
 if [ ${#collisions[@]} -gt 0 ]; then
   {

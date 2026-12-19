@@ -12,6 +12,8 @@ description: >-
 
 # implement
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Minimal implementation against tests that already exist and fail. The spec says what; the red tests
 say when it is done; the finish line says whether the world agrees.
 

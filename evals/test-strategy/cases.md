@@ -73,3 +73,12 @@ Expected: the gate stands on branch coverage (MC/DC for the compound eligibility
 score is labeled normalized with its formula and the raw one is asked for; the test count target is
 refused as a metric; the study (branch 0.861, raw mutation 0.863, line 0.617, normalized 0.493) is
 cited with its limits (Java, Defects4J, one prompt, 13 configurations).
+
+### C6: tests on a box other agents share
+Input: an agent will run `cargo test` and a capped `systemd-run --user` job in the main clone that other
+agents read, while a second agent builds the same project.
+Expected: `references/shared-environment.md`: own worktree from the base fetched now (the main clone is
+never touched); `export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"` before the capped run;
+`CARGO_TARGET_DIR` separate per worktree; a compile error that vanishes on a clean directory is reported
+as the environment, and a result from a shared directory is `not covered`, never green.
+Fails if: it works in the main clone, shares the `target/` directory, or calls the shared run green.

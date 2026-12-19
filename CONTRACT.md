@@ -31,7 +31,11 @@ file of a sibling as `<skill>/scripts/<file>` or `<skill>/references/<file>`, wh
 folder is `P<name>`, each generated `SKILL.md` opens with a note that maps the names, and every file
 that runs `$SKILLS_DIR/<skill>/` is copied with `$SKILLS_DIR/P<skill>/`. Commands that
 run from the user's project use `$SKILLS_DIR`, the skills folder the installer prints
-(`"$SKILLS_DIR/<skill>/scripts/<file>"`). The lint fails a SKILL.md, reference or template that runs
+(`"$SKILLS_DIR/<skill>/scripts/<file>"`). A subagent shell may not have the variable, so every SKILL.md whose
+skill (or its references) uses `$SKILLS_DIR` carries the line `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`
+(the folder that holds the skill and its siblings, from the path as loaded: `dirname` is lexical, while `..` resolves
+through the install symlink into `core/<group>`; the installer also prints `export SKILLS_DIR` and a settings `env` snippet); a script finds its own siblings by `__file__`. The
+lint fails a skill that uses `$SKILLS_DIR` with no such line, and fails a SKILL.md, reference or template that runs
 `scripts/<file>` or `<skill>/scripts/<file>` without it: in a code block, in inline code (also when it
 breaks over lines or sits inside `$( )`), after "run" or "with", or after an interpreter in prose. A
 bare name that only cites the file passes; a `$SKILLS_DIR` path to a file that does not exist fails.

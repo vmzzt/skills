@@ -14,7 +14,8 @@ Checks, per SKILL.md:
   $SKILLS_DIR    SKILL.md, references/ and templates/: a command that runs `scripts/<file>` or
                  `<skill>/scripts/<file>` names "$SKILLS_DIR/<skill>/scripts/<file>" (CONTRACT 1), in a
                  code block, in inline code (one line or several, inside $( )), after run/with, or after
-                 an interpreter in prose; every $SKILLS_DIR/<skill>/scripts/<file> exists
+                 an interpreter in prose; every $SKILLS_DIR/<skill>/scripts/<file> exists; a skill that
+                 uses $SKILLS_DIR carries the fallback line `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"` (exact form)
   scripts        every file in scripts/ is executable
   em dash        no em dash or en dash in any text file of the skill
   neutrality     core/ and adapters/ only: no fixed tracker and no personal path
@@ -91,6 +92,8 @@ ARG_AFTER = r"[ \t\n]+[^\s)#,.;:]"
 RUN_WORD = re.compile(r"\b(?:[Rr]e)?(?:[Rr]uns?|[Ee]xecutes?|[Cc]alls?|[Tt]hen|with|using|via|through)\s+$")
 SHELL_FENCE_LANGS = {"", "bash", "sh", "shell", "zsh", "console", "powershell", "ps1", "cmd"}
 SDIR_PATH = re.compile(r"\$\{?SKILLS_DIR\}?/([\w.-]+)/scripts/([\w.-]+)")
+BARE_SDIR = re.compile(r"\$\{?SKILLS_DIR(?::-[^}]*)?\}?")
+SDIR_FALLBACK = 'SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"'
 SPAN = re.compile(r"`([^`\n]*(?:\n(?![ \t]*\n)[^`\n]*)*)`")
 
 
@@ -171,6 +174,27 @@ def missing_sdir_scripts(text, skill_dir=None):
             if not (d and os.path.isfile(os.path.join(d, "scripts", f))):
                 out.append((i, m.group(0)))
     return out
+
+
+def uses_bare_sdir(text):
+    """True when the text writes $SKILLS_DIR (or ${SKILLS_DIR}) without a `:-` fallback."""
+    return any(not m.group(0).startswith("${SKILLS_DIR:-") for m in BARE_SDIR.finditer(text))
+
+
+def check_sdir_fallback(rep, path, skill_dir, skill_text):
+    """A skill whose SKILL.md or references/templates run "$SKILLS_DIR/..." tells what to do when the variable
+    is unset: SKILL.md carries the line `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`."""
+    if SDIR_FALLBACK in skill_text:
+        return
+    texts = [skill_text]
+    for sub in ("references", "templates"):
+        for dirpath, dirnames, filenames in os.walk(os.path.join(skill_dir, sub)):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
+            texts += [open(os.path.join(dirpath, f), encoding="utf-8").read() for f in sorted(filenames) if f.endswith(".md")]
+    if any(uses_bare_sdir(t) for t in texts):
+        rep.add("ERROR", path, "uses $SKILLS_DIR with no fallback: add the line "
+                "SKILLS_DIR=\"${SKILLS_DIR:-$(dirname \"<dir of this SKILL.md>\")}\" (CONTRACT 1, exact form: '/..' breaks "
+                "through a symlink), scripts fail when it is unset")
 
 
 def check_script_runs(rep, path, text, own_scripts, skill_dir=None):
@@ -430,6 +454,7 @@ def check_skill(rep, skill_dir, terms):
     sdir = os.path.join(skill_dir, "scripts")
     own = set(os.listdir(sdir)) if os.path.isdir(sdir) else set()
     check_script_runs(rep, path, text, own, skill_dir)
+    check_sdir_fallback(rep, path, skill_dir, text)
     for sub in ("references", "templates"):
         for dirpath, dirnames, filenames in os.walk(os.path.join(skill_dir, sub)):
             dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS]
@@ -548,6 +573,8 @@ def repo_files():
     for dirpath, dirnames, filenames in os.walk(ROOT):
         dirnames[:] = [d for d in dirnames if d not in SKIP_REPO]
         for f in filenames:
+            if f == ".git":  # the pointer file of a git worktree (gitdir: <abs path>), not repository content
+                continue
             p = os.path.join(dirpath, f)
             rel = os.path.relpath(p, ROOT).replace(os.sep, "/")
             if os.path.splitext(f)[1] in TEXT_EXT or f in ("LICENSE", ".gitignore", ".gitleaksignore"):

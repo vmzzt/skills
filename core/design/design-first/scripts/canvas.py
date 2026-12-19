@@ -312,6 +312,8 @@ class Canvas:
         self.spec = self.load("spec.json")
         self.first_page_default = first_page_default
         self.html_cache = {}
+        # i18n deck whose keys are the literal source text: the element shows the key, the value is its translation
+        self.literal = bool(self.spec.get("literal_keys") or self.board.get("literal_keys"))
 
     def load(self, name):
         p = os.path.join(self.root, name)
@@ -607,6 +609,28 @@ class Canvas:
                         self.err(rel, f"{attr}=\"{norm(v)[:40]}\" of data-field=\"{key}\" is not an example "
                                       "of the field")
 
+    def shown(self, key, copy):
+        """The text an artboard must show for a copy key: the deck value, or the key itself in a literal deck."""
+        return key if self.literal else copy[key]
+
+    def copy_keys(self, field, copy):
+        """Keys listed in a note. A literal key may hold a comma: join parts while the joined text is a key."""
+        parts = [x.strip() for x in re.split(r"[,;]", field) if x.strip()]
+        if not self.literal:
+            return parts
+        out, i = [], 0
+        while i < len(parts):
+            for j in range(len(parts), i, -1):
+                joined = ", ".join(parts[i:j])
+                if joined in copy:
+                    out.append(joined)
+                    i = j
+                    break
+            else:
+                out.append(parts[i])
+                i += 1
+        return out
+
     def check_screen_html(self, rel, tree):
         copy, data = self.spec.get("copy") or {}, self.spec.get("data") or {}
         self.check_fields(rel, tree, data)
@@ -624,8 +648,8 @@ class Canvas:
                         self.err(rel, f"{attr}=\"{norm(v)[:40]}\" has no data-copy-{attr} key of the copy deck")
                     elif key not in copy:
                         self.err(rel, f"data-copy-{attr}=\"{key}\" is not in the copy deck")
-                    elif norm(copy[key]) != norm(v):
-                        self.err(rel, f"{attr} differs from copy[{key}]: \"{norm(v)}\" vs \"{norm(copy[key])}\"")
+                    elif norm(self.shown(key, copy)) != norm(v):
+                        self.err(rel, f"{attr} differs from copy[{key}]: \"{norm(v)}\" vs \"{norm(self.shown(key, copy))}\"")
         self.walk_text(rel, tree.root, copy, data)
 
     def walk_text(self, rel, node, copy, data):
@@ -642,9 +666,9 @@ class Canvas:
                 key = c.attrs["data-copy"]
                 if key not in copy:
                     self.err(rel, f"data-copy=\"{key}\" is not in the copy deck")
-                elif norm(copy_text(c)) != norm(copy[key]):
-                    self.err(rel, f"text of data-copy=\"{key}\" is \"{norm(copy_text(c))}\", the deck says "
-                                  f"\"{norm(copy[key])}\"")
+                elif norm(copy_text(c)) != norm(self.shown(key, copy)):
+                    self.err(rel, f"text of data-copy=\"{key}\" is \"{norm(copy_text(c))}\", the "
+                                  f"{'key' if self.literal else 'deck'} says \"{norm(self.shown(key, copy))}\"")
                 self.used_copy.add(key)
                 continue
             self.walk_text(rel, c, copy, data)
@@ -664,6 +688,11 @@ class Canvas:
         copy, data = spec.get("copy") or {}, spec.get("data") or {}
         if not copy:
             self.err("spec", "no copy deck")
+        if self.literal:
+            for k, v in copy.items():
+                if not isinstance(v, str) or not norm(v) or norm(v).strip(" .:!?-").lower() in PLACEHOLDERS:
+                    self.err("spec", f"copy[{k}]: a literal-key deck needs the translation as a real text "
+                                     "(not empty, TODO, TBD or FIXME)")
         for k, d in data.items():
             if not isinstance(d, dict) or not norm(d.get("source", "")) or not norm(d.get("type", "")):
                 self.err(f"data {k}", "needs source (API or store path) and type")
@@ -873,7 +902,7 @@ class Canvas:
         elif kind == "state":
             c = f.get("copy", "")
             if c and not re.match(r"^none\s*:", c, re.I):
-                for k in listed(c):
+                for k in self.copy_keys(c, copy):
                     if k not in copy:
                         self.err(where, f"copy key '{k}' is not in the copy deck")
         elif kind == "interaction":
@@ -977,8 +1006,40 @@ NOTE_COLORS = {"screen": "#e7f0ff", "change": "#fff1d6", "implementation": "#e6f
                "question": "#ffe0cc", "note": "#f4f4f2"}
 
 
+# Labels of the viewer, by the language the canvas declares (canvas.json "lang", default "en").
+LABELS = {
+    "en": {"zoom_out": "Zoom out", "zoom_in": "Zoom in", "theme": "Theme", "redlines": "Redlines",
+           "copy": "Copy deck", "key": "key", "text": "text", "translation": "translation",
+           "kinds": {}},
+    "pt-BR": {"zoom_out": "Reduzir zoom", "zoom_in": "Ampliar zoom", "theme": "Tema", "redlines": "Medidas",
+              "copy": "Textos", "key": "chave", "text": "texto", "translation": "tradução",
+              "kinds": {"screen": "tela", "change": "mudança", "implementation": "implementação",
+                        "state": "estado", "interaction": "interação", "accessibility": "acessibilidade",
+                        "acceptance": "aceite", "question": "pergunta", "note": "nota"}},
+    "es": {"zoom_out": "Reducir zoom", "zoom_in": "Ampliar zoom", "theme": "Tema", "redlines": "Medidas",
+           "copy": "Textos", "key": "clave", "text": "texto", "translation": "traducción",
+           "kinds": {"screen": "pantalla", "change": "cambio", "implementation": "implementación",
+                     "state": "estado", "interaction": "interacción", "accessibility": "accesibilidad",
+                     "acceptance": "aceptación", "question": "pregunta", "note": "nota"}},
+}
+PLACEHOLDERS = {"todo", "tbd", "fixme", "xxx", "tk", "n/a", "na", "null", "none"}
+LANG_ALIASES = {"pt": "pt-BR", "pt-br": "pt-BR", "es": "es", "en": "en"}
+
+
+def viewer_lang(declared):
+    """(tag, labels) for the canvas language; a language the viewer has no labels for is refused, never
+    shown in English by silence."""
+    raw = str(declared or "en").strip()
+    tag = LANG_ALIASES.get(raw.lower()) or LANG_ALIASES.get(raw.lower().split("-")[0])
+    if tag is None:
+        die(f"canvas.json lang '{raw}' has no viewer labels (supported: {', '.join(sorted(LABELS))}); "
+            "add them to LABELS in canvas.py or use one of those")
+    return tag, LABELS[tag]
+
+
 def cmd_render(a):
     c = Canvas(a.dir)
+    lang, labels = viewer_lang(c.board.get("lang"))
     c.pages()
     boards = c.artboards()
     pages = []
@@ -998,9 +1059,12 @@ def cmd_render(a):
             for e in c.spec.get("flow") or []]
     data = {"title": c.spec.get("title", "canvas"), "pages": pages, "flow": flow,
             "copy": c.spec.get("copy") or {}, "themes": c.spec.get("themes") or ["light"],
-            "colors": NOTE_COLORS}
+            "colors": NOTE_COLORS, "labels": labels, "literal": c.literal}
     payload = json.dumps(data, ensure_ascii=False, sort_keys=True).replace("</", "<\\/")
     out = VIEWER.replace("__DATA__", payload).replace("__TITLE__", html.escape(data["title"]))
+    out = out.replace('<html lang="en">', f'<html lang="{html.escape(lang)}">', 1)
+    for k in ("zoom_out", "zoom_in", "theme", "redlines"):
+        out = out.replace("__L_" + k + "__", html.escape(labels[k]))
     p = os.path.join(c.root, "index.html")
     with open(p, "w", encoding="utf-8") as f:
         f.write(out)
@@ -1039,8 +1103,8 @@ VIEWER = """<!doctype html>
 </head>
 <body>
 <header><span id="tabs"></span><span class="sep"></span>
-  <button id="zoom-out" aria-label="Zoom out">-</button><button id="zoom-in" aria-label="Zoom in">+</button>
-  <button id="theme">Theme</button><button id="redlines" aria-pressed="false">Redlines</button>
+  <button id="zoom-out" aria-label="__L_zoom_out__">-</button><button id="zoom-in" aria-label="__L_zoom_in__">+</button>
+  <button id="theme">__L_theme__</button><button id="redlines" aria-pressed="false">__L_redlines__</button>
 </header>
 <div id="stage"><div id="board"></div></div>
 <script>
@@ -1049,7 +1113,7 @@ let page = (location.hash.match(/page=([\\w-]+)/) || [])[1] || (D.pages[0] ? D.p
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
 function src(f) { return f + '?theme=' + D.themes[theme] + (red ? '&redlines=1' : ''); }
 function tabs() {
-  const all = D.pages.map((p) => [p.id, p.name]).concat([['copy', 'Copy deck']]);
+  const all = D.pages.map((p) => [p.id, p.name]).concat([['copy', D.labels.copy]]);
   document.getElementById('tabs').innerHTML = all.map(([id, n]) =>
     '<button data-p="' + esc(id) + '" aria-pressed="' + (id === page) + '">' + esc(n) + '</button>').join(' ');
   document.querySelectorAll('#tabs button').forEach((b) => b.onclick = () => { page = b.dataset.p; location.hash = 'page=' + page; draw(); });
@@ -1060,7 +1124,8 @@ function draw() {
   board.style.transform = 'scale(' + zoom + ')';
   if (page === 'copy') {
     board.style.transform = 'none';
-    board.innerHTML = '<table><tr><th>key</th><th>text</th></tr>' + Object.keys(D.copy).sort().map((k) =>
+    board.innerHTML = '<table><tr><th>' + esc(D.labels.key) + '</th><th>' + esc(D.literal ? D.labels.translation : D.labels.text) +
+      '</th></tr>' + Object.keys(D.copy).sort().map((k) =>
       '<tr><td><code>' + esc(k) + '</code></td><td>' + esc(D.copy[k]) + '</td></tr>').join('') + '</table>';
     return;
   }
@@ -1072,7 +1137,7 @@ function draw() {
     if (i.t === 'n' && i.for && !i.kind.startsWith('title')) {   // notes of one artboard flow in one column
       const c = cols[i.for] || (cols[i.for] = {x: i.x + ox, y: i.y + oy, w: i.w, html: ''});
       c.html += '<div class="note" style="position:static;background:' + (D.colors[i.kind] || '#fff') + '"><b>' +
-        esc(i.kind) + '</b>' + esc(i.text.replace(/^\\s*\\[[a-z ]+\\]\\s*\\n/, '')) + '</div>';
+        esc(D.labels.kinds[i.kind] || i.kind) + '</b>' + esc(i.text.replace(/^\\s*\\[[a-z ]+\\]\\s*\\n/, '')) + '</div>';
       continue;
     }
     const l = i.x + ox, t = i.y + oy;
@@ -1085,7 +1150,7 @@ function draw() {
       html += '<div class="title" style="left:' + l + 'px;top:' + t + 'px">' + esc(i.text) + '</div>';
     } else {
       html += '<div class="note" style="left:' + l + 'px;top:' + t + 'px;width:' + i.w + 'px;background:' +
-        (D.colors[i.kind] || '#fff') + '"><b>' + esc(i.kind) + '</b>' + esc(i.text.replace(/^\\s*\\[[a-z ]+\\]\\s*\\n/, '')) + '</div>';
+        (D.colors[i.kind] || '#fff') + '"><b>' + esc(D.labels.kinds[i.kind] || i.kind) + '</b>' + esc(i.text.replace(/^\\s*\\[[a-z ]+\\]\\s*\\n/, '')) + '</div>';
     }
   }
   for (const c of Object.values(cols)) {

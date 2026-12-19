@@ -11,6 +11,8 @@ description: >-
 
 # ship-wave
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 The batch owner. One task is `fast-lane` or `deliver-task`; this skill is the layer around many of
 them: triage every ready ticket, ask the owner ONCE for the whole list, run the tickets in parallel
 waves, gate each PR as the coordinator, merge only where the policy lets an agent merge, and leave a
@@ -82,7 +84,10 @@ a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowere
 ## Step 4. Dispatch the wave
 
 One fresh agent per ticket, in its own worktree from the integration tip fetched now, never this
-session's context. Its brief: the ticket text, owned and read-only paths (`owners.txt`), done
+session's context. Its brief opens with the three lines of `plan-and-execute/references/subagent-brief.md`
+(first action: invoke `fast-lane` or `deliver-task` with the skill mechanism of your tool, or read its
+`SKILL.md` first when it has none; for a bug or defect, a root cause only with evidence from the real
+environment, never inferred; the final report lists the skills used), then: the ticket text, owned and read-only paths (`owners.txt`), done
 criterion, lane, and the role of each stage from Step 2. Where the `test-author` cell is not `none`,
 a separate agent writes the red tests first at the base commit; the implementer may not touch them.
 Each agent runs its lane up to a PR against the integration branch (a protected one only in the case

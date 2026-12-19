@@ -161,4 +161,34 @@ e10="$w/h10/repo"; mkdir -p "$e10/CLAUDE.md"
 out="$(bash install/install.sh --root "$w/h10" --tool claude-code --entry "$e10" 2>&1)"; rc=$?
 [ $rc = 2 ] && [ ! -e "$w/h10/.claude/skills" ] && ok "--entry: CLAUDE.md folder refused before install" || bad "--entry folder (exit $rc): $out"
 
+# 12) the SKILLS_DIR fallback line of every installed SKILL.md, evaluated with the variable unset and the folder
+#     path as the agent loaded it (a symlink into core/<group>/<skill>), finds the scripts of a skill of ANOTHER group
+fb="$w/h12"; iout="$(bash install/install.sh --root "$fb" --tool claude-code 2>&1)"
+grep -q '"env": {"SKILLS_DIR": "' <<<"$iout" && grep -q '^export SKILLS_DIR=' <<<"$iout" \
+  && ok "installer prints the export and the settings env snippet" || bad "installer SKILLS_DIR output: $iout"
+out="$(python3 -I - "$fb/.claude/skills" <<'PY' 2>&1
+import os, re, subprocess, sys
+d, bad, n = sys.argv[1], [], 0
+pat = re.compile(r"\$SKILLS_DIR/([a-z0-9-]+/(?:scripts|references)/[A-Za-z0-9_.-]+)")
+for skill in sorted(os.listdir(d)):
+    f = os.path.join(d, skill, "SKILL.md")
+    if skill.startswith("_") or not os.path.isfile(f):
+        continue
+    text = open(f, encoding="utf-8").read()
+    m = re.search(r'^.*(SKILLS_DIR="\$\{SKILLS_DIR:-.*\}").*$', text, re.M)
+    if not m:
+        continue
+    line = m.group(1).replace("<dir of this SKILL.md>", os.path.join(d, skill))
+    got = subprocess.run(["bash", "-c", "unset SKILLS_DIR; " + line + '; printf %s "$SKILLS_DIR"'],
+                         capture_output=True, text=True).stdout
+    n += 1
+    for rel in sorted(set(pat.findall(text))):
+        if not os.path.exists(os.path.join(got, rel)):
+            bad.append(f"{skill}: {rel} not under {got}")
+print(f"{n} skills" if not bad else "; ".join(bad[:4]))
+sys.exit(1 if bad or n < 30 else 0)
+PY
+)"; rc=$?
+[ $rc = 0 ] && ok "SKILLS_DIR fallback line resolves across groups through the install symlinks ($out)" || bad "SKILLS_DIR fallback across groups: $out"
+
 [ $fails = 0 ] && echo "test-install: ok" || { echo "test-install: $fails failed"; exit 1; }

@@ -12,6 +12,8 @@ description: >-
 
 # software-architecture
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Architecture is the set of decisions that are expensive to change. This skill decides them on
 evidence, writes each one, and hands the enforceable part to the gate through the module rule
 (step 6, MR-0 to MR-6 and the exceptions file).

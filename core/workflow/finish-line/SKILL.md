@@ -5,6 +5,8 @@ description: Defines the finish line of a task as a verifiable goal outside the 
 
 # finish-line
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 "Green suite" is not a finish line. A finish line is a state of the real world that a script can
 observe: the app installed and the screen showing X, the staging route answering Y, the CLI on the
 target machine printing Z. It is written before the first commit and the work loops until it passes,
@@ -50,7 +52,8 @@ Go when: script committed to the task folder, first run red for the right reason
 Each round: build, distribute to the environment, run the script, record the round in the ledger
 with `"$SKILLS_DIR/finish-line/scripts/loop_ledger.py" <ledger.json>` (`init --max-rounds N --max-cost C --cost-unit min` once, then
 `record --build <id> --result fail|pass --cost <n> --signature "<first failing assertion>" --evidence <path>`
-per round, then `status`).
+per round, then `status`). On a box other agents share, set the environment first: own worktree,
+`XDG_RUNTIME_DIR`, one build directory per worktree (`test-strategy/references/shared-environment.md`).
 
 The verdict of a round is not the builder's: the script exit code decides pass or fail, and an
 evaluator agent that did not write the code (role `standard`) reads the evidence of the round against

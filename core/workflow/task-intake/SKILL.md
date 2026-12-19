@@ -12,6 +12,8 @@ description: >-
 
 # task-intake
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 A task arrives in many shapes: a card, a chat line, a voice note, a screenshot, a meeting decision.
 Before anyone sizes it or writes code, it becomes one brief with the same 10 fields, each one tagged
 with where it came from. A field nobody stated is discovered in the repository or asked; it is never

@@ -5,6 +5,8 @@ description: Drafts the text people read at work in the shape of each artifact (
 
 # work-communication
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Developers lose more time to unclear messages than to slow builds. A PR nobody understands waits a
 day; a card update with no link makes QA ask; a blunt review comment costs a week of trust. This skill
 gives each work artifact a fixed shape and fills it only with facts that have evidence. Then it
