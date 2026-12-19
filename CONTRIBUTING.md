@@ -19,7 +19,7 @@ Thank you for helping. A change here changes how agents work, so every change ca
    `user.name` fails on your machine first.
 4. Commits follow Conventional Commits (`feat:`, `fix:`, `docs:` ...), with no AI marks
    (`Co-Authored-By` of a tool, "Generated with"), no em dash, no company or person name, no model
-   name outside `install/roles.*.yaml`, `evals/RESULTS.md` and `evals/BEHAVIOR.md` (lint H5), no secret. The lint catches e-mails, private IPs, personal
+   name outside `install/roles.*.yaml`, `install/speech.yaml`, `evals/RESULTS.md` and `evals/BEHAVIOR.md` (lint H5), no secret. The lint catches e-mails, private IPs, personal
    paths and unlisted domains.
 5. English is the source and the `*.pt-BR.md` files are translations. Write the English file first, then
    change `README.md` and `README.pt-BR.md` together (also `CONTRACT.md` with `CONTRACT.pt-BR.md`, and

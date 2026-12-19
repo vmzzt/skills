@@ -14,6 +14,15 @@
                 in the repository, so a PR could loosen it: any loosening against the base fails
                 (a higher percentile, a higher noise_pct, fewer min_runs, a changed warmup, a removed
                 path, another unit). Loosening is its own change with the owner OK.
+--base-ref REF  the comparison is the DEFAULT: without --base-budget the script reads the budget file
+                from REF (default origin/main, the protected base) with git, so omitting the flag is not
+                a way to pass a loosened budget. The base is matched by hot-path id, not by file name: a
+                budget renamed or moved in the change is still compared with the one it replaces. A budget
+                whose hot paths have no budget at REF (a new budget) is noted, not compared. A REF git
+                cannot resolve (a shallow clone without the base), a REF that is the head itself, and a
+                budget outside a git work tree are exit 2: never a silent skip.
+--no-base       there is no base to compare with (a first budget, a lab run). The only way to skip the
+                comparison; the profile and CI never pass it.
 
 Rules:
   * the first `warmup` samples of each path are dropped; then at least `min_runs` must remain, and a
@@ -24,9 +33,11 @@ Rules:
     into green
   * a budget path with no samples is FAIL "not measured"; a measured value above its budget is FAIL
 
-Output: one row per path and percentile, last line `bench: ok` or `bench: FAIL <n>`.
-Exit 0 every path within budget, 1 a FAIL (UNSTABLE included), 2 usage error. UNSTABLE twice on the
-same head is a runner problem: stop and tell the owner (another runner class, a quieter machine);
+Output: one row per path and percentile, last line `bench: ok` or `bench: FAIL <n>`; when a run was
+UNSTABLE a line `bench: UNSTABLE <k>` comes before it.
+Exit 0 every path within budget, 1 a FAIL (UNSTABLE included), 2 usage error. The noisy-runner exit:
+UNSTABLE is exit 1 and never a pass; fix the bench and rerun once on the same head. UNSTABLE twice on
+the same head is a runner problem: stop and tell the owner (another runner class, a quieter machine);
 never merge on it and never loosen noise_pct to pass. Standard library only. No network.
 """
 from __future__ import annotations
@@ -36,6 +47,7 @@ import json
 import math
 import os
 import statistics
+import subprocess
 import sys
 
 PCTS = ("p50", "p95", "p99")
@@ -194,18 +206,82 @@ def loosened(base, new):
     return out
 
 
+def budget_shaped(d):
+    return (isinstance(d, dict) and isinstance(d.get("paths"), dict) and d["paths"]
+            and all(isinstance(v, dict) for v in d["paths"].values()))
+
+
+def base_from_git(budget_path, ref, new):
+    """([base budget dicts], [notes]). The bases are matched by hot-path id, never by file name: the
+    budget of the same name at REF, and every budget-shaped JSON of REF that shares a hot path with the
+    new budget or no longer exists in the work tree (moved or renamed)."""
+    folder = os.path.dirname(os.path.abspath(budget_path))
+    name = os.path.basename(budget_path)
+
+    def git(*args):
+        try:
+            return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True)
+        except OSError as e:
+            raise Usage(f"cannot read the base budget: git is not available ({e}); pass --base-budget")
+
+    top = git("rev-parse", "--show-toplevel")
+    if top.returncode != 0:
+        raise Usage("cannot compare with a base budget: the budget is not in a git work tree. Give "
+                    "--base-budget FILE, or --no-base when there is no base (a first budget; never in CI)")
+    top = top.stdout.strip()
+    if git("rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode != 0:
+        raise Usage(f"cannot read the base budget: '{ref}' is not a commit here (shallow clone?); "
+                    "fetch the base branch or pass --base-ref or --base-budget")
+    if git("rev-parse", ref + "^{commit}").stdout == git("rev-parse", "HEAD").stdout:
+        raise Usage(f"--base-ref '{ref}' is the head under gate: a change already committed would compare "
+                    "with itself; name the protected base (origin/main)")
+    bases = []
+    shown = git("show", f"{ref}:./{name}")
+    if shown.returncode == 0:
+        try:
+            bases.append(json.loads(shown.stdout))
+        except json.JSONDecodeError as e:
+            raise Usage(f"base budget at {ref} is not JSON: {e}")
+    mine = set((new.get("paths") or {}).keys())
+    for f in git("-C", top, "ls-tree", "-r", "--name-only", ref).stdout.splitlines():
+        if not f.endswith(".json") or (shown.returncode == 0 and os.path.join(top, f) == os.path.abspath(budget_path)):
+            continue
+        blob = git("-C", top, "show", f"{ref}:{f}")
+        if blob.returncode != 0 or len(blob.stdout) > 1_000_000:
+            continue
+        try:
+            d = json.loads(blob.stdout)
+        except json.JSONDecodeError:
+            continue
+        if budget_shaped(d) and d not in bases and (mine & set(d["paths"]) or not os.path.exists(os.path.join(top, f))):
+            bases.append(d)
+    if not bases:
+        return [], [f"note: no base budget at {ref} for these hot paths ({name} is new in this change), nothing to compare"]
+    return bases, []
+
+
 def main(argv=None):
     ap = OnceParser(description="Check benchmark samples of the head against a P50/P95/P99 budget.")
     ap.add_argument("--results", required=True)
     ap.add_argument("--budget", required=True)
     ap.add_argument("--head", required=True)
     ap.add_argument("--base-budget")
+    ap.add_argument("--base-ref", default="origin/main")
+    ap.add_argument("--no-base", action="store_true")
     a = ap.parse_args(argv)
     try:
         budget = load_json(a.budget, "budget")
         rows, fails = gate(load_json(a.results, "results"), budget, a.head)
+        bases, notes = [], []
         if a.base_budget:
-            for row in loosened(load_json(a.base_budget, "base budget"), budget):
+            bases = [load_json(a.base_budget, "base budget")]
+        elif a.no_base:
+            notes = ["note: --no-base given, the budget is not compared with a base (never in CI)"]
+        else:
+            bases, notes = base_from_git(a.budget, a.base_ref, budget)
+        rows.extend(notes)
+        for base in bases:
+            for row in loosened(base, budget):
                 rows.append(f"FAIL budget loosened in this change: {row}")
                 fails += 1
     except (Usage, TypeError, ValueError) as e:
@@ -213,6 +289,10 @@ def main(argv=None):
         return 2
     for r in rows:
         print(r)
+    unstable = sum(1 for r in rows if "FAIL UNSTABLE" in r)
+    if unstable:
+        print(f"bench: UNSTABLE {unstable} (not a pass, never retried into green; twice on the same head is a "
+              "runner problem: stop and tell the owner)")
     print("bench: ok" if not fails else f"bench: FAIL {fails}")
     return 1 if fails else 0
 

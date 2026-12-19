@@ -111,11 +111,21 @@ class Inputs(unittest.TestCase):
 
     def test_no_model_name_in_the_skill_text(self):
         # CONTRACT: the core names no model; the reviewed default lives in references/tools.md only
-        for rel in ("SKILL.md", os.path.join("scripts", "transcribe.py")):
+        # Partial 11: CONTRACT allows model names only in install/roles.*.yaml and install/speech.yaml,
+        # so references/tools.md and the profile text do not name the default either
+        for rel in ("SKILL.md", os.path.join("scripts", "transcribe.py"), os.path.join("references", "tools.md")):
             with open(os.path.join(HERE, rel), encoding="utf-8") as f:
                 text = f.read()
-            self.assertNotIn("large-v3", text, rel)
+            self.assertNotIn("large-" + "v3", text, rel)
             self.assertNotIn("Whisper model", text, rel)
+
+    def test_default_model_lives_in_the_speech_table(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+        with open(os.path.join(root, "install", "speech.yaml"), encoding="utf-8") as f:
+            keys = {l.split(":")[0] for l in f if l.strip() and not l.startswith("#")}
+        self.assertEqual(keys, {"default", "draft"})
+        with open(os.path.join(HERE, "SKILL.md"), encoding="utf-8") as f:
+            self.assertIn("_speech.yaml", f.read())
 
 
 if __name__ == "__main__":

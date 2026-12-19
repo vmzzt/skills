@@ -5,7 +5,9 @@ rounds, result). The defect escape report of incident-response reads it; keep it
 Record fields (references/log-format.md):
   date YYYY-MM-DD, ticket, pr (URL or null), merge_sha (or null), target (branch merged into, or null),
   level_triage, level_scan (risk_scan on the merged head) and level_final (R0..R3),
-  owner_override {date, text} (required when level_final is below triage or scan),
+  owner_override {date, approval, text?} (required when level_final is below triage or scan; approval is the
+  id of the Step 3 approval, found in the --approvals record with the same date; text is only a note),
+  approval record lines: {id, date, ticket, from, to}
   policy (the hash roles.py printed: which tables answered),
   stages {stage: {role, tool, account, model, level?, climb?: {reason}, strong_failures?}},
   review {type: agent|human|both, seats: [{seat, tool}], rounds, first_pass},
@@ -14,9 +16,17 @@ Record fields (references/log-format.md):
 
 Rules checked against the stage policy (roles.py tables):
   * each stage is compared with the cell of the level in force when it ran (stage.level, default
-    level_final); review and security-review of a merged ticket must also meet the merge level
+    level_final); stage.level is self-declared, so it never goes below the floor: level_triage, or
+    level_final when the owner lowered it with an override; review and security-review of a merged
+    ticket must also meet the merge level
   * the merge level is the highest of triage, scan and final, unless the owner lowered it
-    (owner_override); a lowered level without it fails
+    (owner_override); a lowered level without it fails; the override must name an approval id that
+    exists in the approval record (--approvals, JSON Lines {id, date, ticket, from, to}) on the
+    override's date, for this ticket and these levels (from: the highest of triage and scan; to: final).
+    The record is read from the base (git show --base-ref:file, default origin/main), so a line written
+    in the same change does not count; a --base-ref that is the head, or a record outside a git work
+    tree, is exit 2 unless --no-base (no base exists; never in CI). Free text, however long, is no
+    approval, and without --approvals an override cannot be verified
   * a stage role is never below its policy cell; above it only one role, with climb.reason written
   * frontier only after strong failed twice (strong_failures >= 2) and only where the cell is strong
   * a stage whose cell is none or ci-only that ran an agent anyway counts as a climb (reason needed)
@@ -33,7 +43,8 @@ Rules checked against the stage policy (roles.py tables):
 
 Usage:
   wave_log.py check LOG [--tables DIR] [--integration BRANCH] [--protected BRANCHES] [--previous OLD]
-                       [--max-rounds N] [--same-family tool=family,...]
+                       [--max-rounds N] [--same-family tool=family,...] [--approvals FILE]
+                       [--base-ref REF] [--no-base]
   wave_log.py append LOG --record FILE|- [same options]
   --integration, --protected and --same-family come from the profile (branch.base, branch.protected,
   roles.same_family); without --integration an agent merge is checked only against --protected.
@@ -47,6 +58,7 @@ import importlib.util
 import json
 import os
 import re
+import subprocess
 import sys
 
 _spec = importlib.util.spec_from_file_location("roles", os.path.join(os.path.dirname(os.path.abspath(__file__)), "roles.py"))
@@ -89,12 +101,74 @@ def _int(x):
     return x if isinstance(x, int) and not isinstance(x, bool) else None
 
 
-def override_ok(rec):
+def _git(folder, *args):
+    try:
+        return subprocess.run(["git", "-C", folder, *args], capture_output=True, text=True)
+    except OSError as e:
+        raise ValueError(f"git is not available ({e})")
+
+
+def approvals_text(path, ref, no_base):
+    """The approval record as the BASE has it (git show REF:path), so an entry written in the change
+    itself does not count; with no_base the file as it is. Raises ValueError (exit 2) otherwise."""
+    if no_base:
+        return open(path, encoding="utf-8").read()
+    folder = os.path.dirname(os.path.abspath(path))
+    if _git(folder, "rev-parse", "--is-inside-work-tree").returncode != 0:
+        raise ValueError("the approval record is not in a git work tree, so its base cannot be read; "
+                         "give --no-base only when there is no base (never in CI)")
+    if _git(folder, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode != 0:
+        raise ValueError(f"'{ref}' is not a commit here (shallow clone?); fetch the base branch or pass --base-ref")
+    if _git(folder, "rev-parse", ref + "^{commit}").stdout == _git(folder, "rev-parse", "HEAD").stdout:
+        raise ValueError(f"--base-ref '{ref}' is the head: an approval committed in the change would approve itself")
+    shown = _git(folder, "show", f"{ref}:./{os.path.basename(path)}")
+    return shown.stdout if shown.returncode == 0 else ""   # no record at the base: no approval counts
+
+
+def load_approvals(path, ref="origin/main", no_base=False):
+    """List of {id, date, ticket, from, to} from a JSON Lines text; None when no file was given."""
+    if not path:
+        return None
+    out = []
+    for n, line in enumerate(approvals_text(path, ref, no_base).split("\n"), 1):
+        if not line.strip():
+            continue
+        try:
+            a = json.loads(line)
+        except json.JSONDecodeError as e:
+            raise ValueError(f"{path} line {n}: not JSON: {e}")
+        if (not isinstance(a, dict) or not str(a.get("id", "")).strip() or not DATE.fullmatch(str(a.get("date", "")))
+                or not str(a.get("ticket", "")).strip() or _lv(a.get("from")) is None or _lv(a.get("to")) is None):
+            raise ValueError(f"{path} line {n}: needs id, date YYYY-MM-DD, ticket, from and to (R0..R3)")
+        out.append(a)
+    return out
+
+
+def override_problem(rec, approvals):
+    """None when owner_override names a real Step 3 approval of THIS ticket and these levels; else why not."""
     o = rec.get("owner_override")
-    return isinstance(o, dict) and DATE.fullmatch(str(o.get("date", ""))) and len(str(o.get("text", "")).strip()) >= 20
+    if not isinstance(o, dict) or not DATE.fullmatch(str(o.get("date", ""))):
+        return "owner_override missing or without a date"
+    ref = str(o.get("approval", "")).strip()
+    if not ref:
+        return "owner_override has no approval id (free text is not an approval)"
+    if approvals is None:
+        return "owner_override cannot be verified without --approvals (the approval record of Step 3)"
+    found = [a for a in approvals if str(a["id"]) == ref]
+    if not found:
+        return f"approval '{ref}' is not in the approval record at the base (committed before this change)"
+    a = found[-1]
+    if a["date"] != o["date"]:
+        return f"approval '{ref}' is dated {a['date']}, the override says {o['date']}"
+    if str(a["ticket"]) != str(rec.get("ticket")):
+        return f"approval '{ref}' is for ticket {a['ticket']}, not {rec.get('ticket')}"
+    frm = roles.LEVELS[max(_lv(rec["level_triage"]), _lv(rec.get("level_scan", rec["level_triage"])))]
+    if a["from"] != frm or a["to"] != rec["level_final"]:
+        return f"approval '{ref}' covers {a['from']} -> {a['to']}, the record lowers {frm} -> {rec['level_final']}"
+    return None
 
 
-def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, same_family=None):
+def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, same_family=None, approvals=None):
     """Every rule the record breaks, as text. Empty list: the record is valid."""
     out = []
     if not isinstance(rec, dict):
@@ -114,10 +188,12 @@ def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, s
     if lt is None or lf is None or ls is None:
         return out + ["level_triage, level_scan and level_final must be R0..R3"]
     lowered = lf < max(lt, ls)
-    if lowered and not override_ok(rec):
+    why = override_problem(rec, approvals) if lowered else None
+    if lowered and why:
         out.append(f"level lowered to {rec['level_final']} below triage {rec['level_triage']} or scan "
-                   f"{rec.get('level_scan', rec['level_triage'])} without owner_override (date and the owner's words, 20 characters or more)")
-    merge_level = roles.LEVELS[lf if (lowered and override_ok(rec)) else max(lt, ls, lf)]
+                   f"{rec.get('level_scan', rec['level_triage'])} without owner_override (date and the id of the Step 3 approval): {why}")
+    merge_level = roles.LEVELS[lf if (lowered and not why) else max(lt, ls, lf)]
+    floor = roles.LEVELS[lf if (lowered and not why) else lt]
     final = rec["level_final"]
     if rec["result"] not in RESULTS:
         out.append(f"result '{rec['result']}' not in {sorted(RESULTS)}")
@@ -145,6 +221,9 @@ def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, s
         ran_at = info.get("level", final)  # the level in force when the stage ran
         if _lv(ran_at) is None:
             out.append(f"{stage}: level '{ran_at}' must be R0..R3")
+            continue
+        if _lv(ran_at) < _lv(floor):
+            out.append(f"{stage}: level {ran_at} is below the floor {floor} (triage, or the owner's lowered level): a stage cannot declare less")
             continue
         cell = stages[stage][ran_at]
         if role in ("mechanical", "standard", "strong", "frontier"):
@@ -253,6 +332,9 @@ def main(argv=None):
     ap.add_argument("--previous")
     ap.add_argument("--max-rounds", type=int, default=3)
     ap.add_argument("--same-family")
+    ap.add_argument("--approvals")
+    ap.add_argument("--base-ref", default="origin/main")
+    ap.add_argument("--no-base", action="store_true")
     a = ap.parse_args(argv)
     protected = tuple(b for b in a.protected.split(",") if b)
     if a.max_rounds < 1:
@@ -264,6 +346,11 @@ def main(argv=None):
             if not sep or not k or not v:
                 ap.error("--same-family takes tool=family pairs")
             same[k] = v
+    try:
+        approvals = load_approvals(a.approvals, a.base_ref, a.no_base)
+    except (OSError, ValueError, UnicodeDecodeError) as e:
+        print(f"wave_log.py: cannot read the approval record: {e}", file=sys.stderr)
+        return 2
     try:
         folder = a.tables or roles.default_tables()
         tools, stages = roles.load(folder)
@@ -283,7 +370,7 @@ def main(argv=None):
         except (OSError, json.JSONDecodeError) as e:
             print(f"wave_log.py: cannot read the record: {e}", file=sys.stderr)
             return 2
-        bad = problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
+        bad = problems(rec, tools, stages, a.integration, protected, a.max_rounds, same, approvals)
         if isinstance(rec, dict) and rec.get("policy") != roles.policy_hash(tools, stages):
             bad.append(f"policy {rec.get('policy')!r} is not the hash of the tables in force ({roles.policy_hash(tools, stages)}): look the roles up again")
         if bad:
@@ -311,7 +398,7 @@ def main(argv=None):
                   "not judged against the current tables")
             old += 1
             continue
-        bad = [f"not JSON: {rec}"] if isinstance(rec, Exception) else problems(rec, tools, stages, a.integration, protected, a.max_rounds, same)
+        bad = [f"not JSON: {rec}"] if isinstance(rec, Exception) else problems(rec, tools, stages, a.integration, protected, a.max_rounds, same, approvals)
         for b in bad:
             ticket = rec.get("ticket", "?") if isinstance(rec, dict) else "?"
             print(f"FAIL line {n} ({ticket}): {b}")

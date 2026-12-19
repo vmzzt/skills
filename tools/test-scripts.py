@@ -422,6 +422,15 @@ _PP = ("import importlib.util as u;s=u.spec_from_file_location('l','tools/lint-s
        % (_H + "zed/x", _U + "zed/x", "~/" + _D + "/n", "~/Docu" + "mentos/n", "$HOME/Dok" + "umente/n"))
 case("lint personal-path heuristic", [PY, "-c", _PP], 0, "personal-path heuristic ok", cwd=ROOT)
 
+# lint H5 covers speech model names, allowed only in install/roles.*.yaml and install/speech.yaml (CONTRACT 3)
+_SM = ("import importlib.util as u;s=u.spec_from_file_location('l','tools/lint-skills.py');m=u.module_from_spec(s);"
+       "s.loader.exec_module(m);names=['--model lar' + 'ge-v3-turbo','--model sm' + 'all','dis' + 'til-lar' + 'ge-v3','para' + 'keet-tdt'];"
+       "assert all(m.MODELS.search(x) for x in names), 'speech model name missed';"
+       "assert not m.MODELS.search('faster-whisper and whisper.cpp are tools, large files are fine'), 'tool is not a model';"
+       "assert m.MODEL_FILES.match('install/speech.yaml') and m.MODEL_FILES.match('install/roles.codex.yaml');"
+       "assert not m.MODEL_FILES.match('core/communication/audio-transcription/references/tools.md');print('speech H5 ok')")
+case("lint H5 recognizes speech model names", [PY, "-c", _SM], 0, "speech H5 ok", cwd=ROOT)
+
 # ship_check: a repository with a changelog gets a warning when the diff does not touch it
 def make_repo(name, touch_changelog):
     d = os.path.join(TMP, name)

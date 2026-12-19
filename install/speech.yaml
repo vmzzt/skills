@@ -1,0 +1,6 @@
+# Speech model table (CONTRACT section 3): the model names of audio-transcription live here and in
+# install/roles.*.yaml only. The core asks for the default of this table, never for a name.
+# Read by audio-transcription as _speech.yaml once installed. A profile overrides it with
+# transcription.model.
+default: large-v3-turbo   # faster-whisper, multilingual, about 1.6 GB of weights; reviewed 2026-12-18
+draft: small              # a quick draft, lower accuracy

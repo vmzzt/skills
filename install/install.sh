@@ -37,7 +37,8 @@
 #
 # What goes where: every target gets core/*/* and adapters/ as <target>/_adapters, the role table of
 # the tool as <target>/_roles.yaml (read by deliver-task), every role table as <target>/_roles.<tool>.yaml
-# and the stage policy as <target>/_stages.yaml (read by ship-wave), plus the skills of each --profile-skills
+# and the stage policy as <target>/_stages.yaml (read by ship-wave), the speech model table as
+# <target>/_speech.yaml (read by audio-transcription), plus the skills of each --profile-skills
 # folder. Two targets that are the same folder (symlink) are installed once.
 # Rule: an entry that did not come from this repository (or a given profile folder) is never removed:
 # it is reported as "skip" and left alone. A skipped skill name is a COLLISION: other skills call it by
@@ -333,6 +334,7 @@ for dest in "${dests[@]}"; do
   if [ -n "$prefix" ]; then prefixed "$here/adapters" "$dest/_adapters"; else link "$here/adapters" "$dest/_adapters"; fi
   r="${dest_roles[$dest]:-}"; [ -n "$r" ] && link "$here/install/roles.$r.yaml" "$dest/_roles.yaml"
   link "$here/install/stages.yaml" "$dest/_stages.yaml"   # stage x risk policy (ship-wave scripts/roles.py)
+  link "$here/install/speech.yaml" "$dest/_speech.yaml"   # speech model table (audio-transcription)
   for rt in "$here"/install/roles.*.yaml; do t="${rt##*/roles.}"; link "$rt" "$dest/_roles.${t%.yaml}.yaml"; done
   echo "$dest: $n_new $(verb), $n_same already linked, $n_skip skipped (not from this repository)"; track=0
   done_dirs[$real]="$dest"
