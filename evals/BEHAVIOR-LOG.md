@@ -5,6 +5,18 @@ SKILL.md fixed where the rule was implicit or missing, then runs again (at most 
 item changes only when the answer was right by the skill and the item was too narrow; that is written
 here too. Result of the last cycle: `evals/BEHAVIOR.md`.
 
+## Annotated design canvas (2026-12-18): local judge, `design-first`
+
+`--judge claude` (`mechanical` role). Only `design-first` changed its SKILL.md; B2 is now the canvas
+scenario (the rule allows exactly B1 and B2; fidelity stays in its rubric item 5 and in case C2).
+Four cycles; `evals/BEHAVIOR.md` is the report of cycle 4: 12 of 12.
+
+| Skill | Cycle | Missed | Change |
+|---|---|---|---|
+| `design-first` | 1 | B1 item 3: the judge read the v1 copy and record as coming after the canvas steps, not before code (the answer said both) | rubric item 3 now names the approved folder as the annotated canvas and the order (after the fixes, before any code); cycle 2 met it |
+| `design-first` | 2 | B2 item 5: fidelity named without the artboard path and its digest | Step 7 now writes `--prototype approved/v<n>/<screen>-<state>.html` with `prototypeSha256` from `panel.py --digest` of that file; cycle 3 met it |
+| `design-first` | 3 | B2 item 3: note kinds named without their fields | Step 3 now lists the fields of the implementation, state and acceptance notes and the extra notes of the default artboard; cycle 4: 100 percent |
+
 ## Roles, waves, escape, performance, critique, transcription (2026-12-18): local judge, 9 changed skills
 
 `--judge claude` (`mechanical` role). The 9 skills whose SKILL.md or references changed: `ship-wave`

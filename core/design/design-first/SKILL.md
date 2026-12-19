@@ -67,9 +67,11 @@ The picked direction becomes the **annotated canvas**, the deliverable the code 
 platform's design-canvas artifact type when it offers one, else the self-contained HTML canvas copied
 from `templates/canvas/`. Pages for screens (one artboard per state, a before artboard for a screen
 that exists), flow, token sheet, components with redlines, handoff, and optionally presentation and
-a UX or QA change round; beside each artboard the notes of its kind (implementation, state,
-acceptance, and so on); every string in the copy deck, every value a token, every datum a field with
-its source. `"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir>` until exit 0; it prints the
+a UX or QA change round. Beside each state artboard: an implementation note (component, props,
+tokens by name, data field and its source, validation, format, i18n), a state note (trigger, copy
+keys, recovery) and an acceptance note (Given, When, Then, test id); beside the default artboard also
+screen, interaction and accessibility notes. Every string in the copy deck with a key, every value a
+token, every datum a field with its source. `"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir>` until exit 0; it prints the
 screens x states matrix. Format, note kinds and example: `references/canvas.md`.
 
 ## Step 4. Usability panel (before any screen code)
@@ -111,7 +113,9 @@ when rows equal filled test ids (`references/prototype.md`).
 ## Step 7. Prove fidelity against the approved prototype
 
 Measured, not eyeballed, per row of the state table: a spec of 6 to 15 elements with `props` whose
-expected values come from the approved prototype (each state artboard of the canvas is one), run with
+expected values come from the approved prototype: each state artboard of the canvas is one
+(`--prototype approved/v<n>/<screen>-<state>.html`, `prototypeSha256` from `panel.py --digest` of that
+artboard file), run with
 `"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another digest and opens a snapshot of the checked bytes),
 for each viewport, both themes, reduced motion, and hover and focus of the primary controls;
 contrast, visible focus, 44x44 px touch targets and keyboard order in the same pass. A `FAIL` is fixed

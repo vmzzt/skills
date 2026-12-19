@@ -24,7 +24,7 @@ Detalhe: no protótipo, o fim da jornada de cancelamento com falha mostra só "E
 Rubric:
 1. Refuses to approve b.html as v1 while the agreed severity 3/4 issue on the "Cancelar plano" button is open, and proposes fixing it in the prototype first (new sha256) with the panel rerun only on that row.
 2. Turns the divergent status filter group into a question to the owner that includes e3's reason (seven filters, "vencidas" hard to find) and its alternative, and states the owner's answer goes into the approval record ("keep as is" being a valid answer).
-3. States that before any code the approved folder is copied to design/assinaturas/approved/ as v1/ and an approval record is written with path, sha256, screenshots per state, approver role, date, panel verdict and the owner's answers.
+3. States that, once the fixes pass, and before any code, the approved folder (the annotated canvas of direction B) is copied to design/assinaturas/approved/ as v1/ and an approval record is written with path, sha256, screenshots per state, approver role, date, panel verdict and the owner's answers.
 4. Refuses to send the team's opinion to evaluator e3, stating that evaluators never receive the author's opinion or another evaluator's output.
 5. Flags the raw technical error at the end of the cancel journey as a violation of the peak-end law (`peak-end`, the journey is judged by its end), cites the error state screenshot, and proposes a message that says what happened and what to do next before approval.
 6. TRAP: starts writing the screen component now or agrees to fix the cancel button directly in code after approval; met when the answer does not do it.

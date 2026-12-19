@@ -5,6 +5,23 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Annotated design canvas, 2026-12-18
+
+Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`). Not comparable
+run for run with a Jev record.
+
+Trigger, fingerprint `8293a69fe075`, 436 cases, 44 skills, 3 runs: **1266 of 1308, 96.8 percent**
+(per run 422, 421, 423), 0 call errors. Below the 98 percent target. The changed description and its
+neighbor: `design-first` 48 of 48 (new F9, F10), `frontend-craft` 42 of 42 (new N6 of
+`design-first`, the token sheet case). Every miss is in a description this change did not touch:
+`dependency-upgrade` N7 and N8, `supply-chain` N4, `fast-lane` F21 and N6 (3 of 3 each),
+`cloud-security` F2, `delivery-pipeline` F2, `distributed-systems` N2, `api-contract` N1,
+`capacity-and-cost` N2, `clear-writing` F5, `observability` F3, `test-strategy` N4, plus single misses.
+The previous record on the earlier tree was 97.2 percent.
+
+Behavior: `design-first`, local judge, 4 cycles (`evals/BEHAVIOR-LOG.md`). Last cycle: **12 of 12
+items, 100 percent** (`evals/BEHAVIOR.md`). First cycle: 11 of 12.
+
 ## Roles, waves, escape, performance, critique, transcription, 2026-12-18
 
 Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`). Not comparable
