@@ -5,7 +5,7 @@ description: >-
   every consumer with file:line (code, screens, jobs, other repos, scripts, docs, CI, deploy), where
   each business rule lives and which test guards it, config per environment, and how it will look
   after; not the rulebook itself (domain-knowledge). Gate G1. Gatilhos "mapa de impacto", "o que quebra se eu mudar", "quem usa isso", "onde está
-  a regra de", "me explica esse repositório", "impact map", "who calls this", "what breaks if",
+  a regra de", "em que arquivo fica", "quem consome esse valor", "impact map", "who calls this", "what breaks if",
   "onboard me to this codebase".
 ---
 

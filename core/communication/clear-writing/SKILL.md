@@ -2,9 +2,8 @@
 name: clear-writing
 description: >-
   Makes technical text clear and short with house rules adapted from ASD-STE100 and Smart Brevity:
-  result first, one idea per sentence, short active sentences, one term per concept, measured
-  numbers, no em dash, no marks of machine text; Vale measures it. Shortens, edits or checks text
-  already written and writes docs (README, how-to, runbook). The tone of a message toward a person
+  result first, one idea per sentence, short active sentences, one term per concept, measured numbers, no em dash, no marks of machine text; Vale measures it. Shortens or checks text
+  already written, even an e-mail, and writes docs (README, runbook). The tone of a message toward a person
   (dry, rude) is work-communication. Gatilhos "deixa mais claro", "simplifica esse texto", "enxuga",
   "revisa a escrita", "tira a cara de IA", "ASD-STE100", "make this clearer", "tighten this text",
   "sounds like AI".

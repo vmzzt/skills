@@ -5,6 +5,41 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## Trigger descriptions, PARTIAL run, 2026-12-19
+
+PARTIAL: this is not a full run and does not replace the 96.8 percent record below. Judge: the local
+judge (`claude-haiku-5-5`, `--judge claude`), 3 runs, filtered with `--skills` to the 18 skills of
+the open misses of issue 9. Before: tree `af0edb58b397`, 198 cases, **561 of 594, 94.4 percent**.
+After: tree `5277fa18bf3b`, assembled from the last run of each skill on its final description:
+**577 of 594, 97.1 percent** (same 18 skills). Not one run on one state, so it is not the record
+of CONTRACT.md; a full run is still needed to close issue 9.
+
+Changed: `dependency-upgrade` (a major to do, any CVE fix and an SDK or API major go to
+`deliver-task`), `supply-chain` (only a question or verdict), `delivery-pipeline` (a feature behind a
+flag), `api-contract` (consumer broken by a vanished field), `clear-writing` (shorten an e-mail
+already written), `impact-map` (two Portuguese triggers); case F2 of `cloud-security` now asks for a
+review, because an order to switch the identity is `deliver-task`.
+
+| Case | Before (of 3) | After (of 3) |
+|---|---|---|
+| `dependency-upgrade` N7, N8, `fast-lane` N6 | 0, 0, 0 | 3, 3, 3 |
+| `fast-lane` N13 | 0 | 3 |
+| `cloud-security` F2, `delivery-pipeline` F2 | 0, 0 | 3, 3 |
+| `clear-writing` F5 | 0 | 3 |
+| `test-strategy` N4 | 0 | 3 |
+| `domain-knowledge` N1 | 1 | 3 |
+| `supply-chain` N4, `vulnerability-management` N1 | 3, 3 | 3, 3 |
+
+Still missing: `fast-lane` N7 (0 of 3, data-evolution wins) and N9 (0 of 3 on the last run only),
+`api-contract` N1 (1 of 3, `fast-lane` wins over `implement`), `distributed-systems` N2 (1 of 3),
+`observability` F3, `capacity-and-cost` N2, `decision-record` N2, `incident-response` N6 (single
+misses), `impact-map` N1 (1 of 3). An edit that gave `dependency-upgrade` a "CVE" quote moved N6 and
+`supply-chain` N4 to the wrong skill, so it was reverted.
+
+Behavior: `design-first`, local judge, 1 cycle: B1 6 of 6, B2 6 of 6, **100 percent**. The 91.7
+percent of 2026-12-19 was one item once; rubric and case are unchanged, since nothing in B2 is
+ambiguous.
+
 ## Annotated design canvas, 2026-12-18
 
 Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`). Not comparable
