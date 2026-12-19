@@ -22,6 +22,11 @@ The previous record on the earlier tree was 97.2 percent.
 Behavior: `design-first`, local judge, 4 cycles (`evals/BEHAVIOR-LOG.md`). Last cycle: **12 of 12
 items, 100 percent** (`evals/BEHAVIOR.md`). First cycle: 11 of 12.
 
+Review round: only the Expected behavior case C11 of `evals/design-first/cases.md` changed after this
+run (the checker's four review fixes), which moves the fingerprint to `e02516568e9c`; no description,
+no Trigger row and no SKILL.md body changed, so the trigger and behavior inputs are the ones measured
+above and neither eval ran again.
+
 ## Roles, waves, escape, performance, critique, transcription, 2026-12-18
 
 Judge: the local judge, the `mechanical` role (`claude-haiku-5-5`, `--judge claude`). Not comparable
