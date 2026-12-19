@@ -11,10 +11,11 @@
 
 ## Default model
 
-`--model large-v3-turbo` for faster-whisper (multilingual, about 1.6 GB of weights), reviewed
-2026-12-18; the script prints the speed it measured on your machine; `small` for a quick draft. A profile sets its own in
-`transcription.model`. The model name lives here and in the profile, never in `SKILL.md` or the
-script (CONTRACT: the core names no model).
+The model for faster-whisper is the `default` of `install/speech.yaml` (installed as `_speech.yaml`;
+`draft` for a quick draft), reviewed 2026-12-18; the script prints the speed it measured on your
+machine. A profile sets its own in `transcription.model`. The model name lives in that table and in
+the profile, never in `SKILL.md`, the script or this file (CONTRACT section 3: model names only in
+`install/roles.*.yaml` and `install/speech.yaml`).
 
 ## Pitfalls
 

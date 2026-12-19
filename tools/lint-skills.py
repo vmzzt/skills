@@ -36,7 +36,7 @@ Repository checks (every text file except .git and ignored folders, the LICENSE 
        language) outside placeholder names
     H4 URL whose host is not example.*, localhost, *.test, or a public reference listed in
        tools/public-domains.txt (a company domain fails until reviewed and listed on purpose)
-    H5 model name outside install/roles.*.yaml, evals/RESULTS.md and evals/BEHAVIOR.md (core asks for a role: mechanical/standard/strong/frontier)
+    H5 model name (agent or speech model) outside install/roles.*.yaml, install/speech.yaml, evals/RESULTS.md and evals/BEHAVIOR.md (core asks for a role: mechanical/standard/strong/frontier)
     H6 em dash or en dash
     H7 optional private terms list (companies, clients, people; one regex per line), read from
        $SKILLS_PRIVATE_TERMS or ~/.config/skills-repo/private-terms.txt; absent = only H1 to H6; a line
@@ -66,7 +66,8 @@ NEUTRAL_LAYERS = {"core", "adapters"}
 DASHES = re.compile("[\u2014\u2013]")
 TRACKERS = re.compile(r"\b(clickup|jira|worktally|trello|asana|monday\.com)\b", re.I)
 MODELS = re.compile(r"claude-?(opus|sonnet|haiku|fable)|\b(opus|sonnet|haiku|fable)[ -]?[0-9]|"
-                    r"\b(opus|sonnet|haiku)\b|gpt-?[0-9]|gemini-?[0-9]", re.I)
+                    r"\b(opus|sonnet|haiku)\b|gpt-?[0-9]|gemini-?[0-9]|"
+                    r"--model[ =](tiny|base|small|medium|large)\b|\blarge-v[0-9]|\bdistil-(large|medium|small)|\bparakeet\b|\bwhisper-(tiny|base|small|medium|large)\b", re.I)
 # A personal path is the home folder of a user or a documents folder under it, in any language.
 # Heuristic and generic on purpose: it names nobody; the private-terms list (outside git) covers names.
 DOC_FOLDERS = ("Documents?|Documentos|Documentação|Documentacao|Dokumente|Documenti|Dokumenty|Dokument|"
@@ -520,7 +521,7 @@ USER_OK = {"user", "username", "you", "me", "runner", "<user>", "name", "example
 URL = re.compile(r"https?://([A-Za-z0-9.-]+)")
 HOST_OK = re.compile(r"(^|\.)(example\.(com|org|net)|example|test|invalid|localhost|local)$|^(\d+\.){3}\d+$|^localhost$", re.I)
 SKIP_REPO = {".git", "__pycache__", "node_modules"}
-MODEL_FILES = re.compile(r"^(install/roles\.[a-z0-9-]+\.ya?ml|evals/RESULTS\.md|evals/BEHAVIOR\.md)$")  # a result record names its model
+MODEL_FILES = re.compile(r"^(install/roles\.[a-z0-9-]+\.ya?ml|install/speech\.yaml|evals/RESULTS\.md|evals/BEHAVIOR\.md)$")  # a result record names its model
 SELF = {"tools/lint-skills.py", "tools/public-domains.txt", "tools/private-terms.example.txt"}
 OLD_NAMES_OK = {"CHANGELOG.md"}  # the changelog records the renames
 
@@ -582,7 +583,7 @@ def check_repo_hygiene(rep, terms):
                 if not host_allowed(m.group(1), allowed):
                     rep.add("ERROR", where, f"H4 URL host not public-listed (tools/public-domains.txt): {m.group(1)}")
             if not MODEL_FILES.match(rel) and MODELS.search(line):
-                rep.add("ERROR", where, f"H5 model name '{MODELS.search(line).group(0)}' outside install/roles.*.yaml and evals/RESULTS.md")
+                rep.add("ERROR", where, f"H5 model name '{MODELS.search(line).group(0)}' outside install/roles.*.yaml, install/speech.yaml and evals/RESULTS.md")
             if rel not in OLD_NAMES_OK and OLD_NAMES.search(line):
                 rep.add("ERROR", where, f"H8 old Portuguese file name: {OLD_NAMES.search(line).group(0)}")
             if rel != "LICENSE" and DASHES.search(DASH_MENTION.sub("", line)):

@@ -115,6 +115,7 @@ roles:                     # which tools and accounts pay each stage (ship-wave)
 
 wave:                      # ship-wave
   log: ".agent/wave-log.jsonl"   # one JSON line per ticket; incident-response Step 7 reads it
+  approvals: ".agent/wave-approvals.jsonl"   # one line {"id", "date", "ticket", "from", "to"} per Step 3 approval, committed to the base before use; an owner_override names one of them
   scope: ""                # default scope of "the ready tickets" (tracker query, column or label)
   post_deploy: {}          # kind of change -> check after the integration deploy, for example {ui: "<journey command>"}
   max_regates: 3           # review rounds of one PR before it becomes needs-human
@@ -158,7 +159,7 @@ records:                   # where each record lives (notes vault or repo)
   transcripts: ""          # outputs of audio-transcription; outside any repository
 
 transcription:             # audio-transcription
-  model: ""                # model of the local engine; empty = the reviewed default in its references/tools.md
+  model: ""                # model of the local engine; empty = the default of _speech.yaml (install/speech.yaml)
   languages: []            # expected languages of the speakers, for example [pt, en]
   rules_index: ""          # index of business rules (impact-map reads and updates it)
   reviews: ""              # where to save the review of a third-party PR

@@ -44,7 +44,7 @@ uv run "$SKILLS_DIR/audio-transcription/scripts/transcribe.py" --outdir <dir> --
 ```
 
 - Default engine `faster-whisper`, int8 on CPU, voice activity filter on. `--model` comes from the
-  profile (`transcription.model`), else the reviewed default of `references/tools.md`.
+  profile (`transcription.model`), else the `default` of `$SKILLS_DIR/_speech.yaml` (the speech model table).
   `uv` installs the pinned dependencies on the first run; the model weights download once (about
   1.6 GB) and are the only network access. `--offline` refuses any download (the model must be in
   the local cache).
