@@ -63,7 +63,11 @@ covers every file inside it.
 - A screen that exists today has a `<screen> / before` artboard that shows the real
   `assets/before-<state>-<width>.png` of Step 1, never a redrawing.
 - Each artboard links `tokens.css`, `components.css` and `canvas.js`, loads nothing from the network,
-  and uses only `var(--token)`: a literal color outside a token declaration fails.
+  and uses only `var(--token)`: a literal color outside a token declaration fails (hex, a color
+  function or a named color such as `red`; `transparent`, `currentColor` and system colors such as
+  `Canvas` are allowed). Tokens are declared only in `:root` (the first theme) and
+  `[data-theme="<theme>"]`, each with the value of that theme in the sheet.
+- The title width must equal the artboard `w` (`orders / default / 390` is 390 wide).
 - Contract attributes, the same ones the code uses:
 
 | Attribute | Meaning |
@@ -71,7 +75,7 @@ covers every file inside it.
 | `data-testid` | the id the code and `fidelity.mjs` use |
 | `data-copy="<key>"` | the text of this element is the copy deck entry; a slot `{name}` stands for a child with `data-field` (or `data-slot="<name>"`) |
 | `data-copy-<attr>="<key>"` | the same for `aria-label`, `placeholder`, `alt` and `title` |
-| `data-field="<field>"` | the content is data from `spec.json` `data` (fixture copied from a real record), never copy |
+| `data-field="<field>"` | the content is data from `spec.json` `data`: its text (and any `title` or `aria-label` inside it) equals one of the field's `examples`, values copied from real records; a label, unit or sentence there fails |
 | `data-state="<state>"` | on a component sheet: this element shows that state |
 | `data-redline="<measures>"` | on a key component: the measures shown with `?redlines=1` (min-height 44 / padding-x 16 / radius 8) |
 
@@ -140,9 +144,9 @@ i18n: every string from the copy deck; customer name clipped to one line with th
 | `screens[]` | `id`, `title`, `route`, `file` (where the code lives), `existing`, `states` (section 5) |
 | `components[]` | `name`, `file`, `props` (name to type), `variants`, `key` (redlines required), `states` |
 | `tokens` | groups `color`, `type`, `space`, `radius`, `elevation`, `motion`; each `--name` has a `role` and a `value`, or one value per theme |
-| `contrast[]` | `{fg, bg, min}` pairs; `check` computes the ratio per theme from the hex values (4.5 for text, 3 for focus rings and large text) |
+| `contrast[]` | `{fg, bg, min, large, ui}` pairs; `check` computes the ratio per theme from the hex values. `min` is a number or `AA` (4.5), `AAA` (7), `AA-large` (3), `AAA-large` (4.5) and never goes below the floor: 4.5 for text, 3 only with `"large": true` (large text) or `"ui": true` (focus ring, control border) |
 | `copy` | the copy deck: `key` to text, slots as `{name}`; one place for the coder and the translator |
-| `data` | `field` to `{source, type, format}`: the API path or store the value comes from |
+| `data` | `field` to `{source, type, format, examples}`: the API path or store the value comes from, and the values the artboards show |
 | `flow[]` | `{from, to, label}` with artboard titles of the flow page |
 | `handoff` | `read_first` (ordered), `fidelity` `{viewports, themes, interactive}` |
 

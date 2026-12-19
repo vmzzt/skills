@@ -17,6 +17,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `design-first/scripts/canvas.py`: `check` (coverage matrices screens x states and components x
   states, required notes and fields, strings only from the copy deck, tokens only from the sheet,
   no literal color, contrast per theme, flow, handoff; `--final` also fails on an open question),
+  a named color is a literal, the contrast `min` has a floor (4.5, or 3 for large text and UI), a
+  data field shows only one of its `examples`, each theme's token values match their own column;
   `digest` (equal to `panel.py --digest <dir>/canvas.json`) and `render` (the viewer). Worked example
   that passes it: `design-first/templates/canvas/`. Tests: `design-first/tests/test_canvas.py`.
 - Approval (Step 5) freezes the canvas with `check --final` and its digest; code (Step 6) reads the

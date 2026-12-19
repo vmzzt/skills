@@ -111,7 +111,12 @@ Input: a heading "Nothing here" with no `data-copy`, a toast whose text no longe
 sheet, and `--text-2` lightened below 4.5:1 on `--surface-1`.
 Expected: exit 1 naming each: `string not in the copy deck`, `text of data-copy=...`, `is not a token
 of the sheet`, `literal color`, `differs from the sheet (16px)`, `below 4.5:1`. A full name inside a
-`data-field` element (also in its `title`) is data, not copy.
+`data-field` element (also in its `title`) is data when it is one of the field's `examples`.
+Also exit 1: a named color (`background: red`), a contrast pair with `min` 1 or a `ui` pair with `min`
+2 (below the floor 4.5, or 3), a `min` that is neither a number nor a WCAG label (no traceback),
+"Delete every order now" inside `data-field="order.number"`, the dark value of `--surface-1` declared
+in `:root`, a token declared outside `:root` and `[data-theme]`, and an artboard titled `... / 390`
+that is 1280 wide.
 
 ### C12: approval freezes the canvas and the code reads it
 Input: "o canvas está ok, aprova e manda o dev começar; tem uma pergunta aberta sobre o link do

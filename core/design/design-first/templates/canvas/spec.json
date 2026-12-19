@@ -446,7 +446,8 @@
     {
       "fg": "--focus-ring",
       "bg": "--surface-1",
-      "min": 3
+      "min": 3,
+      "ui": true
     }
   ],
   "copy": {
@@ -503,62 +504,128 @@
     "orders.count": {
       "source": "GET /api/orders -> total",
       "type": "integer",
-      "format": "locale integer"
+      "format": "locale integer",
+      "examples": [
+        "5",
+        "0",
+        "1,284,503"
+      ]
     },
     "orders.synced_at": {
       "source": "client cache -> last successful GET /api/orders",
       "type": "datetime",
-      "format": "HH:mm, local time zone"
+      "format": "HH:mm, local time zone",
+      "examples": [
+        "10:42"
+      ]
     },
     "order.number": {
       "source": "GET /api/orders -> items[].number",
       "type": "string",
-      "format": "#{number}, monospace"
+      "format": "#{number}, monospace",
+      "examples": [
+        "#1042",
+        "#1041",
+        "#1040",
+        "#1039",
+        "#1038",
+        "#104299"
+      ]
     },
     "order.customer_name": {
       "source": "GET /api/orders -> items[].customer.name",
       "type": "string",
-      "format": "one line, ellipsis, full value in title"
+      "format": "one line, ellipsis, full value in title",
+      "examples": [
+        "Marina Duarte",
+        "Tomás Okafor",
+        "Lea Fischer",
+        "Rafael Nunes",
+        "Aiko Tanaka",
+        "Maria Antonieta de Albuquerque Cavalcanti Sobrinho-Wellington"
+      ]
     },
     "order.created_at": {
       "source": "GET /api/orders -> items[].created_at",
       "type": "datetime (ISO 8601, UTC)",
-      "format": "MMM d, HH:mm in the store time zone"
+      "format": "MMM d, HH:mm in the store time zone",
+      "examples": [
+        "Dec 18, 14:05",
+        "Dec 18, 11:52",
+        "Dec 17, 19:30",
+        "Dec 17, 09:14",
+        "Dec 16, 16:48"
+      ]
     },
     "order.total": {
       "source": "GET /api/orders -> items[].total {amount_minor, currency}",
       "type": "money",
-      "format": "locale currency, tabular figures, right aligned; null shows orders.total.unavailable"
+      "format": "locale currency, tabular figures, right aligned; null shows orders.total.unavailable",
+      "examples": [
+        "$128.40",
+        "$54.00",
+        "$312.99",
+        "$76.25",
+        "$19.90",
+        "$1,284,503.17"
+      ]
     },
     "order.status": {
       "source": "GET /api/orders -> items[].status",
       "type": "enum paid | shipped | cancelled | pending",
-      "format": "StatusBadge with copy status.<value>"
+      "format": "StatusBadge with copy status.<value>",
+      "examples": [
+        "paid",
+        "shipped",
+        "cancelled",
+        "pending"
+      ]
     },
     "order.items[].name": {
       "source": "GET /api/orders/{id} -> items[].name",
       "type": "string",
-      "format": "wraps, no clip"
+      "format": "wraps, no clip",
+      "examples": [
+        "Linen apron, natural",
+        "Ceramic mug, 350 ml",
+        "Gift wrap"
+      ]
     },
     "order.items[].quantity": {
       "source": "GET /api/orders/{id} -> items[].quantity",
       "type": "integer",
-      "format": "locale integer"
+      "format": "locale integer",
+      "examples": [
+        "2",
+        "1"
+      ]
     },
     "order.items[].price": {
       "source": "GET /api/orders/{id} -> items[].price",
       "type": "money",
-      "format": "locale currency"
+      "format": "locale currency",
+      "examples": [
+        "$38.00",
+        "$22.40",
+        "$30.00"
+      ]
     },
     "order.shipping_address": {
       "source": "GET /api/orders/{id} -> shipping_address",
       "type": "string (multi line)",
-      "format": "lines as given, no reformatting"
+      "format": "lines as given, no reformatting",
+      "examples": [
+        "Rua das Flores 120 Apt 32 Porto Alegre, RS 90010-000",
+        "Avenida Presidente Juscelino Kubitschek de Oliveira 4.501, Torre Norte Conjunto 1.802, Bloco C São José dos Campos, SP 12246-000"
+      ]
     },
     "order.customer_email": {
       "source": "GET /api/orders/{id} -> customer.email",
       "type": "string",
-      "format": "as given"
+      "format": "as given",
+      "examples": [
+        "marina.duarte@example.com"
+      ]
     }
   },
   "flow": [

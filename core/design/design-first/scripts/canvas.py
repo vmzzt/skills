@@ -76,6 +76,26 @@ LETTER = re.compile(r"[^\W\d_]")
 VAR_USE = re.compile(r"var\(\s*(--[\w-]+)")
 DECL = re.compile(r"(?<![\w-])(--[\w-]+|[a-zA-Z-]+)\s*:\s*([^;{}]+)")
 LITERAL_COLOR = re.compile(r"#[0-9a-fA-F]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab|lab|lch|hwb|color)\(")
+# CSS named colors (CSS Color 4): a literal like any hex. Keywords (transparent, currentColor, inherit)
+# and system colors (Canvas, CanvasText) are not in the list.
+NAMED_COLORS = frozenset("""aliceblue antiquewhite aqua aquamarine azure beige bisque black blanchedalmond blue
+blueviolet brown burlywood cadetblue chartreuse chocolate coral cornflowerblue cornsilk crimson cyan darkblue
+darkcyan darkgoldenrod darkgray darkgreen darkgrey darkkhaki darkmagenta darkolivegreen darkorange darkorchid
+darkred darksalmon darkseagreen darkslateblue darkslategray darkslategrey darkturquoise darkviolet deeppink
+deepskyblue dimgray dimgrey dodgerblue firebrick floralwhite forestgreen fuchsia gainsboro ghostwhite gold
+goldenrod gray green greenyellow grey honeydew hotpink indianred indigo ivory khaki lavender lavenderblush
+lawngreen lemonchiffon lightblue lightcoral lightcyan lightgoldenrodyellow lightgray lightgreen lightgrey
+lightpink lightsalmon lightseagreen lightskyblue lightslategray lightslategrey lightsteelblue lightyellow lime
+limegreen linen magenta maroon mediumaquamarine mediumblue mediumorchid mediumpurple mediumseagreen
+mediumslateblue mediumspringgreen mediumturquoise mediumvioletred midnightblue mintcream mistyrose moccasin
+navajowhite navy oldlace olive olivedrab orange orangered orchid palegoldenrod palegreen paleturquoise
+palevioletred papayawhip peachpuff peru pink plum powderblue purple rebeccapurple red rosybrown royalblue
+saddlebrown salmon sandybrown seagreen seashell sienna silver skyblue slateblue slategray slategrey snow
+springgreen steelblue tan teal thistle tomato turquoise violet wheat white whitesmoke yellow yellowgreen""".split())
+NO_COLOR_PROPS = {"font-family", "font", "content", "animation-name", "animation", "transition-property",
+                  "grid-template-areas", "grid-area", "counter-reset", "counter-increment", "list-style-type"}
+# contrast floors of WCAG 2.2: text 4.5 (1.4.3); large text and non-text (focus ring, control border) 3 (1.4.11)
+MIN_LABELS = {"aa": 4.5, "aaa": 7.0, "aa-large": 3.0, "aaa-large": 4.5}
 HEX = re.compile(r"^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 
 
@@ -103,6 +123,29 @@ class OnceParser(argparse.ArgumentParser):
 def die(msg):
     print(f"canvas.py: {msg}", file=sys.stderr)
     sys.exit(2)
+
+
+def literal_color(prop, value):
+    """True when a declaration value holds a color literal: hex, a color function or a named color."""
+    if LITERAL_COLOR.search(value):
+        return True
+    if prop.lower() in NO_COLOR_PROPS:
+        return False
+    bare = re.sub(r"\"[^\"]*\"|'[^']*'|url\([^)]*\)|var\([^)]*\)", " ", value)
+    return any(w in NAMED_COLORS for w in re.findall(r"(?<![\w-])[a-z]+(?![\w-])", bare.lower()))
+
+
+def field_text(node):
+    """Visible text of a data-field element, a <br> read as a space."""
+    out = []
+    for c in node.children:
+        if isinstance(c, str):
+            out.append(c)
+        elif c.tag == "br":
+            out.append(" ")
+        elif c.tag not in SKIP_TEXT:
+            out.append(field_text(c))
+    return "".join(out)
 
 
 def norm(s):
@@ -462,7 +505,21 @@ class Canvas:
         if not pairs:
             self.err("contrast", "no contrast pair (text and control colors over their backgrounds)")
         for p in pairs:
-            fg, bg, need = p.get("fg"), p.get("bg"), float(p.get("min", 4.5))
+            fg, bg = p.get("fg"), p.get("bg")
+            where = f"contrast {fg} on {bg}"
+            floor = 3.0 if (p.get("large") or p.get("ui")) else 4.5
+            raw = p.get("min", floor)
+            if isinstance(raw, str) and raw.strip().lower() in MIN_LABELS:
+                need = MIN_LABELS[raw.strip().lower()]
+            elif isinstance(raw, (int, float)) and not isinstance(raw, bool) and raw == raw:
+                need = float(raw)
+            else:
+                self.err(where, f"min '{raw}' is not a number or AA, AAA, AA-large, AAA-large")
+                continue
+            if need + 1e-9 < floor:
+                self.err(where, f"min {raw} is below the floor {floor:g} (4.5 for text; 3 only with "
+                                "\"large\": true or \"ui\": true)")
+                continue
             for th in self.spec.get("themes") or ["light"]:
                 a = self.flat_tokens.get(fg, {}).get(th)
                 b = self.flat_tokens.get(bg, {}).get(th)
@@ -476,8 +533,10 @@ class Canvas:
         return rows
 
     def css_of(self, rel, tree):
-        """(text, is_inline_style) of the style blocks, style attributes and linked stylesheets."""
-        out = list(tree.styles)
+        """(text, is_inline_style, where) of the style blocks, style attributes and linked stylesheets; a
+        stylesheet shared by many artboards is read once and its findings name the stylesheet."""
+        out = [(t, inline, rel) for t, inline in tree.styles]
+        seen = self.__dict__.setdefault("sheets_seen", set())
         for href in tree.links:
             if re.match(r"^[a-z]+:|^//", href, re.I):
                 self.err(rel, f"loads {href} from the network; keep the canvas offline")
@@ -486,30 +545,71 @@ class Canvas:
             if not q or not os.path.isfile(q):
                 self.err(rel, f"stylesheet {href} does not exist")
                 continue
+            if q in seen:
+                continue
+            seen.add(q)
             with open(q, encoding="utf-8", errors="replace") as f:
-                out.append((f.read(), False))
+                out.append((f.read(), False, os.path.relpath(q, self.root)))
         return out
 
+    def theme_of(self, selector):
+        """Theme a token block belongs to: :root is the first theme, [data-theme="x"] is x; else None."""
+        themes = self.spec.get("themes") or ["light"]
+        sel = norm(selector)
+        if sel in (":root", "html"):
+            return themes[0]
+        m = re.fullmatch(r"(?::root|html)?\[data-theme=[\"']?([\w-]+)[\"']?\]", sel)
+        return m.group(1) if m and m.group(1) in themes else None
+
     def check_css(self, rel, tree, declared):
-        for text, _ in self.css_of(rel, tree):
+        for text, inline, rel in self.css_of(rel, tree):
             text = re.sub(r"/\*.*?\*/", "", text, flags=re.S)
             for name in VAR_USE.findall(text):
                 if name not in self.flat_tokens:
                     self.err(rel, f"var({name}) is not a token of the sheet")
-            for prop, value in DECL.findall(text):
-                value = norm(value).lower()
-                if prop.startswith("--"):
-                    declared.add(prop)
-                    if prop not in self.flat_tokens:
-                        self.err(rel, f"declares {prop}, not a token of the sheet")
-                    elif value not in self.flat_tokens[prop].values():
-                        self.err(rel, f"{prop}: {value} differs from the sheet "
-                                      f"({' / '.join(sorted(set(self.flat_tokens[prop].values())))})")
-                elif LITERAL_COLOR.search(value):
-                    self.err(rel, f"literal color in '{prop}: {value}'; use var(--token)")
+            for selector, body in re.findall(r"([^{}]*)\{([^{}]*)\}", text):
+                selector = selector.split(";")[-1].strip() if not inline else ""
+                for prop, value in DECL.findall(body):
+                    value = norm(value).lower()
+                    if prop.startswith("--"):
+                        declared.add(prop)
+                        theme = self.theme_of(selector)
+                        if prop not in self.flat_tokens:
+                            self.err(rel, f"declares {prop}, not a token of the sheet")
+                        elif theme is None:
+                            self.err(rel, f"declares {prop} in '{selector or 'a style attribute'}'; tokens live "
+                                          "only in :root and [data-theme=\"<theme>\"] (tokens.css)")
+                        elif value != self.flat_tokens[prop].get(theme):
+                            self.err(rel, f"{prop}: {value} in theme {theme} differs from the sheet "
+                                          f"({self.flat_tokens[prop].get(theme)})")
+                    elif literal_color(prop, value):
+                        self.err(rel, f"literal color in '{prop}: {value}'; use var(--token)")
+
+    def check_fields(self, rel, tree, data):
+        """A data-field holds only a value of its field: the text and any text attribute inside it equal an
+        example of spec.json data (fixture copied from a real record), so no interface text hides there."""
+        for node in walk(tree.root):
+            if node.tag == "#root" or "data-field" not in node.attrs or in_skipped(node):
+                continue
+            key = node.attrs["data-field"]
+            if key not in data:
+                self.err(rel, f"data-field=\"{key}\" is not a field of spec.json data")
+                continue
+            examples = {norm(x) for x in (data[key].get("examples") or []) if isinstance(data[key], dict)}
+            text = norm(field_text(node))
+            if text and text not in examples:
+                self.err(rel, f"data-field=\"{key}\" holds \"{text[:50]}\", not an example of the field "
+                              "(spec.json data examples)")
+            for d in walk(node):
+                for attr in TEXT_ATTRS:
+                    v = d.attrs.get(attr)
+                    if v and LETTER.search(v) and norm(v) not in examples:
+                        self.err(rel, f"{attr}=\"{norm(v)[:40]}\" of data-field=\"{key}\" is not an example "
+                                      "of the field")
 
     def check_screen_html(self, rel, tree):
         copy, data = self.spec.get("copy") or {}, self.spec.get("data") or {}
+        self.check_fields(rel, tree, data)
         for node in walk(tree.root):
             if node.tag == "#root" or in_skipped(node):
                 continue
@@ -537,14 +637,9 @@ class Canvas:
             if c.tag in SKIP_TEXT:
                 continue
             if "data-field" in c.attrs:
-                if c.attrs["data-field"] not in data:
-                    self.err(rel, f"data-field=\"{c.attrs['data-field']}\" is not a field of spec.json data")
-                continue
+                continue                      # checked by check_fields
             if "data-copy" in c.attrs:
                 key = c.attrs["data-copy"]
-                for d in walk(c):
-                    if d is not c and "data-field" in d.attrs and d.attrs["data-field"] not in data:
-                        self.err(rel, f"data-field=\"{d.attrs['data-field']}\" is not a field of spec.json data")
                 if key not in copy:
                     self.err(rel, f"data-copy=\"{key}\" is not in the copy deck")
                 elif norm(copy_text(c)) != norm(copy[key]):
@@ -572,6 +667,8 @@ class Canvas:
         for k, d in data.items():
             if not isinstance(d, dict) or not norm(d.get("source", "")) or not norm(d.get("type", "")):
                 self.err(f"data {k}", "needs source (API or store path) and type")
+            elif not isinstance(d.get("examples"), list) or not d["examples"]:
+                self.err(f"data {k}", "needs examples: the values the artboards show, copied from real records")
         viewports = spec.get("viewports") or []
         if not viewports:
             self.err("spec", "no viewports")
@@ -604,7 +701,9 @@ class Canvas:
                 self.err(f"artboard {b['file']}", f"title '{b['title']}' is not '<screen id> / <state>[ / <width>]' "
                                                   "of a screen in spec.json")
                 continue
-            width = int(parts[2]) if len(parts) > 2 and parts[2].isdigit() else int(b["w"])
+            width = int(b["w"])
+            if len(parts) > 2 and parts[2].isdigit() and int(parts[2]) != width:
+                self.err(f"artboard {b['file']}", f"title says width {parts[2]}, the artboard is {width} wide")
             by_screen.setdefault(parts[0], {}).setdefault(parts[1], []).append((b, width))
         matrix = []
         extra_states = []

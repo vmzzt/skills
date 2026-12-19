@@ -102,7 +102,7 @@ class Example(Base):
         with open(os.path.join(EXAMPLE, "tokens.css"), encoding="utf-8") as f:
             shipped = f.read()
         self.edit("spec.json", lambda d: d["tokens"]["space"]["--space-4"].update(value="18px"))
-        self.fails_with("--space-4: 16px differs from the sheet (18px)")
+        self.fails_with("tokens.css: --space-4: 16px in theme light differs from the sheet (18px)")
         code, out = run("tokens", self.dir)
         self.assertEqual(code, 0, out)
         with open(os.path.join(self.dir, "tokens.css"), encoding="utf-8") as f:
@@ -281,7 +281,69 @@ class Html(Base):
 
     def test_stylesheet_value_drift_from_the_sheet(self):
         self.replace("tokens.css", "--space-4: 16px;", "--space-4: 18px;")
-        self.fails_with("--space-4: 18px differs from the sheet (16px)")
+        self.fails_with("tokens.css: --space-4: 18px in theme light differs from the sheet (16px)")
+
+
+class Review(Base):
+    """Findings of the independent review of the first version: each passed `canvas: ok` before the fix."""
+
+    def test_named_color_is_a_literal_color(self):
+        with open(os.path.join(self.dir, "components.css"), "a", encoding="utf-8") as f:
+            f.write(".btn.primary { background: red; color: white; border-color: rebeccapurple; }\n")
+        self.fails_with("literal color in 'background: red'", "literal color in 'color: white'",
+                        "literal color in 'border-color: rebeccapurple'")
+
+    def test_keywords_and_system_colors_are_not_literals(self):
+        with open(os.path.join(self.dir, "components.css"), "a", encoding="utf-8") as f:
+            f.write(".z { background: transparent; color: currentColor; border-color: inherit; outline-color: CanvasText; }\n")
+        self.assertEqual(self.check()[0], 0)
+
+    def test_contrast_min_cannot_go_below_the_floor(self):
+        def low(d):
+            d["contrast"].append({"fg": "--surface-2", "bg": "--surface-1", "min": 1})
+        self.edit("spec.json", low)
+        self.fails_with("contrast --surface-2 on --surface-1", "min 1 is below the floor 4.5")
+
+    def test_ui_pair_floor_is_3(self):
+        def ui(d):
+            pair = next(p for p in d["contrast"] if p["fg"] == "--focus-ring")
+            pair["min"] = 2
+        self.edit("spec.json", ui)
+        self.fails_with("min 2 is below the floor 3")
+
+    def test_contrast_min_label_and_bad_value(self):
+        def lab(d):
+            d["contrast"][0]["min"] = "AAA"
+            d["contrast"][1]["min"] = "high"
+        self.edit("spec.json", lab)
+        code, out = self.check()
+        self.assertEqual(code, 1, out)
+        self.assertNotIn("Traceback", out)
+        self.assertIn("| --text-1 | --surface-1 | light | 16.56:1 | 7.0:1 |", out)
+        self.assertIn("min 'high' is not a number or AA, AAA, AA-large, AAA-large", out)
+
+    def test_interface_text_inside_a_data_field_fails(self):
+        self.replace("orders-default.html", '<td class="mono" data-field="order.number">#1042</td>',
+                     '<td class="mono" data-field="order.number">Delete every order now</td>')
+        self.fails_with('data-field="order.number" holds "Delete every order now", not an example of the field')
+
+    def test_data_field_title_must_be_an_example(self):
+        self.replace("orders-default.html", 'title="Marina Duarte"', 'title="Click to delete"')
+        self.fails_with('title="Click to delete" of data-field="order.customer_name" is not an example of the field')
+
+    def test_token_value_of_another_theme_fails(self):
+        self.replace("tokens.css", "--surface-1: #ffffff;", "--surface-1: #14171c;")
+        self.fails_with("--surface-1: #14171c in theme light differs from the sheet (#ffffff)")
+
+    def test_token_declared_outside_a_theme_block_fails(self):
+        with open(os.path.join(self.dir, "components.css"), "a", encoding="utf-8") as f:
+            f.write(".x { --space-4: 16px; }\n")
+        self.fails_with("declares --space-4 in '.x'; tokens live only in :root and [data-theme=")
+
+    def test_viewport_width_comes_from_the_artboard(self):
+        self.edit("canvas.json", lambda d: next(a for a in d["artboards"]
+                                                if a["file"] == "orders-default-390.html").update(w=1280))
+        self.fails_with("title says width 390, the artboard is 1280 wide")
 
 
 class Spec(Base):
