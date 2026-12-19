@@ -106,7 +106,7 @@ install/       install.sh, the role-to-model tables (roles.*.yaml) and the stage
 | `debugging` | Root cause: reproduce, evidence per boundary, one hypothesis at a time, bisect. |
 | `dependency-upgrade` | Upgrades in batches by script, release notes read, rollback per batch. |
 | `quality-gate` | Ratchet on coverage, complexity, size and duplication: never worse than the base. |
-| `design-first` | New screen: HTML prototype, 3 directions, usability panel, approval before code, critique with worst-case data. |
+| `design-first` | New screen: HTML prototype, 3 directions, annotated canvas of every screen and state, usability panel, approval before code, critique with worst-case data. |
 | `frontend-craft` | Interface quality: tokens with checked contrast, every state, no generic look. |
 | `threat-model` | STRIDE and abuse cases before a new surface; tests for each gap. |
 | `secure-review` | Security verification of a diff: scanners, fail-open, prompt injection, variant hunt. |

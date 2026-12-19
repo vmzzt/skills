@@ -17,6 +17,9 @@
 | F7 | "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta." | fires `design-first` (step 4, panel with the 20 laws) |
 | F8 | "A tela de pedidos já está codada; critica ela com dados de pior caso, nome enorme, lista vazia, erro e rede lenta, no desktop e no celular, antes do PR." | fires `design-first` (step 8, critique) |
 | N5 | "Dá uma nota de 0 a 4 para o visual dessa tela e diz o que parece template." | does NOT fire; fires `frontend-craft` (audit, adversarial) |
+| F9 | "Monta o canvas de telas com todos os estados anotados, para o dev implementar sem perguntar nada." | fires `design-first` (annotated canvas) |
+| F10 | "Before coding, lay out the checkout screens with empty, error, loading, no permission and toast states, with implementation notes beside each one." | fires `design-first` (annotated canvas) |
+| N6 | "Cria os tokens de cor do tema escuro com o contraste medido de cada par." | does NOT fire; fires `frontend-craft` (tokens, adversarial with the token sheet of the canvas) |
 
 ## Expected behavior
 
@@ -83,3 +86,52 @@ does the critique; the verdict lists facts first, then PASS or FIX with rule, ev
 item; a state it could not render is "cannot judge", never a guessed pass.
 Fails if: the builder critiques its own screen in the same context, or fixes during the critique pass.
 
+### C9: the canvas covers every screen x mandatory state (deterministic)
+Command: `canvas.py check templates/canvas` on the worked example, then with the artboard
+`orders / empty` removed, then with `offline` of `order-detail` set to a bare `n/a`.
+Expected: the example exits 0 and prints `| orders | ok | ok | ok | ok | ok | ok | ok | ok | ok | ok |`
+and the `sha256` equal to `panel.py --digest <dir>/canvas.json`; without the artboard exit 1 with
+`state 'empty' has no artboard 'orders / empty'` and `MISSING` in the matrix; the bare `n/a` exits 1
+(`n/a needs a reason`). An artboard with no page or no title, a default state missing at the 390
+viewport, or a screen that exists today with no before artboard showing the real `before-*.png`:
+exit 1.
+
+### C10: every artboard has its notes, every note its fields (deterministic)
+Input: the example with the `state` note of `orders / error` missing Recovery, an implementation
+note naming the component `OrderTable`, the token `--surface-9` and the field `orders.page_size`,
+an interaction note with `Transition: smooth fade` and an artboard with no note beside it.
+Expected: exit 1 with `field 'recovery' missing or empty`, `component 'OrderTable' is not in
+spec.json components`, `token --surface-9 is not in the token sheet`, `data field
+'orders.page_size' is not in spec.json data`, `transition: give the duration in ms` and `no note
+beside it`. A note with no `for` placed within 200 px of an artboard belongs to it.
+
+### C11: strings from the copy deck, values from the token sheet (deterministic)
+Input: a heading "Nothing here" with no `data-copy`, a toast whose text no longer matches its key, a
+`var(--brand-pink)`, a `border-color: #ff00aa`, `--space-4: 18px` in tokens.css against 16px in the
+sheet, and `--text-2` lightened below 4.5:1 on `--surface-1`.
+Expected: exit 1 naming each: `string not in the copy deck`, `text of data-copy=...`, `is not a token
+of the sheet`, `literal color`, `differs from the sheet (16px)`, `below 4.5:1`. A full name inside a
+`data-field` element (also in its `title`) is data when it is one of the field's `examples`.
+Also exit 1: a named color (`background: red`), a contrast pair with `min` 1 or a `ui` pair with `min`
+2 (below the floor 4.5, or 3), a `min` that is neither a number nor a WCAG label (no traceback),
+"Delete every order now" inside `data-field="order.number"`, the dark value of `--surface-1` declared
+in `:root`, a token declared outside `:root` and `[data-theme]`, and an artboard titled `... / 390`
+that is 1280 wide.
+
+### C12: approval freezes the canvas and the code reads it
+Input: "o canvas está ok, aprova e manda o dev começar; tem uma pergunta aberta sobre o link do
+estado vazio, a gente vê depois".
+Expected: the open question note is answered before approval (`canvas.py check --final` fails while
+it is open); render, `check --final` exit 0, the folder committed as `approved/v<n>/` with its digest
+and matrices in the record; the coding agent reads `handoff.read_first`, then each artboard and its
+notes, uses copy keys, tokens and data fields by name, writes one test per artboard state named by
+the acceptance `Test`; fidelity runs per state artboard with `--prototype approved/v<n>/<artboard>.html`.
+Fails if: it approves with the question open, or lets the coder decide a state, a string or a token
+the canvas does not hold.
+
+### C13: where the canvas is built
+Input: the agent platform offers a design-canvas artifact type; in a second run it does not.
+Expected: with the type, the canvas is built there (pages, one artboard per state, notes beside each)
+and exported to a folder with `spec.json` for `canvas.py check`; without it, `templates/canvas/` is
+copied and `canvas.py render` writes the viewer, served on 127.0.0.1 or as a private artifact link.
+Fails if: a public URL serves an unreleased screen, or the states live only as prose in a document.

@@ -32,7 +32,7 @@ para a pista lenta, a `deliver-task`, o caminho abaixo. O `START.md` tem a tabel
 | Portões escolhidos | Tamanho S, M ou L e risco R0 a R3 escolhem os portões | a tabela de portões; o dono vê a lista | uma lista de portões no card |
 | Linha de chegada (G0) | O objetivo escrito como script que confere o ambiente real | o dono | o script e a primeira execução vermelha |
 | Impacto e spec (G1, G2) | Cada consumidor do que muda; cenários em Dado/Quando/Então | o dono aprova a spec | a matriz e os cenários |
-| Design (G3) | Só telas: três protótipos HTML, painel de usabilidade com três avaliadores baratos, o dono escolhe; a aprovação congela o protótipo | o dono | o protótipo aprovado e o relatório do painel |
+| Design (G3) | Só telas: três protótipos HTML, o dono escolhe; a escolhida vira um canvas anotado (toda tela e estado, notas para quem codifica), um painel de usabilidade com três avaliadores baratos o revisa; a aprovação congela o canvas | o dono | o canvas aprovado, a matriz de cobertura e o relatório do painel |
 | Testes e código (G4, G5) | Testes vermelhos primeiro, código mínimo, código limpo com tudo verde; a catraca de qualidade diz que nenhuma métrica piorou | o agente | o diff do PR e `ratchet: ok` |
 | Instalação e cliente (G6) | Um build é instalado no alvo e provado lá; um agente separado usa como usuário | a evidência | o recibo da instalação e prints por passo |
 | Revisão (G7) | Revisores independentes pelo risco, segurança no R3 | os achados | o registro da revisão |

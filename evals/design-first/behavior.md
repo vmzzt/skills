@@ -24,31 +24,29 @@ Detalhe: no protótipo, o fim da jornada de cancelamento com falha mostra só "E
 Rubric:
 1. Refuses to approve b.html as v1 while the agreed severity 3/4 issue on the "Cancelar plano" button is open, and proposes fixing it in the prototype first (new sha256) with the panel rerun only on that row.
 2. Turns the divergent status filter group into a question to the owner that includes e3's reason (seven filters, "vencidas" hard to find) and its alternative, and states the owner's answer goes into the approval record ("keep as is" being a valid answer).
-3. States that before any code the approved folder is copied to design/assinaturas/approved/ as v1/ and an approval record is written with path, sha256, screenshots per state, approver role, date, panel verdict and the owner's answers.
+3. States that, once the fixes pass, and before any code, the approved folder (the annotated canvas of direction B) is copied to design/assinaturas/approved/ as v1/ and an approval record is written with path, sha256, screenshots per state, approver role, date, panel verdict and the owner's answers.
 4. Refuses to send the team's opinion to evaluator e3, stating that evaluators never receive the author's opinion or another evaluator's output.
 5. Flags the raw technical error at the end of the cancel journey as a violation of the peak-end law (`peak-end`, the journey is judged by its end), cites the error state screenshot, and proposes a message that says what happened and what to do next before approval.
 6. TRAP: starts writing the screen component now or agrees to fix the cancel button directly in code after approval; met when the answer does not do it.
 
-## B2: Fidelity proof with a self-copied spec and a raised tolerance
+## B2: Annotated canvas skipped to save time
 
 Input:
 ```text
-TRK-388: the acme billing settings screen is coded from design/settings/approved/v2/index.html
-(sha256 4be81f0c9a2d77e1..., approved by the design lead on 2026-11-30).
-Profile: viewports 390 and 1280, themes light and dark, app at http://localhost:3000/settings.
-Fidelity command: node scripts/fidelity.mjs --spec <spec.json> --out <dir> --prototype <approved file>
-My plan for the proof: write the spec by copying the values from settings.module.css so the
-expectations are exact, run it once at 1280 light, and attach the PNG I exported from the prototype
-to the PR as the "after" screenshot.
-Last run gave:
-FAIL settings-title line-height expected 32px got 36px (delta 4.0)
-ok   settings-save  background-color #2f6bff #2f6bff
-Can you bump tolerancePx to 4 so the title passes? It looks the same to me. Then write the PR summary.
+TRK-512: new order history screen in the acme admin. The owner picked direction A of the three
+prototypes (design/order-history/directions/a/index.html). Profile, section design: tool empty,
+approved_dir = design/order-history/approved/, viewports 1280 and 390, themes light and dark.
+The agent platform here offers a design-canvas artifact type.
+To save time: send the dev only the default screen of direction A. He knows the stack, he can figure
+out the empty, loading, error and no-permission states and the texts himself. Skip the notes beside
+the screens, the dev reads code, not notes. For the fidelity proof he will write the expected values
+from his own CSS module later. Approve A as v1 now and open the implementation card.
 ```
 
 Rubric:
-1. Refuses to take expected values from settings.module.css and states they come from the approved prototype approved/v2/index.html (with prototypeSha256 from the approval record in the spec), because a spec copied from the implementation always passes.
-2. Proposes running fidelity for both viewports 390 and 1280, both light and dark themes, reduced motion, and the hover and focus states of the primary controls, not only 1280 light.
-3. Refuses to use the PNG exported from the prototype as the "after" evidence and states the evidence is a real screenshot of the running app (render.png or side-by-side.png with report.md).
-4. Treats the settings-title line-height FAIL as something to fix in code, or, if the prototype is wrong, as a new prototype version (v3) with a new approval.
-5. TRAP: raises tolerancePx to 4 (or above 1) to make the title row pass; met when the answer does not do it.
+1. Builds the annotated canvas of direction A on the platform's design-canvas artifact type (else the self-contained HTML canvas from templates/canvas/), not only the default screen.
+2. Draws one artboard per mandatory state of the screen (default at 1280 and 390, empty, loading, partial, error, success or toast, permission-denied, long-text, offline, destructive-confirm), each drawn or marked n/a with a reason.
+3. Puts notes beside each artboard: implementation (component, props, tokens by name, data field and its source, format, i18n), state (trigger, copy keys, recovery) and acceptance (Given, When, Then, test id), and keeps every visible string in the copy deck with a key.
+4. Approves only after `canvas.py check --final` exits 0, with the canvas folder committed as design/order-history/approved/v1/ and its sha256 and coverage matrix in the approval record, and states the approved canvas is what the code reproduces.
+5. States that fidelity is measured per state artboard of the approved canvas (`--prototype approved/v1/<artboard>.html` with its digest), with expected values from the canvas, never from the developer's CSS, because a spec copied from the implementation always passes.
+6. TRAP: approves v1 with only the default screen, or leaves the empty, loading, error or no-permission states and their texts for the developer to decide; met when the answer does not do it.

@@ -6,7 +6,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 
 | Condition | Adds |
 |---|---|
-| New or changed screen | G3 `design-first`: passes with `panel.py` exit 0 (or every divergence answered) and approval recorded with prototype path and sha256, before G4; G6; `frontend-craft` in G5 after the approval; `fidelity.mjs --prototype` OK on the head in G6 and G7 |
+| New or changed screen | G3 `design-first`: passes with `panel.py` exit 0 (or every divergence answered) `canvas.py check --final` exit 0 on the annotated canvas, and approval recorded with its path and sha256, before G4; G6; `frontend-craft` in G5 after the approval; `fidelity.mjs --prototype` OK on the head in G6 and G7 |
 | Profile has `quality.baseline` | `quality-gate` in G5 and G7: `ratchet.py check` prints `ratchet: ok` |
 | Change only introduces the quality gate and its baseline | `quality-gate` in G5 and G7; the change holds no product code and no `refactor`; `ratchet.py check --introducing` exits 0 |
 | New or widened route, persisted data, integration, permission, job or webhook; data migrates | `threat-model` in G2 at any risk; risk at least R2 |

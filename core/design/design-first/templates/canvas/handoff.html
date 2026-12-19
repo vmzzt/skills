@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Handoff checklist</title>
+<link rel="stylesheet" href="tokens.css">
+<link rel="stylesheet" href="components.css">
+<script src="canvas.js"></script>
+</head>
+<body>
+<main class="sheet">
+<h1>Handoff checklist</h1>
+<div class="state"><span class="label">read first</span><ol><li>spec.json: state table, tokens, copy deck, data fields</li><li>The screens page, one artboard per state, notes beside it</li><li>This checklist</li></ol></div><div class="state"><span class="label">map</span><table class="table"><tr><th>artboard</th><th>route</th><th>file</th></tr><tr><td>orders / *</td><td>/orders</td><td>src/pages/orders/OrdersPage.tsx</td></tr><tr><td>order-detail / *</td><td>/orders/:id</td><td>src/pages/orders/OrderDetailPage.tsx</td></tr></table></div><div class="state"><span class="label">fidelity</span><p>fidelity.mjs --prototype approved/v1/&lt;artboard&gt;.html, viewports 1280 and 390, themes light and dark, hover and focus of Button and OrderRow.</p></div><div class="state"><span class="label">tests</span><p>One test per row of the state table; the test id is in the acceptance note of each artboard.</p></div>
+</main>
+</body>
+</html>

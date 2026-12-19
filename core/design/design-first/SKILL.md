@@ -1,12 +1,13 @@
 ---
 name: design-first
 description: >-
-  Design before code for a new or changed screen: real-page screenshot, 3 HTML prototypes, panel
-  of 3 cheap evaluators, approval that freezes the prototype, code that matches it, fidelity
-  measured, then a pre-PR critique of the screens this change built, with worst-case data. Use for a new screen, redesign, porting a prototype. Not for auditing a live
-  screen, tokens, a color or image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho",
-  "protótipo", "faz igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade",
-  "critica a tela antes do PR", "new screen".
+  Design before code for a new or changed screen: real-page screenshot, 3 HTML prototypes, an
+  annotated canvas of every screen and state for the coder, panel of 3 evaluators, approval that
+  freezes it, matching code, measured fidelity, pre-PR critique with worst-case data. Use for
+  a new screen, redesign, porting a prototype. Not for auditing a live screen, tokens, a color or
+  image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "canvas de telas",
+  "faz igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade", "critica a tela
+  antes do PR", "new screen".
 ---
 
 # design-first
@@ -35,10 +36,12 @@ fidelity; `strong` reviews fidelity failures.
    copied from a real record (no placeholder text, no empty list unless the state is "empty"). File
    name `before-<state>-<width>.png`. A preview is never a crop drawn apart from the real page.
 2. Write in one sentence what changes and why (user goal, not decoration).
-3. Write the **state table**: one row per state the screen must show (default, empty, loading,
-   error, partial data, long text, permission denied, success) and one row per interactive state of
-   each control (hover, focus, active, disabled, loading, error). Columns: `state | how to reach it |
-   test id`. The test id is filled in step 6.
+3. Write the **state table**: one row per mandatory state of each screen (default, empty, loading,
+   partial, error with recovery, success or toast, permission-denied, long-text, offline or slow,
+   destructive-confirm), each `shown` or `n/a: <reason>`, and one row per state of each component
+   (default, hover, focus, active, disabled, loading, error). Columns: `state | how to reach it |
+   test id`. The test id is filled in step 6. It becomes `screens[].states` of the canvas
+   (`references/canvas.md` section 5).
 
 ## Step 2. Prototype in HTML (default)
 
@@ -60,9 +63,21 @@ decided by the agent; the human picks the direction, not every pixel. Show the t
 pairs to the approver from the profile (send the images where the approver reads them; a file path
 is not a delivery). The owner picks one direction.
 
+The picked direction becomes the **annotated canvas**, the deliverable the code reads: on the
+platform's design-canvas artifact type when it offers one, else the self-contained HTML canvas copied
+from `templates/canvas/`. Pages for screens (one artboard per state, a before artboard for a screen
+that exists), flow, token sheet, components with redlines, handoff, and optionally presentation and
+a UX or QA change round. Beside each state artboard: an implementation note (component, props,
+tokens by name, data field and its source, validation, format, i18n), a state note (trigger, copy
+keys, recovery) and an acceptance note (Given, When, Then, test id); beside the default artboard also
+screen, interaction and accessibility notes. Every string in the copy deck with a key, every value a
+token, every datum a field with its source. `"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir>` until exit 0; it prints the
+screens x states matrix. Format, note kinds and example: `references/canvas.md`.
+
 ## Step 4. Usability panel (before any screen code)
 
-Three independent evaluators (role `mechanical` or `standard`, read-only; different models when the
+The panel reviews the canvas (`--prototype <dir>/canvas.json`, a screenshot per artboard). Three
+independent evaluators (role `mechanical` or `standard`, read-only; different models when the
 role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
 prototype with its digest (`"$SKILLS_DIR/design-first/scripts/panel.py" --digest <file>`: the HTML and the
 files of its folder), the state screenshots, the scenarios, the heuristics and the 20 laws of
@@ -78,22 +93,29 @@ owner, never back to its evaluator with the team's view. Method:
 
 ## Step 5. Approval (the prototype becomes the source)
 
-Commit the approved folder as `v<n>/` in `design.approved_dir` with a record (path, sha256
-equal to the one the panel printed,
-state screenshots, approver role, date, panel verdict, answers). Nothing is coded before the record;
-early code is discarded. A later change is a new prototype version with a new record, never a direct
-code change (`references/prototype.md`).
+Render the canvas (`"$SKILLS_DIR/design-first/scripts/canvas.py" render <dir>`), run
+`"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir> --final` (exit 0: no gap, no open
+question), then commit the approved folder as `v<n>/` in `design.approved_dir` with a record
+(path, sha256 equal to the one the panel printed and to `canvas.py digest`, the coverage matrices,
+state screenshots, approver role, date, panel verdict, answers). The approved canvas is the source
+the code must reproduce. Nothing is coded before the record; early code is discarded. A later change
+is a new version with a new record and a change round page, never a direct code change
+(`references/prototype.md`).
 
 ## Step 6. Code from the approved prototype
 
-Reproduce the approved prototype, never reinterpret it: same structure, `data-testid`, tokens and
-copy, mapped to existing components; a literal value that exists as a token is a finding; one test
-per row of the state table (`tdd`), done when rows equal filled test ids (`references/prototype.md`).
+Read the canvas first, in the order of its handoff page: `spec.json`, then the artboards of the
+screen and the notes beside each. Reproduce it, never reinterpret it: same structure, `data-testid`,
+tokens, copy keys and data fields by name, mapped to existing components; a literal value that exists
+as a token is a finding; one test per artboard state named by its acceptance `Test` (`tdd`), done
+when rows equal filled test ids (`references/prototype.md`).
 
 ## Step 7. Prove fidelity against the approved prototype
 
 Measured, not eyeballed, per row of the state table: a spec of 6 to 15 elements with `props` whose
-expected values come from the approved prototype, run with
+expected values come from the approved prototype: each state artboard of the canvas is one
+(`--prototype approved/v<n>/<screen>-<state>.html`, `prototypeSha256` from `panel.py --digest` of that
+artboard file), run with
 `"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another digest and opens a snapshot of the checked bytes),
 for each viewport, both themes, reduced motion, and hover and focus of the primary controls;
 contrast, visible focus, 44x44 px touch targets and keyboard order in the same pass. A `FAIL` is fixed
@@ -132,7 +154,10 @@ conversation. Method: `references/critique.md`.
 - [ ] Three directions with before/after and trade-offs; one recommended; owner picked one.
 - [ ] `panel.py` verdict `OK`, or every agreed issue of severity 3 or 4 fixed and every divergent
       question answered by the owner.
-- [ ] Approved prototype committed in `design.approved_dir` with sha256 in the approval record.
+- [ ] Annotated canvas: `canvas.py check --final` ok (every screen x mandatory state and every
+      component state drawn or `n/a: <reason>`, required notes, copy deck, tokens, contrast, flow,
+      handoff), matrices in the record.
+- [ ] Approved canvas committed in `design.approved_dir` with sha256 in the approval record.
 - [ ] Only design system components and tokens used; new tokens added to the system first.
 - [ ] State table: one test id per row; row count equals test count.
 - [ ] `fidelity.mjs --prototype` report `OK` for each viewport, theme and interactive state.
