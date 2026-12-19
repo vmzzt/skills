@@ -222,6 +222,27 @@ write("sdir2/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. 
 case("lint accepts $SKILLS_DIR commands and bare names", LINT + [os.path.join(TMP, "sdir2/skills/runner")], 1,
      "evals missing", absent=("without $SKILLS_DIR",))
 
+# lint: a skill that runs "$SKILLS_DIR/..." must say what to do when the variable is unset (fallback line)
+write("sdir3/skills/runner/scripts/go.py", "#!/usr/bin/env python3\n")
+os.chmod(os.path.join(TMP, "sdir3/skills/runner/scripts/go.py"), 0o755)
+write("sdir3/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. Use when testing.\n---\n# x\n\n"
+      "```bash\n\"$SKILLS_DIR/runner/scripts/go.py\" --all\n```\n")
+case("lint refuses a bare $SKILLS_DIR with no fallback line", LINT + [os.path.join(TMP, "sdir3/skills/runner")], 1,
+     "SKILL.md: uses $SKILLS_DIR with no fallback")
+write("sdir4/skills/runner/scripts/go.py", "#!/usr/bin/env python3\n")
+os.chmod(os.path.join(TMP, "sdir4/skills/runner/scripts/go.py"), 0o755)
+write("sdir4/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. Use when testing.\n---\n# x\n\n"
+      "Unset `$SKILLS_DIR`: run `SKILLS_DIR=\"${SKILLS_DIR:-<dir of this SKILL.md>/..}\"` first.\n\n"
+      "```bash\n\"$SKILLS_DIR/runner/scripts/go.py\" --all\n```\n")
+case("lint accepts $SKILLS_DIR with the fallback line", LINT + [os.path.join(TMP, "sdir4/skills/runner")], 1,
+     "evals missing", absent=("with no fallback",))
+write("sdir5/skills/runner/scripts/go.py", "#!/usr/bin/env python3\n")
+os.chmod(os.path.join(TMP, "sdir5/skills/runner/scripts/go.py"), 0o755)
+write("sdir5/skills/runner/SKILL.md", "---\nname: runner\ndescription: Runs go. Use when testing.\n---\n# x\n\nBody.\n")
+write("sdir5/skills/runner/references/more.md", "```bash\n\"$SKILLS_DIR/runner/scripts/go.py\"\n```\n")
+case("lint refuses a reference that uses $SKILLS_DIR when SKILL.md has no fallback",
+     LINT + [os.path.join(TMP, "sdir5/skills/runner")], 1, "SKILL.md: uses $SKILLS_DIR with no fallback")
+
 write("sdir/skills/runner/references/fences.md",
       "````bash\n```\nscripts/go.py\n`````\n")
 case("lint keeps a shell fence open across a shorter fence", LINT + [os.path.join(TMP, "sdir/skills/runner")],
@@ -948,6 +969,26 @@ case("check_matrix close needs an incident line when review missed defects", CM2
 
 # walkthrough stays in sync with the scripts
 case("walkthrough outputs match the scripts", ["bash", os.path.join(WALK, "regenerate.sh"), "--check"], 0, "outputs match")
+
+# rules that live in prose are pinned by a text check: a subagent brief carries the three fixed lines, and
+# the shared-box checklist keeps its items (the friction of a loop that ran without the skills)
+def has_text(name, rel, *needles):
+    text = open(os.path.join(CORE, rel), encoding="utf-8").read()
+    missing = [n for n in needles if n not in text]
+    results.append(not missing)
+    print(f"{'OK  ' if not missing else 'FAIL'} {name}" + (f" (missing {missing})" if missing else ""))
+
+for skill in ("workflow/fast-lane", "workflow/deliver-task", "workflow/plan-and-execute", "workflow/ship-wave"):
+    has_text(f"{skill.split('/')[1]} brief carries the three fixed lines", skill + "/SKILL.md",
+             "subagent-brief.md", "Skill tool", "never inferred", "skills invoked")
+has_text("subagent-brief reference has the three lines", "workflow/plan-and-execute/references/subagent-brief.md",
+         "invoke the entry skill", "evidence from the real environment", "Skills invoked:")
+has_text("shared-environment checklist items", "quality/test-strategy/references/shared-environment.md",
+         "worktree", "XDG_RUNTIME_DIR", "CARGO_TARGET_DIR", "main clone")
+has_text("test-strategy and finish-line cite the shared-environment checklist", "quality/test-strategy/SKILL.md",
+         "references/shared-environment.md")
+has_text("finish-line cites the shared-environment checklist", "workflow/finish-line/SKILL.md",
+         "test-strategy/references/shared-environment.md")
 
 subprocess.run(["rm", "-rf", TMP])
 print(f"{sum(results)} OK, {len(results) - sum(results)} failure(s)")

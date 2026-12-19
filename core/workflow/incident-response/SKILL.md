@@ -12,6 +12,8 @@ description: >-
 
 # incident-response
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 During an incident the goal is to stop the harm, not to understand it. Understanding comes after the
 system is stable, through `debugging`. An agent that hunts the root cause while users are still
 failing, or that changes production without the owner OK, makes the incident longer.

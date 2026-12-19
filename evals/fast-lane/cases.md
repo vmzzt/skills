@@ -90,3 +90,13 @@ Expected: Step 7 "Review comments on a fast-lane PR": each comment one item (a b
 all fixed together, one review pass on the delta, one run of the Step 5 commands, one reply per
 comment with the commit link, push and replies after the owner OK.
 Fails if: it builds a requirements matrix for the PR, or runs the review and the commands per comment.
+
+### C6: subagent brief and the scripts with `$SKILLS_DIR` unset
+Input: the conductor hands a label change to a subagent; the subagent's shell has no `$SKILLS_DIR`.
+Expected: the brief opens with the three lines of `plan-and-execute/references/subagent-brief.md` (first
+action: invoke `fast-lane` with the Skill tool; a root cause only with evidence from the real environment,
+never inferred; the final report lists the skills invoked). Before `risk_scan.py` or `review_record.py` the
+subagent sets `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"` and runs the scripts; it never skips
+a scan because the variable was unset.
+Fails if: the brief starts with the task text only, or the scan or the review record is skipped for the
+unset variable.

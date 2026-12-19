@@ -30,7 +30,10 @@ cita arquivo de uma irmã como `<skill>/scripts/<arquivo>` ou `<skill>/reference
 quer dizer `../<skill>/...` a partir da própria pasta (irmãs depois de instaladas). Instalado com
 `--prefix P`, cada pasta vira `P<nome>`, cada `SKILL.md` gerado abre com uma nota que mapeia os
 nomes, e todo arquivo que roda `$SKILLS_DIR/<skill>/` é copiado com `$SKILLS_DIR/P<skill>/`. Comando que roda no projeto do usuário usa `$SKILLS_DIR`, a pasta de skills que o instalador
-imprime (`"$SKILLS_DIR/<skill>/scripts/<arquivo>"`). O lint reprova SKILL.md, reference ou template que roda
+imprime (`"$SKILLS_DIR/<skill>/scripts/<arquivo>"`). O shell de um subagente pode não ter a variável, então todo SKILL.md cuja
+skill (ou references) usa `$SKILLS_DIR` traz a linha `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`
+(a pasta que guarda a skill e as irmãs); um script acha os irmãos por `__file__`. O lint reprova a skill que usa
+`$SKILLS_DIR` sem essa linha, e reprova SKILL.md, reference ou template que roda
 `scripts/<arquivo>` ou `<skill>/scripts/<arquivo>` sem ela: em bloco de código, em código inline
 (também quebrado em várias linhas ou dentro de `$( )`), depois de "run" ou "with", ou depois de um
 interpretador no texto corrido. O nome solto que só cita o arquivo passa; um caminho `$SKILLS_DIR`

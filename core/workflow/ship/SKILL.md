@@ -11,6 +11,8 @@ description: >-
 
 # ship
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Nothing leaves the machine before the code state was reviewed, gated and proven, and nothing is
 declared working because it was merged. Commit and push travel together; the PR is born complete.
 

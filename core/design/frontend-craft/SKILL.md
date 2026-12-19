@@ -11,6 +11,8 @@ description: >-
 
 # frontend-craft
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 `design-first` decides WHAT the screen is (directions, approval, fidelity proof). This skill owns the
 design system (tokens and components, step 10) and HOW WELL the code renders it: the quality floor,
 the patterns to refuse, the audit and the staged reproduction. An approved design is

@@ -10,6 +10,8 @@ description: >-
 
 # infrastructure-as-code
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Infrastructure changes are code changes with a wider blast radius: one `apply` can delete a database,
 open a port to the internet or grant an admin role. The rule is simple: **no apply without a saved
 plan that a human read**, and no change to perimeter, identity or data without the owner OK and a

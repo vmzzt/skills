@@ -5,6 +5,8 @@ description: Writes an architecture decision record (MADR style) for a choice th
 
 # decision-record
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 A decision that is not written gets rediscussed. Each decision gets a file (MADR format), a number, a status and a
 place in the index, so whoever reviews, implements or reopens it finds it in seconds.
 

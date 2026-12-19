@@ -11,6 +11,8 @@ description: >-
 
 # test-strategy
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 A test suite is a portfolio of evidence bought with time. Each test type answers one risk. The plan
 names the risk, the cheapest type that proves it, the pass criterion and where it runs. A type with no
 risk behind it is cost; a risk with no test behind it is a gap written in the report.
@@ -102,7 +104,9 @@ E2E stability rules (selectors by role or test id, no fixed sleep, own data per 
 
 Synthetic data from factories (`tdd` step 7); isolation per test (rollback, schema per worker or
 unique prefix); load volume generated at the production scale of the profile; a clean environment
-after the run; every test process capped in memory and time. Detail: `references/test-data.md`.
+after the run; every test process capped in memory and time. Detail: `references/test-data.md`. Running on a box other
+agents share (own worktree, `XDG_RUNTIME_DIR` for `systemd-run --user`, one build directory per
+worktree): checklist in `references/shared-environment.md`.
 
 ## Step 6. Suite quarantine with an expiry (`scripts/flaky_report.py`)
 

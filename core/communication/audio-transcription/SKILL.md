@@ -11,6 +11,8 @@ description: >-
 
 # audio-transcription
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 A recording of a client call or a personal message is private data. A cloud transcription service
 copies it to a third party; a multimodal model summarizes and "corrects" speech when the reader needs
 the literal words. This skill transcribes on the machine with an open speech model, keeps the

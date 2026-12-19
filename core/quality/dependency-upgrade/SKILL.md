@@ -12,6 +12,8 @@ description: >-
 
 # dependency-upgrade
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 An upgrade is a change of code you did not write. Treat it like one: read what changed, map where you
 use it, change one thing at a time, and prove it in the gate. "Bump everything to latest and see what
 breaks" turns one failure into twenty with no way to tell which version caused which.

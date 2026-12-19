@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (frictions of the agent loop)
+
+- `$SKILLS_DIR`: every SKILL.md that uses it carries `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`,
+  so a subagent with no variable still runs `risk_scan.py`, `review_record.py`, `panel.py`, `canvas.py`;
+  the lint fails a skill that uses it with no such line.
+- Subagent brief: `fast-lane`, `deliver-task`, `plan-and-execute` and `ship-wave` open it with three fixed lines
+  (invoke the entry skill first, root cause only with evidence, report lists skills invoked):
+  `plan-and-execute/references/subagent-brief.md`.
+- `test-strategy/references/shared-environment.md`: own worktree, `XDG_RUNTIME_DIR`, one build directory
+  per worktree on a shared box; cited by `finish-line`.
+- `design-first` `canvas.py`: viewer labels follow `canvas.json` `lang` (`en`, `pt-BR`, `es`); `literal_keys`
+  accepts a copy deck whose keys are the source text.
+- `lint-skills.py` ignores the `.git` pointer file of a worktree.
+
 ### Fixed (backlog of issue 10)
 
 - `ship-wave/scripts/wave_log.py`: a stage `level` never goes below the triage level (or the level the

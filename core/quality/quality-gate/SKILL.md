@@ -10,6 +10,8 @@ description: >-
 
 # quality-gate
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 A change may add code; it may not make any metric worse, not by 0.01. The baseline is what the code
 is today, recorded in the repository, and it only moves toward better. The gate costs seconds in CI
 and removes a whole class of review comments ("this file is too big", "coverage dropped").

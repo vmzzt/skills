@@ -11,6 +11,8 @@ description: >-
 
 # study
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Two kinds of work recur without a code change: studying a question, and checking a text before it
 reaches people. Both produce a document, both live or die by evidence, and both are read-only. A study
 that turns into code becomes a task through `task-intake`; a text that fails the check goes back to its

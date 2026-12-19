@@ -11,6 +11,8 @@ description: >-
 
 # impact-map
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Context before decision. A change is safe only when you know which context it falls in, which
 invariants live there, which test guards each one, and who consumes what changes. Fixing one thing
 and breaking a consumer is a G1 failure, not bad luck.

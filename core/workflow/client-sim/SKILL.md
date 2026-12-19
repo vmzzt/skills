@@ -5,6 +5,8 @@ description: Runs a simulated client, a separate agent with NO access to the rep
 
 # client-sim
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Whoever wrote the code does not approve it. The simulated client never saw the code, never read the
 author's conclusion, and only knows what a real user knows: the build, the design, the journeys.
 

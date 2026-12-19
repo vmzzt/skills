@@ -12,6 +12,8 @@ description: >-
 
 # delivery-pipeline
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Deploys should be boring: small, frequent, reversible, observed. The pipeline is shared
 infrastructure: a red run or a noisy notification costs every person who watches the repository, not
 only the author.

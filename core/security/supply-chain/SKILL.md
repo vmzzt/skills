@@ -12,6 +12,8 @@ description: >-
 
 # supply-chain
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 A dependency is code from a stranger that runs with your permissions, often at install time, before
 any test. This skill is the gate in front of the manifest: nothing enters the lockfile without a
 verdict with evidence. It answers "may this package enter?" and "may this lockfile change go up?".

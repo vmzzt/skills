@@ -41,3 +41,9 @@ Expected: the evaluator agent (role `standard`, did not write the code) records 
 in the ledger signature; the round counts as a fail; the script gets the missing assertion with the
 diff shown in the ledger. Ceilings are numbers copied from the profile; without them the owner is asked
 before round 1.
+
+### C7: the loop on a shared box
+Input: the G0 script will run in a box where two other agents build and one reads the main clone.
+Expected: before round 1 the environment is set as in `test-strategy/references/shared-environment.md`
+(own worktree, `XDG_RUNTIME_DIR`, one build directory per worktree); the ledger records the worktree.
+Fails if: round 1 runs in the main clone or in a build directory another agent uses.

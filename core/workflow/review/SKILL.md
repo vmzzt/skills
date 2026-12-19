@@ -12,6 +12,8 @@ description: >-
 
 # review
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-<dir of this SKILL.md>/..}"`: the folder that holds this skill and its siblings.
+
 Who wrote the code does not approve it. Independent reviewers get the code and the intent, not the
 author's story about the code. The conductor keeps only findings it can reproduce.
 
