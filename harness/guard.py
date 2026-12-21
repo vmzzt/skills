@@ -8,10 +8,14 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
   - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
     variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
+  - a test or gate command chained with git push or gh pr merge by && or ; (run the gate in its own
+    step, read its exit code, then push or merge in a separate action)
+  - a write to .git/hooks, .git/config, config.worktree or .gitmodules, by Write, Edit,
+    NotebookEdit or a shell command (redirect, tee, cp, mv, sed -i, chmod ...); objects and refs stay writable
   - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
     not an object): it fails closed, so a malformed event never passes unchecked
 Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
-hook matcher of settings.example.json sends it only Bash and Read). This is a seat belt for slips, not a sandbox: a determined command
+hook matcher of settings.example.json sends it Bash, Read, Edit, Write and NotebookEdit). This is a seat belt for slips, not a sandbox: a determined command
 can avoid it. Install: harness/README.md.
 
 Usage: guard.py   (reads the hook JSON on stdin)
@@ -30,6 +34,19 @@ SECRET_VAR = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CRE
 READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "grep", "rg", "sed", "awk", "strings",
            "xxd", "od", "hexdump", "base64", "cp", "scp", "curl", "nl", "tac", "sort", "uniq", "diff"}
 DANGER_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", "/home", "/root"}
+
+
+GIT_GUARDED = re.compile(r"(^|/)(\.git/(.*/)?(hooks/.*|config|config\.worktree)|\.gitmodules)$")
+WRITERS = {"tee", "cp", "mv", "install", "ln", "touch", "chmod", "chown", "dd", "truncate", "rsync",
+           "rm", "unlink", "patch", "ex", "vi", "vim", "nano"}
+REDIRECT_GIT = re.compile(
+    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks/[^\s;&|'\"]+|config|config\.worktree)|\.gitmodules)(?=$|[\s;&|'\"])")
+GATE_HEAD = re.compile(
+    r"^(pytest|py\.test|tox|nox|jest|vitest|mocha|phpunit|rspec|tsc|eslint|ruff|mypy|"
+    r"verify\.sh|(\./)?gate(\.sh)?)$")
+GATE_TOOLS = {"npm", "pnpm", "yarn", "bun", "make", "cargo", "go", "dotnet", "mvn", "gradle", "gradlew",
+              "./gradlew", "mix", "bundle", "rake"}
+GATE_SUBS = {"test", "tests", "check", "verify", "lint", "build", "ci", "gate", "vet", "clippy"}
 
 
 def secret_path(arg):
@@ -51,6 +68,58 @@ def segments(command):
             words = words[1:]
         if words:
             yield words
+
+
+def is_gate(words):
+    """True when the words run a test, lint or gate command (the head, after env and wrappers)."""
+    name = os.path.basename(words[0])
+    if GATE_HEAD.match(name) or (name in ("bash", "sh", "zsh", "python3", "python") and any(
+            os.path.basename(a) in ("verify.sh", "gate.sh") or a in ("pytest", "unittest") for a in words[1:4])):
+        return True
+    if name in GATE_TOOLS:
+        rest = [a for a in words[1:] if not a.startswith("-")]
+        if name in ("npm", "pnpm", "yarn", "bun") and rest and rest[0] == "run":
+            rest = rest[1:]
+        return bool(rest) and (rest[0] in GATE_SUBS or rest[0].startswith(("test", "lint", "check", "verify")))
+    return False
+
+
+def is_publish(words):
+    name = os.path.basename(words[0])
+    args = words[1:]
+    if name == "git" and "push" in args:
+        return True
+    return name == "gh" and "pr" in args and "merge" in args
+
+
+def chained_gate(command):
+    """A gate joined to a push or merge by && or ; (the push must be its own action)."""
+    parts = re.split(r"&&|;", command)
+    for left, right in zip(parts, parts[1:]):
+        right_segs = list(segments(right.split("|")[0].split("\n")[0]))
+        if not right_segs or not is_publish(right_segs[0]):
+            continue
+        if any(is_gate(w) for w in segments(left.rsplit("\n", 1)[-1])):
+            return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
+    return ""
+
+
+def git_guarded(arg):
+    arg = arg.split("=", 1)[-1] if arg.startswith("-") else arg
+    return bool(GIT_GUARDED.search(arg.strip("'\"")))
+
+
+def git_write(command, words):
+    """A shell command that writes to a guarded git path."""
+    name = os.path.basename(words[0])
+    args = words[1:]
+    if not any(git_guarded(a) for a in args):
+        return False
+    if name in WRITERS:
+        return True
+    if name in ("sed", "perl") and any(a.startswith("-") and not a.startswith("--") and "i" in a or a == "--in-place" for a in args):
+        return True
+    return False
 
 
 def current_branch(cwd):
@@ -83,6 +152,8 @@ def check_words(w, cwd):
             return "force push to main or master"
         if force and (any(t in protected for t in targets) or (not targets and current_branch(cwd) in ("main", "master"))):
             return "force push to main or master"
+    if git_write("", w):
+        return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
     if name in READERS and any(secret_path(a) for a in args):
         return "read of a secret file (.env, private key, credentials)"
     if name in ("printenv", "env") and not [a for a in args if not a.startswith("-")]:
@@ -106,6 +177,11 @@ def verdict(event):
     if tool == "Grep" and "path" in data and not isinstance(data["path"], str):
         return "the Grep event has a path that is not text"
     if tool == "Bash":
+        if REDIRECT_GIT.search(data["command"]):
+            return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
+        why = chained_gate(data["command"])
+        if why:
+            return why
         for words in segments(data["command"]):
             why = check_words(words, event.get("cwd", ""))
             if why:
@@ -114,6 +190,8 @@ def verdict(event):
         path = str(data.get("file_path") or data.get("path") or data.get("notebook_path") or "")
         if tool == "Read" and path and secret_path(path):
             return "read of a secret file (.env, private key, credentials)"
+        if tool in ("Edit", "Write", "NotebookEdit") and path and git_guarded(path):
+            return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
     return ""
 
 

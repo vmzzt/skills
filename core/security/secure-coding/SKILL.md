@@ -50,6 +50,8 @@ Each line is the rule; `references/controls.md` has the detail, the variants and
 Themes input, output, injection, authn, authz, session, crypto, secrets, errors-logs, upload, ssrf,
 deserialization, csrf, oauth-oidc, concurrency, resource, privacy, llm: do, typical error and test that is born per theme in `references/controls.md`.
 
+A desktop app that runs on the user's machine also walks `references/desktop-local.md`.
+
 ## Step 3. Stack checklist
 
 Read `../_adapters/<language>/security.md` for the stack of the change (TypeScript with Nest, Python

@@ -1,7 +1,7 @@
 # skills
 
 Skills that make a coding agent deliver small work fast and risky work right. One agnostic core
-(44 skills in 7 families: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3), adapters per language, and a short
+(45 skills in 7 families: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3), adapters per language, and a short
 project profile. Works with Claude Code, Codex and any agent that reads folders with a `SKILL.md`.
 
 Português: [README.pt-BR.md](README.pt-BR.md). Agents start at [START.md](START.md); teams read
@@ -70,7 +70,7 @@ Trial without touching your folders: `bash install/install.sh --root "$(mktemp -
 ## Layout
 
 ```text
-core/          44 skills in 7 families, each SKILL.md with references/ and scripts/
+core/          45 skills in 7 families, each SKILL.md with references/ and scripts/
 adapters/      typescript, python, rust, csharp: test per area, module rule, mutation, lint
 profiles/      _template (minimal.md, profile.md) and example (fictitious company, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, threat model, requirements matrix
@@ -106,6 +106,7 @@ install/       install.sh, the role-to-model tables (roles.*.yaml), the speech m
 | `debugging` | Root cause: reproduce, evidence per boundary, one hypothesis at a time, bisect. |
 | `dependency-upgrade` | Upgrades in batches by script, release notes read, rollback per batch. |
 | `quality-gate` | Ratchet on coverage, complexity, size and duplication: never worse than the base. |
+| `post-wave-audit` | Audit of the integrated main after a batch of merges: interactions between PRs, claims on the final SHA. |
 | `design-first` | New screen: HTML prototype, 3 directions, annotated canvas of every screen and state, usability panel, approval before code, critique with worst-case data. |
 | `frontend-craft` | Interface quality: tokens with checked contrast, every state, no generic look. |
 | `threat-model` | STRIDE and abuse cases before a new surface; tests for each gap. |
@@ -151,7 +152,7 @@ Detection belongs to maintained tools in pre-commit and CI (`templates/ci/securi
 ## Eval results
 
 Two evals. Trigger: does a judge pick the right skill from the descriptions alone. Behavior: does an agent
-that follows a skill do what the skill says. Today the repository has 44 core skills, 433 trigger cases
+that follows a skill do what the skill says. Today the repository has 45 core skills, 433 trigger cases
 (F and N rows in `evals/<skill>/cases.md`) and 88 behavior scenarios (B1 and B2 per skill).
 
 The numbers are not copied here, so they cannot go stale. The record (date, judge, per-skill hits, every

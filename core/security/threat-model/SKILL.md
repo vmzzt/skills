@@ -117,4 +117,10 @@ The table, the abuse cases and the list of tests go to: the plan of the change, 
 of the change description, and the threat model store in the profile (dated file
 `<date>-<repo>-<slug>.md`) when the change creates a route, sensitive data or an integration.
 
+When the repo keeps a living inventory of its security boundaries, update it in the same change from
+`references/security-boundaries.md`: one row per guard with the code that enforces it, the adversarial
+test that fails without the guard (with a legitimate control that passes), and the coverage (strong,
+partial, future). Touching the code of a row means extending its test and its row in the same PR;
+`secure-review` Step 3 flags the diff that does not.
+
 No exploit code, no real attack payload, no production data: this is design, not penetration testing.

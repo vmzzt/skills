@@ -58,3 +58,28 @@ Process every gate even after one fails, then give the verdict.
 2. Route each one; finish standard ones before deep ones.
 3. After all verdicts, look for chains: two findings that fail alone may combine into a real attack.
 4. Summary: counts of true and false positives; one line per item with the reason.
+
+## Refuter (R2 and R3, Critical or Important)
+
+The triager anchors on its own reasoning, so a second reader tries only to knock the finding down.
+
+1. Start a fresh agent (role `standard`). Give it three things and nothing else: the claim in one
+   paragraph, the code evidence (`file:line` snippets and the reproduction), and the minimal context
+   to read the code (stack, where the entry point is). Never the finder's chain of thought, severity
+   argument or verdict.
+2. Its only task: find a gate of the table above that fails, with `file:line`. It may not confirm;
+   no refutation found is its whole answer.
+3. Record the result on the finding: `survived` (no gate failed) or `refuted: <gate and evidence>`.
+   A refutation you cannot check in the code goes back to the refuter once, then to the owner.
+4. A refuted finding becomes a rejected-list line (below). A survivor goes to the report as is.
+
+## Needs validation, rejected, boundaries without a finding
+
+- **Needs validation:** a lead that cannot be resolved now has no severity. Write the one fact that is
+  missing and who or what can supply it (a config in production, a log, a test). It does not count
+  toward the verdict and does not become Important by default.
+- **Rejected:** one line per dropped candidate: `claim -> refutation (file:line)`. Keep the list in
+  the findings store of the profile (or `.agent/security-rejected.md`), read it at the start of the
+  next round, and do not raise a listed claim again unless the code at that `file:line` changed.
+- **Boundaries without a finding:** a boundary reviewed with nothing found names the concrete evidence
+  (the guard `file:line` and the test that exercises it), never "reviewed, ok".

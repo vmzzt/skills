@@ -19,6 +19,10 @@ this is the long form.
    - reproduction: numbered steps someone else can repeat;
    - recommendation: concrete change, with ready code or configuration when it helps, and the test
      that proves the fix.
+   After the findings, three short sections: **Needs validation** (lead, the missing fact, who can
+   supply it; no severity), **Rejected** (`claim -> refutation (file:line)`, saved for the next round,
+   see `finding-gates.md`) and **Boundaries reviewed without a finding** (boundary, guard `file:line`,
+   test that exercises it).
 4. **Summary table**: severity, component, finding, status.
 5. **Annexes**: full evidence, logs, raw requests (secrets redacted as `<REDACTED>`).
 

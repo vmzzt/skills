@@ -5,7 +5,7 @@ Versão em inglês (a que vale em caso de dúvida): `CONTRACT.md`.
 
 ## 1. Camadas
 
-Núcleo: 44 skills em 7 famílias: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
+Núcleo: 45 skills em 7 famílias: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3. Skill ou família nova atualiza esta linha, a mesma linha em `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` e `CONTRACT.md`, e o `tools/categories.json`; o lint compara com `core/`.
 
 | Pasta | O que mora | Pode citar empresa, pessoa ou cliente? | Idioma |
 |---|---|---|---|
