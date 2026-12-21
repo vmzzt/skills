@@ -32,7 +32,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   are judged by value, shell keywords and `sudo` options are looked through. Round 3: a raw-text backstop on the
   whole command that the parser can only make stricter, a heredoc belongs to the statement that holds `<<`, a
   backslash at the end of a comment or a quoted heredoc body joins nothing, the here-string scan is linear and an
-  alarm answers exit 2 before the hook timeout.
+  alarm answers exit 2 before the hook timeout. Round 4: redirection words are never a destination, a heredoc
+  handed to `ssh`, `su` or an interactive `sudo` is read as a script, a push before a gate is not a chained gate,
+  `echo` no longer counts a variable used inside `$(...)`, the alarm is not eaten by the branch lookup, and the
+  text of a quoted heredoc inside `$(...)` (a commit message) is literal.
 - `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
 - `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 

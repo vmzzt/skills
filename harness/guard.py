@@ -24,6 +24,8 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     the way bash reads it (<<\\EOF, <<'E'OF); a quote or a heredoc that never closes is split on every
     separator (fail closed); a command nested deeper than 32 levels or longer than 100000 characters, or
     any internal error, is blocked (exit 2), never let through
+  - a heredoc or here-string handed to ssh (with no remote command), su or sudo -i or -s is a script and is
+    checked; redirection words (2>&1, > file) are dropped before any destination is read
   - a write to .git/hooks, .git/config or config.worktree, by Write, Edit, NotebookEdit or a shell
     command (redirect, tee, cp, install or ln with the guarded path as destination (also -t DIR), mv,
     sed -i, chmod ...); a read such as cp .git/config /tmp/x passes, and so does .gitmodules (a tracked
@@ -95,6 +97,10 @@ class Unbalanced(Exception):
     """A quote, a substitution or a heredoc the scanner could not close."""
 
 
+class GuardTimeout(BaseException):
+    """The alarm. A BaseException, so no `except OSError` or `except Exception` in the guard can eat it."""
+
+
 class TooComplex(Exception):
     """Nesting deeper than MAX_DEPTH or a command longer than MAX_SIZE: refused, never guessed."""
 
@@ -104,6 +110,46 @@ def words_of(text):
         return shlex.split(text)
     except ValueError:
         return text.split()
+
+
+REDIRECT_WORD = re.compile(r"^(\d*|&)(>>?|<<?<?)(.*)$")
+
+
+def strip_redirections(words):
+    """Drop redirection words and their targets (2>/dev/null, 2>&1, > file, >> file, &> file, < file): a
+    redirection is never an operand, so it is never a destination."""
+    out, skip = [], False
+    for w in words:
+        if skip:
+            skip = False
+            continue
+        m = REDIRECT_WORD.match(w)
+        if not m:
+            out.append(w)
+        elif not m.group(3):
+            skip = True  # the operator stands alone: its target is the next word
+    return out
+
+
+def stdin_shell(words):
+    """ssh, su and an interactive sudo (-i, -s) run what arrives on stdin as a script."""
+    i = 0
+    while i < len(words) and re.fullmatch(r"\w+=.*", words[i]):
+        i += 1
+    if i >= len(words):
+        return False
+    name = os.path.basename(words[i])
+    if name == "ssh":
+        # a remote command takes the stdin as its own input; without one, a shell reads it
+        k, value_opts = i + 1, ("-p", "-i", "-l", "-o", "-F", "-J", "-L", "-R", "-D", "-b", "-c", "-e", "-m", "-S", "-W", "-w")
+        while k < len(words) and words[k].startswith("-"):
+            k += 2 if words[k] in value_opts else 1
+        return k + 1 >= len(words)
+    if name == "su":
+        return "-c" not in words[i + 1:] and "--command" not in words[i + 1:]
+    return name == "sudo" and any(
+        a in ("--login", "--shell") or (a.startswith("-") and not a.startswith("--") and set(a[1:]) & set("is"))
+        for a in words[i + 1:] if a.startswith("-"))
 
 
 def strip_prefix(words):
@@ -187,7 +233,7 @@ def match_paren(text, k, depth):
     raise Unbalanced("substitution")
 
 
-def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None):
+def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, spans=None, base=0):
     """Walk text from k (inside double quotes or a heredoc body) and find the $(...) and `...`
     commands. Returns (index after the closing quote or the end of text, [statements]); the
     statements are collected only when collect is true."""
@@ -202,7 +248,7 @@ def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None):
         if text.startswith("$(", k):
             j = match_paren(text, k + 1, depth + 1)
             if collect:
-                found.extend(split_statements(text[k + 2:j], depth + 1))
+                found.extend(split_statements(text[k + 2:j], depth + 1, spans, base + k + 2))
             if ranges is not None:
                 ranges.append((k, j + 1))
             k = j + 1
@@ -214,7 +260,7 @@ def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None):
             if j >= len(text):
                 raise Unbalanced("backtick")
             if collect:
-                found.extend(split_statements(text[k + 1:j], depth + 1))
+                found.extend(split_statements(text[k + 1:j], depth + 1, spans, base + k + 1))
             if ranges is not None:
                 ranges.append((k, j + 1))
             k = j + 1
@@ -238,7 +284,7 @@ def raw_split(command, depth):
     return out
 
 
-def split_statements(command, depth=0, spans=None):
+def split_statements(command, depth=0, spans=None, base=0):
     """Split a command line into statements (separated by && || ; & or a new line, outside quotes);
     each statement is a list of pipe segments, each segment a list of words. Substitutions $(..) and
     `..` (also inside double quotes and unquoted heredocs), sub-shells and the payload of `sh -c` or
@@ -249,7 +295,7 @@ def split_statements(command, depth=0, spans=None):
     if depth > MAX_DEPTH or len(command) > MAX_SIZE:
         raise TooComplex("nesting or size")
     try:
-        return scan_statements(command, depth, spans)
+        return scan_statements(command, depth, spans, base)
     except Unbalanced:
         if spans is not None:
             spans.clear()  # nothing is proven literal when the text does not parse
@@ -302,16 +348,16 @@ def read_word(text, j):
     return "".join(out), quoted, j
 
 
-def scan_statements(command, depth, spans=None):
+def scan_statements(command, depth, spans=None, base=0):
     statements, pipes, buf, pending, here_strings = [], [], [], [], []
     cur = {"shell": False}  # the statement being built: does a shell read from it?
     seg = {"word_done": False, "seen": False}  # the segment being built: a first word is complete
-    top = spans is not None and depth == 0
+    top = spans is not None
     i, n = 0, len(command)
 
     def note(kind, a, b):
         if top and b > a:
-            spans.append((a, b, kind))
+            spans.append((base + a, base + b, kind))
 
     def flush_statement():
         nonlocal pipes, cur
@@ -325,7 +371,10 @@ def scan_statements(command, depth, spans=None):
         cur = {"shell": False}
 
     def flush_segment():
-        words, payload = strip_prefix(words_of("".join(buf)))
+        raw = strip_redirections(words_of("".join(buf)))
+        words, payload = strip_prefix(raw)
+        if stdin_shell(raw):
+            cur["shell"] = True
         buf.clear()
         seg["word_done"] = seg["seen"] = False
         if payload is not None:
@@ -362,12 +411,13 @@ def scan_statements(command, depth, spans=None):
             return line
 
         for delim, strip_tabs, quoted, owner in pending:
-            body, closed, body_start, body_end = [], False, k, k
+            body, closed, body_start, body_end, joined = [], False, k, k, False
             while k < n:
                 line_start = k
                 line = take_line()
                 while not quoted and k < n and (len(line) - len(line.rstrip("\\"))) % 2 == 1:
                     line = line[:-1] + take_line()  # an unquoted body joins a line that ends in a backslash
+                    joined = True
                 if (line.lstrip("\t") if strip_tabs else line) == delim:
                     closed, body_end = True, line_start
                     break
@@ -381,7 +431,13 @@ def scan_statements(command, depth, spans=None):
                 if quoted:
                     note("c", body_start, body_end)
                 else:
-                    statements.extend(scan_expansions(text, 0, False, depth)[1])
+                    ranges = []
+                    statements.extend(scan_expansions(text, 0, False, depth, True, ranges)[1])
+                    if not joined:  # offsets of the text are the offsets of the command
+                        cut = body_start
+                        for ra, rb in ranges + [(len(text), len(text))]:
+                            note("c", cut, body_start + ra)
+                            cut = body_start + rb
         pending.clear()
         return k
 
@@ -414,19 +470,24 @@ def scan_statements(command, depth, spans=None):
             append_text(command[i:j + 1])
             i = j + 1
         elif c == '"':
-            ranges = [] if top else None
-            j, found = scan_expansions(command, i + 1, True, depth, True, ranges)
+            ranges = []
+            j, found = scan_expansions(command, i + 1, True, depth, True, ranges, spans, base + 0)
             statements.extend(found)
             if top and seg["word_done"]:
                 cut = i + 1
                 for ra, rb in ranges + [(j - 1, j)]:  # the text between the substitutions is literal
                     note("q", cut, ra)
                     cut = rb
-            append_text(command[i:j])
+            text, cut = [], i  # the words read the quoted text without the commands inside it
+            for ra, rb in ranges:
+                text.append(command[cut:ra])
+                cut = rb
+            text.append(command[cut:j])
+            append_text("".join(text))
             i = j
         elif command.startswith("$(", i):
             j = match_paren(command, i + 1, depth + 1)
-            statements.extend(split_statements(command[i + 2:j], depth + 1))
+            statements.extend(split_statements(command[i + 2:j], depth + 1, spans, base + i + 2))
             i = j + 1
         elif c == "`":
             j = i + 1
@@ -434,7 +495,7 @@ def scan_statements(command, depth, spans=None):
                 j += 2 if command[j] == "\\" else 1
             if j >= n:
                 raise Unbalanced("backtick")
-            statements.extend(split_statements(command[i + 1:j], depth + 1))
+            statements.extend(split_statements(command[i + 1:j], depth + 1, spans, base + i + 1))
             i = j + 1
         elif command.startswith("<<<", i):
             word, _, _ = read_word(command, i + 3)  # decided when the statement ends: linear
@@ -657,13 +718,19 @@ def git_write(command, words):
     return False
 
 
+BRANCH = {}
+
+
 def current_branch(cwd):
-    try:
-        r = subprocess.run(["git", "-C", cwd or ".", "symbolic-ref", "--short", "-q", "HEAD"],
-                           capture_output=True, text=True, timeout=3)
-        return r.stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        return ""
+    """The branch of cwd, asked of git once per event; None when git does not answer in time."""
+    if cwd not in BRANCH:
+        try:
+            r = subprocess.run(["git", "-C", cwd or ".", "symbolic-ref", "--short", "-q", "HEAD"],
+                               capture_output=True, text=True, timeout=1)
+            BRANCH[cwd] = r.stdout.strip()
+        except (OSError, subprocess.SubprocessError):
+            BRANCH[cwd] = None
+    return BRANCH[cwd]
 
 
 def check_words(w, cwd):
@@ -693,8 +760,12 @@ def check_words(w, cwd):
         protected = {"main", "master", "refs/heads/main", "refs/heads/master"}
         if plus and any(r.lstrip("+").split(":")[-1] in protected for r in plus):
             return "force push to main or master"
-        if force and (any(t in protected for t in targets) or (not targets and current_branch(cwd) in ("main", "master"))):
+        if force and any(t in protected for t in targets):
             return "force push to main or master"
+        if force and not targets:
+            branch = current_branch(cwd)
+            if branch is None or branch in ("main", "master"):
+                return "force push to main or master, or to a branch that could not be read"
     if git_write("", w):
         return GUARDED_MSG
     if name in READERS and any(secret_path(a) for a in args):
@@ -736,16 +807,16 @@ def backstop(command, statements=None, spans=None):
     text = mask_literals(command, spans or [], statements)
     if REDIRECT_GIT.search(text):
         return GUARDED_MSG
-    seen_gate = False
-    for variant in (text, text.replace("\\\n", "")):
+    for variant in dict.fromkeys((text, text.replace("\\\n", ""))):
+        seen_gate = False
         for region in re.split(r"\|\||&&|[;|&\n()`]|\$\(", variant):
             plain = re.sub(r"['\"]", " ", region)
-            toks = re.sub(r"[=\\]", " ", plain).split()
+            toks = strip_redirections(re.sub(r"[=\\]", " ", plain).split())
             why = backstop_region(toks)
             if why:
                 return why
-            words = strip_prefix(plain.split())[0]
-            if words and variant is text:
+            words = strip_prefix(strip_redirections(plain.split()))[0]
+            if words:
                 if seen_gate and is_publish(words):
                     return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
                 seen_gate = seen_gate or is_gate(words)
@@ -823,7 +894,7 @@ def main():
         return 2
     try:
         event = json.load(sys.stdin)
-    except ValueError:
+    except (ValueError, RecursionError):
         event = None
     if not isinstance(event, dict):
         why = "the hook event is not a JSON object"
@@ -835,12 +906,14 @@ def main():
         why = "the cwd of the hook event is not text"
     else:
         if hasattr(signal, "SIGALRM"):
-            signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(TimeoutError("time limit")))
-            signal.alarm(4)  # the hook has a 5 s timeout and only exit 2 blocks: answer before it
+            signal.signal(signal.SIGALRM, lambda *_: (_ for _ in ()).throw(GuardTimeout()))
+            signal.alarm(3)  # the hook has a 5 s timeout and only exit 2 blocks: answer before it
         try:
             why = verdict(event)
         except TooComplex:
             why = f"the command is nested deeper than {MAX_DEPTH} levels or longer than {MAX_SIZE} characters, too much to inspect"
+        except GuardTimeout:
+            why = "the guard ran out of time reading the command"
         except Exception as e:  # RecursionError too: only exit 2 blocks, so a guard that crashes fails closed
             why = f"the guard could not inspect the command ({type(e).__name__})"
     if why:

@@ -72,7 +72,7 @@ never edits settings). A blocked call exits 2 and Claude Code shows the reason t
 ## Test
 
 ```bash
-python3 -I harness/tests/test_guard.py     # 41 block cases, 23 pass cases
+python3 -I harness/tests/test_guard.py     # every block and pass case; the last line prints the counts
 python3 -I harness/tests/test_prompt_log.py
 ```
 

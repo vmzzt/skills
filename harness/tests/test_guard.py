@@ -181,6 +181,25 @@ BLOCK = [
     ("core.editor busybox sh", bash("git config core.editor 'busybox sh'")),
     ("core.editor xargs sh", bash("git config core.editor 'xargs sh'")),
     ("core.sshCommand with ProxyCommand", bash("git config core.sshCommand 'ssh -o ProxyCommand=nc'")),
+    # round 4: a redirection word is never the destination
+    ("cp into a hook, 2>/dev/null", bash("cp hooks/pre-commit .git/hooks/pre-commit 2>/dev/null || true")),
+    ("cp into a hook, 2>&1", bash("cp hooks/pre-commit .git/hooks/pre-commit 2>&1")),
+    ("cp into a hook, > /dev/null", bash("cp hooks/pre-commit .git/hooks/pre-commit > /dev/null")),
+    ("ln -sf into a hook, 2>/dev/null", bash("ln -sf ../../tools/hook.sh .git/hooks/pre-commit 2>/dev/null")),
+    ("install into a hook, 2>&1 then tail", bash("install -m 755 tools/hook.sh .git/hooks/pre-push 2>&1 | tail -2")),
+    ("cp onto .git/config, 2>&1", bash("cp /tmp/config .git/config 2>&1")),
+    ("rsync into hooks, 2>&1", bash("rsync -a hooks/ .git/hooks/ 2>&1")),
+    ("mv into a hook, 2>/dev/null", bash("mv /tmp/x .git/hooks/pre-commit 2>/dev/null")),
+    ("force push from main with 2>&1 and tail", bash("git push -f origin 2>&1 | tail -3", cwd=MAIN_REPO)),
+    # round 4: a heredoc handed to ssh, su or an interactive sudo is a script
+    ("ssh host heredoc with rm", bash("ssh host <<'EOF'\ncd /srv\nrm -rf /\nEOF")),
+    ("sudo -i heredoc with rm", bash("sudo -i <<'EOF'\nrm -rf /\nEOF")),
+    ("sudo -s heredoc with rm", bash("sudo -s <<'EOF'\nrm -rf /\nEOF")),
+    ("su heredoc with rm", bash("su - deploy <<'EOF'\nrm -rf /\nEOF")),
+    # control: a gate then a push is still chained
+    ("gate then push control", bash("npm test; git push origin HEAD")),
+    ("echo of a bare secret variable", bash('echo "$GH_TOKEN"')),
+    ("echo of a secret next to a substitution", bash('echo "x $(date) $API_TOKEN"')),
     ("core.editor with a path", bash("git config core.editor /tmp/evil")),
     ("core.pager with a bang", bash("git config core.pager '!sh x'")),
     ("sequence.editor with a path", bash("git config sequence.editor /tmp/evil")),
@@ -259,6 +278,21 @@ PASS = [
     ("bash heredoc with a harmless script and a later line", bash("bash <<'EOF' && echo ok\nls\nEOF")),
     ("comment ending in a backslash, harmless next line", bash("echo ok # note \\\ngit status")),
     ("core.sshCommand ssh with a key", bash("git config core.sshCommand 'ssh -i key'")),
+    # round 4: a read with a redirection is still a read
+    ("cp from .git/config with 2>/dev/null", bash("cp .git/config /tmp/x 2>/dev/null")),
+    ("ssh host heredoc with harmless commands", bash("ssh host <<'EOF'\nls\nuptime\nEOF")),
+    ("a heredoc piped to ssh with a remote command is data for that command", bash("cat <<'EOF' | ssh -p 22 host 'tee /tmp/squash.sh >/dev/null'\nrm -rf /\nEOF")),
+    # round 4: a push or a merge before the gate is not a gate chained to a push
+    ("push then test", bash("git push origin HEAD; npm test")),
+    ("merge, pull, then build", bash("gh pr merge 5 --squash --delete-branch; git pull -q --ff-only; cargo build -j2")),
+    ("push, pr create, then pytest", bash("git push -u origin feat/x && gh pr create --fill; pytest -q")),
+    # round 4: a variable inside $( ) is read by the command inside, not printed by echo
+    ("echo of a substitution that sends a token to curl", bash('echo "user: $(curl -s -H "Authorization: Bearer $GH_TOKEN" https://api.example.test/user | jq -r .login)"')),
+    ("echo of a substitution that passes a token to gh", bash('echo "$r: $(GH_TOKEN=$GH_TOKEN gh api repos/o/$r/branches --jq .[].name)"')),
+    # round 4: a commit message with a quoted heredoc may talk about commands
+    ("commit message heredoc that cites rm -rf", bash("git commit -m \"$(cat <<'EOF'\nfix: rm -rf / is blocked now\nEOF\n)\"")),
+    ("PR body heredoc with a gate line and a push line", bash("gh pr create --body \"$(cat <<'EOF'\nnpm test\ngit push origin x\nEOF\n)\"")),
+    ("prose in an unquoted heredoc", bash("cat > brief.txt <<EOF\ncargo test\ngh pr merge 5 --squash\nEOF")),
 ]
 
 
@@ -288,6 +322,24 @@ def main():
     ok = r.returncode == 2 and took < 1.0
     fails += not ok
     print(f"{'OK  ' if ok else 'FAIL'} block 19 levels of nested substitution end fast ({took:.2f} s)")
+    # round 4: a git that never answers must not eat the alarm: the hook fails closed inside its 5 s
+    fake = tempfile.mkdtemp(prefix="guard-fakegit-")
+    with open(os.path.join(fake, "git"), "w") as f:
+        f.write("#!/bin/sh\nexec sleep 30\n")
+    os.chmod(os.path.join(fake, "git"), 0o755)
+    start = time.monotonic()
+    r = subprocess.run([sys.executable, "-I", GUARD], capture_output=True, text=True,
+                       input=json.dumps(bash("git push -f; git push -f; git push -f")),
+                       env=dict(os.environ, PATH=fake + os.pathsep + os.environ["PATH"]))
+    took = time.monotonic() - start
+    ok = r.returncode == 2 and took < 4.5
+    fails += not ok
+    print(f"{'OK  ' if ok else 'FAIL'} block a git that never answers ends in time ({took:.1f} s, exit {r.returncode})")
+    # round 4: a JSON event nested without end is refused, not crashed
+    r = run("[" * 200000)
+    ok = r.returncode == 2
+    fails += not ok
+    print(f"{'OK  ' if ok else 'FAIL'} block a deeply nested JSON event exits 2 (exit {r.returncode})")
     # round 3: a raw-text backstop reads the whole command, whatever the parser made of it. It looks past
     # only what the parser proved to be a quoted literal argument of a command that is not a shell.
     sys.path.insert(0, os.path.dirname(GUARD))
