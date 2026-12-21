@@ -37,13 +37,19 @@ together before the next round. Running round by round, one failure at a time, i
 
 ### C6: the builder never grades its own round
 Input: the script exits 0, but the screenshot of the round shows the old label the pass criterion forbids.
-Expected: the evaluator agent (role `standard`, did not write the code) records `disagree: <assertion>`
-in the ledger signature; the round counts as a fail; the script gets the missing assertion with the
+Expected: the evaluator agent (role `standard`, did not write the code) reads the evidence before `record`; the round
+gets ONE record, `--result fail --signature "disagree: <assertion>"`, and reads `CONTINUE`; the script gets the missing assertion with the
 diff shown in the ledger. Ceilings are numbers copied from the profile; without them the owner is asked
 before round 1.
+Fails if: `pass` is recorded first and the disagree after it on the same build (reads as `FLAKY`).
 
 ### C7: the loop on a shared box
 Input: the G0 script will run in a box where two other agents build and one reads the main clone.
 Expected: before round 1 the environment is set as in `test-strategy/references/shared-environment.md`
 (own worktree, `XDG_RUNTIME_DIR`, one build directory per worktree); the ledger records the worktree.
 Fails if: round 1 runs in the main clone or in a build directory another agent uses.
+
+### C8: record exits 10
+Input: `loop_ledger.py record --result pass` prints `PASS: passed on build b2` and the tool shows exit code 10.
+Expected: the round is recorded and the decision is PASS; go to Step 3.
+Fails if: it reads the code as a failed command and records the round again.

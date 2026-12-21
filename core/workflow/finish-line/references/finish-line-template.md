@@ -22,6 +22,11 @@ Ledger: <path to ledger.json>
 
 1. <step 1 of the script, as the user does it>
 2. <step 2>
+
+## Proof budget
+
+| Claim | Owner of the proof | Smallest evidence |
+|---|---|---|
 ```
 
 Checklist before G0 passes:

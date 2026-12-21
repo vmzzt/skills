@@ -128,6 +128,7 @@ def run_step(cmd_step):
 BUILD_KEYS = ("target", "build_id", "version")
 PROBE_KEYS = ("probe_cmd", "probe_url")
 DIGEST_KEYS = ("artifact", "sha256")
+IDLE_MS = 3000  # at most this long for the network to go quiet after a goto
 BUILD_LINE = re.compile(r"^\s*build(?:[ _-]?id)?\s*[:=]\s*(\S+)\s*$", re.I)
 VERSION_SHAPE = re.compile(r"v?\d+(?:\.\d+)+(?:[-+][0-9A-Za-z.+-]*[0-9A-Za-z])?")
 VERSION_LINE = re.compile(r"^\s*version\s*[:=]\s*(\S+)\s*$", re.I)
@@ -359,7 +360,7 @@ def main(argv=None):
         base = resolve(j.get("base_url", ""))
         if needs_browser:
             try:
-                from playwright.sync_api import sync_playwright, expect
+                from playwright.sync_api import TimeoutError as PlaywrightTimeout, sync_playwright, expect
             except ImportError:
                 print("setup: web steps need Python Playwright (pip install playwright && playwright install chromium)")
                 return 2
@@ -384,7 +385,10 @@ def main(argv=None):
                 if d == "goto":
                     url = resolve(step["url"])
                     page.goto(url if re.match(r"https?://", url) else base.rstrip("/") + "/" + url.lstrip("/"))
-                    page.wait_for_load_state("networkidle")
+                    try:  # settles the screenshot only: a page that polls is never idle
+                        page.wait_for_load_state("networkidle", timeout=IDLE_MS)
+                    except PlaywrightTimeout:
+                        pass
                 elif d == "click":
                     locate(page, step["target"]).first.click(timeout=timeout)
                 elif d == "fill":

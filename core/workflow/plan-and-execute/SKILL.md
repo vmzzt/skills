@@ -72,7 +72,8 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
 3. Granularity: one item is one PR. Give each item its `wave` (the delivery that ends in a merge and
    a clicked test), its `owner_ok` and `clicked_test` counts and its `modules`. An item that is R3,
    touches 2 or more modules or is a whole wave prints `SPLIT`: split it, or make it its own wave.
-4. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --wave-history <estimates.wave_history> --agents <N>`.
+4. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --wave-history <estimates.wave_history> --agents <N>`
+   plus `--wait-ok` and `--wait-clicked` when the profile has them: the script alone reads only block YAML of `.agent/profile.md`.
    It prints two layers. PR layer: P50, P80 and P90 per item and on the total in agent hours (Monte
    Carlo sum, never a sum of the high ends) and the agent-hour critical path; this sizes the work and
    is never a duration. Wave layer: clock hours per wave from waves really measured (first commit to
@@ -113,15 +114,16 @@ A roadmap is an ordered list of tasks by dependency with agent hours, never "day
 A batch of several ready tickets run end to end with one owner approval is `ship-wave`, which uses
 these rules for each wave.
 
-Method: `references/parallel-agents.md`. The rules that never bend:
+The rules that never bend:
 
 1. Fan out only independent domains (different files or subsystems, different causes, read-only
    questions); never parts that may share a cause, a file, a database, a port, a build dir or a
    lockfile, or whose contract is not written.
-2. One writer per file, per branch and per worktree, listed in `owners.txt`; after each round
-   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` passes.
-3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, area tests
-   once as baseline; removal only after merge or a typed discard.
+2. One writer per file, per branch and per worktree, listed in `owners.txt`; after each round, once per front,
+   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base> --by <agent>=<branch>`
+   exits 0 (without `--by` it does not check who changed each file).
+3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, the
+   baseline of `implement` Step 1.3; removal only after merge or a typed discard.
 4. The brief opens with the three fixed lines of `references/subagent-brief.md` (first action: invoke
    the entry skill with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a
    bug or defect, a root cause only with evidence from the real environment, never inferred; the final
