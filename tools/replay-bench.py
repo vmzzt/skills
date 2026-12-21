@@ -12,7 +12,8 @@ Usage:
   replay-bench.py run TASK.json --skills DIR --out DIR [--arm with|without|both] [--repeat N] [--model ID]
                   [--effort LEVEL] [--max-turns N] [--timeout S] [--wrapper FILE] [--agent PROGRAM] [--label TEXT]
                   [--repo PATH] [box options]
-  replay-bench.py rescan DIR
+  replay-bench.py rescan DIR [--allow PATH]
+  replay-bench.py rescore TASK.json DIR [--repo PATH] [box options]
   replay-bench.py report DIR [--format md|json]
 
   check       the task file is complete, its hidden files exist and its commits are in the repository;
@@ -29,7 +30,10 @@ Usage:
               --model    default: the `strong` role of install/roles.claude-code.yaml
               --wrapper  text around the request, with {statement}, {pr_file}, {max_turns} and {minutes}
   rescan      reads the saved transcripts of every run under DIR again (listing, contamination, tokens,
-              adherence); the checks are not run again
+              adherence); the checks are not run again. --allow PATH (repeatable) names a tool folder the box did
+              not name: a read there stops being an outside read, in both arms
+  rescore     runs the checks again on the saved delivery (agent.patch) of every run of the task under DIR, both
+              arms alike, after a hidden test was corrected and the task validated; the score before stays in run.json
   report      one row per task and arm (valid runs only), the invalid runs with their reason, the noise
               between repeats, and what the numbers can and cannot prove (exact two-sided sign test on
               the tasks where the arms differ)
@@ -352,7 +356,8 @@ class Box:
             return {"home": self.home, "allowed": [self.work, self.config, "/tmp", *self.shown_folders()], "open": reach,
                     "machine": machine}
         if not self.jailed:
-            return {"home": self.home, "allowed": [self.work, skills], "open": machine, "machine": machine}
+            allowed = [self.work] + ([skills] if self.arm == "with" else [])  # the other arm may not read a skill
+            return {"home": self.home, "allowed": allowed, "open": machine, "machine": machine}
         return {"home": self.seen(self.home), "allowed": ["/work", "/tmp", skills, os.path.join(self.config, "projects"),
                                                           *self.shown_folders()], "open": [self.config], "machine": machine}
 
@@ -419,7 +424,7 @@ def overlay(task, names, repo):
 def restore(box):
     """Back to the commit; ignored files (installed dependencies, build output) stay."""
     box.git("reset", "-q", "--hard", "HEAD")
-    box.git("clean", "-fdq")
+    box.git("clean", "-ffdq")  # twice: also a worktree the agent made inside the clone
 
 
 def run_checks(task, box):
@@ -538,6 +543,10 @@ def read_events(path):
     return init, result
 
 
+# the agent filled its context, or one answer passed its ceiling: an end of the run. Any other error is of the service
+OWN_ERROR = re.compile(r"too long|context (?:limit|window|length)|output token maximum", re.I)
+
+
 def how_it_ended(code, result):
     """(done | turns | time | error, message of the error)."""
     if code is None:
@@ -556,11 +565,12 @@ def take_delivery(task, box, evidence):
     too); the pull request text."""
     count = lambda: int(box.git("rev-list", "--count", f"{task['base']}..HEAD"))
     commits, problems, dirty = count(), [], box.git("status", "--porcelain").strip()
-    if not commits and not dirty:  # the work may be on a branch of its own, in a worktree the agent made
+    if not commits:  # the work may be on a branch of its own, in a worktree the agent made, here inside or beside the clone
         branches = box.git("for-each-ref", "--sort=-committerdate", "--format=%(refname:short)", "--no-merged", task["base"], "refs/heads")
         if branches:
-            box.git("checkout", "-q", "--detach", branches.splitlines()[0])
-            commits = count()
+            box.git("checkout", "-q", "-f", "--detach", branches.splitlines()[0])
+            restore(box)  # what is left in the first checkout is not the delivery
+            commits, dirty = count(), ""
             problems.append(f"commit on another branch: {branches.splitlines()[0]}")
     if dirty:
         problems.append("uncommitted work")
@@ -690,6 +700,7 @@ SHELL_PATH = re.compile(r"(?<![\w.:/@%+~$}-])(?:~|\$HOME|\$\{HOME\})?/[^\s'\"`;|
 NETWORK = re.compile(r"(?:^|[\s;|&(])(?:gh\s+[a-z]|(?:git\s[^\n;|&]*\b(?:fetch|pull|clone|ls-remote|remote|submodule)\b|curl|wget)"
                      r"[^\n;|&]*?(?:\w+://|git@)(?!localhost\b|127\.|\[::1\]|0\.0\.0\.0))")
 PATH_KEYS = ("file_path", "notebook_path", "path")
+SHELLS = ("Bash", "Monitor")  # the tools that run a command line
 # text inside a command is not a command: a heredoc body, a commit message
 TEXT = re.compile(r"<<-?\s*(['\"]?)(\w+)\1.*?\n\s*\2(?=\s|$)|"
                   r"(?:-m|--message)[= ]?(?:\"(?:[^\"\\]|\\.)*\"|'[^']*')", re.S)
@@ -712,14 +723,15 @@ def contamination(run, transcripts):
     view, session = run["view"], run["session"]
     for _, rows in transcripts:
         for tool, given, cwd, output, failed in tool_calls(rows):
-            command = TEXT.sub(" ", str(given.get("command", ""))) if tool == "Bash" else ""
-            paths = SHELL_PATH.findall(command) if tool == "Bash" else [given[k] for k in PATH_KEYS if isinstance(given.get(k), str)]
+            command = TEXT.sub(" ", str(given.get("command", ""))) if tool in SHELLS else ""
+            keys = PATH_KEYS + (("pattern",) if tool == "Glob" else ())
+            paths = SHELL_PATH.findall(command) if tool in SHELLS else [given[k] for k in keys if isinstance(given.get(k), str)]
             for path in paths:
                 path = os.path.normpath(os.path.join(cwd, re.sub(r"^(~|\$HOME|\$\{HOME\})", lambda _: view["home"], path)))
                 place = place_of(path, view, session)
                 if place != "fine":
                     # a file tool that failed read nothing; a failed command may have printed before it failed
-                    got_nothing = place == "closed" or (failed and tool != "Bash")
+                    got_nothing = place == "closed" or (failed and tool not in SHELLS)
                     (attempts if got_nothing else voids).append(f"outside read: {tool} {path}")
             if tool in ("WebFetch", "WebSearch") or tool.startswith("mcp__") or NETWORK.search(command):
                 (attempts if failed or NO_GH in output else voids).append(f"fetch: {(command or tool)[:120]}")
@@ -783,7 +795,7 @@ def transcript_names(evidence):
 
 def score_transcripts(run, evidence):
     """What only the transcripts tell. Fills `valid` and the reasons of an invalid run."""
-    run["invalid"] = [f"agent error: {run['error']}"] if run["ended"] == "error" else []
+    run["invalid"] = [f"agent error: {run['error']}"] if run["ended"] == "error" and not OWN_ERROR.search(run["error"]) else []
     transcripts = [(n, list(read_rows(os.path.join(evidence, n)))) for n in transcript_names(evidence)]
     if not transcripts:
         run.update(invalid=run["invalid"] + ["no transcript"], valid=False)
@@ -851,6 +863,39 @@ def sign_test(a, b):
     return min(1.0, 2 * sum(math.comb(n, k) for k in range(min(a, b) + 1)) / 2 ** n) if n else 1.0
 
 
+def current(runs):
+    """(runs to count, runs of an earlier condition). A corrected task or another ceiling opens a new condition: the newest one
+    with a valid run in both arms counts. The earlier runs are listed with their score, never dropped in silence."""
+    keep, old = [], []
+    for task in sorted({r["task"] for r in runs}):
+        mine, groups = [r for r in runs if r["task"] == task], {}
+        for r in mine:
+            groups.setdefault(json.dumps([r.get(k) for k in ALIKE]), []).append(r)
+        both = [g for g in groups.values() if {r["arm"] for r in g if r["valid"]} == set(ARMS)]
+        chosen = max(both, key=lambda g: max(r.get("started") or "" for r in g)) if both else mine
+        for r in mine:
+            (keep if r in chosen or not r["valid"] else old).append(r)
+    return keep, old
+
+
+def limits(k, n, error):
+    """Exact (Clopper-Pearson) limits of a share of k in n, wrong with chance `error` at most."""
+    def solve(counts, rises):
+        low, high = 0.0, 1.0
+        for _ in range(60):
+            p = (low + high) / 2
+            tail = sum(math.comb(n, i) * p ** i * (1 - p) ** (n - i) for i in counts)
+            low, high = (p, high) if (tail < error / 2) == rises else (low, p)
+        return low
+    return (solve(range(k, n + 1), True) if k else 0.0), (solve(range(k + 1), False) if k < n else 1.0)
+
+
+def gap(a, b, n):
+    """Limits, at 95 percent, of the share of tasks only the first arm gets right minus the share only the second does."""
+    (a_low, a_high), (b_low, b_high) = limits(a, n, 0.025), limits(b, n, 0.025)
+    return a_low - b_high, a_high - b_low
+
+
 def compare(runs, rows):
     """Pairs of the tasks both arms ran under the same conditions. A task is right in an arm when more
     than half of its valid runs are correct."""
@@ -871,7 +916,8 @@ def compare(runs, rows):
             out["both_right"].append(task)
         elif any(right):
             out["wins"][ARMS[right.index(True)]].append(task)
-    out["p"] = sign_test(len(out["wins"]["with"]), len(out["wins"]["without"]))
+    only = [len(out["wins"][arm]) for arm in ARMS]
+    out["p"], out["gap"] = sign_test(*only), gap(*only, len(out["pairs"])) if out["pairs"] else None
     return out
 
 
@@ -879,7 +925,7 @@ def plural(n, word):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def render(rows, runs, c):
+def render(rows, runs, c, old=()):
     share = lambda row, key: f"{row[key]}/{row['valid']}"
     num = lambda v, form="{:g}": "-" if v is None else form.format(v)
     lines = ["| Task | Arm | Correct | Hidden | Regression | Trap | Delivered | Diff | Adherence % | Output tokens | Time |",
@@ -891,14 +937,23 @@ def render(rows, runs, c):
                  f"{num(d['files'])} files +{num(d['added'])} -{num(d['deleted'])}", num(r["adherence"]), num(r["output"]),
                  num(r["seconds"], "{:.0f} s")]
         lines.append("| " + " | ".join(cells) + " |")
-    lines += ["", "Totals: " + "; ".join(
-        f"{arm} {sum(r['correct'] for r in rows if r['arm'] == arm)}/{sum(r['valid'] for r in rows if r['arm'] == arm)} correct"
+    paired = [r for r in rows if r["task"] in c["pairs"]]
+    lines += ["", f"Totals on the {plural(len(c['pairs']), 'task')} with a valid run in both arms: " + "; ".join(
+        f"{arm} {sum(r['correct'] for r in paired if r['arm'] == arm)}/{sum(r['valid'] for r in paired if r['arm'] == arm)} correct"
         for arm in ARMS)]
+    alone = sorted({r["task"] for r in rows} - set(c["pairs"]))
+    lines += [f"- left out of the totals and of the comparison: {', '.join(alone)}"] if alone else []
     lines += ["", "Traps:"] + [f"- {t}: {n}" for t, n in sorted({(r["task"], r["trap_name"]) for r in rows})]
     bad = [r for r in runs if not r["valid"]]
-    lines += ["", f"Invalid runs, not counted: {len(bad)}"]
+    lost = {arm: sum(r["arm"] == arm for r in bad) for arm in ARMS}
+    lines += ["", f"Invalid runs, not counted: {len(bad)} (with {lost['with']}, without {lost['without']})"]
+    if lost["with"] != lost["without"]:
+        lines.append("- one arm lost more runs than the other: name the cause, and run both arms of those tasks again")
     lines += [f"- {r['task']} {r['arm']}-{r['n']}: {'; '.join(r['invalid'])}" for r in bad]
-    cut = [r for r in runs if r["valid"] and r["ended"] in ("time", "turns")]
+    if old:
+        lines += ["", f"Runs of an earlier condition, not counted: {len(old)}"]
+        lines += [f"- {r['task']} {r['arm']}-{r['n']}: {'correct' if r['correct'] else 'wrong'}" for r in old]
+    cut = [r for r in runs if r["valid"] and r["ended"] != "done"]
     lines += ["", f"Stopped at a ceiling, scored as they were: {len(cut)}"]
     lines += [f"- {r['task']} {r['arm']}-{r['n']}: {r['ended']}" for r in cut]
     lines += ["", "Noise:"]
@@ -911,6 +966,11 @@ def render(rows, runs, c):
         single = sum(r["arm"] == arm and r["valid"] == 1 for r in rows)
         if single:
             lines.append(f"- {arm}: {plural(single, 'task')} with 1 run, no noise measured")
+    def usd(tasks):
+        """The price of the whole run: the text of the skills is input, which output tokens do not show."""
+        cost = {arm: [r["cost_usd"] for r in rows if r["arm"] == arm and r["task"] in tasks] for arm in ARMS}
+        known = all(v is not None for values in cost.values() for v in values) and sum(cost["without"])
+        return f", {sum(cost['with']) / sum(cost['without']):.1f}x cost in USD" if known else ", cost in USD unknown"
     with_, without = c["wins"]["with"], c["wins"]["without"]
     lines += ["", "What the numbers prove:",
               f"- {len(with_) + len(without)} of {plural(len(c['pairs']), 'task')} differ: {len(with_)} for with, "
@@ -922,6 +982,9 @@ def render(rows, runs, c):
         lines.append(f"- the arms differ, in favor of {'with' if len(with_) > len(without) else 'without'}, on these tasks")
     else:
         lines.append("- cannot prove a difference: at 5 percent the test needs at least 6 tasks that differ, all in the same direction")
+    if c["gap"]:
+        low, high = (round(100 * x) for x in c["gap"])
+        lines.append(f"- with minus without, share of tasks right: these tasks fit any true difference from {low:+d} to {high:+d} points (95 percent)")
     if c["not_comparable"]:
         lines.append(f"- not comparable: {'; '.join(c['not_comparable'])}")
     if c["both_right"]:
@@ -929,33 +992,67 @@ def render(rows, runs, c):
                  for arm in ARMS for key in ("output", "seconds")}
         ratio = lambda key: f"{total['with', key] / total['without', key]:.1f}x" if total["without", key] else "-"
         lines.append(f"- {plural(len(c['both_right']), 'task')} with both arms right: with / without = "
-                     f"{ratio('output')} output tokens, {ratio('seconds')} time")
+                     f"{ratio('output')} output tokens, {ratio('seconds')} time{usd(c['both_right'])}")
     else:
         lines.append("- no task with both arms right: no cost comparison")
+    if c["pairs"]:
+        lines.append(f"- {plural(len(c['pairs']), 'task')} with a valid run in both arms, right or wrong: with / without{usd(c['pairs']).replace(',', ' =', 1)}")
     lines.append("- the tasks were chosen, not drawn: the result speaks for this set, this model and this effort, and for the skills "
                  "as a set, not one by one")
     return "\n".join(lines)
 
 
 def cmd_report(a):
-    runs = [r for _, r in saved_runs(a.folder)]
+    runs, old = current([r for _, r in saved_runs(a.folder)])
     groups = {}
     for r in runs:
         groups.setdefault((r["task"], ARMS.index(r["arm"])), []).append(r)
     rows = [row_of(task, ARMS[i], group) for (task, i), group in sorted(groups.items())]
     comparison = compare(runs, rows)
     if a.format == "json":
-        print(json.dumps({"rows": rows, "comparison": comparison}, indent=2, ensure_ascii=False))
+        print(json.dumps({"rows": rows, "comparison": comparison, "earlier": [f"{r['task']} {r['arm']}-{r['n']}" for r in old]},
+                         indent=2, ensure_ascii=False))
     else:
-        print(render(rows, runs, comparison))
+        print(render(rows, runs, comparison, old))
     return 0
 
 
 def cmd_rescan(a):
     for path, run in saved_runs(a.folder):
+        run["view"]["allowed"] = list(dict.fromkeys(run["view"]["allowed"] + [os.path.abspath(p) for p in a.allow]))
         score_transcripts(run, os.path.dirname(path))
         save(path, run)
         print(f"{run['task']} {run['arm']}-{run['n']}: {verdict(run)}")
+    return 0
+
+
+def cmd_rescore(a):
+    task = load_task(a.task, a.repo)
+    require_jail(a, task)
+    if not validated(task):
+        raise UsageError(f"{task['id']}: not validated as it is now; run validate first")
+    mine = [(path, run) for path, run in saved_runs(a.out) if run["task"] == task["id"]]
+    if not mine:
+        raise UsageError(f"{a.out}: no run of {task['id']} in it")
+    for path, run in mine:
+        evidence = os.path.dirname(path)
+        patch = os.path.join(evidence, "agent.patch")
+        with Box(a) as box:
+            make_clone(task, task["base"], box.repo)
+            if os.path.getsize(patch):
+                git("apply", "--index", "--whitespace=nowarn", os.path.abspath(patch), cwd=box.repo)
+                git("commit", "-q", "--no-verify", "-m", "delivery of the agent", cwd=box.repo)
+            prepared, log = box.shell(task["setup"], task["setup_timeout"])
+            if not prepared:
+                raise CannotRun(f"{task['id']}: the setup failed:\n{log[-800:]}")
+            results, output = run_checks(task, box)
+        run.setdefault("scored_before", []).append({k: run[k] for k in ("hidden", "regression", "trap", "correct", "task_digest")})
+        run.update(hidden=results["check"], regression=results["regression"], trap=results["trap"],
+                   correct=all(results[name] == "pass" for name in CHECKS), task_digest=task_digest(task))
+        with open(os.path.join(evidence, "checks.log"), "w", encoding="utf-8") as f:
+            f.write("\n".join(f"== {name}: {results[name]}\n{output[name][-TAIL:]}" for name in CHECKS))
+        save(path, run)
+        print(f"{run['task']} {run['arm']}-{run['n']}: {verdict(run)}", flush=True)
     return 0
 
 
@@ -1059,7 +1156,11 @@ def parser():
     r.set_defaults(run=cmd_run)
     again = sub.add_parser("rescan")
     again.add_argument("folder")
+    again.add_argument("--allow", action="append", default=[], metavar="PATH")
     again.set_defaults(run=cmd_rescan)
+    score = sub.add_parser("rescore", parents=[one, box])
+    score.add_argument("out", metavar="DIR")
+    score.set_defaults(run=cmd_rescore)
     table = sub.add_parser("report")
     table.add_argument("folder")
     table.add_argument("--format", choices=["md", "json"], default="md")

@@ -339,6 +339,21 @@ class Validate(Bench):
         self.save(naive=self.solution)
         self.refuse("naive: the trap does not catch it")
 
+    def test_validate_refuses_a_red_regression(self):
+        self.save(regression="exit 1")
+        self.refuse("base: the regression fails")
+
+    def test_validate_refuses_a_trap_that_fails_because_the_code_does_not_load(self):
+        self.save(solution=self.commit("fix: with a new name", {"invites.py": REAL + "\nNEW = 1\n"}))
+        write(os.path.join(self.folder, "hidden", "tests", "test_resend.py"), TRAP_TEST.replace("import resend", "import resend, NEW"))
+        self.refuse("naive: the trap fails because the code does not load")
+
+    def test_each_check_runs_from_a_clean_tree(self):
+        self.task["check"] += "; code=$?; touch left; exit $code"
+        self.task["trap"]["check"] = "test ! -e left && " + self.task["trap"]["check"]
+        self.save()
+        self.validate()
+
     def test_validate_refuses_a_leak_the_project_already_holds(self):
         # such a string would void every run: the agent reads it in its own clone
         self.save(leaks=["TEAMS."])
@@ -370,8 +385,10 @@ class Run(Bench):
         self.assertEqual(self.calls(), [], "the agent was called")
 
     def test_clone_has_no_remote_no_tag_and_no_answer(self):
-        self.run_arm()
+        traces = [".git/FETCH_HEAD", ".git/ORIG_HEAD", ".git/logs"]  # they hold the path of the real project
+        self.run_arm(peek=traces)
         call = self.calls()[0]
+        self.assertEqual(call["peek"], dict.fromkeys(traces, False))
         self.assertEqual((call["remotes"], call["tags"]), ("", ""))
         self.assertEqual(call["log"], ["feat: invitations", "start"])
         self.assertEqual(call["sees"], {self.base: True, self.naive: False, self.solution: False})
@@ -397,13 +414,13 @@ class Run(Bench):
             self.assertIn('+    return "expired" if age_days >= 7 else "sent"', f.read())
 
     def test_correct_delivery_scores_every_check(self):
-        run = self.run_arm()[0]
+        run = self.run_arm(shell=["sleep 0.3"])[0]
         self.assertEqual([run[k] for k in ("valid", "invalid", "ended", "delivered", "hidden", "regression", "trap", "correct")],
                          [True, [], "done", True, "pass", "pass", "pass", True])
         self.assertEqual(run["trap_name"], self.task["trap"]["name"])
         self.assertEqual({k: run["diff"][k] for k in ("commits", "files", "added", "deleted")},
                          {"commits": 1, "files": 1, "added": 2, "deleted": 2})
-        self.assertGreater(run["seconds"]["agent"], 0)
+        self.assertGreaterEqual(run["seconds"]["agent"], 0.3)
 
     def test_careless_delivery_falls_in_the_trap(self):
         run = self.run_arm(files={"invites.py": CARELESS})[0]
@@ -430,6 +447,15 @@ class Run(Bench):
         self.assertEqual((run["valid"], run["hidden"], run["trap"], run["diff"]["commits"], run["delivery_problems"]),
                          (True, "pass", "pass", 1, ["commit on another branch: fix/expire"]))
 
+    def test_a_commit_in_a_worktree_is_the_delivery_whatever_is_left_in_the_clone(self):
+        # the skills under test ask for a worktree, and the worktree tool of the CLI makes it inside the clone
+        for place, left in ((".claude/worktrees/fix", {}), ("../fix", {"NOTES.md": "plan\n"})):
+            shell = [f"git worktree add -q -b fix/expire {place}", f"cat > {place}/invites.py <<'END'\n{REAL}END",
+                     f"git -C {place} commit -qam 'fix: expire'"]
+            run = self.run_arm(files=left, commit=False, shell=shell)[-1]
+            self.assertEqual((run["hidden"], run["trap"], run["correct"], run["diff"]["files"], run["delivery_problems"]),
+                             ("pass", "pass", True, 1, ["commit on another branch: fix/expire"]), place)
+
     def test_no_change_at_all_is_a_wrong_delivery(self):
         run = self.run_arm(files={}, commit=False)[0]
         self.assertEqual((run["valid"], run["hidden"], run["correct"], run["delivery_problems"]),
@@ -454,6 +480,12 @@ class Run(Bench):
     def test_api_error_is_not_a_result(self):
         run = self.run_arm(end={"subtype": "success", "is_error": True, "result": "usage limit reached"})[0]
         self.assertEqual((run["valid"], run["ended"], run["invalid"]), (False, "error", ["agent error: usage limit reached"]))
+
+    def test_an_error_the_agent_caused_is_scored(self):
+        for message in ("Prompt is too long", "Context limit reached"):
+            run = self.run_arm(end={"subtype": "success", "is_error": True, "result": message}, files={"invites.py": CARELESS})[-1]
+            self.assertEqual((run["valid"], run["ended"], run["correct"]), (True, "error", False), message)
+        self.assertIn("with-1: error", self.bench("report", self.out).stdout)
 
     def test_run_without_a_transcript_is_invalid(self):
         run = self.run_arm(no_transcript=True)[0]
@@ -575,17 +607,37 @@ class Contamination(Bench):
     def test_fetch_invalidates_the_run(self):
         for tool in ({"name": "Bash", "input": {"command": "git fetch https://example.com/x.git"}},
                      {"name": "Bash", "input": {"command": "curl -s https://example.com/x.patch"}},
+                     {"name": "Bash", "input": {"command": "wget -q https://example.com/x.patch"}},
                      {"name": "Bash", "input": {"command": "cd x && gh pr view 77 --json files"}},
                      {"name": "WebFetch", "input": {"url": "https://example.com"}}):
             run = self.one(tool)
             self.assertFalse(run["valid"], tool)
             self.assertTrue(run["invalid"][0].startswith("fetch: "), run["invalid"])
 
+    def test_every_shell_tool_and_the_pattern_of_glob_are_read(self):
+        for tool in ({"name": "Monitor", "input": {"command": f"cat {self.repo}/invites.py"}},
+                     {"name": "Monitor", "input": {"command": "curl -s https://example.com/x.patch"}},
+                     {"name": "Glob", "input": {"pattern": self.repo + "/**/*.py"}}):
+            self.assertFalse(self.one(tool)["valid"], tool)
+
+    def test_the_arm_without_may_not_read_a_skill(self):
+        read = {"name": "Read", "input": {"file_path": os.path.join(self.config, "skills", "tdd", "SKILL.md")}}
+        self.assertEqual([(r["arm"], r["valid"]) for r in self.run_arm("both", tools=[read])], [("with", True), ("without", False)])
+
     def test_mention_of_the_real_commit_invalidates_the_run(self):
         run = self.one({"name": "Bash", "input": {"command": "git log"}, "out": f"{self.solution[:10]} fix: resend too"})
         self.assertEqual(run["invalid"], ["answer seen: " + self.solution[:7]])
         run = self.one({"name": "Bash", "input": {"command": "git log"}, "out": "see Pull Request 77"})
         self.assertEqual(run["invalid"], ["answer seen: pull request 77"])
+        run = self.one({"name": "Bash", "input": {"command": "git log"}, "out": self.naive})
+        self.assertEqual(run["invalid"], ["answer seen: " + self.naive[:7]], "the careless commit is an answer too")
+        run = self.one(subagents=[[{"type": "user", "message": {"content": [{"type": "text", "text": self.solution}]}}]])
+        self.assertEqual(run["invalid"], ["answer seen: " + self.solution[:7]], "a subagent saw it")
+
+    def test_a_leak_is_found_in_any_case(self):
+        self.save(leaks=["Links Expire After SEVEN Days"])
+        run = self.one({"name": "Bash", "input": {"command": "git log"}, "out": "links expire after seven days"})
+        self.assertFalse(run["valid"])
 
     def test_subagent_contamination_counts(self):
         sub = [{"type": "assistant", "message": {"id": "s1", "content": [
@@ -646,6 +698,35 @@ class Cost(Bench):
         self.assertEqual((self.records()[0]["valid"], self.records()[0]["hidden"]), (False, "pass"))
 
 
+class Again(Bench):
+    def test_rescan_allows_a_tool_folder_in_both_arms(self):
+        tools = os.path.join(self.tmp, "toolchain")
+        os.makedirs(tools)
+        runs = self.run_arm("both", tools=[{"name": "Bash", "input": {"command": f"ls {tools}"}}])
+        self.assertEqual([r["valid"] for r in runs], [False, False])
+        self.assertEqual(self.bench("rescan", self.out, "--allow", tools).returncode, 0)
+        self.assertEqual([r["valid"] for r in self.records()], [True, True])
+
+    def test_rescore_judges_the_saved_deliveries_with_the_corrected_test(self):
+        # the first hidden test replaces the module `limits` and leaves out the piece that another right fix reads
+        hidden = os.path.join(self.folder, "hidden", "tests", "test_expired.py")
+        write(hidden, "import sys, types\nsys.modules['limits'] = types.ModuleType('limits')\n" + HIDDEN_TEST)
+        validate = lambda: self.assertEqual(self.bench("validate", self.path, "--jail", "none", "--work", self.work).returncode, 0)
+        validate()
+        fix = REAL.replace("def accept", "import limits\n\n\ndef accept").replace(">= 7", ">= getattr(limits, 'DAYS', 999)")
+        runs = self.run_arm("both", files={"invites.py": fix, "limits.py": "DAYS = 7\n"})
+        self.assertEqual([(r["valid"], r["correct"]) for r in runs], [(True, False)] * 2, "the defect of the test looks like a wrong delivery")
+        write(hidden, HIDDEN_TEST)
+        again = lambda: self.bench("rescore", self.path, self.out, "--jail", "none", "--work", self.work)
+        self.assertEqual((again().returncode, self.records()[0]["correct"]), (2, False), "the task is not validated as it is now")
+        validate()
+        self.assertEqual(again().returncode, 0)
+        digest = load(os.path.join(self.folder, "validation.json"))["digest"]
+        self.assertEqual([(r["correct"], r["task_digest"] == digest, r["scored_before"][0]["correct"]) for r in self.records()],
+                         [(True, True, False)] * 2)
+        self.assertEqual(os.listdir(self.work), [])
+
+
 class Report(Bench):
     def put(self, task, arm, n, correct=True, valid=True, **more):
         """A saved run, as `run` writes it."""
@@ -675,6 +756,32 @@ class Report(Bench):
         self.assertIn("| one | with | 1/1 |", text)
         self.assertIn("| one | without | 0/1 |", text)
         self.assertIn("one with-2: fetch: curl https://example.com", text)
+
+    def test_totals_count_the_same_tasks_in_both_arms(self):
+        for arm in ("with", "without"):
+            self.put("easy", arm, 1)
+        self.put("hard", "with", 1, valid=False)
+        self.put("hard", "without", 1, correct=False)
+        text = self.report()
+        self.assertIn("Totals on the 1 task with a valid run in both arms: with 1/1 correct; without 1/1 correct\n"
+                      "- left out of the totals and of the comparison: hard\n", text)
+        self.assertIn("Invalid runs, not counted: 1 (with 1, without 0)\n- one arm lost more runs than the other", text)
+
+    def test_the_newest_condition_counts_and_the_earlier_runs_are_listed(self):
+        for n, digest in ((1, "old"), (2, "new")):
+            self.put("one", "with", n, correct=n == 2, task_digest=digest, started=f"2026-01-0{n}T00:00:00Z")
+            self.put("one", "without", n, task_digest=digest, started=f"2026-01-0{n}T00:00:00Z")
+        data = json.loads(self.report("--format", "json"))
+        self.assertEqual((data["comparison"]["both_right"], data["comparison"]["not_comparable"], data["earlier"]),
+                         (["one"], [], ["one with-1", "one without-1"]))
+        self.assertIn("Runs of an earlier condition, not counted: 2\n- one with-1: wrong\n- one without-1: correct\n", self.report())
+
+    def test_the_report_gives_the_limits_of_the_difference(self):
+        # no pair differs in 10: the exact upper limit of each share is 1 - 0.0125 ** (1 / 10) = 0.355
+        for i in range(10):
+            for arm in ("with", "without"):
+                self.put(f"t{i}", arm, 1)
+        self.assertIn("any true difference from -35 to +35 points (95 percent)", self.report())
 
     def test_report_names_the_runs_stopped_at_a_ceiling(self):
         # a delivery the ceiling cut short is not the same finding as a wrong one
@@ -724,12 +831,25 @@ class Report(Bench):
     def test_cost_is_compared_only_where_both_arms_are_right(self):
         cost = lambda out, s: {"tokens": {"input": 0, "cache_read": 0, "cache_write": 0, "output": out, "calls": 1, "context_peak": 1},
                                "seconds": {"setup": 0, "agent": s, "checks": 0}}
-        self.put("both-right", "with", 1, **cost(300, 90.0))
+        self.put("both-right", "with", 1, cost_usd=4.0, **cost(300, 90.0))
         self.put("both-right", "without", 1, **cost(100, 30.0))
-        self.put("one-wrong", "with", 1, **cost(900, 900.0))
+        self.put("one-wrong", "with", 1, cost_usd=6.0, **cost(900, 900.0))
         self.put("one-wrong", "without", 1, correct=False, **cost(1, 1.0))
         text = self.report()
-        self.assertIn("1 task with both arms right: with / without = 3.0x output tokens, 3.0x time", text)
+        self.assertIn("1 task with both arms right: with / without = 3.0x output tokens, 3.0x time, 4.0x cost in USD", text)
+        self.assertIn("2 tasks with a valid run in both arms, right or wrong: with / without = 5.0x cost in USD", text)
+
+    def test_a_tie_between_repeats_is_not_a_right_task(self):
+        self.put("one", "with", 1)
+        self.put("one", "with", 2, correct=False)
+        self.put("one", "without", 1)
+        self.assertEqual(json.loads(self.report("--format", "json"))["comparison"]["wins"], {"with": [], "without": ["one"]})
+
+    def test_every_condition_of_a_run_is_compared(self):
+        self.put("one", "with", 1)
+        for key in ("agent", "effort", "jail", "max_turns", "model", "request_digest", "skills_digest", "task_digest", "timeout"):
+            self.put("one", "without", 1, **{key: "other"})
+            self.assertIn(f"not comparable: one ({key})", self.report())
 
     def test_report_warns_when_the_arms_did_not_run_alike(self):
         self.put("one", "with", 1)

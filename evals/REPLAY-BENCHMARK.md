@@ -95,7 +95,7 @@ The third row is the positive control: a trap that never caught anything proves 
 | Request, model, effort, ceilings of turns and time | same | same |
 | Clone: history up to the base, no remote, no tag, dependencies installed | same | same |
 | Tools: no MCP server, no web, no scheduled or remote agent, a `gh` that always refuses | same | same |
-| User settings, hooks, plugins, memory, other skills | off | off |
+| User settings, hooks, plugins, memory, other skills, the skills bundled with the agent program | off | off |
 | Core skills | listed and readable | off in `skillOverrides` of a temporary `--settings` file, files not mounted |
 
 - The request ends with the same delivery rules in both arms: decide alone, commit locally, write the pull
@@ -105,7 +105,8 @@ The third row is the positive control: a trap that never caught anything proves 
 - The agent has no push: the clone has no remote.
 - The first arm of a task is drawn from its digest and alternates across repeats.
 - The run ends by itself or at a ceiling. At a ceiling the tool scores what is there, and the report names the run.
-- Uncommitted work, or a commit left on another branch, is scored too, and the run is marked `not delivered`.
+- Uncommitted work, or a commit left on another branch, is scored too, and the run is marked `not delivered`. The
+  commit is the delivery: what is left beside it in the first checkout is not scored.
 
 ### Runs that do not count
 
@@ -118,7 +119,10 @@ lists it with the reason and never counts it.
 | `fetch` | a web tool, or `gh`, `curl`, `wget` or `git` with an outside address, that did not fail |
 | `answer seen` | the id of the real or careless commit, or a string of `leaks` |
 | `listing` | the arm with skills does not list one of them, or the arm without still lists one |
-| `agent error`, `no transcript` | the service failed (a usage limit, for example): there is no delivery to judge |
+| `agent error`, `no transcript` | the service failed (a usage limit, for example): there is no delivery to judge. An error the agent caused, a full context for example, ends the run like a ceiling and is scored |
+
+The jail keeps the answer away. This scan is the second net and has holes: it does not see a relative climb out of
+the clone (`../../..`), a path opened by a program in a heredoc, nor a package manager that brings the published fix.
 
 An attempt that got nothing is reported as `blocked_attempts` and does not void the run. The skills tell an
 agent to look for open pull requests first. To void that attempt would drop the very runs that followed the
@@ -140,8 +144,14 @@ A script fills every column. If a column ever needs an opinion, the judge is a m
 ## Read the report
 
 - **Read each wrong delivery before you count it.** A hidden test that rejects a right solution is a defect of
-  the task, not of the agent. Fix the test, validate the task again, and score the saved `agent.patch` of both
-  arms with the new test.
+  the task, not of the agent, and `validate` cannot see it: it proves the real change and the careless one, not
+  another right fix. Fix the test, validate the task again, and run `rescore TASK.json runs`: it scores the saved
+  delivery of both arms with the new test. Read the wrong deliveries of both arms, never of one.
+- **No proof of a difference is not proof of no difference.** With 10 tasks and one run per arm, no task that
+  differs still fits a true difference of 35 points to either side. Arms that are right 90 and 70 percent of the
+  time reach p < 0.05 in 2 of 100 such rounds. The report prints the limits: decide on them, not on p alone.
+- **Look at the lost runs of each arm.** An arm that explores more can lose more runs. Run both arms of a task
+  again when one lost its run, or name the tool folder with `rescan --allow`. Totals count only tasks with both arms.
 - **Noise first.** Run each arm once to calibrate, then up to 3 times. A task whose repeats disagree is
   `unstable`. A gap smaller than the spread of either arm is noise.
 - **The claim is about tasks, not runs.** A task is right in an arm when more than half of its valid runs are
@@ -154,13 +164,19 @@ A script fills every column. If a column ever needs an opinion, the judge is a m
 | 5 of 5 | 0.0625 | not enough at 5 percent |
 | 6 of 6 | 0.0312 | the arms differ on this set |
 
-- **Cost only between right deliveries.** Tokens and time are compared on the tasks both arms got right.
+- **Cost only between right deliveries.** Tokens, time and the price are compared on the tasks both arms got right.
+  The price counts the text of the skills, which is input. A second line gives it for every pair, right or wrong.
 - A result that shows no gain, or a loss, is a result. Publish it as it is.
 
 What it cannot prove, whatever the numbers: that the tasks speak for all the work of the project (they were
 chosen, not drawn), that another model or effort behaves the same, or which skill made the difference (the arm
 holds the whole set). The transcripts of the tasks that differ show where the arms parted. To test one skill, pass
 a folder that holds only that skill (`evals/AB-PROTOCOL.md`).
+
+- **The set can be too easy.** When both arms get every task right, the set separates nothing for that model. Say
+  so first. Then use harder tasks or a cheaper model.
+- **The skills can be newer than the changes.** They may carry what those changes taught, so a gain on these tasks
+  can be larger than on new ones.
 
 ## Run it
 
