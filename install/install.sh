@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Links this repository into agent tools by symlink (a git pull updates every agent).
+# Already installed and updating? Read install/UPGRADING.md (stale links, --prune, compatibility rules).
 #
 # Usage:
 #   install/install.sh --dry-run                       show the full plan, write nothing
@@ -33,6 +34,9 @@
 #                                      "$SKILLS_DIR/<skill>/..." (SKILL.md, references, _adapters) is a
 #                                      copy with "$SKILLS_DIR/P<skill>/"; rerun the installer after git pull
 #   --roles TOOL                       with --target: which role table (install/roles.TOOL.yaml) to link as _roles.yaml
+#   --prune                            remove stale entries of this repository: a link (or generated prefixed
+#                                      copy) whose skill was renamed or removed. Without it a rerun only reports
+#                                      them as "stale". A foreign entry is never touched
 #   --allow-collision                  finish with exit 0 even when a name is taken by a foreign skill
 #
 # What goes where: every target gets core/*/* and adapters/ as <target>/_adapters, the role table of
@@ -55,7 +59,7 @@ if [ -z "${BASH_VERSINFO:-}" ] || [ "${BASH_VERSINFO[0]}" -lt 4 ]; then
 fi
 set -euo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
-dry=0; root=""; confirm=0; hooks=0; agents_md=0; project=""; entry=""; profile=""; prefix=""; roles=""; allow_collision=0
+dry=0; root=""; confirm=0; hooks=0; agents_md=0; project=""; entry=""; profile=""; prefix=""; roles=""; allow_collision=0; prune=0
 declare -a tools=() targets=() pskills=()
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,6 +76,7 @@ while [ $# -gt 0 ]; do
     --entry) shift; entry="${1:?--entry needs a project folder}" ;;
     --prefix) shift; prefix="${1:?--prefix needs a text, for example sk-}" ;;
     --roles) shift; roles="${1:?--roles needs a tool with a table in install/roles.<tool>.yaml}" ;;
+    --prune) prune=1 ;;
     --allow-collision) allow_collision=1 ;;
     -h|--help) sed -n '2,/^set /s/^# \{0,1\}//p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
@@ -167,6 +172,20 @@ link() {  # link SRC DEST
   if [ "$dry" = 1 ]; then echo "  link $(basename "$dest") -> $src"
   else mkdir -p "$(dirname "$dest")"; ln -s "$src" "$dest"; fi
   n_new=$((n_new+1))
+}
+
+stale_entries() {  # stale_entries DEST: entries of ours whose skill the repository renamed or removed (upgrade path)
+  local e t n=0
+  for e in "$1"/*; do
+    if [ -L "$e" ] && [ ! -e "$e" ]; then t="$(readlink "$e")"; [[ "$t" == "$here"/* ]] || continue
+    elif [ -d "$e" ] && [ ! -L "$e" ] && [ -f "$e/$MARK" ]; then t="$(cat "$e/$MARK")"; [[ "$t" == "$here"/* ]] && [ ! -d "$t" ] || continue
+    else continue; fi
+    n=$((n+1))
+    if [ "$prune" = 1 ] && [ "$dry" = 1 ]; then echo "  would remove stale $(basename "$e") (was $t)"
+    elif [ "$prune" = 1 ]; then rm -rf -- "$e"; echo "  removed stale $(basename "$e") (was $t)"
+    else echo "  stale: $(basename "$e") (its skill is gone from this repository; --prune removes it)"; fi
+  done
+  return 0
 }
 
 prefixed() {  # prefixed SRC DEST: a real folder that mirrors SRC; files that name "$SKILLS_DIR/<skill>/"
@@ -337,6 +356,7 @@ for dest in "${dests[@]}"; do
   link "$here/install/speech.yaml" "$dest/_speech.yaml"   # speech model table (audio-transcription)
   for rt in "$here"/install/roles.*.yaml; do t="${rt##*/roles.}"; link "$rt" "$dest/_roles.${t%.yaml}.yaml"; done
   echo "$dest: $n_new $(verb), $n_same already linked, $n_skip skipped (not from this repository)"; track=0
+  stale_entries "$dest"
   done_dirs[$real]="$dest"
 done
 

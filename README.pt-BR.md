@@ -1,7 +1,7 @@
 # skills
 
 Skills que fazem um agente de código entregar o trabalho pequeno rápido e o trabalho arriscado certo.
-Um núcleo agnóstico (45 skills em 7 famílias: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3), adaptadores por
+Um núcleo agnóstico (46 skills em 7 famílias: workflow 18, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3), adaptadores por
 linguagem e um perfil curto do projeto. Funciona com Claude Code, Codex e qualquer agente que leia
 pastas com `SKILL.md`.
 
@@ -73,7 +73,7 @@ nomes: `--prefix sk-`. Só Codex: `--tool codex`. Qualquer pasta: `--target DIR`
 ## Estrutura
 
 ```text
-core/          45 skills em 7 famílias, cada SKILL.md com references/ e scripts/
+core/          46 skills em 7 famílias, cada SKILL.md com references/ e scripts/
 adapters/      typescript, python, rust, csharp: teste por área, regra de módulo, mutação, lint
 profiles/      _template (minimal.md, profile.md) e example (empresa fictícia, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças, matriz de requisitos
@@ -104,6 +104,7 @@ install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tab
 | `study` | Estudo só leitura de um tema ou código; confere as afirmações de um texto. |
 | `decision-record` | Registra decisão irreversível (MADR) com alternativas e consequências. |
 | `incident-response` | Usuário prejudicado agora: estabiliza, prova a recuperação, postmortem sem culpa; bug de produção rastreado ao PR, taxa de escape. |
+| `session-retro` | Acha o atrito que se repete num log, pontua e propõe o menor conserto, muitas vezes nenhum. |
 | `tdd` | Teste antes, regressão provada vermelha sem a correção, teste intermitente, mutação, propriedades. |
 | `test-strategy` | Plano de teste pelo risco a partir do diff; critério por tipo de teste; quarentena com prazo. |
 | `debugging` | Causa raiz: reproduz, evidência por fronteira, uma hipótese por vez, bisect. |
@@ -155,7 +156,7 @@ A detecção é das ferramentas mantidas no pre-commit e no CI (`templates/ci/se
 ## Resultados dos evals
 
 Dois evals. Gatilho: um juiz escolhe a skill certa só pela descrição. Comportamento: o agente que segue uma
-skill faz o que ela diz. Hoje o repositório tem 45 skills core, 433 casos de gatilho (linhas F e N em
+skill faz o que ela diz. Hoje o repositório tem 46 skills core, 433 casos de gatilho (linhas F e N em
 `evals/<skill>/cases.md`) e 88 cenários de comportamento (B1 e B2 por skill).
 
 Os números não são copiados aqui, para não envelhecerem. O registro (data, juiz, acertos por skill, cada erro)

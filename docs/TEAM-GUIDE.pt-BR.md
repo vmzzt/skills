@@ -18,7 +18,7 @@ Inglês: `TEAM-GUIDE.md`. Agentes leem `../START.md`.
 
 ## 2. O caminho de uma tarefa
 
-Núcleo: 45 skills em 7 famílias: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3. Os portões escolhem quais rodam; ninguém precisa conhecer todas no primeiro dia.
+Núcleo: 46 skills em 7 famílias: workflow 18, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3. Os portões escolhem quais rodam; ninguém precisa conhecer todas no primeiro dia.
 
 Duas pistas. Trabalho pequeno do dia a dia (um modal, um formulário, um ajuste de até um dia) passa
 pela `fast-lane`: mapa de impacto curto, mudança mínima, os comandos do CI na área, checklist de 10

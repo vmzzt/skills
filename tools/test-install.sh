@@ -15,6 +15,9 @@
 #  9) the lane block works for an agent with no Skill tool (load the skill by its SKILL.md)
 # 10) a project path of the wrong type (.agent file, exclude folder, AGENTS.md folder) is refused first
 # 11) --prefix copies a linked references folder whole, refuses a looping link, leaves no partial folder
+# 12) upgrade path: a skill the repository renamed or removed leaves a dangling link of ours; a rerun reports
+#     it as stale and keeps it, --prune removes it (--dry-run does not), a foreign dangling link and a
+#     live link are never touched
 #
 # Usage: tools/test-install.sh   (exit 0 when every case passes)
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
@@ -190,5 +193,19 @@ sys.exit(1 if bad or n < 30 else 0)
 PY
 )"; rc=$?
 [ $rc = 0 ] && ok "SKILLS_DIR fallback line resolves across groups through the install symlinks ($out)" || bad "SKILLS_DIR fallback across groups: $out"
+
+# 12) upgrade path of an install made by an older version of the repository
+u="$w/h13"; bash install/install.sh --root "$u" --tool claude-code >/dev/null 2>&1
+us="$u/.claude/skills"
+ln -s "$PWD/core/workflow/old-renamed-skill" "$us/old-renamed-skill"      # ours (points into this repository), target gone
+ln -s "$u/nowhere/foreign-skill" "$us/foreign-skill"                         # not ours, dangling
+out="$(bash install/install.sh --root "$u" --tool claude-code 2>&1)"; rc=$?
+[ $rc = 0 ] && grep -q "stale: .*old-renamed-skill" <<<"$out" && ! grep -q "stale: .*foreign-skill" <<<"$out" && [ -L "$us/old-renamed-skill" ] \
+  && ok "rerun reports a stale link of ours and keeps it" || bad "stale report (exit $rc): $out"
+out="$(bash install/install.sh --root "$u" --tool claude-code --prune --dry-run 2>&1)"
+[ -L "$us/old-renamed-skill" ] && grep -q "would remove stale" <<<"$out" && ok "--prune --dry-run removes nothing" || bad "prune dry-run: $out"
+out="$(bash install/install.sh --root "$u" --tool claude-code --prune 2>&1)"; rc=$?
+[ $rc = 0 ] && [ ! -e "$us/old-renamed-skill" ] && [ ! -L "$us/old-renamed-skill" ] && [ -L "$us/foreign-skill" ] && [ -L "$us/review" ] \
+  && ok "--prune removes only the stale link of ours" || bad "prune (exit $rc): $out"
 
 [ $fails = 0 ] && echo "test-install: ok" || { echo "test-install: $fails failed"; exit 1; }

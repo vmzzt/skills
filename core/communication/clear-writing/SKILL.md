@@ -107,6 +107,10 @@ markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI
 4. Read it as the reader of Step 1. A term they do not know gets one short definition or goes out.
 5. Read the marks of `references/ai-tells.md` that a linter cannot see: a diff told line by line,
    the story of the investigation, a reflex list of three adjectives, a repeat of the last message.
+6. Text still reads like a chatbot after Vale and the marks above: run `references/rewrite-pass.md`
+   (mark, rewrite with the facts fixed, check against the original, read aloud). A separate
+   "humanizer" skill, if installed next to the core, may do the same pass; its output is checked
+   against the original the same way.
 
 ## Rules
 

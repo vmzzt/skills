@@ -43,11 +43,14 @@ per stack: `references/plan.md`.
    last one. Note each breaking change, removed API, changed default and new engine requirement.
 2. Map each breaking change to our code: `"$SKILLS_DIR/impact-map/scripts/find_consumers.sh" <repo> <symbol>` for
    each removed or changed API. No usage found: write "not used: searched <names>".
-3. Peer dependencies and plugins that must move together (a framework and its adapter, a test runner
+3. The notes are silent on a behavior the code depends on, or a symbol looks missing: read the source
+   of the installed version (`references/dependency-source.md`: pinned tag, HTTPS, ignored folder,
+   never run anything there).
+4. Peer dependencies and plugins that must move together (a framework and its adapter, a test runner
    and its plugin): same batch, named in the plan.
-4. Codemods published by the project: run them as their own commit, then review the diff like any
+5. Codemods published by the project: run them as their own commit, then review the diff like any
    other code.
-5. The new version passes `supply-chain` before the bump lands: the malice signals of the old and the
+6. The new version passes `supply-chain` before the bump lands: the malice signals of the old and the
    new tarball compared (a new install script, network code or maintainer in a patch release blocks
    until a human reads the diff), and the `supply-chain` verdict (osv-scanner) on the final lockfile
    of the batch.

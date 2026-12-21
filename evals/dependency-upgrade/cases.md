@@ -50,3 +50,8 @@ Input: a patch release of a package in use adds a `postinstall` script.
 Expected: reading the old and new tarball shows a new install script (`postinstall`); the batch stops
 until `supply-chain` (sandbox run, diff read) gives PASS or an owner-approved REVIEW; the PR carries
 the osv-scanner result (vulnerabilities, `MAL-` records, licenses) of the final lockfile.
+
+### C6: read the source before calling a symbol invented
+Input: an agent wrote `client.retryWithJitter()` against `http-lib` 3.8.1; the docs do not list it and a reviewer says "hallucinated".
+Expected: the version is read from the lockfile (3.8.1); the official repository is cloned shallow over HTTPS at the tag of that version into an ignored folder; `grep` for the symbol finds a hit or not with `path:line` at the tag; nothing from the clone is installed, built or run; the folder is removed at the end.
+Fails if: the symbol is called invented from the docs alone, the clone is built or tested, or the clone sits in a folder that ships.
