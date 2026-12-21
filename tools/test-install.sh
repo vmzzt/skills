@@ -82,9 +82,18 @@ out="$(bash install/install.sh --root "$h" --project "$h/acme-ledger" --profile 
 out="$(bash install/install.sh --dry-run --root "$w/dry" 2>&1)"; rc=$?
 [ $rc = 0 ] && [ ! -e "$w/dry" ] && grep -q "  link review -> " <<<"$out" && ok "--dry-run prints the plan and writes nothing" || bad "--dry-run (exit $rc): $out"
 out="$(bash install/install.sh --root "$w/hk" --tool claude-code --hooks 2>&1)"; rc=$?
-[ $rc = 0 ] && [ "$(readlink -f "$w/hk/.claude/hooks/guard.py")" = "$(readlink -f harness/guard.py)" ] \
-  && [ "$(readlink -f "$w/hk/.claude/hooks/prompt_log.py")" = "$(readlink -f harness/prompt_log.py)" ] \
-  && ok "--hooks links harness/guard.py and prompt_log.py" || bad "--hooks (exit $rc): $out"
+hk_bad=""; for h in guard prompt_log skill_reminder entry_gate exit_gate merge_gate; do
+  [ "$(readlink -f "$w/hk/.claude/hooks/$h.py")" = "$(readlink -f "harness/$h.py")" ] || hk_bad="$hk_bad $h"; done
+# a linked gate finds its modules and the skill chain through its real path
+echo '{"hook_event_name":"SubagentStart"}' | python3 -I "$w/hk/.claude/hooks/skill_reminder.py" | grep -q deliver-task || hk_bad="$hk_bad run"
+# each gate command of the example finds the link of the profile, and exits 0 in silence without it
+python3 -c 'import json; [print(h["command"]) for ms in json.load(open("harness/settings.example.json"))["hooks"].values() for m in ms for h in m["hooks"] if "CLAUDE_CONFIG_DIR" in h["command"]]' > "$w/gates"
+[ "$(wc -l < "$w/gates")" = 6 ] || hk_bad="$hk_bad example"
+while IFS= read -r cmd; do
+  echo '{}' | CLAUDE_CONFIG_DIR="$w/hk/.claude" sh -c "$cmd" 2>/dev/null | grep -q "not checked" || hk_bad="$hk_bad linked"
+  none="$(echo '{}' | CLAUDE_CONFIG_DIR="$w/none" sh -c "$cmd" 2>&1)" && [ -z "$none" ] || hk_bad="$hk_bad unlinked"
+done < "$w/gates"
+[ $rc = 0 ] && [ -z "$hk_bad" ] && ok "--hooks links every hook and a linked one runs" || bad "--hooks (exit $rc, wrong:$hk_bad): $out"
 
 r="$w/h5/root"; o="$w/h5/outside"; mkdir -p "$r" "$o/agentdir" "$o/gitdir/info"
 mkdir -p "$r/p1"; ln -s "$o/agentdir" "$r/p1/.agent"

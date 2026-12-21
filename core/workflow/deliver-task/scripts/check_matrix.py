@@ -415,7 +415,7 @@ def main(argv=None):
     if a.stage == "close":
         errors.extend(close_errors(text, req_rows, header, a))
 
-    if a.g2_skipped and a.stage in ("code", "ship", "close"):
+    if a.g2_skipped:
         errors.extend(g2_skip_errors(text))
 
     if a.stage in ("code", "ship", "close") and not a.g2_skipped:

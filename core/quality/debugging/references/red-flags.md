@@ -10,7 +10,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - Several changes before a test run.
 - "It is probably X" without evidence.
 - Proposing a fix before tracing the data flow.
-- "One more attempt" after two failed ones.
+- "One more attempt" straight after two failed ones, without a new pass from step 1.
 - Declaring "fixed" after measuring something other than what was reported.
 
 ## Diagnostic traps

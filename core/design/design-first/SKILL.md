@@ -20,9 +20,9 @@ consume its proof.
 
 ## Step 0. Inputs
 
-1. Profile, section `design`: `system` (tokens and components), `tool` (empty means HTML prototype),
-   `approved_dir` (where approved prototypes live; default `design/<screen>/approved/`), who approves,
-   target viewports, themes.
+1. Profile: `design.system` (tokens and components), `design.tool` (empty means HTML prototype),
+   `design.approved_dir` (where approved prototypes live; default `design/<screen>/approved/`),
+   `design.viewports` (default 1440 and 390 px), `design.themes`, `project.owner` (who approves).
 2. The design system of the project, or `frontend-craft` step 9 to create one. No design system:
    create at least the tokens and the components this screen needs BEFORE drawing it.
 3. Accepted scenarios (`spec-bdd`) for the screen: what the user does, which states exist.
@@ -49,7 +49,7 @@ fidelity; `strong` reviews fidelity failures.
 One folder per direction (`design/<screen>/directions/<direction>/index.html` and only its files), project tokens as CSS
 variables, every element with the `data-testid` the code will use, every state reachable by
 `?state=<name>`, served privately (local `127.0.0.1` or a private artifact link, never public), the
-real `before-*.png` next to it. A design tool only when `design.tool` names one, with the same rules.
+real `before-*.png` in `design/<screen>/`, never inside the folder of a direction (`panel.py` refuses it). A design tool only when `design.tool` names one, with the same rules.
 Method: `references/prototype.md`.
 
 ## Step 3. Three directions
@@ -61,7 +61,7 @@ Each direction states its idea, before and after (same viewport and data), trade
 
 Recommend one with the reason. Wording, spacing within the system, icon choice and microcopy are
 decided by the agent; the human picks the direction, not every pixel. Show the three before/after
-pairs to the approver from the profile (send the images where the approver reads them; a file path
+pairs to the approver, `project.owner` (send the images where the approver reads them; a file path
 is not a delivery). The owner picks one direction.
 
 The picked direction becomes the **annotated canvas**, the deliverable the code reads: on the
@@ -77,7 +77,8 @@ screens x states matrix. Format, note kinds and example: `references/canvas.md`.
 
 ## Step 4. Usability panel (before any screen code)
 
-The panel reviews the canvas (`--prototype <dir>/canvas.json`, a screenshot per artboard). Three
+Render the canvas first (`"$SKILLS_DIR/design-first/scripts/canvas.py" render <dir>`): the viewer is part of the
+digest. The panel reviews the canvas (`--prototype <dir>/canvas.json`, a screenshot per artboard). Three
 independent evaluators (role `mechanical` or `standard`, read-only; different models when the
 role table offers them, else different criteria: Nielsen ten, WCAG 2.2, laws of UX) each get only the
 prototype with its digest (`"$SKILLS_DIR/design-first/scripts/panel.py" --digest <file>`: the HTML and the
@@ -94,9 +95,9 @@ owner, never back to its evaluator with the team's view. Method:
 
 ## Step 5. Approval (the prototype becomes the source)
 
-Render the canvas (`"$SKILLS_DIR/design-first/scripts/canvas.py" render <dir>`), run
-`"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir> --final` (exit 0: no gap, no open
-question), then commit the approved folder as `v<n>/` in `design.approved_dir` with a record
+Run `"$SKILLS_DIR/design-first/scripts/canvas.py" check <dir> --final` (exit 0: no gap, no open
+question, the viewer is the render of these files). A canvas edited since the panel is rendered again and goes
+back to Step 4 on the changed rows: its digest is another. Then commit the approved folder as `v<n>/` in `design.approved_dir` with a record
 (path, sha256 equal to the one the panel printed and to `canvas.py digest`, the coverage matrices,
 state screenshots, approver role, date, panel verdict, answers). The approved canvas is the source
 the code must reproduce. Nothing is coded before the record; early code is discarded. A later change
@@ -118,7 +119,7 @@ expected values come from the approved prototype: each state artboard of the can
 (`--prototype approved/v<n>/<screen>-<state>.html`, `prototypeSha256` from `panel.py --digest` of that
 artboard file), run with
 `"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` (it refuses another digest and opens a snapshot of the checked bytes),
-for each viewport, both themes, reduced motion, and hover and focus of the primary controls;
+for each viewport, both themes (dark: `?theme=dark` on the prototype too), reduced motion, and hover and focus of the primary controls;
 contrast, visible focus, 44x44 px touch targets and keyboard order in the same pass. A `FAIL` is fixed
 in code, or in a new prototype version. Evidence is a real screenshot of the running app. Steps, spec
 format and pitfalls: `references/fidelity.md`.

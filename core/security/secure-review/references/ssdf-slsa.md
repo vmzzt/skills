@@ -20,10 +20,10 @@ December 2025) keeps this structure; recheck the ids when it is final.
 | PW.6.1, PW.6.2 | Are compilers and build tools current, with security features on? | toolchain versions pinned; hardening flags; warnings as errors | build-level weaknesses |
 | PW.7.1, PW.7.2 | Was the code reviewed and analyzed? | `review` record, SAST with SARIF baseline, this report | unreviewed risk |
 | PW.8.1, PW.8.2 | Was the executable tested for security? | `tdd` security tests, `api-security-testing` probe and DAST baseline | the wiring was never proven |
-| PW.9.1, PW.9.2 | Are defaults secure? | step 5 of this skill: no fail-open default reachable in production | secure only when configured |
+| PW.9.1, PW.9.2 | Are defaults secure? | step 4 of this skill: no fail-open default reachable in production | secure only when configured |
 | RV.1.1 to RV.1.3 | Are new vulnerabilities found and reported? | osv-scanner over the SBOM of each live release on a schedule; a security contact and disclosure policy | the advisory arrives through an incident |
 | RV.2.1, RV.2.2 | Are they triaged and fixed by risk? | findings with severity and deadline in the tracker of the profile | an open list without dates |
-| RV.3.1 to RV.3.4 | Are root causes and similar flaws handled? | `debugging` root cause, variant hunt (step 10), a rule added to the pre-PR check | the same bug class returns |
+| RV.3.1 to RV.3.4 | Are root causes and similar flaws handled? | `debugging` root cause, variant hunt (step 7), a rule added to the pre-PR check | the same bug class returns |
 
 ## SLSA v1.2
 
@@ -58,13 +58,3 @@ release, and record the level reached in the release notes.
   shared between untrusted and release jobs; a build step that downloads unpinned code.
 - Dependencies: a new package without the `supply-chain` verdict; an unpinned action or image.
 - Distribution: an artifact published from a developer machine; checksums or provenance missing.
-
-## SSDF and SLSA evidence (release, audit, R3)
-
-For a release or an audit, map the evidence the cycle already produced to the NIST SSDF 1.1 tasks
-(PO, PS, PW, RV) and check the build against SLSA v1.2, with the tables of `references/ssdf-slsa.md`:
-one row per task, its evidence in this cycle, and the gap. Missing evidence is a finding for the
-tracker of the profile, not for this change, unless the change removed it. Verify what you consume
-and publish (`gh attestation verify <artifact> --repo <org>/<repo>`, or `slsa-verifier`), and record
-the build level (1 provenance exists, 2 signed by the hosted CI, 3 isolated build with signing keys
-out of reach) and the source level (1 version control to 4 required two-party review).

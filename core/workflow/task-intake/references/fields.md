@@ -40,10 +40,11 @@ Read-only. Role `mechanical` collects, the conductor concludes. Time box: `limit
 1. Repository orientation: README, `AGENTS.md` or `CLAUDE.md`, docs of the module the sources name,
    the rules index lines for the theme (`records.rules_index`). Each fact fills a field with
    `[repo path:line]`.
-2. Recent history: save the last 20 PRs that touched the area and run the digest:
+2. Recent history: save the recent PRs of the repository; the digest keeps those of the area:
 
-   `gh pr list --state all --limit 20 --json number,title,state,createdAt,mergedAt,mergeable,files,comments,reviews > prs.json`,
-   then `"$SKILLS_DIR/task-intake/scripts/pr_digest.py" prs.json --paths <dir-or-file>`. Use the digest to fill three
+   `gh pr list --state all --limit 100 --json number,title,state,createdAt,mergedAt,mergeable,files,comments,reviews > prs.json`,
+   then `"$SKILLS_DIR/task-intake/scripts/pr_digest.py" prs.json --paths <dir-or-file>` (another host: export the same fields). Fewer than 5 PRs in
+   the area: say so in the brief, a thin digest shows no house rule. Use the digest to fill three
    things: house rules the reviewers repeat (they become scope or proof items), files that conflict
    often (they go to the estimate), and the previous PR on the same theme (its description is a model).
 3. How the repo talks to others: run `impact-map` Step 2 on the names the sources mention (routes,

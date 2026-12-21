@@ -22,8 +22,9 @@ a wide RBAC rule) and reads every one. Cloud identity and network outside the cl
 
 ## Step 0. Inputs
 
-1. Project profile: registry, base image policy, cluster version, admission controls in use,
-   secret store, who approves exceptions and production deploys (`human_ok`).
+1. Project profile: `cloud.secret_store`, `human_ok` (exceptions, production deploys). Cluster
+   version and admission controls: the cluster (read only). Allowed registry and base image policy:
+   House rules of the profile, else ask once.
 2. The current Dockerfile, manifests or chart values, and what is running now (`kubectl get -o
    yaml` of the live object; the repository may differ from the cluster).
 

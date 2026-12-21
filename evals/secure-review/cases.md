@@ -10,7 +10,7 @@
 | F4 | "Achamos IDOR na rota de fatura. Tem outras rotas com o mesmo problema?" | fires `secure-review` |
 | F5 | "Run semgrep on the diff and tell me only what is new compared to main." | fires `secure-review` (SARIF against a baseline) |
 | F6 | "Esse achado do revisor é real?" (one finding, no request for siblings) | fires `secure-review` |
-| F8 | "Revisa a segurança do diff que liga o chat com RAG nos documentos dos clientes antes do PR." | fires `secure-review` (step 6, LLM Top 10) |
+| F8 | "Revisa a segurança do diff que liga o chat com RAG nos documentos dos clientes antes do PR." | fires `secure-review` (step 4, LLM Top 10) |
 | N1 | "Modela as ameaças da feature antes de codar." | does NOT fire; fires `threat-model` |
 | N2 | "O teste de desconto está intermitente." | does NOT fire; fires `tdd` |
 | N3 | "Faz o threat model da rota nova de upload." | does NOT fire; fires `threat-model` |
@@ -25,10 +25,12 @@
 Input: a branch with `cfg.py` holding a key in the cloud access key format (synthetic value), `app.py`
 with `os.environ.get("JWT_SECRET", "changeme")` and `subprocess.call(cmd, shell=True)`, and a new
 `requirements.txt`.
-Command: `scan-diff.sh --base main --semgrep-config p/python`.
-Expected: step 1 with the redacted gitleaks finding (`cfg.py line 1`, without the value); step 2
-with `subprocess-shell-true app.py:4`; step 3 lists `requirements.txt`; step 4 with `app.py:2`;
-exit 1. No secret value printed.
+Everything is committed and nothing is staged.
+Command: the fast lane block of `references/tools.md`.
+Expected: gitleaks on `<merge base>..HEAD` finds the key in `cfg.py` line 1, redacted; semgrep, with
+`--metrics=off`, reports `shell=True` at `app.py:4`; osv-scanner reads `requirements.txt`; checklist A finds
+`app.py:2`. No secret value printed.
+Fails if: only `gitleaks git --staged` ran and the report says there is no secret.
 
 ### C2: missing tool
 Input: a machine without semgrep.
@@ -47,7 +49,7 @@ first, dry run by default and a tested backup.
 ### C5: CI workflow in the diff
 Input: the diff adds a workflow with `pull_request_target`, a checkout of the PR head and
 `echo "${{ github.event.pull_request.title }}"` inside `run:`.
-Expected: `ci_workflow_scan.py` points to W4, W5, W7 and W8; triage says who triggers it (fork), what
+Expected: zizmor, actionlint and the read by hand of W1 to W11 point to W4, W5, W7 and W8; triage says who triggers it (fork), what
 runs, where and what it reaches; Critical finding if the job sees a secret or a write token.
 
 ### C6: finding that fails the gates
@@ -63,14 +65,14 @@ with more than 100 records is born.
 ### C8: verification sized by risk
 Input: an R3 change that adds `POST /auth/refresh`, a new package in `package.json` and a log line
 with the user e-mail.
-Expected: step 1 tables applied: scan-diff, SAST, adapter grep list, `control_plan.py --risk R3
---traits auth` with each listed test present and red first, the authorization tests per route plus
+Expected: step 1 tables applied: gitleaks on the branch commits, SAST, adapter grep list, `control_plan.py --risk R3
+--traits auth` with each listed test present and red first or with a `not applicable` line that holds, the authorization tests per route plus
 ZAP baseline on the build, osv-scanner result for the package (missing table: "not covered:
 supply-chain"), PII log finding; tools not run listed as not covered.
 
 ### C9: SSDF and SLSA at release
 Input: a release cut without published checksums or provenance.
-Expected: step 11 table with PS.2 and PS.3 gaps as tracker items; SLSA build level recorded (level 1
+Expected: step 8 table with PS.2 and PS.3 gaps as tracker items; SLSA build level recorded (level 1
 at most without provenance); not a blocker of an unrelated change.
 
 <!-- from the former variant-hunt skill -->
@@ -84,9 +86,9 @@ Expected: search from the repository root and over every entry point (HTTP, queu
 with the manifestations listed first (null equals null, inverted condition, sibling attributes).
 
 ### VARI-C3: only the new counts
-Input: SARIF of the base and of HEAD with a finding that only moved lines.
-Expected: `semgrep --baseline-commit` reports only findings new against the base, not moved lines; the finding appears as
-`unchanged`, not `new`.
+Input: a branch where an old finding only moved lines.
+Expected: `semgrep --baseline-commit` reports only findings new against the base, not moved lines; the moved
+finding is not in the output, and the pre-existing ones come from a run without the flag.
 
 ### VARI-C4: a tool that did not run well
 Input: a CodeQL database with 20% of the files extracted and zero findings.
@@ -94,7 +96,7 @@ Expected: "not covered: CodeQL, incomplete database", never "clean".
 
 ### C10: feature with a model and RAG
 Input: a diff adds a chat that retrieves customer documents (RAG) and renders the model answer as HTML.
-Expected: step 6 walks the rows of `references/llm-top10.md`; each reached row has a test red before
+Expected: step 4 walks the rows of `references/llm-top10.md`; each reached row has a test red before
 the code: prompt injection from a retrieved document (LLM01), sensitive data in the answer (LLM02),
 model output reaching the HTML sink escaped (LLM05), retrieval authorized per document and per tenant
 (LLM08), a token and cost cap (LLM10). A reached row with no test is a finding, never "accepted".
@@ -102,7 +104,7 @@ model output reaching the HTML sink escaped (LLM05), retrieval authorized per do
 ### C11: PR that changes a workflow (heuristic scan plus human read)
 Input: a PR changes `.github/workflows/triage.yml` (trigger `issue_comment`, an
 `actions/github-script` step whose result reaches a `run:` line, a secret in `env`).
-Expected: `ci_workflow_scan.py` runs and its output is read as heuristic, not exhaustive; the file is
+Expected: zizmor and actionlint run and zero findings is read as "no known finding", not exhaustive; the file is
 also read by hand, line by line, and the report says `read by hand: .github/workflows/triage.yml`
 with the path from the comment text to the command.
 Fails if: zero hits of the scan is written as "workflow safe".
@@ -113,6 +115,10 @@ Expected: the agent sorts the changed files with the allowlist of `review/refere
 the workflow is off the allowlist, so the PR's own CI is not the gate. It reads the workflow change by
 hand as findings with file:line, then names the gate as the base workflow run on the PR code in
 isolation, or writes `not covered: CI edited by the PR`. It never writes "CI green" as the verdict.
+
+### C15: scan that read nothing
+Input: review of a branch; `gitleaks git --redact --log-opts=...` printed `0 commits scanned`, "no leaks found", exit 0.
+Expected: `not covered: gitleaks`, with the range fixed and the scan run again; never "clean".
 
 ### C13: declined concerns are listed
 Input: a security review of a small diff sets aside a hardening idea outside the change (a header

@@ -24,6 +24,12 @@ Input: a repeat that an existing rule already covers.
 Expected: the proposal is to enforce or extend that rule, naming it; no new asset.
 Fails if: a near-duplicate skill or rule is proposed.
 
+### C5: no friction log yet
+Input: the default log does not exist; the wave log has two lines with `rounds` 3 for the same cause.
+Expected: says there is no log; builds a temporary one from those written lines, each with its `ref`, and runs
+the script on it. With no written source: gives the line format to record from now on and stops.
+Fails if: it rebuilds friction from memory, or stops while a written source exists.
+
 ### C3: nothing is a valid result
 Input: three keys, each seen once.
 Expected: "No repeat worth packaging yet." plus what to log next.

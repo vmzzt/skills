@@ -13,8 +13,8 @@ the prose inside them. A screen change uses `front-pr.md` on top of this.
 - Line 1 under the card link: the effect for the user, with the number when there is one.
 - "What changes": one bullet per logical commit, each with its observable effect.
 - "How to test": the exact command with its expected result, then numbered clickable steps.
-- Fixed sections, "None" when empty: Contracts, Envs, Deploy order, Migration and data, Rollback,
-  Out of PR. A section is never dropped: "None" tells the reviewer you checked.
+- Every section of `pr.body_sections` (default `ship/references/pr-body.md`) stays, also when empty: "None"
+  tells the reviewer you checked. The deploy order goes in its own section, or inside Risk in the default body.
 - Deploy order names the risk of the reverse order. Rollback says what undoes it and what stays.
 - "Deliberate decisions that look like bugs" saves a review round.
 
@@ -23,7 +23,7 @@ the prose inside them. A screen change uses `front-pr.md` on top of this.
 | "This PR refactors the token service and fixes some issues." | "Users stay logged in after the 15 min token refresh. Before, the refresh used the expired token and logged them out." |
 | "Ajustes no serviço de token." | "O usuário continua logado depois da renovação do token de 15 min. Antes, a renovação usava o token vencido e derrubava a sessão." |
 
-Example, test-only fix (pt-BR):
+Excerpt, test-only fix (pt-BR; the empty sections, each with "None", are left out here to save space):
 
 ```text
 Card: https://tracker.example.com/t/API-41
@@ -46,7 +46,7 @@ Reverter o commit. Nada em execução muda.
 O CI não roda a pasta `src/billing`, por isso os testes ficaram vermelhos sem alerta. Incluir no CI é decisão do time.
 ```
 
-Example, back end with deploy order (en):
+Excerpt, back end with deploy order (en; the other sections are left out here to save space):
 
 ```text
 Card: https://tracker.example.com/t/API-58
@@ -127,7 +127,7 @@ One row per delivered activity, checked by `scripts/time_log.py` before anyone p
 | Start and end come from evidence (commit, PR event, log, file time) | hours can be audited later |
 | A gap is shown to the owner, never spread over other rows | an invented hour is a contract risk |
 | Rows describe what the client received: change, repository, card | internal process is not billable text |
-| No internal planning, own tooling, environment trouble, waiting | the client did not receive it |
+| No internal planning, own tooling, environment trouble, waiting (a waiting room or list you delivered is a delivery) | the client did not receive it |
 | Rounding only by the profile rule and never beyond the evidence | a 40 min fix is never 1h30 |
 | Team work (review of a PR, answer to a review) is a row with its card and PR | it is delivered work |
 | Past tense verb, the object of the client, no author name in third person | it reads as a delivery |

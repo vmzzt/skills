@@ -4,7 +4,7 @@ A reader who spots one of these stops trusting the rest. Teams describe the resu
 school essay" or "AI output": formal, padded, and empty of the facts a senior developer would give.
 The fix is never a synonym. The fix is to say the fact, with its number, in the reader's words.
 
-Key: `ai-tell` is what the house Vale style flags (a warning to fix before sending). "Reading"
+Key: `ai-tell` is what the house Vale style flags (an error: fix it before sending). "Reading"
 means a linter cannot see it reliably; check it by hand in `SKILL.md` Step 7.
 
 ## Punctuation and layout
@@ -15,8 +15,8 @@ means a linter cannot see it reliably; check it by hand in `SKILL.md` Step 7.
 | " - " used as a pause | `dash` | split the sentence |
 | Curly quotes (`“ ” ‘ ’`) | `ai-tell` | straight quotes |
 | Decorative emoji in work text | `ai-tell` | remove it; a state word says the state |
-| Bold label on every list item ("- **Back:** ...") 3 times in a row | `ai-tell` | plain items; bold only the one phrase a skimmer must not miss |
-| Title Case heading ("Next Steps For The Team") | `ai-tell` | capitalize the first word and names only |
+| Bold label on every list item ("- **Back:** ...") 3 times in a row | reading | plain items; bold only the one phrase a skimmer must not miss |
+| Title Case heading ("Next Steps For The Team") | reading | capitalize the first word and names only |
 | Table or headings inside a short chat message | reading | 2 to 4 plain lines |
 | Bold on half of the words | reading | at most one bold phrase per paragraph |
 
@@ -57,8 +57,7 @@ means a linter cannot see it reliably; check it by hand in `SKILL.md` Step 7.
 
 ## When a match is not a tell
 
-- A quoted mention (`"Em resumo"` inside quotes) is not a use; the checker skips it.
+- A quoted mention (`"Em resumo"` inside quotes) is not a use: keep it, and write the reason when the linter flags it.
 - A word in its technical sense ("the `robust` option of the parser", "crucial" in a quoted error)
   stays. Put code names in backticks; write a one-line reason for anything else you keep.
-- The language of the checker follows `--lang` (default: detected). Run it with the language of the
-  text; otherwise the checker skips the Portuguese list on a Portuguese text.
+- The word lists hold English and Portuguese together: one run covers both languages.

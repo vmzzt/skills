@@ -22,15 +22,15 @@ audio itself disproves.
 ## Step 0. Inputs
 
 1. The files (local paths only; a URL is refused: download it yourself first, with the owner's OK).
-2. The expected languages of the speakers (`--languages pt` or `pt,en`). Ask once when the request
-   does not say; never let detection pick from every language.
+2. The expected languages of the speakers (`--languages pt` or `pt,en`; profile
+   `transcription.languages`). Ask once when neither the profile nor the request says; never let detection pick from every language.
 3. Names, products and acronyms the speakers use, for `--prompt` (spelling help, not content).
 4. Profile, when one exists: `records.transcripts` (where outputs go; default a folder next to the
-   input, never inside a repository) and the retention rule for recordings.
+   input, never inside a repository). Retention of recordings: House rules, else ask once.
 
 Roles: `mechanical` runs the script and reads its output. A summary or minutes of a PRIVATE
-recording (client, personal, internal meeting) is written by a local model (the `local` role table,
-`roles.local` of the profile) or, only after the owner says in writing that this transcript may go to
+recording (client, personal, internal meeting) is written by a local model (the table `../_roles.local.yaml`, when
+`roles.tools` of the profile lists `local` and the role is not `unset`) or, only after the owner says in writing that this transcript may go to
 a hosted model, by the `standard` role. A public recording needs no such OK.
 
 ## Step 1. Check the files
@@ -52,7 +52,8 @@ uv run "$SKILLS_DIR/audio-transcription/scripts/transcribe.py" --outdir <dir> --
   the local cache).
 - `--engine whisper.cpp --wcpp-bin <whisper-cli> --wcpp-model <ggml file>` for a machine with
   whisper.cpp; it needs `ffmpeg`. Engines and versions: `references/tools.md`.
-- One expected language is forced. Several: the most probable of the list wins; a language outside
+- One expected language is forced. Several: the most probable of the list wins (`--engine whisper.cpp` reports
+  one language only: when it is outside the list, the first of the list is used, so put the main one first); a language outside
   the list that the model rates above 0.5 is printed as `warn`, never chosen (often an accent or code
   switching).
 - A recording longer than about 2 minutes runs in the background with a deadline; read its log once
@@ -69,8 +70,9 @@ in a row is marked `suspect`, not dropped: check it against the audio before quo
 
 ## Step 4. Deliver
 
-1. Per file: language used, word count, dropped and suspect counts, the speed the script printed,
-   and the paths of `<name>.txt`, `<name>.timestamps.txt` and `<name>.json`.
+1. Per file: language used, duration, word count, dropped and suspect counts, the speed the script printed,
+   and the paths of `<name>.txt`, `<name>.timestamps.txt` and `<name>.json`. A `FAIL` line is a file not
+   transcribed (exit 1): name it with its reason; the others are done.
 2. Say what the transcript cannot do: there is no speaker separation; noise, overlapping speech and
    distance from the microphone lower accuracy; proper names and acronyms that probably came out
    wrong are listed for the owner to confirm.

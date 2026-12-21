@@ -187,4 +187,69 @@ check("check_packet refuses a well formed build id that is not the receipt's", r
 r = run("check_packet.py", packet("noreceiptarg", GOOD))
 check("check_packet without --receipt is a usage error", r.returncode == 2, r.stdout + r.stderr)
 
+# with a payload in the receipt, the file the target runs is a payload file, never the package itself
+PAYR = os.path.join(TMP, "receipt-payload.json")
+rec = json.load(open(RECEIPT))
+with open(PAYR, "w") as f:
+    json.dump(dict(rec, payload={"app": digest}), f)
+pk = GOOD.replace("target: lab-vm-1", f"target: {inst3}")
+r = check_packet(packet("payhash", pk + f"artifact: {inst3}/bin/app\nsha256: {digest}\n"), PAYR)
+check("control: check_packet takes the hash of a payload file", r.returncode == 0, r.stdout)
+r = check_packet(packet("pkghash", pk + f"artifact: {inst3}/app.zip\nsha256: {rec['sha256']}\n"), PAYR)
+check("check_packet refuses the package hash when the receipt has a payload", r.returncode == 1
+      and "payload" in r.stdout, r.stdout)
+
+# the command of Step 3, as written, runs from the sandbox folder (the parent of packet/)
+import re
+import shlex
+SKILL = open(os.path.join(os.path.dirname(SCRIPTS), "SKILL.md"), encoding="utf-8").read()
+cmds = [c for c in SKILL.split("`") if "run_journey.py\" " in c and "--build" in c]
+check("Step 3 gives one journey command", len(cmds) == 1, str(cmds))
+sandbox = os.path.join(TMP, "sandbox")
+os.makedirs(os.path.join(sandbox, "packet", "journeys"))
+with open(os.path.join(sandbox, "packet", "build.txt"), "w") as f:
+    f.write(TB)
+with open(os.path.join(sandbox, "packet", "journeys", "j1.json"), "w") as f:
+    json.dump({"name": "j", "steps": [{"do": "run", "cmd": [f"{inst}/bin/app"]}]}, f)
+line = cmds[0].replace("<build id>", "b1").replace("<j>", "j1").split("run_journey.py\" ", 1)[1]
+r = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "run_journey.py"), *shlex.split(line)],
+                   capture_output=True, text=True, cwd=sandbox)
+check("the journey command of Step 3 runs as written from the sandbox", r.returncode == 0, r.stdout + r.stderr)
+check("the evidence lands beside the packet, never inside it", os.listdir(os.path.join(sandbox, "packet"))
+      and sorted(os.listdir(sandbox)) == ["evidence", "packet"], str(os.listdir(sandbox)))
+
+# a page that polls never reaches network idle: goto is judged by the load and its `expect`, not by silence.
+# A stand-in Playwright whose networkidle always times out, as the real one does on such a page.
+stub = os.path.join(TMP, "stub", "playwright")
+os.makedirs(stub)
+open(os.path.join(stub, "__init__.py"), "w").close()
+with open(os.path.join(stub, "sync_api.py"), "w") as f:
+    f.write("""
+class TimeoutError(Exception): pass
+class Any:
+    def __getattr__(self, n): return Any()
+    def __call__(self, *a, **k): return Any()
+class Page(Any):
+    def goto(self, url):
+        if "down" in url: raise TimeoutError("page did not load")
+    def wait_for_load_state(self, state="load", timeout=30000):
+        if state == "networkidle": raise TimeoutError(f"Timeout {timeout}ms exceeded.")
+class Browser(Any):
+    def new_page(self): return Page()
+class Chromium(Any):
+    def launch(self, **k): return Browser()
+class PW(Any):
+    chromium = Chromium()
+class sync_playwright:
+    def start(self): return PW()
+def expect(x): return Any()
+""")
+for name, url, want in (("polls", "https://lab.example.com/", 0), ("down", "https://lab.example.com/down", 1)):
+    jp = os.path.join(TMP, f"web-{name}.json")
+    with open(jp, "w") as f:
+        json.dump({"name": name, "steps": [{"do": "goto", "url": url, "expect": "Sign in"}]}, f)
+    r = subprocess.run([sys.executable, os.path.join(SCRIPTS, "run_journey.py"), jp, "--out", os.path.join(TMP, "web-" + name)],
+                       capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=os.path.dirname(stub)))
+    check(f"goto on a page that {name}: exit {want}", r.returncode == want, r.stdout + r.stderr)
+
 sys.exit(1 if fails else 0)

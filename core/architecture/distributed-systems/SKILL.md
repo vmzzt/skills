@@ -21,9 +21,10 @@ Roles: `standard` writes the tests listed; `strong` designs the consistency mode
 
 ## Step 0. Inputs
 
-1. Project profile: adapter, broker or queue in use, database, environments with real broker.
+1. Project profile: `stack.adapter`, `stack.notes` (broker, database), `environments.local` and
+   `environments.staging` (which one has the real broker; not written: ask once).
 2. `impact-map` output: every producer and consumer of the call, event or table (file:line).
-3. The failure table (step 1). Without it, stop.
+3. The failure table of the spec, when there is one; else Step 1 writes it. No code before it exists.
 
 ## Step 1. Start from the failure table
 
@@ -40,7 +41,7 @@ Before code, one row per way the interaction can go wrong. One test per row.
 | FM-7 | Poison message | Moves to dead letter after N attempts, alert fires | Message that always throws |
 | FM-8 | Crash between DB write and publish | Event still published (outbox) | Kill after commit, before publish |
 | FM-9 | Producer faster than consumer | Bounded queue, backpressure or shedding, no OOM | Load with slow consumer |
-| FM-10 | Partial failure in multi-step flow | Compensations run; final state consistent | Fail step k of n |
+| FM-10 | Partial failure in multi-step flow | Compensations run; final state consistent | Fail step k of n: refused, and result unknown |
 | FM-11 | Malformed or unconfirmed answer (200 without the expected field) | Error state, never "success" or "empty" | Fake returns 200 with bad body |
 
 Transient is the closed list of `spec-bdd` step 3: network error, 408, 429, 5xx. Everything else is
@@ -59,7 +60,7 @@ Each pattern ships with the test of its failure mode row (full rules, pseudo-cod
 | Circuit breaker | fail fast after N failures, half-open probe after a cool-down | test with an injected clock |
 | Transactional outbox | business change and event row in one local transaction; a relay publishes | FM-8 |
 | Inbox | processed ids stored with the effect under a unique constraint | FM-5 on the real database |
-| Saga | local steps with idempotent compensations, retried, with an alert when one is stuck; state machine written as a table | FM-10 per step: fail step k, assert compensations k-1 to 1 ran and the final state |
+| Saga | local steps with idempotent compensations, retried, with an alert when one is stuck; state machine written as a table | FM-10 per step, twice: step k refused (compensations k-1 to 1 ran) and step k with an unknown result, effect applied and answer lost (resolved by its key or compensated too); no effect left over, final state |
 | Eventual consistency | where, maximum lag, pending state shown | test before convergence plus a lag metric |
 | Ordering | order only per partition key; consumers drop stale versions | FM-6 |
 | Effectively-once | at-least-once delivery plus idempotent processing | FM-5 plus FM-8 |

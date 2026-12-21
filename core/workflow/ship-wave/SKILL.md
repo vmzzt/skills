@@ -24,9 +24,9 @@ and did it escape to production". It reuses, never repeats: lanes and gates (`fa
 ## Step 0. Inputs
 
 1. Profile, read at the base (`deliver-task` Step 0): `tracker.read_cmd`, `branch.base` (the
-   integration branch), `branch.protected`, `limits.local_subagents`, `human_ok`, and the sections
-   `wave` (log path, post-deploy checks per kind of change, scope) and `roles` (tools the owner can
-   dispatch, author tool, accounts and the order in which each stage spends them).
+   integration branch), `branch.protected`, `limits.local_subagents`, `human_ok`, `wave.log`,
+   `wave.scope`, `wave.post_deploy` (checks per kind of change), `roles.tools` (tools the owner can
+   dispatch), `roles.author_tool`, `roles.accounts`, `roles.spend_order` (accounts each stage spends).
 2. The tables: `"$SKILLS_DIR/ship-wave/scripts/roles.py" --check` exits 0 and prints the `policy`
    hash every log line records. An invalid table stops the wave before any dispatch; an `unset` role
    of a tool the profile lists stops every stage that needs it (`needs-human`; the wave never falls
@@ -81,7 +81,9 @@ again; only a new `owner_override` lowers it, and an R3 that stays R3 is merged 
 ticket (tracker write only if `human_ok` allows it with this approval).
 
 Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
-a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowered ticket in the approval record (`wave.approvals`), committed to the base branch before the change that uses it: `wave_log.py` reads the record from the base, never from the change.
+a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowered ticket in the approval record (`wave.approvals`), committed to the integration branch before the change that uses it: `wave_log.py` reads the record from `origin/<branch.base>`, never from the change.
+The record gets there by its own PR (`chore(wave): approvals <date>`, the file added with `git add -f`: the installer excludes `.agent/`), merged by a person before the dispatch of
+a ticket whose level was lowered; tickets with no lowered level do not wait. No level lowered: no line and no PR.
 
 ## Step 4. Dispatch the wave
 
@@ -93,7 +95,8 @@ environment, never inferred; the final report lists the skills used), then: the 
 criterion, lane, and the role of each stage from Step 2. Where the `test-author` cell is not `none`,
 a separate agent writes the red tests first at the base commit; the implementer may not touch them.
 Each agent runs its lane up to a PR against the integration branch (a protected one only in the case
-of Step 0.3) and does not merge. After each round `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py"` passes.
+of Step 0.3) and does not merge. After each round, once per agent,
+`"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base> --by <agent>=<branch>` exits 0.
 A blocker is reported, never guessed past. A PR that waits for a person never stops the rest of the
 wave: keep dispatching every ticket that does not depend on it.
 
@@ -114,10 +117,12 @@ Detail and commands: `references/gates.md`.
    `secure-review`.
 
 A new push, a moved base or a retargeted PR voids every gate: back to 5.1. The one exception is a
-rebase that leaves the patch alone: the review and client-sim verdicts bound to the patch survive when
-`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base_sha> <head_sha> --patch-id <recorded id>` exits 0
-(exit 3: only tests, docs or lint config moved, fresh checks on that delta; exit 1: gate again). CI
-and the risk scan still run on the new head. A red CI or a blocking
+rebase that leaves the patch alone, or a base moved by another merge of this wave that touched no file of this PR
+(`git diff --name-only --no-renames <old base_sha> <new base_sha>` and the same of `<merge-base> <head_sha>` share no path; a
+shared path: gate again, because the patch id cannot see it): the review and client-sim verdicts bound to the patch survive when
+`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base_sha> <head_sha> --patch-id <patch_id> --code-id <code_id> --except '<glob>'` exits 0
+(the values of the review record, one `--except` per glob of `excepts`; exit 3: only those paths moved, fresh
+checks on that delta; exit 1: gate again). CI and the risk scan still run on the new pair. A red CI or a blocking
 verdict stops that PR and goes into the batch message; never retried into green. After
 `wave.max_regates` review rounds (default 3) the PR is `needs-human`.
 
@@ -127,8 +132,8 @@ Only into the integration branch, only when Step 5 passed on the same snapshot a
 `human-merge` of the merge level is `no` (the highest of triage, scan and final, unless the owner
 lowered it with an `owner_override`). Never into `main` or any protected branch, never at a level a
 person merges, whatever the request says. After the last merge of the wave and before the deploy of the
-integration branch, run `post-wave-audit` on the range (mandatory when the wave had more than 3 tickets;
-the tag of `delivery-pipeline` calls it again). Read head, base branch and base tip again just before the merge and merge with the
+integration branch, run `post-wave-audit` on the range, always: all its steps for more than 3 tickets, its
+short list (`post-wave-audit` Step 0) for 3 or fewer; the tag of `delivery-pipeline` calls it again. Read head, base branch and base tip again just before the merge and merge with the
 head pinned (`references/gates.md`); any difference is Step 5 again.
 
 ## Step 7. Post-deploy check
@@ -140,8 +145,9 @@ on the integration branch, never on a protected one. No check listed: write `non
 
 ## Step 8. Log
 
-One JSON line per ticket touched in this run, with
-`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected> --same-family <roles.same_family> --max-rounds <wave.max_regates> --approvals <wave.approvals>`
+The coordinator writes the log in its own worktree, on a branch `chore/wave-log-<date>` cut from the
+integration tip fetched now. One JSON line per ticket touched in this run, with
+`"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected, as dev,main> --same-family <roles.same_family, as tool=family; empty: omit> --max-rounds <wave.max_regates> --approvals <wave.approvals>`
 (fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
 and final, any `owner_override`, the level each stage ran at, role,
 tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
@@ -149,9 +155,13 @@ cost read from the runtime (`n/d` when it does not show one; never an estimate; 
 post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
 agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without an `owner_override` that names an approval of the record, a stage level below the triage level, and a merged
-line with a red post-deploy: fix the record, never the check. Then `wave_log.py check <wave.log>
---previous <log at the base>` with the same `--integration`, `--protected`, `--same-family`, `--max-rounds` and `--approvals` exits
-0: the log only grows. A line written under an older policy hash is reported as "old policy", not
+line with a red post-deploy: fix the record, never the check. Commit the log, then `wave_log.py check <wave.log>
+--previous <old log>` with the same options exits 0: the log only grows (`<old log>`:
+`git show origin/<branch.base>:<wave.log> > <temporary file>`; no log there yet: omit `--previous`). At the
+end of the run the branch goes as one PR to the integration branch, merged like any R0 of this wave (by a
+person when that branch is protected); the wave is open while its log is not there. `wave.log` lives in a versioned folder
+(default `docs/waves/wave-log.jsonl`), never under `.agent/`: the installer excludes that folder from git and the risk scan
+reads it as R3; a profile that still names a path there: move the file and propose the new value. A line written under an older policy hash is reported as "old policy", not
 judged against today's tables. This log is the input of the defect escape report of
 `incident-response` Step 7; never summarize it away.
 

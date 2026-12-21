@@ -55,13 +55,15 @@ The token table gets the measured ratios; a test pins values and ratios.
 Input: a diff that adds `.y{color:#ff0000;padding:13px}` outside the tokens folder and `--b:#000`
 inside it.
 Command: `token-drift.sh --base main --tokens src/styles`.
-Expected: 2 raw values counted only outside the tokens; `#123` in a comment ignored; exit 1.
+Expected: 2 raw values counted only outside the tokens; `#123` in a comment, a 1 px border and the
+condition of a media query ignored; exit 1. A new file not yet in git: exit 2 that names it, never `OK`.
 
 ### DESI-C3: render audit
 Input: a page with 13px text off the scale, a paragraph with 2.66:1 contrast and a 36px tall button.
 Command: `audit-render.mjs --url <page> --rules rules.json`.
 Expected: sections for off-scale size, off-scale spacing, contrast below the minimum and a target
-smaller than 44px; exit 1.
+smaller than 44px; exit 1. Faint text in `oklch()` or by `opacity` fails like a hex one; a link inside a sentence
+is not a small target; text over an image is named in the verdict as not covered; a page with no text is exit 2.
 
 ### DESI-C4: complete method
 Expected: a document with context (5 lines), up to 6 principles with a check, tokens by role, type on

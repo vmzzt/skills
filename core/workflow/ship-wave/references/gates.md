@@ -38,8 +38,8 @@ not this ticket's problem: fix it once, as its own small PR merged first, then u
 ## 4. Review seats
 
 ```bash
-"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage review --level <R> --tool <reviewer tool> --author-tool <implementer tool> --json
-"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage security-review --level <R> --tool <reviewer tool> --json
+"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage review --level <R> --tool <reviewer tool> --author-tool <implementer tool> --profile-tools <roles.tools> --json
+"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage security-review --level <R> --tool <reviewer tool> --author-tool <implementer tool> --profile-tools <roles.tools> --json
 ```
 
 - `review.seats`: one fresh reviewer per seat, each run by `review` with only the code, the

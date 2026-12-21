@@ -64,8 +64,10 @@ def main():
             data = json.load(f)
         colors = data["colors"]
         checks = data.get("checks", [])
-    except (OSError, ValueError, KeyError) as e:
-        print(f"bad input: {e}", file=sys.stderr)
+        if not isinstance(colors, dict) or not isinstance(checks, list):
+            raise TypeError('"colors" is an object of token: hex and "checks" is a list')
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        print(f"bad input: {sys.argv[1]}: {type(e).__name__}: {e}", file=sys.stderr)
         return 2
     if not checks:
         print("bad input: no checks; a contrast file without checks proves nothing", file=sys.stderr)

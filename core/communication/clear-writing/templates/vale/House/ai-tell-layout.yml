@@ -1,0 +1,8 @@
+# Layout marks of references/ai-tells.md that a pattern can see.
+extends: existence
+message: "ai-tell: %s; straight quotes, no decorative emoji"
+level: error
+nonword: true
+tokens:
+  - '[\u201C\u201D\u2018\u2019]'
+  - '[\p{So}-[\u00A0-\u25FF]]'

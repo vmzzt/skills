@@ -21,9 +21,9 @@ template auto-escape, the vetted library; write by hand only the glue.
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (`../_adapters/<language>/security.md`: the checklist and the idioms of
-   the stack), house security rules, ASVS level override if the profile sets one, sensitive-data
-   classes, the log mask list.
+1. Project profile: `stack.adapter` (`../_adapters/<language>/security.md`: the checklist and the idioms
+   of the stack) and its House rules: ASVS level when raised (default `references/top10-asvs-map.md`),
+   sensitive-data classes, log mask list. A class or mask list not written there: read the code, then ask once.
 2. Risk (R0 to R3) and modifiers of the task (`deliver-task`), the threat model rows when one exists.
 3. The code around the change: how this repository already does auth, validation, errors, logging.
    Reuse the existing control; a second way to do the same control is a finding.
@@ -36,6 +36,7 @@ not have yet, and anything in crypto, auth or tenant isolation.
 ```bash
 "$SKILLS_DIR/secure-coding/scripts/control_plan.py" --risk R2 --traits public-api,pii
 "$SKILLS_DIR/secure-coding/scripts/control_plan.py" --risk R3 --themes authz,session --json
+"$SKILLS_DIR/secure-coding/scripts/control_plan.py" --list   # the names of the themes and traits
 ```
 
 The ASVS 5.0 level follows the risk: R0 none, R1 level 1, R2 level 2, R3 level 3 on the themes the
@@ -43,14 +44,18 @@ change touches. The script prints, per theme, the ASVS requirement ids at that l
 2025 and 2021 categories, the CWE ids and the test that is born. Paste it in the plan; each test goes
 to `tdd` as a red test before the code. Map and level rules: `references/top10-asvs-map.md`.
 
+A trait brings every theme it may reach. A test, or a clause of one, that the change cannot reach stays
+in the plan as `not applicable: <why, with file:line>`: never dropped in silence, never an empty test.
+The reviewer checks each such line.
+
 ## Step 2. Controls by theme
 
-Each line is the rule; `references/controls.md` has the detail, the variants and the code shapes.
+For each theme of the plan, read its row in "Rule per theme", the first section of
+`references/controls.md` (do, typical error, test that is born), then the section of the theme there
+for the variants and the test shape.
 
-Themes input, output, injection, authn, authz, session, crypto, secrets, errors-logs, upload, ssrf,
-deserialization, csrf, oauth-oidc, concurrency, resource, privacy, llm: do, typical error and test that is born per theme in `references/controls.md`.
-
-A desktop app that runs on the user's machine also walks `references/desktop-local.md`.
+A desktop app that runs on the user's machine also walks `references/desktop-local.md`; a mobile app,
+the section "Mobile client" of `references/controls.md`.
 
 ## Step 3. Stack checklist
 
@@ -60,7 +65,7 @@ the test shape. Unsafe API found in the diff without a justification comment and
 
 ## Step 4. Tests and evidence
 
-- Every test of step 1 is written red first (`tdd`), at the cheapest layer that proves it: unit for a
+- Every test of step 1 not marked `not applicable` is written red first (`tdd`), at the cheapest layer that proves it: unit for a
   validator or a crypto wrapper, integration through the real router and guard for authorization
   (a guard proven only with a mock proves nothing about the wiring).
 - Authorization tests always pair a denial with a positive control on the same request.
@@ -81,5 +86,5 @@ the test shape. Unsafe API found in the diff without a justification comment and
 ## Go
 
 `control_plan.py` output in the plan; each listed test exists, failed before the code and passes
-after; no unsafe API of the adapter list in the diff without a justified, tested exception; the
+after, or carries its `not applicable: <why>` line; no unsafe API of the adapter list in the diff without a justified, tested exception; the
 existing control of the repository reused, not duplicated.

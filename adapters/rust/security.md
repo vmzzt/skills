@@ -31,6 +31,8 @@ test shape. A hit from the grep list in a diff needs a fix, or a justification c
 
 ## Test shape (tower `oneshot` with the real router and layers)
 
+Minimal shape; every element a check needs: `api-security-testing/references/elements.md`.
+
 ```rust
 #[tokio::test]
 async fn bob_cannot_read_alice_invoice() {

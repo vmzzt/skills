@@ -1,0 +1,8 @@
+extends: existence
+message: "no-measure: '%s'; give the number before and after, or drop the comparison"
+level: warning
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(faster|slower|lighter|quicker|more (efficient|performant|stable))\b(?![^.!?]*(?!100%)\b\d)'
+  - '\bmais (r[áa]pid[oa]|lent[oa]|leve|eficiente|est[áa]vel|perform[áa]tic[oa])s?\b(?![^.!?]*(?!100%)\b\d)'

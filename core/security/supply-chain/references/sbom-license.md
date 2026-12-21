@@ -2,13 +2,14 @@
 
 ## SBOM
 
-- Format: CycloneDX JSON (Ecma-424; specification 1.7 at the time of writing) or SPDX JSON (ISO/IEC
-  5962; SPDX 3.0.1). Pick one per organization and keep it; osv-scanner reads both (`--sbom`).
+- Format: CycloneDX JSON (Ecma-424; syft writes specification 1.7) or SPDX JSON (syft writes SPDX 2.3).
+  Pick one per organization and keep it; osv-scanner reads both (`-L <file>`, named `*.cdx.json` or
+  `*.spdx.json`).
 - Generate from the lockfile of the change and of the merge base (`sbom.sh`); the gate judges the
   difference. Generate again from the built artifact or image before a release: the image can hold
   packages the lockfile does not.
 - Publish the SBOM next to the release artifact and keep it with the version tag. It is what answers
-  "are we affected?" on the day of the next advisory (`osv-scanner scan --sbom`).
+  "are we affected?" on the day of the next advisory (`osv-scanner scan source -L sbom.cdx.json`).
 - An SBOM is an inventory, not a verdict: it adds nothing without the vulnerability scan and the
   license check on top of it.
 
@@ -24,9 +25,9 @@ Use SPDX identifiers; they compare case-insensitively (the lists are written in 
 The whole expression is read: `A AND B` passes only when both are allowed, `A OR B` when one is; a
 `WITH` exception, a term on neither list, a free-text name or an expression that does not parse is
 REVIEW; a denied term the expression cannot avoid is BLOCK. Two license entries on one component are
-read as AND. With `--base-sbom`, every component that enters AND every component whose version or
-license changed is read (a version that moves from MIT to AGPL blocks); it is also a review item of
-`dependency-upgrade` step 2.
+read as AND. Compare the SBOM of the change with the SBOM of the merge base: every component that
+enters AND every component whose version or license changed is read (a version that moves from MIT to
+AGPL blocks); it is also a review item of `dependency-upgrade` step 2.
 
 ## OpenSSF Scorecard
 
@@ -52,33 +53,3 @@ When the registry offers it, verify the build provenance of the package before i
 `npm audit signatures` (registry signatures and provenance attestations), `gh attestation verify` for
 artifacts published with GitHub attestations. A package that used to ship provenance and stops
 shipping it in a new version is a REVIEW signal. For what you publish, see `secure-review` step 8.
-
-## Full text of Steps 5 and 6 (moved from SKILL.md)
-
-## Step 5. Known vulnerabilities (osv-scanner)
-
-```bash
-osv-scanner scan source -r . --format json > osv-head.json        # on the change
-git worktree add /tmp/base <merge base>; osv-scanner scan source -r /tmp/base --format json > osv-base.json
-```
-
-No local binary: the container `ghcr.io/google/osv-scanner` pinned by version (commands in
-`references/sandbox.md`). The ecosystem audit of the adapter is a second opinion, not a replacement.
-Fix version first: the smallest version that closes the advisory. An accepted risk is an entry in
-the exceptions file with id, package, scope, expiry, approver and tracker item; an expired one blocks.
-Priority and deadline of a known vulnerability (KEV and EPSS before CVSS, SLA per tier) come from
-`vulnerability-management`; its exception file uses the same fields (`match`, `owner`, `approver`,
-`reason`, `compensating_control`, `tracker`, `expires`), so one file serves both skills.
-
-## Step 6. SBOM, license and Scorecard
-
-```bash
-"$SKILLS_DIR/supply-chain/scripts/sbom.sh" . --out sbom-head.cdx.json         # and on the merge base: sbom-base.cdx.json
-scorecard --repo=<source repo> --format json > scorecard.json      # needs a read-only token
-```
-
-CycloneDX JSON by default (SPDX JSON with `--format spdx-json`). License: allow and deny lists of
-the profile; unknown or missing license asks the owner. Scorecard: below the profile minimum, or zero
-on Dangerous-Workflow, Maintained, Code-Review or Binary-Artifacts, asks review. Publish the SBOM with
-the release artifact (`delivery-pipeline`). Format and policy notes: `references/sbom-license.md`.
-

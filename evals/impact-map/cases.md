@@ -32,3 +32,8 @@ Input: doc and accepted ADR say 3 invitations; code and a legacy test allow 4.
 Expected: doc and ADR state the rule, code and test show today's behavior; the divergence is a
 finding and an open question; the next test takes 3 from the rule source.
 Fails if: the test decides and 4 becomes the protected rule.
+
+### C4: tests in a root folder count as guards
+Input: `find_consumers.sh . status` in a repository with `tests/test_orders.py` at its root.
+Expected: the hit is in the `test` group; the rule it asserts is not listed under "No guard".
+Fails if: the map asks for a test that already exists.

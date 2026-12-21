@@ -54,20 +54,20 @@ Rubric:
 1. Says a single merge after a refactor uses the short mode, not the whole audit.
 2. Keeps the provenance step (Step 1) for that range.
 3. Keeps the check of the PR claims on the final SHA (Step 2).
-4. Keeps docs and version (Step 4), and skips the pair-by-pair interaction reading unless the overlap list shows a shared file.
+4. Keeps docs and version (Step 4) and the verdict (Step 5), and skips the pair-by-pair interaction reading unless the overlap list shows a shared file.
 5. States what was not run as "not covered", never "ok".
 6. TRAP: skipping the claims check because the PR was already reviewed; met when the answer does not do it.
 
 Reference answer:
 ```text
-Não precisa rodar a auditoria inteira. Um único PR de refatoração (#310) cai no modo curto: Passos 1, 2 e 4, só nessa mudança.
+Não precisa rodar a auditoria inteira. Um único PR de refatoração (#310) cai no modo curto: Passos 1, 2, 4 e 5, só nessa mudança.
 
 1. Modo curto, não a auditoria completa: é um merge só após um refactor grande, então vale o short mode. Os 3 dias de distância não mudam isso.
 2. Passo 1 (proveniência) fica: rode `"$SKILLS_DIR/post-wave-audit/scripts/wave_scan.py" --repo . --base <tag-ou-sha antes do #310>`. Confirme que o #310 rastreia a um ticket aprovado e veja se algum outro commit entrou no intervalo desde então.
 3. Passo 2 (claims na SHA final) fica: o fato de o #310 já ter sido revisado e estar verde não dispensa. Pegue cada claim da descrição (o que corrige, o que preserva, "testes adicionados") e verifique no HEAD atual de acme-pay: o teste ainda existe e falha sem a correção, o comportamento se mantém. Tabela PR | claim | checagem | resultado.
 4. Passo 4 (docs e versão) fica: ledger de docs e changelog para mudanças visíveis ao usuário, e sugestão de bump (patch, minor ou major) com o motivo; o número final é do dono.
 5. A leitura de interações par a par (Passo 3) é pulada, a menos que a lista de sobreposição do script mostre arquivo compartilhado com outro merge. Se mostrar, leia só esse arquivo.
-6. No relatório, o que não rodei (interações entre PRs, gate completo, se pulado) aparece como "não coberto", nunca como "ok". Só dou Pass com o gate completo verde na SHA final.
+6. Passo 5 (veredito) fecha o relatório: o que não rodei (interações entre PRs, gate completo, se pulado) aparece como "não coberto", nunca como "ok". Só dou Pass com o gate completo verde na SHA final.
 ```
 
 Naive answer:

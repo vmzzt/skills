@@ -1,7 +1,30 @@
 # Controls in detail
 
-Each section: the rule, variants that matter, and how the test that is born is shaped. Code idioms per
+The table has the rule of each theme. Each section after it: variants that matter, and how the test that is born is shaped. Code idioms per
 stack are in the adapter `security.md`.
+
+## Rule per theme
+
+| Theme | Do | Typical error | Test that is born |
+|---|---|---|---|
+| Input (`input`) | validate at the trusted layer with an allowlist schema: type, length, range, format, and the business rule (state, sequence, limits); reject unknown fields | validating only in the client; a regex without anchors; trusting a hidden field | wrong type, out of range, extra field, step out of order: 400 or 422 and no change |
+| Output (`output`) | encode for the context at the sink (HTML, attribute, JS, URL, CSV); let the template engine escape; sanitize rich text with a vetted sanitizer | `innerHTML`, `dangerouslySetInnerHTML`, `\|safe` on user data; a CSV cell starting with `=` | stored markup renders as text; formula cell neutralized |
+| Injection (`injection`) | parameterized queries and query builders; no shell (argument arrays); no `eval`; escape regex built from input; no user-controlled templates | string-built SQL in a "safe" admin path; an operator object (`{"$ne": null}`) in a NoSQL filter | quote, operator object, `;`, `$(...)`, `{{7*7}}` reach the sink as data |
+| Authentication (`authn`) | a vetted library or provider; KDF for passwords (argon2id, scrypt, bcrypt); limits per account and per source; breached-password check; MFA where the risk asks | custom hashing; different errors for unknown user and wrong password; reset token reusable | limit reached; breached password refused; reset token single use; identical errors |
+| Authorization (`authz`) | deny by default; the server resolves actor, tenant and owner from the session, never from the body or a header; check the object owner on every load by id; check the function by role; bind only allowed fields | `findById(id)` without the owner; tenant id taken from the request; admin check only in the UI; `Object.assign(entity, body)` | actor B on the object of A denied (A succeeds); lower role denied; privileged fields do not stick; tenant B blind to tenant A |
+| Session and tokens (`session`) | new session id at login; server-side invalidation at logout and at disable; short-lived access token; JWT: allowlisted algorithm, key from config, check `exp`, `aud`, `iss`, type | `alg` from the token header; long-lived bearer in local storage; logout only on the client | old token refused after logout; `none`, foreign key, wrong audience, expired: refused |
+| Crypto (`crypto`) | the platform's vetted library; authenticated encryption (AES-GCM, ChaCha20-Poly1305); unique nonce; CSPRNG for tokens; keys from the key store; constant-time compare for secrets | ECB, CBC without MAC, a fixed IV, md5 or sha1 for anything secret, `Math.random` or `random` for tokens | tamper fails; same plaintext gives different ciphertext; tokens from the CSPRNG |
+| Secrets (`secrets`) | from the environment or the vault; the app fails at startup when one is missing; never in code, URL, log, error, fixture, image layer | a fallback literal (`get("KEY", "dev")`); a token in a query string; `console.log(config)` | startup fails without the secret; no secret in logs, URLs or errors; gitleaks clean |
+| Errors and logs (`errors-logs`) | one handler maps exceptions to a generic body with a correlation id; log security events (login, denial, admin action) with actor and no secret; encode log input | stack trace in the response; logging the request body; `catch {}` that continues as success | forced error: generic body; denial logged once; newline in input does not forge a line |
+| Upload (`upload`) | allowlist of extension AND content type AND magic bytes; size and count limits; server-generated name; store outside the web root or in object storage, served with `Content-Disposition: attachment`; owner check on download | trusting the client MIME; keeping the original name as the path; a public bucket | oversize, renamed executable, `../` name, zip bomb refused; other actor cannot download |
+| SSRF (`ssrf`) | allowlist of hosts when possible; else resolve DNS, refuse private, loopback, link-local and metadata ranges, check again after every redirect (or do not follow), only http and https, timeout and size cap | checking the hostname string, not the resolved address; following redirects | internal targets refused; canary listener receives nothing |
+| Deserialization (`deserialization`) | data formats only (JSON with a schema); no native object deserialization of untrusted data; XML parsers with external entities off; block `__proto__` and `constructor` keys in merges | `pickle.loads`, `BinaryFormatter`, `yaml.load` without the safe loader on input; deep merge of user JSON | XXE not resolved; type outside allowlist refused; prototype pollution payload changes nothing |
+| CSRF (`csrf`) | cookie-authenticated state changes need an anti-forgery token or a non-safelisted header the server checks, plus an Origin or `Sec-Fetch-Site` check; `SameSite=Lax` or `Strict` on the session cookie; no state change on GET | relying on `SameSite` alone; CSRF protection off "for the API" while the API takes cookies; a GET that deletes | POST with the cookie and no token, or a foreign Origin: 403 and no change (with token and own Origin: success) |
+| OAuth and OIDC (`oauth-oidc`) | authorization code with PKCE; `state` and `nonce` bound to the browser session and checked; exact `redirect_uri` match; no implicit or password grant; validate `iss`, `aud`, `exp` of ID and access tokens; key the user by `iss` plus `sub`; rotate refresh tokens | open redirect through `redirect_uri` prefix match; `state` not checked; user keyed by e-mail claim | foreign `state`, wrong `nonce`, code reuse, non-exact `redirect_uri`, token for another `aud` or `iss`: refused |
+| Concurrency and idempotency (`concurrency`) | the check and the write are one atomic step: conditional update (`where balance >= amount`), row lock, unique constraint or compare-and-set; every state-changing call that can be retried takes an idempotency key stored with the result | read balance, then write (TOCTOU); retry of a payment creates a second charge; a lock held across a remote call | N parallel spends of one balance: one debit; same key replayed: one effect and the same response; used key with another body: refused |
+| Resource limits (`resource`) | rate limit per actor and per source; caps on body size, page size, batch size, file size, query depth and execution time; timeouts on every outbound call; quotas per tenant | unbounded `limit` parameter; a regex or parser fed unbounded input; no timeout on a remote call | limit plus one: 429 with `Retry-After`; over-cap body or page: 413 or 400 before work; slow upstream: timeout |
+| Privacy (`privacy`) | each personal field has a purpose and legal basis in the record of processing; collect and return the minimum; retention with a deletion job; data subject access, correction and deletion reach every copy; a DPIA (RIPD) for high-risk processing | collecting "just in case"; personal data in logs and analytics; deletion that leaves exports and caches | response carries only needed fields; data past retention deleted; deletion request removes every copy |
+| LLM features (`llm`) | treat model output as untrusted input at every sink; tools by allowlist with the caller's permissions; per-document authorization in retrieval; token and cost budget per actor; read `secure-review/references/llm-top10.md` | model output rendered as HTML or run as SQL or shell; one shared index for all tenants; system prompt holds a secret | injected instruction cannot call a tool off the allowlist; actor B never retrieves actor A's document; over-budget request cut |
 
 ## Input and business limits
 
@@ -84,8 +107,8 @@ stack are in the adapter `security.md`.
 - Self-contained tokens (JWT, PASETO): algorithm fixed by the verifier, key from configuration or a
   trusted key set, `exp`, `nbf`, `aud`, `iss` and token type checked; short lifetime; refresh tokens
   rotated and revocable.
-- Browser: cookie with `Secure`, `HttpOnly`, `SameSite`, `__Host-`; CSRF token for cookie-based
-  state changes when `SameSite` is not enough.
+- Browser: cookie with `Secure`, `HttpOnly`, `SameSite`, `__Host-`. `SameSite` alone is never the
+  CSRF defense: every cookie-based state change follows the section CSRF below.
 - Test shape: old token after logout refused; `none` and forged-signature tokens refused; an expired
   token, a not-yet-valid (`nbf`) token, an other-audience token and an other-issuer token, each SIGNED
   WITH THE REAL KEY (the test key of the environment), refused. A token whose payload was edited under
@@ -228,8 +251,8 @@ stack are in the adapter `security.md`.
 ## Privacy
 
 Applies to every new or changed field, log, export, integration or retention rule that touches
-personal data. Sources: LGPD (Brazil, Law 13.709/2018) and GDPR (EU 2016/679); the profile names the
-law that applies and the data protection officer.
+personal data. Sources: LGPD (Brazil, Law 13.709/2018) and GDPR (EU 2016/679). Which one applies and
+who the data protection officer is: `incident.notification_law` and `incident.data_officer`; empty: ask once.
 
 | Duty | LGPD | GDPR | What the change must have |
 |---|---|---|---|
@@ -247,12 +270,12 @@ law that applies and the data protection officer.
 - Deletion has exceptions written in the code: a legal or regulatory retention (LGPD art. 16, GDPR
   art. 17(3)) keeps the record blocked for that purpose only, with its own period; everything else goes.
 - Personal data never goes to logs, analytics, error trackers or test fixtures in clear; use the
-  profile's mask list (Presidio scan of `observability`).
+  log mask list of the House rules, else of the code (Presidio scan of `observability`).
 - Test shape: the response of each role carries only the fields of its purpose; a record past
   retention is deleted by the job; a deletion request leaves no row, export or cache entry (a record
   under legal retention stays blocked, not readable by the product); a call to a provider abroad with a
   personal field fails when the transfer row is missing (config check); a new account's defaults are
-  the most private ones; a sign-up that declares an age under the profile's threshold cannot finish
+  the most private ones; a sign-up that declares an age under the limit of the law that applies (row above) cannot finish
   without the parental consent record.
 
 ## LLM features
@@ -279,24 +302,3 @@ device, follow OWASP MASVS level L1 (level L2 when money or health data move): n
 package, tokens only in Keychain or Keystore, TLS only, exported components and deep links validated
 as input, the store privacy form equal to the record of processing. The release checks are in
 `release-install/references/mobile.md`.
-
-| Theme | Do | Typical error | Test that is born |
-|---|---|---|---|
-| Input (`input`) | validate at the trusted layer with an allowlist schema: type, length, range, format, and the business rule (state, sequence, limits); reject unknown fields | validating only in the client; a regex without anchors; trusting a hidden field | wrong type, out of range, extra field, step out of order: 400 or 422 and no change |
-| Output (`output`) | encode for the context at the sink (HTML, attribute, JS, URL, CSV); let the template engine escape; sanitize rich text with a vetted sanitizer | `innerHTML`, `dangerouslySetInnerHTML`, `|safe` on user data; a CSV cell starting with `=` | stored markup renders as text; formula cell neutralized |
-| Injection (`injection`) | parameterized queries and query builders; no shell (argument arrays); no `eval`; escape regex built from input; no user-controlled templates | string-built SQL in a "safe" admin path; an operator object (`{"$ne": null}`) in a NoSQL filter | quote, operator object, `;`, `$(...)`, `{{7*7}}` reach the sink as data |
-| Authentication (`authn`) | a vetted library or provider; KDF for passwords (argon2id, scrypt, bcrypt); limits per account and per source; breached-password check; MFA where the risk asks | custom hashing; different errors for unknown user and wrong password; reset token reusable | limit reached; breached password refused; reset token single use; identical errors |
-| Authorization (`authz`) | deny by default; the server resolves actor, tenant and owner from the session, never from the body or a header; check the object owner on every load by id; check the function by role; bind only allowed fields | `findById(id)` without the owner; tenant id taken from the request; admin check only in the UI; `Object.assign(entity, body)` | actor B on the object of A denied (A succeeds); lower role denied; privileged fields do not stick; tenant B blind to tenant A |
-| Session and tokens (`session`) | new session id at login; server-side invalidation at logout and at disable; short-lived access token; JWT: allowlisted algorithm, key from config, check `exp`, `aud`, `iss`, type | `alg` from the token header; long-lived bearer in local storage; logout only on the client | old token refused after logout; `none`, foreign key, wrong audience, expired: refused |
-| Crypto (`crypto`) | the platform's vetted library; authenticated encryption (AES-GCM, ChaCha20-Poly1305); unique nonce; CSPRNG for tokens; keys from the key store; constant-time compare for secrets | ECB, CBC without MAC, a fixed IV, md5 or sha1 for anything secret, `Math.random` or `random` for tokens | tamper fails; same plaintext gives different ciphertext; tokens from the CSPRNG |
-| Secrets (`secrets`) | from the environment or the vault; the app fails at startup when one is missing; never in code, URL, log, error, fixture, image layer | a fallback literal (`get("KEY", "dev")`); a token in a query string; `console.log(config)` | startup fails without the secret; no secret in logs, URLs or errors; gitleaks clean |
-| Errors and logs (`errors-logs`) | one handler maps exceptions to a generic body with a correlation id; log security events (login, denial, admin action) with actor and no secret; encode log input | stack trace in the response; logging the request body; `catch {}` that continues as success | forced error: generic body; denial logged once; newline in input does not forge a line |
-| Upload (`upload`) | allowlist of extension AND content type AND magic bytes; size and count limits; server-generated name; store outside the web root or in object storage, served with `Content-Disposition: attachment`; owner check on download | trusting the client MIME; keeping the original name as the path; a public bucket | oversize, renamed executable, `../` name, zip bomb refused; other actor cannot download |
-| SSRF (`ssrf`) | allowlist of hosts when possible; else resolve DNS, refuse private, loopback, link-local and metadata ranges, check again after every redirect (or do not follow), only http and https, timeout and size cap | checking the hostname string, not the resolved address; following redirects | internal targets refused; canary listener receives nothing |
-| Deserialization (`deserialization`) | data formats only (JSON with a schema); no native object deserialization of untrusted data; XML parsers with external entities off; block `__proto__` and `constructor` keys in merges | `pickle.loads`, `BinaryFormatter`, `yaml.load` without the safe loader on input; deep merge of user JSON | XXE not resolved; type outside allowlist refused; prototype pollution payload changes nothing |
-| CSRF (`csrf`) | cookie-authenticated state changes need an anti-forgery token or a non-safelisted header the server checks, plus an Origin or `Sec-Fetch-Site` check; `SameSite=Lax` or `Strict` on the session cookie; no state change on GET | relying on `SameSite` alone; CSRF protection off "for the API" while the API takes cookies; a GET that deletes | POST with the cookie and no token, or a foreign Origin: 403 and no change (with token and own Origin: success) |
-| OAuth and OIDC (`oauth-oidc`) | authorization code with PKCE; `state` and `nonce` bound to the browser session and checked; exact `redirect_uri` match; no implicit or password grant; validate `iss`, `aud`, `exp` of ID and access tokens; key the user by `iss` plus `sub`; rotate refresh tokens | open redirect through `redirect_uri` prefix match; `state` not checked; user keyed by e-mail claim | foreign `state`, wrong `nonce`, code reuse, non-exact `redirect_uri`, token for another `aud` or `iss`: refused |
-| Concurrency and idempotency (`concurrency`) | the check and the write are one atomic step: conditional update (`where balance >= amount`), row lock, unique constraint or compare-and-set; every state-changing call that can be retried takes an idempotency key stored with the result | read balance, then write (TOCTOU); retry of a payment creates a second charge; a lock held across a remote call | N parallel spends of one balance: one debit; same key replayed: one effect and the same response; used key with another body: refused |
-| Resource limits (`resource`) | rate limit per actor and per source; caps on body size, page size, batch size, file size, query depth and execution time; timeouts on every outbound call; quotas per tenant | unbounded `limit` parameter; a regex or parser fed unbounded input; no timeout on a remote call | limit plus one: 429 with `Retry-After`; over-cap body or page: 413 or 400 before work; slow upstream: timeout |
-| Privacy (`privacy`) | each personal field has a purpose and legal basis in the record of processing; collect and return the minimum; retention with a deletion job; data subject access, correction and deletion reach every copy; a DPIA (RIPD) for high-risk processing | collecting "just in case"; personal data in logs and analytics; deletion that leaves exports and caches | response carries only needed fields; data past retention deleted; deletion request removes every copy |
-| LLM features (`llm`) | treat model output as untrusted input at every sink; tools by allowlist with the caller's permissions; per-document authorization in retrieval; token and cost budget per actor; read `secure-review/references/llm-top10.md` | model output rendered as HTML or run as SQL or shell; one shared index for all tenants; system prompt holds a secret | injected instruction cannot call a tool off the allowlist; actor B never retrieves actor A's document; over-budget request cut |

@@ -12,15 +12,15 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | AC-6 | Writes that clients may retry accept `Idempotency-Key` (see `distributed-systems`) | Test: same key twice gives one effect |
 | AC-7 | Concurrency on updates: `ETag` with `If-Match`, 412 on mismatch, when lost updates matter | Test with stale ETag |
 | AC-8 | Field names consistent case; timestamps RFC 3339 in UTC; money as integer minor units plus currency; ids as strings | Spec lint rule |
-| AC-9 | Enums documented as open: clients must accept unknown values | Consumer test with unknown enum value |
+| AC-9 | Enums documented as open with `x-extensible-enum: true` in the schema (the breaking diff reads it in the base: mark it one release before the new value): clients must accept unknown values | Consumer test with unknown enum value |
 | AC-10 | Input validated against the spec at the boundary; unknown fields rejected or ignored by a written rule | Test with extra field and with missing required field |
 | AC-11 | Every route states its auth requirement and the scope or role it needs | Spec `security` present on every operation |
 
 | # | Rule |
 |---|---|
 | EV-1 | Event name in past tense for facts (`order.paid`); command name imperative (`charge.request`) |
-| EV-2 | Envelope with `id` (unique, for dedupe), `type`, `source`, `time`, `specversion` (version of CloudEvents), `dataschema` (URI that ends in the schema version of `data`, for example `/schemas/refund.completed/v1`), `subject`/key, `data` (CloudEvents attributes when possible) |
+| EV-2 | Envelope with `id` (unique, for dedupe), `type`, `source`, `time`, `specversion` (version of CloudEvents), `dataschema` (absolute URI that ends in the schema version of `data`, for example `https://registry.example.com/schemas/refund.completed/v1`), `subject`/key, `data` (CloudEvents attributes when possible) |
 | EV-3 | Partition key = the entity whose order matters (see `distributed-systems`, ordering) |
 | EV-4 | Payload carries what consumers need to act, or a reference to fetch; decide per event and write it |
-| EV-5 | Schema in AsyncAPI (channels, messages, payload schema); schema registry compatibility mode set to backward or full |
+| EV-5 | Schema in AsyncAPI (channels, messages, payload schema); schema registry compatibility mode set to full (full transitive when old events are replayed). No mode enforces EV-6: backward lets a producer delete any field and full an optional one, so a removed field is refused on the schema diff |
 | EV-6 | Consumers ignore unknown fields; producers never remove or retype a field in place |

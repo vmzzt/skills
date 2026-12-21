@@ -28,6 +28,9 @@ fix in the same pass.
 | no-permission | a role without access | a button that fails on click instead of being hidden or disabled with a reason |
 | slow-network | slow 3G or a 3 s delay on the main call | no feedback, a second request on the second click |
 
+Same case, two names: `permission-denied` of the canvas is `no-permission` here. `offline` of the canvas is the
+cached screen and `slow-network` is the live one throttled: capture both.
+
 A state that cannot be rendered is `cannot_judge` with the reason. More than a quarter of the pairs
 in that state is not a critique: render them, or the owner accepts the gap in writing (`owner_ok` in
 the trace). The trace names the commit it judged; `critique.py check --head` refuses another one.

@@ -9,7 +9,7 @@ in-house smell scanner.
 | Python | Ruff: `C901` (complexity), `PLR0913` (arguments), `PLR0915` (statements), `BLE001` (blind except), `S110` (try-except-pass), `ERA001` (commented-out code), `FIX`/`TD` (TODO without issue) |
 | TypeScript and JavaScript | ESLint: `complexity`, `max-depth`, `max-params`, `max-lines-per-function`, `no-empty`; typescript-eslint for type rules |
 | C# | .NET analyzers (`dotnet build -warnaserror`) with `CA1502` and `CA1031` enabled in `.editorconfig` |
-| Rust | Clippy: `cargo clippy -- -D warnings`, `clippy::too_many_arguments`, `clippy::cognitive_complexity` |
+| Rust | Clippy: `cargo clippy -- -D warnings -W clippy::cognitive_complexity` (`too_many_arguments` is on by default; `cognitive_complexity` is off until named) |
 
 ## Fast lane (local)
 

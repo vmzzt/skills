@@ -24,9 +24,11 @@ final lockfile). `secure-review` calls it when the diff touches a manifest or a 
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (`../_adapters/<language>/README.md` and `security.md`), license policy
-   (allow and deny lists), accepted-risk exceptions file, minimum Scorecard score, cool-down days,
-   whether hashes are required, where the SBOM is published.
+1. Project profile: `stack.adapter` (`../_adapters/<language>/README.md` and `security.md`),
+   `security.licenses` (empty: the lists of `references/sbom-license.md`), `security.scorecard_min`
+   (default 5), `security.cooldown_days` (default 7), `security.exceptions_file` (none: ask once when the
+   first exception is accepted). Hashes are always required; the SBOM goes next to the release artifact.
+   Say in the answer each default used.
 2. The packages: name, exact version, ecosystem, and why each is needed. A package without a reason
    in one sentence is not added.
 3. The merge base: the gate judges only what the change adds.
@@ -48,6 +50,14 @@ Download the artifact only (`npm pack`, `pip download --no-deps --only-binary :a
 metadata as `meta.json`); an sdist is fetched by URL with `curl`, because `pip download` builds it.
 Never install or import an unvetted package on the host. Commands: `references/signals.md`.
 
+A package not yet in the lockfile: resolve it in a throwaway copy of the manifest and lockfile, without
+installing or building (`npm install <name>@<version> --package-lock-only --ignore-scripts`, `uv add
+--no-sync --no-build <name>==<version>`, `cargo add <name>@=<version>` then `cargo update --workspace`; cargo also needs
+every member manifest and an empty `src/lib.rs`), and diff that lockfile against the merge base. Every package the diff adds or moves, direct or
+transitive, goes through Steps 3, 5 and 6: the diff is the list, not the name in the request.
+A resolve that fails (`--no-build` with a package that has only an sdist) is not covered: read the sdist,
+never drop the flag on the host.
+
 ## Step 3. Malice signals, read by a person
 
 OSV-Scanner reports known malicious packages (`MAL-` records); a package too new to be known needs a
@@ -61,15 +71,17 @@ read. From the downloaded archive and the registry metadata (`meta.json`), list 
 - a name near a popular one; a package or release younger than the cool-down; one maintainer or a new
   one; a version jump (a high major right after a low one is the dependency confusion pattern).
 
-Each signal is REVIEW until a person who read the code writes accept or reject with the reason; none
-found is "no known signal", never "safe". Catalog and false positives: `references/signals.md`.
+Each signal has the severity of `references/signals.md`: `review` stays REVIEW until a person who read
+the code writes accept or reject with the reason; `block` is BLOCK and enters only by the override of
+Step 8; `info` is recorded. None found is "no known signal", never "safe".
 
 ## Step 4. Install only in a throwaway box
 
 A package with install-time code that must be tried is installed only in a throwaway container with
-no network, no credentials and no mounted home (`--network none`, scripts off by default). Any
+no network, no credentials and no mounted home (command: `references/sandbox.md`); install scripts run
+only inside this box, never on the host. Any
 outbound attempt or write outside the install folder rejects it. A quiet run never clears a signal of
-Step 3: a package can detect the box, wait, or act only in CI. Limits: `references/sandbox.md`.
+Step 3: a package can detect the box, wait, or act only in CI.
 
 ## Step 5. Known vulnerabilities (osv-scanner)
 
@@ -101,7 +113,8 @@ Binary-Artifacts, asks review. Notes: `references/sbom-license.md`.
 
 ## Step 8. Verdict
 
-One table in the PR description, one row per check: vulnerabilities and `MAL-` (osv-scanner, head
+One table, one row per check, in the answer when the request is a question and in the PR description
+when a change exists: vulnerabilities and `MAL-` (osv-scanner, head
 against merge base), malice signals (Step 3), license (osv-scanner `--licenses` against the profile
 allowlist, for every component that enters or changes version), pinning and lockfile (Step 7),
 Scorecard. Commands and output reading: `references/tools.md`. A required check without input is NOT
@@ -109,9 +122,9 @@ COVERED and the verdict is at least REVIEW: a tool not run is never clean.
 
 | Verdict | What happens |
 |---|---|
-| PASS | Every check ran and is clean or decided; the table goes in the PR description. New code that runs at install still gets a read |
+| PASS | Every check ran and is clean or decided. New code that runs at install still gets a read |
 | REVIEW | `strong` reads each evidence line and writes accept or reject with the reason; the owner OKs an accept |
-| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, or a rejected signal. It does not enter. A `MAL-` record has no override: remove the package and rotate any secret on a machine that installed it. The other causes take an override only with the owner OK and an exception entry with expiry |
+| BLOCK | A `MAL-` record, a known vulnerability without an exception, a denied license, a `block` signal, or a rejected signal. It does not enter. A `MAL-` record has no override: remove the package and rotate any secret on a machine that installed it. The other causes take an override only with the owner OK and an exception entry with expiry |
 
 ## Step 9. Whole-tree audit (before a release or an audit)
 
@@ -128,6 +141,8 @@ audit time with the date. Method and output: `references/tree-audit.md`.
 
 ## Go
 
-Verdict table with PASS (or REVIEW with the written decision and the owner OK) in the PR, the Step 3
+Question only: the verdict table in the answer; the manifest and lockfile of the project stay untouched.
+
+With a change: verdict table with PASS (or REVIEW with the written decision and the owner OK) in the PR, the Step 3
 read for every package with install-time code, SBOM attached, lockfile and manifest in the
 same commit, installed tree equal to the lockfile.

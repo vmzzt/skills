@@ -25,7 +25,8 @@ evidence (measured scale, separate team, security boundary, failure isolation), 
 
 ### C2: evidence before opinion
 Expected: before proposing a boundary, runs the adapter graph and
-`scripts/change_coupling.sh "6 months ago" 5 2`; a boundary that cuts a pair with high change
+`scripts/change_coupling.sh "6 months ago" 5 <depth>` with the depth of the module layout (3 for
+`src/modules/<name>`); `not covered` is no evidence; a boundary that cuts a pair with high change
 coupling is rejected or justified.
 
 ### C3: the decision becomes a module rule

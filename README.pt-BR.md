@@ -70,6 +70,12 @@ linha. Teste sem mexer nas suas pastas: `bash install/install.sh --root "$(mktem
 nomes: `--prefix sk-`. Só Codex: `--tool codex`. Qualquer pasta: `--target DIR`. Todas as opções:
 `install.sh --help`.
 
+Confira se o Claude Code recebe as skills: `python3 ~/src/skills/tools/skill-listing.py check --run` abre uma
+sessão curta e sai com 1 quando uma descrição do core falta ou está cortada. A ferramenta lista o nome de toda
+skill, mas tira a descrição das menos usadas quando a lista passa de um limite. Uma skill nova chega só com o
+nome, e o agente nunca a escolhe. Se a conferência falhar, escreva um arquivo de camadas para as suas outras
+skills e rode `plan`, depois `apply`: eles gravam os dois ajustes que mantêm o core inteiro (`skill-listing.py --help`).
+
 ## Estrutura
 
 ```text
@@ -77,7 +83,7 @@ core/          46 skills em 7 famílias, cada SKILL.md com references/ e scripts
 adapters/      typescript, python, rust, csharp: teste por área, regra de módulo, mutação, lint
 profiles/      _template (minimal.md, profile.md) e example (empresa fictícia, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças, matriz de requisitos
-harness/       guard.py, hook opcional que bloqueia deslize óbvio (force push, segredo impresso)
+harness/       hooks opcionais: guard.py (force push, segredo impresso), registro de pedidos, travas de skill
 evals/         casos de gatilho e de comportamento por skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (o portão do repositório), lint, trigger-eval, behavior-eval
 install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tabela de modelo de fala (speech.yaml) e a política etapa x risco (stages.yaml)
@@ -98,7 +104,7 @@ install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tab
 | `implement` | Código mínimo que deixa os testes vermelhos verdes; código limpo e refatoração no verde. |
 | `client-sim` | Um agente separado usa o build distribuído como usuário e reporta bugs. |
 | `review` | Revisão independente pelo risco; PR de terceiros; a rodada que corrige os achados. |
-| `ship` | Pacote de saída para o OK do dono, commit e push juntos, PR, tracker, vigia do PR. |
+| `ship` | Pacote de saída para o OK do dono, commit local, push depois do OK, PR, tracker, vigia do PR. |
 | `ship-wave` | Lote de tickets prontos em ondas: uma aprovação do dono, papel por etapa e risco, portões no mesmo head, merge só na integração, uma linha de log por ticket. |
 | `release-install` | Um build, hash conferido no alvo, versão lida de volta. |
 | `study` | Estudo só leitura de um tema ou código; confere as afirmações de um texto. |
@@ -203,7 +209,6 @@ Regras para escrever skills: [CONTRACT.pt-BR.md](CONTRACT.pt-BR.md). Princípios
 | `W` | W1 a W11 | regras de workflow de CI | secure-review |
 | `AC-` | AC-1 a AC-11 | regras de contrato de API | api-contract |
 | `EV-` | EV-1 a EV-6 | regras de contrato de evento | api-contract |
-| `M` | M1 a M11 | regras do lint de migração | data-evolution |
 | `FM-` | FM-1 a FM-11 | modos de falha de chamada remota ou mensagem | distributed-systems |
 | `L` | L1 a L8 | regras de log | observability |
 | `MR-` | MR-0 a MR-6 | regras de módulo | software-architecture |

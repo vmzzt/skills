@@ -7,7 +7,8 @@ max_module_lines, modules_over_lines, duplication_pct, warnings) is better when 
 
 Commands:
   check --baseline B --current C --base-baseline OLD | --introducing
-      Fails when a metric of B is worse in C, when a metric of B is missing from C (a measurement
+      Fails when a metric of B is worse in C (max_ccn and max_module_lines only above limits.ccn and
+      limits.module_lines: a maximum under its limit may rise), when a metric of B is missing from C (a measurement
       that stops is a regression), when the scope of C (root, ext, exclude) differs from B, when C
       was measured with a limit of B missing or looser (a count over a limit compares only under
       the same or a stricter limit), when a module of B is missing from C while its file is still
@@ -15,8 +16,9 @@ Commands:
       module already over a limit in B grows, or when a module under the limit (or new) goes over it.
       --base-baseline (required, except with --introducing): the baseline file of the target branch,
       the trusted one; C is also checked against it (metrics, limits and modules), and the check
-      fails when B loosened any metric or limit against it. --introducing: the change that adds the gate;
-      fails unless B equals the measurement C (the baseline is what the code is today, never a target).
+      fails when B loosened any metric, limit, module or the scope against it, or added a metric or an
+      over the limit module looser than C. --introducing: the change that adds the gate;
+      fails unless B equals the measurement C, modules, limits and scope too (the baseline is what the code is today, never a target).
   init --current C --out B       Write the first baseline from a measurement. Refuses to overwrite.
   tighten --baseline B --current C
       Rewrite B keeping, per metric and per module, the better of B and C, and the scope of C. Never loosens. A metric
@@ -54,6 +56,10 @@ class OnceParser(argparse.ArgumentParser):
         self.register("action", "store", Once)
 
 HIGHER_IS_BETTER = {"coverage_pct", "branch_coverage_pct"}
+CAP = {"max_ccn": "ccn", "max_module_lines": "module_lines"}      # a maximum fails only above this limit
+MODULE_LIMIT = {"lines": "module_lines", "max_ccn": "ccn"}
+LOOSENED = "FAIL: baseline loosened in this change"
+ADDED_LOOSE = "FAIL: added to the baseline looser than the measurement; write it with `tighten`"
 
 
 def die(msg):
@@ -114,9 +120,12 @@ def compare(base, cur):
             fails += 1
             continue
         c = cur["metrics"][name]
-        bad = worse(name, b, c)
+        cap = base["limits"].get(CAP.get(name))
+        up = worse(name, b, c)
+        bad = up and (cap is None or c > cap)
         fails += bad
-        rows.append((name, b, c, "FAIL: worse" if bad else ("better" if c != b else "same")))
+        rows.append((name, b, c, "FAIL: worse" if bad else f"ok, under the limit {cap}" if up
+                     else ("better" if c != b else "same")))
     if base.get("scope") is not None and cur.get("scope") != base.get("scope"):
         rows.append(("measurement scope", base.get("scope"), cur.get("scope"),
                      "FAIL: measurement scope changed (root, ext or exclude); measure the same tree"))
@@ -141,7 +150,7 @@ def compare(base, cur):
             rows.append((f"{path}", "measured", "absent", "FAIL: module no longer measured"
                          + ("" if root else " (the measurement has no scope to show the file is gone)")))
             fails += 1
-    limits = {"lines": base["limits"].get("module_lines"), "max_ccn": base["limits"].get("ccn")}
+    limits = {key: base["limits"].get(name) for key, name in MODULE_LIMIT.items()}
     for path in sorted(cur["modules"]):
         for key, limit in limits.items():
             c = cur["modules"][path].get(key)
@@ -164,6 +173,38 @@ def print_rows(rows):
         print("| " + " | ".join(str(x) for x in r) + " |")
 
 
+def loosened(old, base, cur):
+    """Rows where the baseline of the change (base) is looser than the one of the target (old)."""
+    rows = []
+    for name in sorted(set(old["metrics"]) | set(base["metrics"])):
+        o, n, c = (d["metrics"].get(name) for d in (old, base, cur))
+        if o is None:
+            if c is not None and worse(name, c, n):
+                rows.append((f"baseline {name}", c, n, ADDED_LOOSE))
+        elif n is None or worse(name, o, n):
+            rows.append((f"baseline {name}", o, n if n is not None else "removed", LOOSENED))
+    for name in sorted(old["limits"]):
+        o, n = old["limits"][name], base["limits"].get(name)
+        if n is None or n > o:
+            rows.append((f"baseline limit {name}", o, n if n is not None else "removed", LOOSENED))
+    if old.get("scope") is not None and base.get("scope") != old["scope"]:
+        rows.append(("baseline scope", old["scope"], base.get("scope") or "removed", LOOSENED))
+    for path in sorted(set(old["modules"]) | set(base["modules"])):
+        o, n, c = (d["modules"].get(path, {}) for d in (old, base, cur))
+        for key in sorted(set(o) | set(n)):
+            limit = base["limits"].get(MODULE_LIMIT.get(key))
+            if key not in n:
+                if key in c:                                # still measured: the entry was dropped by hand
+                    rows.append((f"baseline {path} {key}", o[key], "removed", LOOSENED))
+            elif key in o:
+                if n[key] > o[key]:
+                    rows.append((f"baseline {path} {key}", o[key], n[key], LOOSENED))
+            # a new entry decides something only above the limit: there it is the ceiling of the next change
+            elif limit is not None and n[key] > limit and n[key] > c.get(key, 0):
+                rows.append((f"baseline {path} {key}", c.get(key, "absent"), n[key], ADDED_LOOSE))
+    return rows
+
+
 def check(a):
     if not a.base_baseline and not a.introducing:
         die("check needs --base-baseline (the baseline of the target branch); only --introducing runs without it")
@@ -171,16 +212,9 @@ def check(a):
     rows, fails = compare(base, cur)
     if a.base_baseline:
         old = load(a.base_baseline)
-        for name in sorted(old["metrics"]):
-            o, n = old["metrics"][name], base["metrics"].get(name)
-            if n is None or worse(name, o, n):
-                rows.append((f"baseline {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
-                fails += 1
-        for name in sorted(old["limits"]):
-            o, n = old["limits"][name], base["limits"].get(name)
-            if n is None or n > o:
-                rows.append((f"baseline limit {name}", o, n if n is not None else "removed", "FAIL: baseline loosened in this change"))
-                fails += 1
+        loose = loosened(old, base, cur)
+        rows += loose
+        fails += len(loose)
         # the trusted baseline of the target also judges the measurement: a baseline the change rewrote
         # cannot hide a regression (a module that grew, a metric that dropped)
         seen = {r[0] for r in rows if str(r[3]).startswith("FAIL")}
@@ -194,6 +228,12 @@ def check(a):
         rows.append(("baseline at introduction", "-", ", ".join(diff),
                      "FAIL: the first baseline must equal the measurement; targets come in later changes"))
         fails += 1
+    if a.introducing:
+        for part in ("modules", "limits", "scope"):
+            if base.get(part) != cur.get(part):
+                rows.append((f"baseline {part} at introduction", "-", "differs",
+                             "FAIL: the first baseline must equal the measurement; targets come in later changes"))
+                fails += 1
     print_rows(rows)
     print(f"ratchet: {'FAIL ' + str(fails) + ' regression(s)' if fails else 'ok, no metric got worse'}")
     return 1 if fails else 0

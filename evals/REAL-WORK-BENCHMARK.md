@@ -38,6 +38,7 @@ number of tickets for a wave, `bug` for a fast-lane fix, `screen` and `build` as
 | slow R3 | R2 plus secure-review | red, review, verify, proof | G7 at R3 |
 | slow modifiers | `screen`: design-first; `build` at R2 or R3: client-sim | as the risk | G3, G6 (a deliberate reading: the gate table says yes at R3, but with no build there is nothing to simulate, so client-sim is owed only with `build`) |
 | wave | ship-wave, review; post-wave-audit above 3 tickets | review, verify, proof | `ship-wave` Steps 5 and 6 |
+| round | deliver-task, review; tdd when `bug` | review, verify; red when `bug` | `deliver-task/references/review-round.md`: no new intake, step 2 (a fix that is a bug is written red with `tdd`), step 4 (one review on the delta, one run of the gate command) |
 | study | study | none | read-only investigation whose deliverable is a report |
 | review | review or secure-review or post-wave-audit | none | the task is a review or an audit of someone else's work |
 | audit | secure-review or vulnerability-management or cloud-security or threat-model or post-wave-audit | none | a security exposure check with no change |

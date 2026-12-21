@@ -20,7 +20,7 @@ Core: 46 skills in 7 families: workflow 18, quality 6, design 2, security 7, arc
 | `core/` | the agnostic cycle (workflow, quality, design, security, architecture, infrastructure, communication) | No. Say "the tracker of the profile" and use the roles `mechanical`, `standard`, `strong`, `frontier` |
 | `adapters/` | how each language fulfills the core | No |
 | `profiles/` | `_template` and the fictitious `example` | Only fictitious names under `example.com` |
-| `harness/` | one optional agent hook (`guard.py`) that blocks obvious slips | No |
+| `harness/` | optional agent hooks: `guard.py` (obvious slips), prompt log, skill gates | No |
 | `install/`, `tools/`, `templates/`, `evals/` | install, tools, documents, cases | No (model names only in `install/roles.*.yaml` and the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`; the public service of the opt-in outside judge only in `tools/jev.py` and the files that document it) |
 
 A real client profile never enters this repository. It lives in a private folder and is linked by
@@ -55,7 +55,7 @@ All must exit 0. An optional private terms list (companies and people) stays out
   `references/tools.md` (`CONTRACT.md` section 8).
 - Two lanes: `fast-lane` for small daily work, `deliver-task` for the slow lane; a change to a trigger
   list of `fast-lane` Step 2 updates `START.md` in the same change.
-- No em dash. No AI mark in commits or PRs. Conventional Commits; commit and push together.
+- No em dash. No AI mark in commits or PRs. Conventional Commits; commit locally, push only after the owner OK.
 - No secret, token, personal e-mail, internal IP, personal path or client data in any layer.
 - A real install into agent folders (`~/.claude/skills`, `~/.agents/skills`) only with the owner OK
   (`install.sh --confirm`). Test with `--root <throwaway folder>`.

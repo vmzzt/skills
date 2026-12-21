@@ -1,0 +1,8 @@
+extends: existence
+message: "hedge: '%s'; state the fact with its evidence, or the test that settles it"
+level: warning
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(i think|i guess|maybe|perhaps|possibly|probably maybe|it seems|kind of|sort of)\b'
+  - '\b(acho que|talvez|possivelmente|parece que|quem sabe)\b'

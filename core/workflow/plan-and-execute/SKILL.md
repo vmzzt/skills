@@ -20,8 +20,8 @@ tests). Called by `deliver-task` for size M and L, and by itself for a roadmap.
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (test command by area), `limits.local_subagents`, `estimates`,
-   `records.matrix`, how the owner reads status.
+1. Project profile: `gate.area_tests`, `limits.local_subagents`, `estimates.history`,
+   `estimates.wave_history`, `records.matrix`, `status.language`.
 2. The approved spec (`spec-bdd`), the impact map (`impact-map`) and the finish line (`finish-line`).
    No approved spec where G2 applies: stop, that comes first.
 3. Underspecified request (goal, scope, done or constraint unclear and not answerable from the code,
@@ -34,7 +34,8 @@ Roles: `strong` writes the plan and orders the tasks; `standard` executes tasks 
 
 ## Step 1. Write the plan
 
-File `plan.md` next to the matrix, from `references/plan-template.md`. Header: goal in one sentence,
+File `plan.md` next to the matrix (`<task>-plan.md` in a folder that other tasks share, as the default
+`.agent/matrix/`), from `references/plan-template.md`. Header: goal in one sentence,
 approach in 2 or 3 sentences, stack, link to spec and finish line.
 
 Fields of each task (id, scenario ids, files, steps, command with expected output, done when, hours, waits on, depends on, owner) and their rules: `references/task-fields.md`.
@@ -72,7 +73,8 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
 3. Granularity: one item is one PR. Give each item its `wave` (the delivery that ends in a merge and
    a clicked test), its `owner_ok` and `clicked_test` counts and its `modules`. An item that is R3,
    touches 2 or more modules or is a whole wave prints `SPLIT`: split it, or make it its own wave.
-4. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --wave-history <estimates.wave_history> --agents <N>`.
+4. Run `"$SKILLS_DIR/plan-and-execute/scripts/estimate.py" items.csv --history <estimates.history> --wave-history <estimates.wave_history> --agents <N>`
+   plus `--wait-ok` and `--wait-clicked` when the profile has them: the script alone reads only block YAML of `.agent/profile.md`.
    It prints two layers. PR layer: P50, P80 and P90 per item and on the total in agent hours (Monte
    Carlo sum, never a sum of the high ends) and the agent-hour critical path; this sizes the work and
    is never a duration. Wave layer: clock hours per wave from waves really measured (first commit to
@@ -86,9 +88,9 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    work with the plan; deviation above `estimates.deviation_stop` (default 30%): stop, give the owner
    the cause and re-estimate.
 7. Dates: by default none, only hours and the order. With `output.projected_dates: true`, add ONE
-   last line "Projected dates: P50 <ISO date hh:mm>, P80 ..., P90 ... <time zone>", the line the
-   script prints from the wave layer. Never a weekday name, never inside the plan or the task table,
-   never from agent hours.
+   last line "Projected dates (<time zone>, ...): P50 <ISO date hh:mm>, P80 ..., P90 ...", the line the
+   script prints from the wave layer when that key is true (no line printed: no date). Never a weekday
+   name, never inside the plan or the task table, never from agent hours.
 
 ## Step 3. Roadmap (several tasks or a version)
 
@@ -113,15 +115,16 @@ A roadmap is an ordered list of tasks by dependency with agent hours, never "day
 A batch of several ready tickets run end to end with one owner approval is `ship-wave`, which uses
 these rules for each wave.
 
-Method: `references/parallel-agents.md`. The rules that never bend:
+The rules that never bend:
 
 1. Fan out only independent domains (different files or subsystems, different causes, read-only
    questions); never parts that may share a cause, a file, a database, a port, a build dir or a
    lockfile, or whose contract is not written.
-2. One writer per file, per branch and per worktree, listed in `owners.txt`; after each round
-   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` passes.
-3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, area tests
-   once as baseline; removal only after merge or a typed discard.
+2. One writer per file, per branch and per worktree, listed in `owners.txt`; after each round, once per front,
+   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base> --by <agent>=<branch>`
+   exits 0 (without `--by` it does not check who changed each file).
+3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, the
+   baseline of `implement` Step 1.3; removal only after merge or a typed discard.
 4. The brief opens with the three fixed lines of `references/subagent-brief.md` (first action: invoke
    the entry skill with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a
    bug or defect, a root cause only with evidence from the real environment, never inferred; the final
@@ -131,11 +134,12 @@ Method: `references/parallel-agents.md`. The rules that never bend:
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
    the diff and one command, an edit outside the task sent back; integrate in dependency order with
    one gate run and every background job stopped.
-6. Heavy jobs in the background (test suites, gates, builds) run as ONE sequential queue: a single
+6. At most `limits.background_jobs` (default 2) background jobs at once. Heavy ones (test suites,
+   gates, builds) run as ONE sequential queue: a single
    loop over the targets (`for t in a b; do run "$t"; done`), never one waiter per job polling for
    another job by process match (`pgrep -f` matches its own command line and waits forever). Every
    job gets a deadline (`timeout`) and a heartbeat: a watcher that reports when the log has not grown
-   for `limits.stall_min` (default 15 min) or the deadline passes. A stalled or expired job is a stop
+   for 15 min or the deadline passes. A stalled or expired job is a stop
    (Step 6), reported to the owner at once, never discovered when the owner asks for status.
 
 ## Step 6. Stop rules
@@ -148,7 +152,7 @@ Stop the batch at once, write the state and ask, when:
 - the same check fails twice after a fix;
 - a step needs an action the profile lists under `human_ok`;
 - the deviation passes `estimates.deviation_stop` (default 30%) of the task hours;
-- a background job stalls (no log growth for `limits.stall_min`) or passes its deadline (Step 5.6).
+- a background job stalls (no log growth for 15 min) or passes its deadline (Step 5.6).
 
 Queue discipline: the owner orders the queue. Every side lead becomes one line in the parking file
 and is worked only if it blocks the gate of the active item (relevance test: "does the gate pass

@@ -134,6 +134,18 @@ class Adherence(unittest.TestCase):
         self.assertEqual(row["score"], 100)
         self.assertEqual(row["verdict"], "green")
 
+    def test_a_review_round_owes_the_chain_of_its_own_file(self):
+        # deliver-task/references/review-round.md: "no new intake"; step 2 tdd for a fix that is a bug;
+        # step 4 one review on the delta and one run of the gate command
+        p = Transcript().skill("deliver-task").bash("bash tools/verify.sh", "verify: ok").write(self.d, "round.jsonl")
+        rev = Transcript().skill("review").write(self.d, "round-rev.jsonl")
+        row = run_json("--lane", "round", "--reviewer", rev, p)["tasks"][0]
+        self.assertEqual((row["expected"], row["gates_mandatory"]), (["deliver-task", "review"], ["review", "verify"]))
+        self.assertEqual((row["adherence"], row["verdict"]), (100.0, "green"))
+        row = run_json("--lane", "round", "--bug", p)["tasks"][0]
+        self.assertEqual((row["expected"], row["missing"]), (["deliver-task", "tdd", "review"], ["tdd", "review"]))
+        self.assertEqual(row["gates_mandatory"], ["red", "review", "verify"])
+
     def test_slow_chain_follows_the_risk_table(self):
         # deliver-task Step 2: R0 skips G1, G2 and G4; R1 adds impact-map and tdd; R2 adds spec-bdd and
         # test-strategy; R3 adds secure-review; task-intake, finish-line, implement, review, ship at every risk

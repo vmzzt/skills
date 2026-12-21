@@ -4,8 +4,9 @@
 How to use
 - Copy this file to `.agent/profile.md` at the root of the work repository, or paste the YAML block
   into a `## Profile` section of the root `CLAUDE.md` or `AGENTS.md` (CONTRACT, item 2).
-- Every skill of `core/` reads this profile before acting. Empty field = the skill asks the minimum
-  and proposes filling it here. Never invent a value.
+- Every skill of `core/` reads this profile before acting. Empty field = the skill uses the default it
+  writes, or asks once and proposes filling it here. Never invent a value.
+- A house value with no field here goes in `## House rules`, one line; a skill looks there before asking.
 - A profile with an internal process of a client can live outside git and be linked by `install/`.
 - NEVER put a secret here. Tokens, passwords and test accounts enter only by the NAME of the
   environment variable or of the vault item.
@@ -17,8 +18,7 @@ project:
   name: ""                 # short project name
   repos: []                # "org/repo" entries this profile covers
   owner: ""                # role of who approves (for example "product owner")
-  house_skills: {}         # house skill that drives a role and wins over the core for the same request,
-                           # for example {deliver: <profile>-deliver}; empty = core directly
+  rules_source: ""         # single source of the house rules, when it is another file; it wins in conflict
 
 stack:
   adapter: ""              # typescript | python | rust | csharp (folder in adapters/)
@@ -64,7 +64,6 @@ pr:
   reviewers: []            # login of the human reviewer
   target: ""               # target branch
   draft: never             # a PR is born ready for review
-  one_pr_per: ""           # "repo per task" | "product wave"
   text_verifier: true      # an independent verifier checks the text against the diff before publishing
   merge_by: ""             # who merges per risk level (for example "R0-R2: agent; R3: owner")
   promotion: ""            # how dev becomes main (promotion PR, frequency)
@@ -75,7 +74,7 @@ review:
   sizing: by_risk          # by_risk (R0 to R3 of the core) | by_size (the house sizes review by task size)
   team_rubric: []          # files of the team rubric that the review covers and exceeds
   risk_overrides: ""       # house rule that raises risk (for example "screen that triggers a privileged action = R3")
-  remote_reviewers: false  # a reviewer may run off the local machine when the work is repository only
+  static_analysis: "off"   # "off" | "optional" | "required" (review references/static-analysis.md)
 
 environments:
   local: ""                # how to start the local proof environment (only the services the task uses)
@@ -86,13 +85,22 @@ environments:
   test_accounts_env: ""    # NAME of the variable or vault item with test accounts per role
   load_check: ""           # command that says whether the machine can take a heavy command
 
-targets: []                # install targets of release-install: [{name, kind, access_env, install, version_cmd,
-                           # rollback, baseline, shared}]; access by env var NAMES only
+targets: []                # install targets of release-install: [{name, kind, build, access_env, install,
+                           # version_cmd, rollback, baseline, shared}]; build = command that makes the artifact;
+                           # access by env var NAMES only
+
+cloud:                     # the four infrastructure skills; leave out without a cloud
+  provider: ""             # file name in adapters/cloud/
+  accounts: {}             # environment -> account, project or subscription id
+  secret_store: ""         # name of the vault, never a value
+  budget: {}               # environment -> monthly value, currency and owner (a role)
 
 design:
   system: ""               # path of the design system (tokens, components)
   tool: ""                 # design tool connected (design-first); empty means an HTML prototype
   approved_dir: "design/<screen>/approved/"  # where the approved prototype lives (source of truth of the screen)
+  viewports: [1440, 390]   # widths in px at which every screen is captured, measured and critiqued
+  themes: [light]          # themes the product has, for example [light, dark]
 
 quality:                   # ratchet of quality-gate; leave out to run without the gate
   baseline: ".quality/baseline.json"   # recorded measurement; only moves toward better
@@ -114,7 +122,7 @@ roles:                     # which tools and accounts pay each stage (ship-wave)
   accounts: {}             # account -> {tool, login_env}: the NAME of the login or key variable, never the value
 
 wave:                      # ship-wave
-  log: ".agent/wave-log.jsonl"   # one JSON line per ticket; incident-response Step 7 reads it
+  log: "docs/waves/wave-log.jsonl"   # one JSON line per ticket, in a folder git tracks; incident-response Step 7 reads it
   approvals: ".agent/wave-approvals.jsonl"   # one line {"id", "date", "ticket", "from", "to"} per Step 3 approval, committed to the base before use; an owner_override names one of them
   scope: ""                # default scope of "the ready tickets" (tracker query, column or label)
   post_deploy: {}          # kind of change -> check after the integration deploy, for example {ui: "<journey command>"}
@@ -125,6 +133,18 @@ escapes:                   # defect escape report of incident-response Step 7
   min_escapes: 2           # fewer escapes in a cell never recommend anything
   min_prs: 10              # fewer merged PRs in a cell: too few to decide
   cadence: monthly         # when the report runs
+
+incident:                  # incident-response; fill it before the first incident
+  lead: ""                 # role that approves production actions; empty = project.owner
+  status_page: ""          # where the public status lives; the agent only drafts
+  data_officer: ""         # role and contact of the data protection officer
+  notification_law: []     # LGPD | GDPR | another one with its deadline
+
+security:                  # supply-chain, vulnerability-management
+  licenses: {allow: [], deny: []}   # SPDX ids; empty = the lists of supply-chain references/sbom-license.md
+  scorecard_min: 5         # below it, a dependency asks review
+  cooldown_days: 7         # a release younger than this asks review
+  exceptions_file: ""      # accepted risks, one file for both skills
 
 finish_line:
   default: ""              # default finish line (for example "staging route answers and the clicked screen passes")
@@ -157,13 +177,15 @@ records:                   # where each record lives (notes vault or repo)
   incidents: ""            # incident files and postmortems (incident-response); also items found after G2 or returned from QA
   escapes: ""              # production bugs traced to their PR (incident-response Step 7); default <incidents>/escapes.jsonl
   transcripts: ""          # outputs of audio-transcription; outside any repository
+  rules_index: ""          # index of business rules (impact-map reads and updates it)
+  reviews: ""              # where to save the review of a third-party PR
+  studies: ".agent/studies/" # reports of study and verify-text
+  threat_models: "docs/threat-models/"   # dated threat models (threat-model Step 8)
+  friction: ".agent/friction.jsonl"      # one JSON line per friction (session-retro)
 
 transcription:             # audio-transcription
   model: ""                # model of the local engine; empty = the default of _speech.yaml (install/speech.yaml)
   languages: []            # expected languages of the speakers, for example [pt, en]
-  rules_index: ""          # index of business rules (impact-map reads and updates it)
-  reviews: ""              # where to save the review of a third-party PR
-  studies: ".agent/studies/" # reports of study and verify-text
 
 limits:
   local_subagents: 2       # cap of local subagents at once
@@ -209,8 +231,6 @@ estimates:
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
   per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
   quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
-  unit: agent_hours        # agent hours size the work; the wave layer gives clock hours and dates
-  step: 0.5                # rounding step of a task hour in the plan
 
 delivery:
   pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave
@@ -219,15 +239,12 @@ output:
   projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from the wave layer (never from agent hours)
   time_zone: ""            # IANA zone of that line, for example "America/Sao_Paulo"
   work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"
-
-ci:                        # deliver-task references/tools.md
-  security_workflow: ".github/workflows/security.yml"   # copy of templates/ci/security.yml; every job required
-  pre_commit: ".pre-commit-config.yaml"                 # copy of templates/pre-commit-config.yaml
 ```
 
 ## House rules
 
-<!-- One rule per line, actionable and checkable. For example: "Migration applied in production before
+<!-- Also the place of a house value with no field above (spec lint command, tag keys, log mask list).
+One rule per line, actionable and checkable. For example: "Migration applied in production before
 the deploy that uses it." A rule that holds for every project goes up to the core; here only this house. -->
 
 -
