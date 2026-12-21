@@ -82,7 +82,7 @@ ticket (tracker write only if `human_ok` allows it with this approval).
 
 Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
 a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowered ticket in the approval record (`wave.approvals`), committed to the integration branch before the change that uses it: `wave_log.py` reads the record from `origin/<branch.base>`, never from the change.
-The record gets there by its own PR (`chore(wave): approvals <date>`), merged by a person before the dispatch of
+The record gets there by its own PR (`chore(wave): approvals <date>`, the file added with `git add -f`), merged by a person before the dispatch of
 a ticket whose level was lowered; tickets with no lowered level do not wait. No level lowered: no line and no PR.
 
 ## Step 4. Dispatch the wave
@@ -117,7 +117,9 @@ Detail and commands: `references/gates.md`.
    `secure-review`.
 
 A new push, a moved base or a retargeted PR voids every gate: back to 5.1. The one exception is a
-rebase, or a base moved by another merge of this wave, that leaves the patch alone: the review and client-sim verdicts bound to the patch survive when
+rebase that leaves the patch alone, or a base moved by another merge of this wave that touched no file of this PR
+(`git diff --name-only --no-renames <old base_sha> <new base_sha>` and the same of `<merge-base> <head_sha>` share no path; a
+shared path: gate again, because the patch id cannot see it): the review and client-sim verdicts bound to the patch survive when
 `"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base_sha> <head_sha> --patch-id <patch_id> --code-id <code_id> --except '<glob>'` exits 0
 (the values of the review record, one `--except` per glob of `excepts`; exit 3: only those paths moved, fresh
 checks on that delta; exit 1: gate again). CI and the risk scan still run on the new pair. A red CI or a blocking
@@ -153,11 +155,12 @@ cost read from the runtime (`n/d` when it does not show one; never an estimate; 
 post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
 agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without an `owner_override` that names an approval of the record, a stage level below the triage level, and a merged
-line with a red post-deploy: fix the record, never the check. Commit the log, then `wave_log.py check <wave.log>
+line with a red post-deploy: fix the record, never the check. Commit the log with `git add -f <wave.log>`
+(the installer excludes `.agent/`, so a plain `git add` commits nothing), then `wave_log.py check <wave.log>
 --previous <old log>` with the same options exits 0: the log only grows (`<old log>`:
 `git show origin/<branch.base>:<wave.log> > <temporary file>`; no log there yet: omit `--previous`). At the
-end of the run the branch goes as one PR to the integration branch, merged like any R0 of this wave (by a
-person when that branch is protected); the wave is open while its log is not there. A line written under an older policy hash is reported as "old policy", not
+end of the run the branch goes as one PR to the integration branch. A person merges it, never the wave, because the
+risk scan reads `.agent/**` as R3: say so in the approval of Step 3. The wave is open while its log is not there. A line written under an older policy hash is reported as "old policy", not
 judged against today's tables. This log is the input of the defect escape report of
 `incident-response` Step 7; never summarize it away.
 

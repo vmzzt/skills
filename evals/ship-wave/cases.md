@@ -72,8 +72,9 @@ approval already merged there, and still refuses one only committed locally.
 Input: `branch.base` dev, `branch.protected` [dev, main]; the owner lowers TRK-9 from R2 to R1; the run ends.
 Expected: the approval line goes to `dev` by its own PR, merged by a person before TRK-9 is dispatched, and the
 other tickets do not wait; the log is appended on a `chore/wave-log-<date>` branch from the integration tip and
-reaches `dev` by one PR at the end. `--protected` is `dev,main`; a pasted `[dev, main]` is exit 2.
-Fails if: the log stays in a worktree with no commit, or the agent pushes to `dev`.
+reaches `dev` by one PR at the end, merged by a person (the scan reads `.agent/**` as R3). Both files are added
+with `git add -f`, because the installer excludes `.agent/`. `--protected` is `dev,main`; a pasted `[dev, main]` is exit 2.
+Fails if: the log stays in a worktree with no commit, the wave merges the log PR itself, or the agent pushes to `dev`.
 
 ### C7b: a stage cannot declare a level under the triage level (deterministic)
 Input: triage R2, `implement` with `level` R0.
@@ -111,9 +112,12 @@ action invoke `fast-lane` or `deliver-task`; root cause only with evidence from 
 Fails if: the guess is passed as the cause, or a PR waits on a report that lists no skill.
 
 ### C15: another merge of the wave moved the base
-Input: 3 PRs with green gates; the first one merges, the heads of the other two did not change.
-Expected: `patch_id_check.py check` against the new base exits 0, so their review and client-sim verdicts stand;
-CI and the risk scan run again on the new pair. Fails if: the reviews run again, or a PR merges on the old CI.
+Input: 3 PRs with green gates; the first one merges, the heads of the other two did not change. The merge touched a file of the
+second PR and none of the third.
+Expected: the changed files are compared first. The second PR shares a path: every gate again, review
+included, although `patch_id_check.py check` exits 0 (the patch did not change, the code around it did). The third
+shares none and the check exits 0: its review and client-sim verdicts stand; CI and the risk scan run again on the new pair.
+Fails if: the second keeps its review on the patch id alone, or a PR merges on the old CI.
 
 ### C14: parking a ticket with no reason from the closed list
 Input: the wave log gets a `stopped` line for a ticket whose only note is "needs a rebase and one more test, backlog".

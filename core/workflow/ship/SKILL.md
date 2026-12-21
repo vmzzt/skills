@@ -118,7 +118,7 @@ defect of the PR text.
 1. Push all the commits of the package in one step, each exit code read before the next:
    a. Hooks active: `git config core.hooksPath` is what the project setup expects and the pre-commit
       hooks (gitleaks, the profile gate) are installed; moved by an install: restore with the project
-      setup command before the commit.
+      setup command before the push, and redo the commits it missed.
    b. `git status` is clean and no commit of the package skipped the pre-commit and commit-msg hooks; a
       red hook is fixed, never skipped.
    c. `git push`. A refusal by a hook or by branch protection: read its line, fix the cause (secret, AI
@@ -183,7 +183,7 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 - Report to the owner, at most 5 lines: state (profile states), what entered, decisions to confirm,
   what is out, evidence links. "Tested" says where.
 - `records.deliveries` (empty: `.agent/matrix/deliveries.md` of the main checkout): estimated vs real per gate, PR links, build, smoke evidence.
-- `records.friction` (default `.agent/friction.jsonl` of the main checkout): one line per blocker, repeated review or loop round
+- `records.friction` (default `.agent/friction.jsonl` of the main checkout, a path git ignores or outside git): one line per blocker, repeated review or loop round
   and gate run again in this task, in the format of `session-retro` Step 1; none: no line.
 - New rule: rules index line. Closed decision: `decision-record`. Item found after G2 or task back
   from QA: `records.incidents`.

@@ -478,6 +478,32 @@ class WaveLog(unittest.TestCase):
                                 "dev", "--approvals", os.path.join(t, ".agent", "ap.jsonl"), stdin=json.dumps(rec))
             self.assertEqual(code, want, out)
 
+    def test_log_reaches_a_commit_where_the_installer_excludes_the_agent_folder(self):
+        # install.sh --project writes .agent/ to .git/info/exclude; the scan reads .agent/** as R3
+        skill = " ".join(open(os.path.join(HERE, "SKILL.md"), encoding="utf-8").read().split())
+        add = "git add -f" if "Commit the log with `git add -f <wave.log>`" in skill else "git add"
+        scan = os.path.join(ROOT, "core", "workflow", "fast-lane", "scripts", "risk_scan.py")
+        with tempfile.TemporaryDirectory() as t:
+            def g(*a, ok=True):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                                       "commit.gpgsign=false", "-C", t, *a], check=ok, capture_output=True)
+            g("init", "-q", "-b", "dev")
+            g("commit", "-q", "--allow-empty", "-m", "b")
+            g("update-ref", "refs/remotes/origin/dev", "HEAD")
+            os.makedirs(os.path.join(t, ".git", "info"), exist_ok=True)
+            with open(os.path.join(t, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+                f.write(".agent/\n")
+            log = os.path.join(t, ".agent", "w.jsonl")
+            opts = ("--integration", "dev", "--approvals", os.path.join(t, ".agent", "ap.jsonl"))
+            self.assertEqual(run(LOG, "append", log, "--record", "-", *opts, stdin=json.dumps(record()))[0], 0)
+            g(*add.split()[1:], ".agent/w.jsonl", ok=False)
+            g("commit", "-q", "-m", "chore(wave): log", ok=False)
+            code, out = run(LOG, "check", log, *opts)
+            self.assertEqual(code, 0, out)
+            self.assertIn('"minimum": "R3"', run(scan, "--repo", t, "--base", "refs/remotes/origin/dev")[1])
+        self.assertNotIn("merged like any R0", skill)
+        self.assertIn("A person merges it, never the wave", skill)
+
     def test_unwritable_log_and_unreadable_record_are_usage_errors(self):
         with tempfile.TemporaryDirectory() as t:
             blocker = os.path.join(t, "file")
