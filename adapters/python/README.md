@@ -48,7 +48,8 @@ mypy <package>            # or: pyright, as the profile says
   (composition root; more roots via `--root-modules`).
 - Tool: import-linter. Config: paste `$SKILLS_DIR/_adapters/python/importlinter.example.toml` into
   `pyproject.toml` (`cat "$SKILLS_DIR/_adapters/python/importlinter.example.toml" >> pyproject.toml`).
-- Exceptions: `ignore_imports` entries in the MR-3 contract (or the contract they relax), each with the
+- Exceptions: `ignored_imports` entries (import-linter 2.18 or later; `ignore_imports` before it, and the
+  helper reads both) in the MR-3 contract (or the contract they relax), each with the
   trailing comment `# reason: <text>; until: YYYY-MM-DD`, one entry per line as a one-line string.
   The helper reads the values with the TOML parser, so an entry in another string form without its
   comment fails EX-1. Unused entries fail natively (EX-3).

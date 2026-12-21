@@ -13,7 +13,7 @@ in-house graph checker.
 ## Fast lane (local)
 
 ```bash
-npx depcruise src --config .dependency-cruiser.js     # TypeScript
+npx depcruise src --config .dependency-cruiser.cjs    # TypeScript
 lint-imports                                          # Python, reads [tool.importlinter] in pyproject.toml
 dotnet test --filter Category=Architecture            # C#
 ```

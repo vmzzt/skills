@@ -96,8 +96,8 @@ section 5.
 
 Volume budget per service next to the SLO (a change above 10% states its estimate); INFO and above in
 production, success logs of hot paths sampled, no bodies; retention by purpose as code (audit in a
-write-protected archive, personal data as the source record); bounded label cardinality; head plus
-tail sampling; one synthetic check from outside per user-facing SLO feeding the burn-rate rule;
+write-protected archive, personal data as the source record); bounded label cardinality; tail
+sampling, head only as a written loss; one synthetic check from outside per user-facing SLO feeding the burn-rate rule;
 liveness without dependency checks, readiness with them, neither leaking versions or hosts. Steps:
 `references/telemetry-cost.md`.
 

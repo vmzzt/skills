@@ -12,10 +12,10 @@ maintained tool. No in-house calculator.
 ## Fast lane (local, a quick look)
 
 ```bash
-gh run list --workflow deploy.yml --branch main --status success --created ">=2026-11-01" --json createdAt --jq length
+gh run list --workflow deploy.yml --branch main --status success --created ">=2026-11-01" --limit 1000 --json createdAt --jq length
 ```
 
-This counts successful deploy runs since a date; it is an indicator, not the metric.
+This counts successful deploy runs since a date (1000 means the limit was reached: narrow the date); it is an indicator, not the metric.
 
 ## Slow lane (team metric)
 

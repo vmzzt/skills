@@ -5,7 +5,7 @@ Sources of the expected values:
 - software-architecture references/module-rule.md: EX-1 every exception has a reason and a date;
   MR-0 every source file belongs to exactly one module kind; test code follows the same rules as the
   module it tests, and may use fakes from a test-support module; the rule must run and be read.
-- adapters/python/importlinter.example.toml: one ignore_imports entry per line with its annotation.
+- adapters/python/importlinter.example.toml: one ignored_imports entry per line with its annotation.
 - CONTRACT.md section 8 (a): input the tool did not read is "not covered", never clean.
 
 Run: python3 -I adapters/tests/test_adapters.py
@@ -254,6 +254,24 @@ console.log(JSON.stringify(out));
         self.assertFalse(r["src/test-support/fake-payments.ts"]["mr0"], r)
         self.assertEqual(r["src/test-support/fake-payments.ts"]["module"], "test-support")
         self.assertTrue(r["rules"], "a rule keeps production code away from test-support")
+
+
+class PythonRenamedOption(unittest.TestCase):
+    """import-linter 2.18 renamed `ignore_imports` to `ignored_imports`; EX-1 and EX-2 bind both."""
+
+    ENTRY = '    "exemplo.modules.a.impl -> exemplo.modules.b.impl",'
+
+    def test_new_name_follows_the_same_rules(self):
+        for note, want in (("", 1), ("  # reason: port not extracted; until: 2026-01-01", 1),
+                           ("  # reason: port not extracted; until: 2027-03-31", 0)):
+            with self.subTest(note=note):
+                code, out = py_check(HEAD + "ignored_imports = [\n" + self.ENTRY + note + "\n]\n")
+                self.assertEqual(code, want, out)
+
+    def test_file_without_contracts_is_not_covered(self):
+        code, out = py_check('[project]\nname = "x"\n')
+        self.assertEqual(code, 2, out)
+        self.assertIn("not covered", out)
 
 
 if __name__ == "__main__":

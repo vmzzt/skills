@@ -36,4 +36,4 @@ npx typeorm migration:revert -d <data-source>               # proves the down pa
 ```
 
 - `transaction: false` on the migration class is the no-transaction marker for `CONCURRENTLY`;
-  without it TypeORM wraps the run in `START TRANSACTION` and Squawk flags it (`require-concurrent-index-creation` in a transaction).
+  without it TypeORM wraps the run in `START TRANSACTION` and Squawk flags it (`ban-concurrent-index-creation-in-transaction`).

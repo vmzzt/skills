@@ -4,13 +4,14 @@
 # Gate:
 #   lint-imports --no-cache
 #   python3 "$SKILLS_DIR/_adapters/python/check_module_rules.py" --pyproject pyproject.toml --package-dir src/shop --root-modules main
+# Needs import-linter 2.18 or later; an older one calls the option `ignore_imports`.
 # MR-1 (cycles between modules) follows from MR-2 to MR-6: api imports only kernel, impl imports apis and
 # kernel, kernel imports kernel, nobody imports main. There is no path back, so no module cycle.
 
 [tool.importlinter]
 root_package = "shop"
-# EX-3: an ignore_imports entry that matches nothing fails the run. The list only shrinks.
-unmatched_ignore_imports_alerting = "error"
+# EX-3: an ignored_imports entry that matches nothing fails the run. The list only shrinks.
+unmatched_ignored_imports_alerting = "error"
 
 [[tool.importlinter.contracts]]
 id = "MR-2"
@@ -24,7 +25,7 @@ name = "MR-3 impl modules do not import each other (go through the api)"
 type = "independence"
 modules = ["shop.modules.*.impl"]
 # Exceptions: one per line, trailing comment required (EX-1), date checked (EX-2).
-ignore_imports = [
+ignored_imports = [
     # "shop.modules.orders.impl.billing -> shop.modules.payments.impl.client",  # reason: payments port not extracted yet; until: 2027-03-31
 ]
 
