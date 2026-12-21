@@ -34,4 +34,8 @@ Thank you for helping. A change here changes how agents work, so every change ca
    copy `core/workflow/deliver-task/references/glossary.md` is a plain copy (`tools/check-twins.py`).
 6. Open a pull request that says the behavior that changed and the eval or test that proves it.
 
+7. Third-party content (a skill, plugin, hook or package that an agent loads) enters only by the rule
+   in `THIRD_PARTY.md`, "Entry rule for any third-party skill, plugin or hook": a `supply-chain`
+   verdict, a pinned commit and a manifest line. Never from skills.sh or a ranking.
+
 Security problems: do not open a public issue; see `SECURITY.md`. Conduct: `CODE_OF_CONDUCT.md`.
