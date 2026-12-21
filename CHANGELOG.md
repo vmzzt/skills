@@ -24,7 +24,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
 - `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
 - `harness/guard.py`: separators inside quotes, `git stash push`, reads of `.git/config` and `.gitmodules` pass;
-  `npx`, `uv run`, `poetry run` gates, new-line chains and `git config core.hooksPath` are blocked (#105).
+  `npx`, `uvx`, `uv run`, `poetry run` gates, a gate before a push at any distance (also behind `env`, `timeout`,
+  `sh -c`), `$(...)` inside double quotes, comments and heredocs (an open quote fails closed) and the config keys
+  that run a program (`core.hooksPath`, `core.pager`, `alias.*` with `!`, `include.path`, `filter.*` ...) are
+  checked (#105).
 - `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
 - `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 

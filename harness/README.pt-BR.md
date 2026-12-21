@@ -8,9 +8,10 @@ Um hook opcional do Claude Code, `guard.py`. Ele para um deslize óbvio antes de
 | Push forçado em `main` ou `master` | `git push --force origin main`, `git push -f` na main |
 | Leitura de `.env` real, chave SSH privada, `~/.aws/credentials`, `~/.netrc` | `cat .env`, Read de `.env.local` |
 | Impressão de todas as variáveis ou de uma secreta | `printenv`, `env`, `echo $API_KEY` |
-| Teste ou gate (também atrás de `npx`, `uv run`, `poetry run`) encadeado com push ou merge por `&&`, `;` ou quebra de linha; `;` dentro de aspas e `git stash push` não contam | `npx vitest run && git push` |
+| Teste ou gate (também atrás de `npx`, `uv run`, `poetry run`) seguido de push ou merge na mesma linha de comando (`&&`, `;`, `&`, quebra de linha, subshell, `sh -c`, atrás de `env`, `timeout`, `nice`); `;` dentro de aspas e `git stash push` não contam | `npx vitest run && git push` |
 | Escrita em `.git/hooks`, `.git/config` ou `config.worktree`; ler passa, e `.gitmodules` passa | `echo x > .git/hooks/pre-commit` |
-| `git config` ou `git -c` que define `core.hooksPath`, `core.fsmonitor` ou chave `*.sshCommand` | `git config core.hooksPath /tmp/evil` |
+| `git config`, `git -c` ou `--config-env` que define chave que roda programa (`core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `core.pager`, `core.editor`, `include.path`, `filter.*`, `alias.*` com `!`) | `git config core.hooksPath /tmp/evil` |
+| Comando escondido em `$(...)` ou crase, também dentro de aspas duplas | `echo "$(rm -rf /)"` |
 | Evento do hook que ele não consegue ler (falha fechado) | JSON truncado, `tool_input` que não é objeto |
 
 Arquivos modelo passam: `.env.example`, `.env.sample`, `.env.template`, `.env.dist`. Carregar o

@@ -8,9 +8,10 @@ One optional Claude Code hook, `guard.py`. It stops an obvious slip before it ru
 | Force push to `main` or `master` | `git push --force origin main`, `git push -f` on main |
 | Reading a real `.env` file, an SSH private key, `~/.aws/credentials`, `~/.netrc` | `cat .env`, Read of `.env.local` |
 | Printing every variable or a secret one | `printenv`, `env`, `echo $API_KEY` |
-| A test or gate (also behind `npx`, `uv run`, `poetry run`, `pnpm exec`) chained with a push or merge by `&&`, `;` or a new line; a `;` inside quotes and `git stash push` do not count | `npm test && git push`, `npx vitest run && git push`, `bash tools/verify.sh; gh pr merge 3` |
+| A test or gate (also behind `npx`, `uv run`, `poetry run`, `pnpm exec`) followed by a push or merge in the same command line (`&&`, `;`, `&`, a new line, a sub-shell, `sh -c`, behind `env`, `timeout`, `nice`); a `;` inside quotes and `git stash push` do not count | `npm test && git push`, `npx vitest run && git push`, `bash tools/verify.sh; gh pr merge 3` |
 | A write to `.git/hooks`, `.git/config` or `config.worktree` (Write, Edit, redirect, `tee`, `cp` or `install` to it, `mv`, `sed -i`); reading it passes, and `.gitmodules` passes | `echo x > .git/hooks/pre-commit` |
-| `git config` or `git -c` that sets `core.hooksPath`, `core.fsmonitor` or a `*.sshCommand` key | `git config core.hooksPath /tmp/evil` |
+| `git config`, `git -c` or `--config-env` that sets a key that runs a program (`core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `core.pager`, `core.editor`, `include.path`, `includeIf.*.path`, `diff.*.textconv`, `filter.*`, `alias.*` with `!`) | `git config core.hooksPath /tmp/evil`, `git config set core.editor evil` |
+| A command hidden in `$(...)` or backticks, also inside double quotes | `echo "$(rm -rf /)"` |
 | A hook event it cannot read (fails closed) | truncated JSON, `tool_input` that is not an object |
 
 Template files pass: `.env.example`, `.env.sample`, `.env.template`, `.env.dist`. Loading `.env`

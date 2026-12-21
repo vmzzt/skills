@@ -8,14 +8,20 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
   - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
     variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
-  - a test or gate command (also behind npx, uv run, poetry run, pnpm exec ...) chained with git push
-    or gh pr merge by &&, ;, or a new line (run the gate in its own step, read its exit code, then push
-    or merge in a separate action). Separators inside quotes (a commit message with ;) do not count, and
-    only the git subcommand push is a push (git stash push is not)
+  - a test or gate command (also behind npx, uvx, uv run, poetry run, pnpm exec, pnpm vitest ...) followed
+    anywhere later in the same command line by git push or gh pr merge (&&, ;, &, || or a new line, in a
+    sub-shell or inside sh -c, bash -c, eval; env, timeout, nice, command and sudo are looked through).
+    Run the gate in its own step, read its exit code, then push or merge in a separate action. Separators
+    inside quotes (a commit message with ;) do not count, and only the git subcommand push is a push
+  - $(...) and backticks are commands everywhere, also inside double quotes and unquoted heredocs; comments
+    and quoted heredoc bodies are ignored; a quote that never closes is split on every separator (fail closed)
   - a write to .git/hooks, .git/config or config.worktree, by Write, Edit, NotebookEdit or a shell
-    command (redirect, tee, cp or install to it as the destination, mv, sed -i, chmod ...); a read such as
-    cp .git/config /tmp/x passes, and so does .gitmodules (a tracked file that git does not run)
-  - git config (or git -c) that sets core.hooksPath, core.fsmonitor or a *.sshCommand key: they run code
+    command (redirect, tee, cp, install or ln with the guarded path as destination (also -t DIR), mv,
+    sed -i, chmod ...); a read such as cp .git/config /tmp/x passes, and so does .gitmodules (a tracked
+    file that git does not run)
+  - git config, git -c or git --config-env that sets a key that makes git run a program: core.hooksPath,
+    core.fsmonitor, core.sshCommand, core.pager, core.editor, include.path, includeIf.*.path,
+    diff.*.textconv, filter.*, and alias.* whose value starts with !
   - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
     not an object): it fails closed, so a malformed event never passes unchecked
 Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
@@ -40,19 +46,22 @@ READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "grep", "rg",
 DANGER_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", "/home", "/root"}
 
 
-GIT_GUARDED = re.compile(r"(^|/)\.git/(.*/)?(hooks/.*|config|config\.worktree)$")
-RISKY_CONFIG = re.compile(r"^(core\.(hookspath|fsmonitor|sshcommand)|[^=\s]*\.sshcommand)$", re.I)
-DEST_ONLY = {"cp", "install", "rsync", "scp", "ln"}  # a read of the source is not a write
+GIT_GUARDED = re.compile(r"(^|/)\.git/(.*/)?(hooks(/.*)?|config|config\.worktree)$")
 WRITERS = {"tee", "cp", "mv", "install", "ln", "touch", "chmod", "chown", "dd", "truncate", "rsync",
            "rm", "unlink", "patch", "ex", "vi", "vim", "nano"}
+DEST_ONLY = {"cp", "install", "rsync", "scp", "ln"}  # a read of the source is not a write
+TARGET_T = {"cp", "install", "ln"}  # -t DIR names the destination
+GUARDED_MSG = "write to .git/hooks, .git/config or config.worktree"
 REDIRECT_GIT = re.compile(
-    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks/[^\s;&|'\"]+|config|config\.worktree))(?=$|[\s;&|'\"])")
+    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks(/[^\s;&|'\"]*)?|config|config\.worktree))(?=$|[\s;&|'\"])")
 GATE_HEAD = re.compile(
     r"^(pytest|py\.test|tox|nox|jest|vitest|mocha|phpunit|rspec|tsc|eslint|ruff|mypy|"
     r"verify\.sh|(\./)?gate(\.sh)?)$")
 GATE_TOOLS = {"npm", "pnpm", "yarn", "bun", "make", "cargo", "go", "dotnet", "mvn", "gradle", "gradlew",
               "./gradlew", "mix", "bundle", "rake"}
 GATE_SUBS = {"test", "tests", "check", "verify", "lint", "build", "ci", "gate", "vet", "clippy"}
+SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
+MAX_DEPTH = 8
 
 
 def secret_path(arg):
@@ -62,27 +71,143 @@ def secret_path(arg):
     return bool(SECRET_FILE.search(arg))
 
 
-def split_statements(command):
-    """Split a command line into statements (separated by && ; or a new line, outside quotes); each
-    statement is a list of pipe segments, each segment a list of words. Sub-shells and backticks open
-    a new segment. A quote that never closes falls back to a plain word split."""
-    statements, pipes, buf = [], [], []
-    quote = ""
-    i, n = 0, len(command)
+class Unbalanced(Exception):
+    """A quote, a substitution or a heredoc the scanner could not close."""
 
-    def flush_segment():
-        text = "".join(buf)
-        buf.clear()
-        try:
-            words = shlex.split(text, comments=True)
-        except ValueError:
-            words = text.split()
+
+def words_of(text):
+    try:
+        return shlex.split(text)
+    except ValueError:
+        return text.split()
+
+
+def strip_prefix(words):
+    """Drop env assignments and wrappers (sudo, env, timeout, nice ...). Returns (words, payload):
+    payload is the script text of `sh -c TEXT` or `eval TEXT`, else None."""
+    while words:
         while words and re.fullmatch(r"\w+=.*", words[0]):  # FOO=bar cmd
             words = words[1:]
-        while words and words[0] in ("sudo", "command", "exec", "nohup", "time", "xargs"):
-            words = words[1:]
-        if words:
-            pipes.append(words)
+        if not words:
+            break
+        name, rest = os.path.basename(words[0]), words[1:]
+        if name in ("sudo", "command", "exec", "nohup", "time", "xargs"):
+            words = rest
+        elif name == "env":
+            while rest and (rest[0].startswith("-") or re.fullmatch(r"\w+=.*", rest[0])):
+                rest = rest[2:] if rest[0] in ("-u", "-C", "-S") else rest[1:]
+            if not rest:
+                break  # env with no command prints every variable: check_words judges it
+            words = rest
+        elif name == "timeout":
+            while rest and rest[0].startswith("-"):
+                rest = rest[2:] if rest[0] in ("-s", "-k", "--signal", "--kill-after") else rest[1:]
+            words = rest[1:]  # the duration
+        elif name == "nice":
+            while rest and rest[0].startswith("-"):
+                rest = rest[2:] if rest[0] in ("-n", "--adjustment") else rest[1:]
+            words = rest
+        else:
+            break
+    if not words:
+        return words, None
+    name = os.path.basename(words[0])
+    if name == "eval":
+        return [], " ".join(words[1:])
+    if name in SHELLS:
+        for i, a in enumerate(words[1:], 1):
+            if a.startswith("-") and not a.startswith("--") and "c" in a:
+                return ([], words[i + 1]) if i + 1 < len(words) else (words, None)
+            if not a.startswith("-"):
+                break
+    return words, None
+
+
+def match_paren(text, k, depth):
+    """Index of the ) that closes the ( at text[k], skipping quotes and nested substitutions."""
+    level = 0
+    while k < len(text):
+        c = text[k]
+        if c == "\\":
+            k += 2
+            continue
+        if c == "'":
+            k = text.find("'", k + 1)
+            if k < 0:
+                raise Unbalanced("single quote")
+        elif c == '"':
+            k, _ = scan_expansions(text, k + 1, True, depth)
+            continue
+        elif c == "(":
+            level += 1
+        elif c == ")":
+            level -= 1
+            if level == 0:
+                return k
+        k += 1
+    raise Unbalanced("substitution")
+
+
+def scan_expansions(text, k, stop_at_quote, depth):
+    """Walk text from k (inside double quotes or a heredoc body) and collect the $(...) and `...`
+    commands. Returns (index after the closing quote or the end of text, [statements])."""
+    found = []
+    while k < len(text):
+        c = text[k]
+        if c == "\\":
+            k += 2
+            continue
+        if stop_at_quote and c == '"':
+            return k + 1, found
+        if text.startswith("$(", k):
+            j = match_paren(text, k + 1, depth)
+            found.extend(split_statements(text[k + 2:j], depth + 1))
+            k = j + 1
+            continue
+        if c == "`":
+            j = k + 1
+            while j < len(text) and text[j] != "`":
+                j += 2 if text[j] == "\\" else 1
+            if j >= len(text):
+                raise Unbalanced("backtick")
+            found.extend(split_statements(text[k + 1:j], depth + 1))
+            k = j + 1
+            continue
+        k += 1
+    if stop_at_quote:
+        raise Unbalanced("double quote")
+    return k, found
+
+
+def raw_split(command, depth):
+    """Fail closed: split on every separator, quotes ignored, the way a hostile shell could read it."""
+    out = []
+    for part in re.split(r"\|\||&&|[;|&\n]|\$\(|`|\)|\(", command):
+        words, payload = strip_prefix(words_of(part))
+        if payload is not None:
+            out.extend(split_statements(payload, depth + 1))
+        elif words:
+            out.append([words])
+    return out
+
+
+def split_statements(command, depth=0):
+    """Split a command line into statements (separated by && || ; & or a new line, outside quotes);
+    each statement is a list of pipe segments, each segment a list of words. Substitutions $(..) and
+    `..` (also inside double quotes and unquoted heredocs), sub-shells and the payload of `sh -c` or
+    `eval` become statements of their own. Comments and quoted heredoc bodies are dropped. A quote
+    the scanner cannot close falls back to raw_split, which never merges commands."""
+    if depth > MAX_DEPTH:
+        return raw_split(command, depth)
+    try:
+        return scan_statements(command, depth)
+    except Unbalanced:
+        return raw_split(command, depth)
+
+
+def scan_statements(command, depth):
+    statements, pipes, buf, pending = [], [], [], []
+    i, n = 0, len(command)
 
     def flush_statement():
         nonlocal pipes
@@ -90,38 +215,115 @@ def split_statements(command):
             statements.append(pipes)
         pipes = []
 
+    def flush_segment():
+        words, payload = strip_prefix(words_of("".join(buf)))
+        buf.clear()
+        if payload is not None:
+            flush_statement()
+            statements.extend(split_statements(payload, depth + 1))
+        elif words:
+            pipes.append(words)
+
+    def read_heredocs(start):
+        """Consume the bodies of the pending heredocs that start after the new line at start-1."""
+        k = start
+        for delim, strip_tabs, quoted in pending:
+            body = []
+            while k < n:
+                end = command.find("\n", k)
+                end = n if end < 0 else end
+                line = command[k:end]
+                k = min(end + 1, n)
+                if (line.lstrip("\t") if strip_tabs else line) == delim:
+                    break
+                body.append(line)
+            if not quoted:
+                statements.extend(scan_expansions("\n".join(body), 0, False, depth)[1])
+        pending.clear()
+        return k
+
     while i < n:
         c = command[i]
-        if quote:
-            buf.append(c)
-            if c == "\\" and quote == '"' and i + 1 < n:
-                buf.append(command[i + 1])
-                i += 1
-            elif c == quote:
-                quote = ""
-        elif c == "\\" and i + 1 < n:
-            buf.append(c + command[i + 1])
-            i += 1
-        elif c in "'\"":
-            quote = c
-            buf.append(c)
-        elif command.startswith("&&", i) or c in ";\n":
+        if c == "\\" and i + 1 < n:
+            buf.append(command[i:i + 2])
+            i += 2
+        elif c == "#" and (not buf or buf[-1] in " \t"):
+            j = command.find("\n", i)
+            i = n if j < 0 else j
+        elif c == "'":
+            j = command.find("'", i + 1)
+            if j < 0:
+                raise Unbalanced("single quote")
+            buf.append(command[i:j + 1])
+            i = j + 1
+        elif c == '"':
+            j, found = scan_expansions(command, i + 1, True, depth)
+            statements.extend(found)
+            buf.append(command[i:j])
+            i = j
+        elif command.startswith("$(", i):
+            j = match_paren(command, i + 1, depth)
+            statements.extend(split_statements(command[i + 2:j], depth + 1))
+            i = j + 1
+        elif c == "`":
+            j = i + 1
+            while j < n and command[j] != "`":
+                j += 2 if command[j] == "\\" else 1
+            if j >= n:
+                raise Unbalanced("backtick")
+            statements.extend(split_statements(command[i + 1:j], depth + 1))
+            i = j + 1
+        elif command.startswith("<<<", i):
+            buf.append("<<<")
+            i += 3
+        elif command.startswith("<<", i):
+            j = i + 2
+            strip_tabs = command.startswith("-", j)
+            j += strip_tabs
+            while j < n and command[j] in " \t":
+                j += 1
+            quoted = j < n and command[j] in "'\""
+            if quoted:
+                close = command.find(command[j], j + 1)
+                if close < 0:
+                    raise Unbalanced("heredoc delimiter")
+                delim, j = command[j + 1:close], close + 1
+            else:
+                m = re.match(r"[^\s;&|<>()]+", command[j:])
+                delim = m.group(0) if m else ""
+                j += len(delim)
+            pending.append((delim, strip_tabs, quoted))
+            i = j
+        elif command.startswith(("&&", "||"), i):
             flush_segment()
             flush_statement()
-            i += 0 if c in ";\n" else 1
-        elif command.startswith("||", i):
+            i += 2
+        elif c in ";\n":
             flush_segment()
             flush_statement()
             i += 1
-        elif c in "|&" or c in "`)" or command.startswith("$(", i):
+            if c == "\n" and pending:
+                i = read_heredocs(i)
+        elif c == "|":
             flush_segment()
-            if command.startswith("$(", i):
-                i += 1
+            i += 2 if command.startswith("|&", i) else 1
+        elif c == "&":
+            if command.startswith(">", i + 1) or (i and command[i - 1] in "<>"):
+                buf.append(c)  # &> 2>&1 <&3 are redirections
+            else:
+                flush_segment()
+                flush_statement()
+            i += 1
+        elif c in "()":
+            flush_segment()
+            i += 1
         else:
             buf.append(c)
-        i += 1
+            i += 1
     flush_segment()
     flush_statement()
+    if pending:
+        read_heredocs(n)
     return statements
 
 
@@ -130,30 +332,33 @@ def segments(command):
         yield from statement
 
 
-RUNNERS = {"npx", "bunx", "pnpx"}
+RUNNERS = {"npx", "bunx", "pnpx", "uvx"}
 RUN_SUB = {"uv": {"run"}, "poetry": {"run"}, "pipenv": {"run"}, "pdm": {"run"}, "hatch": {"run"},
            "pnpm": {"exec", "dlx"}, "npm": {"exec"}, "yarn": {"exec", "dlx"}, "bun": {"x"}}
+VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--python", "-p", "--project", "--directory",
+              "--extra", "--group", "--env-file", "--package", "--from", "--index", "-c", "--call", "-w",
+              "--workspace", "--prefix"}
 
 
 def unwrap(words):
-    """Drop a runner prefix (npx, uv run, poetry run, pnpm exec ...) and its flags."""
+    """Drop a runner prefix (npx, uvx, uv run, poetry run, pnpm exec ...) and its options."""
     name = os.path.basename(words[0])
     rest = words[1:]
     if name in RUNNERS or (name in RUN_SUB and rest and rest[0] in RUN_SUB[name]):
         if name not in RUNNERS:
             rest = rest[1:]
         while rest and rest[0].startswith("-"):
-            rest = rest[1:]
+            rest = rest[2:] if rest[0] in VALUE_OPTS else rest[1:]
         return rest or None
     return None
 
 
 def is_gate(words):
     """True when the words run a test, lint or gate command (the head, after env and wrappers)."""
-    inner = unwrap(words)
-    if inner and is_gate(inner):
-        return True
     name = os.path.basename(words[0])
+    inner = unwrap(words)
+    if inner and (is_gate(inner) or (name in RUN_SUB and inner[0] in GATE_SUBS)):
+        return True
     if GATE_HEAD.match(name) or (name in ("bash", "sh", "zsh", "python3", "python") and any(
             os.path.basename(a) in ("verify.sh", "gate.sh") or a in ("pytest", "unittest") for a in words[1:4])):
         return True
@@ -161,8 +366,12 @@ def is_gate(words):
         rest = [a for a in words[1:] if not a.startswith("-")]
         if name in ("npm", "pnpm", "yarn", "bun") and rest and rest[0] == "run":
             rest = rest[1:]
-        return bool(rest) and (rest[0] in GATE_SUBS or rest[0].startswith(("test", "lint", "check", "verify")))
+        return bool(rest) and (rest[0] in GATE_SUBS or rest[0].startswith(("test", "lint", "check", "verify"))
+                               or (name in ("pnpm", "yarn", "bun") and bool(GATE_HEAD.match(rest[0]))))
     return False
+
+
+GIT_VALUE_OPTS = ("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--exec-path")
 
 
 def git_sub(words):
@@ -171,8 +380,60 @@ def git_sub(words):
         return "", []
     i = 1
     while i < len(words) and words[i].startswith("-"):
-        i += 2 if words[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+        i += 2 if words[i] in GIT_VALUE_OPTS else 1
     return (words[i], words[i + 1:]) if i < len(words) else ("", [])
+
+
+def git_globals(words):
+    """(key, value) of every config the global options of a git command set (-c, --config-env)."""
+    out, i = [], 1
+    while i < len(words) and words[i].startswith("-"):
+        a = words[i]
+        if a == "-c" and i + 1 < len(words):
+            key, _, value = words[i + 1].partition("=")
+            out.append((key, value))
+        elif a == "--config-env" and i + 1 < len(words):
+            out.append((words[i + 1].split("=", 1)[0], "!env"))
+        elif a.startswith("--config-env="):
+            out.append((a.split("=", 2)[1], "!env"))
+        i += 2 if a in GIT_VALUE_OPTS else 1
+    return out
+
+
+def risky_config(key, value):
+    """A config key that makes git run a program (hook path, fsmonitor, pager, editor, alias shell,
+    include, textconv, filter, ssh command)."""
+    k = key.lower()
+    return bool(
+        re.fullmatch(r"core\.(hookspath|fsmonitor|sshcommand|pager|editor)", k)
+        or re.fullmatch(r"include\.path|includeif\..+\.path", k)
+        or re.fullmatch(r"diff\..+\.textconv|filter\..+", k)
+        or k.endswith(".sshcommand")
+        or (k.startswith("alias.") and value.lstrip().startswith("!")))
+
+
+CONFIG_VALUE_OPTS = {"-f", "--file", "--blob", "--type", "--default", "--comment"}
+CONFIG_READ_FLAGS = ("--get", "--list", "-l", "--unset", "--remove-section", "--rename-section", "--show",
+                     "--name-only", "--edit", "-e")
+
+
+def config_write(args):
+    """(key, value) when the args of `git config` write a key, else None."""
+    flags, pos, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        if a in CONFIG_VALUE_OPTS:
+            i += 2
+            continue
+        (flags if a.startswith("-") else pos).append(a)
+        i += 1
+    if any(f.startswith(CONFIG_READ_FLAGS) for f in flags) or not pos:
+        return None
+    if pos[0] == "set":
+        pos = pos[1:]
+    elif pos[0] in ("get", "list", "unset", "edit", "remove-section", "rename-section"):
+        return None
+    return (pos[0], pos[1]) if len(pos) >= 2 else None
 
 
 def is_publish(words):
@@ -183,11 +444,13 @@ def is_publish(words):
 
 
 def chained_gate(command):
-    """A gate joined to a push or merge by &&, ; or a new line (the push must be its own action)."""
-    statements = split_statements(command)
-    for left, right in zip(statements, statements[1:]):
-        if is_publish(right[0]) and any(is_gate(w) for w in left):
+    """A gate before a push or merge in the same command line (any distance, by &&, ;, &, || or a new
+    line, in a sub-shell or inside sh -c): the push must be its own action."""
+    seen_gate = False
+    for statement in split_statements(command):
+        if seen_gate and any(is_publish(w) for w in statement):
             return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
+        seen_gate = seen_gate or any(is_gate(w) for w in statement)
     return ""
 
 
@@ -196,17 +459,36 @@ def git_guarded(arg):
     return bool(GIT_GUARDED.search(arg.strip("'\"")))
 
 
+def dest_args(name, args):
+    """The destination operands of cp, install, ln, rsync or scp (-t DIR, grouped -vt DIR,
+    --target-directory DIR or =DIR, else the last operand)."""
+    dest, operands, i = [], [], 0
+    while i < len(args):
+        a = args[i]
+        if a.startswith("--target-directory="):
+            dest.append(a.split("=", 1)[1])
+        elif a == "--target-directory":
+            dest.extend(args[i + 1:i + 2])
+            i += 1
+        elif name in TARGET_T and a.startswith("-") and not a.startswith("--") and "t" in a[1:]:
+            j = a.index("t", 1)
+            if a[j + 1:]:
+                dest.append(a[j + 1:])
+            else:
+                dest.extend(args[i + 1:i + 2])
+                i += 1
+        elif not a.startswith("-"):
+            operands.append(a)
+        i += 1
+    return dest or operands[-1:]
+
+
 def git_write(command, words):
     """A shell command that writes to a guarded git path."""
     name = os.path.basename(words[0])
     args = words[1:]
     if name in DEST_ONLY:
-        operands = [a for a in args if not a.startswith("-")]
-        target = [a.split("=", 1)[1] for a in args if a.startswith("--target-directory=")]
-        if "-t" in args and args.index("-t") + 1 < len(args):
-            target.append(args[args.index("-t") + 1])
-        dest = target or operands[-1:]
-        return any(git_guarded(a) for a in dest)
+        return any(git_guarded(a) for a in dest_args(name, args))
     if not any(git_guarded(a) for a in args):
         return False
     if name in WRITERS:
@@ -236,13 +518,12 @@ def check_words(w, cwd):
             return "rm -rf on the root or the home folder"
     sub, sub_args = git_sub(w)
     if name == "git":
-        for i, a in enumerate(w[1:-1]):
-            if a == "-c" and RISKY_CONFIG.match(w[i + 2].split("=", 1)[0]):
-                return "git -c sets a config key that runs code (hooksPath, fsmonitor, sshCommand)"
-        if sub == "config" and not any(a.startswith(("--get", "--list", "-l", "--unset", "--show", "--name-only")) for a in sub_args):
-            positional = [a for a in sub_args if not a.startswith("-")]
-            if len(positional) >= 2 and RISKY_CONFIG.match(positional[0]):
-                return "git config sets a key that runs code (hooksPath, fsmonitor, sshCommand)"
+        if any(risky_config(k, v) for k, v in git_globals(w)):
+            return "git -c or --config-env sets a config key that runs code (hooksPath, fsmonitor, sshCommand, pager, alias ...)"
+        if sub == "config":
+            written = config_write(sub_args)
+            if written and risky_config(*written):
+                return "git config sets a key that runs code (hooksPath, fsmonitor, sshCommand, pager, editor, alias, include, filter ...)"
     if sub == "push":
         rest = sub_args
         force = any(a in ("-f", "--force") or a.startswith("--force-with-lease") or
@@ -256,7 +537,7 @@ def check_words(w, cwd):
         if force and (any(t in protected for t in targets) or (not targets and current_branch(cwd) in ("main", "master"))):
             return "force push to main or master"
     if git_write("", w):
-        return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
+        return GUARDED_MSG
     if name in READERS and any(secret_path(a) for a in args):
         return "read of a secret file (.env, private key, credentials)"
     if name in ("printenv", "env") and not [a for a in args if not a.startswith("-")]:
@@ -281,7 +562,7 @@ def verdict(event):
         return "the Grep event has a path that is not text"
     if tool == "Bash":
         if REDIRECT_GIT.search(data["command"]):
-            return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
+            return GUARDED_MSG
         why = chained_gate(data["command"])
         if why:
             return why
@@ -294,7 +575,7 @@ def verdict(event):
         if tool == "Read" and path and secret_path(path):
             return "read of a secret file (.env, private key, credentials)"
         if tool in ("Edit", "Write", "NotebookEdit") and path and git_guarded(path):
-            return "write to .git/hooks, .git/config, config.worktree or .gitmodules"
+            return GUARDED_MSG
     return ""
 
 
