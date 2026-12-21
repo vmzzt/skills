@@ -14,7 +14,7 @@ them read everything to find it.
 | "As you know, we have been looking at the checkout errors for a while. After some tests, it looks like the coupon rule was the cause. I fixed it." | "Checkout errors are fixed: the coupon rule rejected valid codes. PR: <URL>." |
 | "Bom, seguindo o que falamos, olhei os erros do checkout e parece que a regra do cupom era a causa." | "O erro do checkout está corrigido: a regra do cupom recusava código válido. PR: <URL>." |
 
-The house style flags a paragraph of 2 or more sentences that opens with a context phrase ("As you know",
+The house style flags a paragraph that opens with a context phrase ("As you know",
 "Regarding", "Conforme", "Gostaria de"). It cannot see a point buried in sentence three of a paragraph
 that opens neutrally; read the first sentence alone (Step 7 item 2).
 
@@ -136,10 +136,10 @@ about this text". The full list is `ai-tells.md`.
 | "Segue abaixo o resumo. Em resumo, a solução é robusta e garante uma experiência melhor." | "A busca responde em 120 ms (antes 900 ms). O cache guarda 500 consultas por 10 min." |
 | "This PR not only fixes the crash but also improves performance." | "This PR fixes the crash on an empty cart. The cart page also loads in 0.6 s (was 1.4 s)." |
 
-## status and chat length (`too-long`)
+## status and chat length (by reading)
 
-A status to the owner is at most 5 lines; a chat message 2 to 4 lines (profile may change).
-the line cap of the profile (5 lines for a status).
+A team status is at most 5 lines; a chat message 2 to 4 lines. The limit of every other message is the
+table of `work-communication/references/artifacts.md`; the profile wins.
 
 ## What the checker cannot see
 
@@ -191,6 +191,6 @@ Before and after (detail and more pairs in `references/rules.md`):
   - wording: a courtesy opener ("Segue abaixo"), an announcement, a closing recap ("Em resumo");
   - claims: a showcase word ("robust"), "not only X but also Y", a generic happy ending;
   - process: a backstage note ("as requested"), an absolute claim ("100% tested");
-  - layout: an emoji, curly quotes, a bold label on every list item, a Title Case heading.
+  - layout: an emoji, curly quotes.
 
   `references/ai-tells.md` has the full list and the marks only a reader can see.

@@ -1,0 +1,7 @@
+extends: existence
+message: "bare-ref: '%s'; use the full URL"
+level: error
+nonword: true
+tokens:
+  - '(?<![\w/#&])#\d+\b'
+  - '\b(PR|MR|issue) \d+\b(?!\.\d)'

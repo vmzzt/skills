@@ -11,6 +11,8 @@ description: >-
 
 # clear-writing
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 A reader at work gives a text about ten seconds. If the first sentence does not carry the point,
 the reader loses it. This skill turns any technical text into text a tired reader, or a reader in a
 second language, understands on the first pass. The rules are our own wording of two public methods.
@@ -58,9 +60,9 @@ Before and after pairs in English and Portuguese: `references/rules.md`.
 | Rule | Limit | Rule name in the house Vale style |
 |---|---|---|
 | One idea per sentence: one action or one fact | at most 2 joiners ("and", "but", "because", "e", "mas", "porque") | `many-ideas` |
-| Short sentence | 20 words in a step, 25 in a description (profile may change) | `long-sentence` |
+| Short sentence | 20 words in a step, 25 in a description (profile may change) | `long-sentence` (above 25; count the 20 of a step by reading) |
 | Active voice: the one who acts is the subject | passive only when the actor is unknown and does not matter | `passive` |
-| A step is an order: imperative verb first, one action per step | numbered list for steps that run in order | `long-sentence` (list items) |
+| A step is an order: imperative verb first, one action per step | numbered list for steps that run in order | (review by reading) |
 | Present tense for what is true now; past only for what happened | no "will be done" for a fact of today | (review by reading) |
 | No em dash and no " - " as a pause | a period, a comma or a colon | `dash` |
 | No AI marks | no "Co-Authored-By", no "Generated with" | `ai-mark` |
@@ -96,9 +98,12 @@ markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI
 
 ## Step 7. Check and cut
 
-1. Run Vale with the house style on the draft (`vale draft.md`; setup in `references/tools.md`).
-   No error is the target. Fix every finding, or keep it with a one-line reason you can show (a
-   passive where the actor is unknown, a quoted error message). Without Vale in the project, walk the
+1. Run Vale with the house style on the draft, English or Portuguese:
+   `vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md` (a project that has the
+   style in its own `.vale.ini`: `vale draft.md`; `references/tools.md`). Exit 0 says no error, not no
+   finding: read the warnings too. Fix every finding, or keep it with a one-line reason you can show (a
+   passive where the actor is unknown, a quoted error message). A run that did not name the `House`
+   style, or no Vale on the machine, is "house style not run", never "Vale passed": walk the
    table of Step 3 and the list of Step 4 by hand, line by line, and say so. A chat or status message
    also respects the line cap of the profile.
 2. Read the first sentence alone. Does it carry the point? If not, move the point up.

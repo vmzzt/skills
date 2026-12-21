@@ -1,0 +1,30 @@
+# The words of references/ai-tells.md, English and Portuguese together: one run covers both.
+extends: existence
+message: "ai-tell: '%s'; say the fact with its number (references/ai-tells.md)"
+level: error
+ignorecase: true
+nonword: true
+tokens:
+  # showcase words
+  - '\b(robust|seamless(ly)?|comprehensive|leverag(e|es|ed|ing)|crucial|pivotal|cutting-edge|holistic)\b'
+  - '\b(robust[oa]s?|abrangentes?|cruciais|alavanc(ar|a|ou|ando)|sinergias?|disruptiv[oa]s?|primordia(l|is)|incr[íi]ve(l|is)|excelentes?)\b'
+  # openers and announcements
+  - '\b(great|good) question\b'
+  - '\b(boa|[óo]tima) pergunta\b'
+  - '\bsegue(m)? abaixo\b'
+  - "\\b(let me explain|here's (a|the) (summary|overview|breakdown))\\b"
+  - '\bvou explicar\b'
+  # recaps, service closings, happy endings
+  - '\bin (summary|conclusion)\b'
+  - '\bem (resumo|conclus[ãa]o)\b'
+  - '\b(hope this helps|feel free to)\b'
+  - '\b(fico|estou) [àa] disposi[çc][ãa]o\b'
+  - '\bqualquer d[úu]vida\b'
+  - '\b(ensures|guarantees) a (better|smooth|great)\b'
+  - '\bgarante uma (melhor )?experi[êe]ncia\b'
+  # contrast for weight, absolute claims, backstage notes
+  - '\bnot only\b[^.!?]{1,80}\bbut\b'
+  - '\bn[ãa]o (s[óo]|apenas|somente)\b[^.!?]{1,80}\bmas\b'
+  - '\b(100% (tested|testad[oa])|fully tested|zero bugs)\b'
+  - '\b(as requested|reviewed by an agent)\b'
+  - '\b(conforme solicitado|revisado por (um )?agente)\b'

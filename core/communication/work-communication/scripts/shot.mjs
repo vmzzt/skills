@@ -30,6 +30,16 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const bad = (msg) => { console.error(`shot: ${msg}`); console.error(USAGE); process.exit(2); };
+const VALUED = ['url', 'name', 'build', 'build-url', 'out', 'themes', 'width', 'height', 'scale', 'storage-state', 'steps', 'wait-for', 'browser-path'];
+const FLAGS = ['full-page'];
+const given = new Set();
+for (let i = 0; i < argv.length; i += 1) {
+  const k = argv[i].replace(/^--/, '');
+  if (!argv[i].startsWith('--') || ![...VALUED, ...FLAGS].includes(k)) bad(`unknown option ${argv[i]}`);
+  if (given.has(k)) bad(`${argv[i]} given more than once`);
+  given.add(k);
+  if (VALUED.includes(k)) { if (argv[i + 1] === undefined) bad(`missing value for ${argv[i]}`); i += 1; }
+}
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const url = arg('url');
 const name = arg('name');
