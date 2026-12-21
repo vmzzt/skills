@@ -101,7 +101,8 @@ When every scenario of the slice is green:
 - After `--` goes one program with its arguments. A profile command with `&&`, `|`, `;` or a variable
   prefix (`CI=1 ...`) goes whole as `-- bash -eo pipefail -c '<command>'`; pasted bare, only its first
   part is logged and judged. A single quote inside it: put the command in a script file and run
-  `-- bash -eo pipefail <file>`.
+  `-- bash -eo pipefail <file>`. `-e` stops at the first command that fails: a check that may exit
+  non-zero by design goes in an `if` or takes `|| true`.
 - A gate key the profile leaves empty: ask once; still empty, skip that line and report
   `not covered: <key>, empty in the profile`.
 
@@ -127,8 +128,9 @@ fixes first and reruns the gate once for the round.
 - Never touch the version number (`commit.version_file_owner`) or a lockfile without a reason in the PR.
 - Refactoring a big file never goes in the same PR as a fix.
 - The commit is born in `ship`, with the push, after the OK: here prepare the list (subject and files of
-  each commit). Commit locally, never push, only at a resume point the plan names: a batch or a front,
-  each refactoring move (the list of moves is its plan), the exact commit a build needs (`release-install`).
+  each commit). Commit locally, never push, only where the plan asks for it to resume from: the
+  Commit step of a task, the end of a batch or a front, each refactoring move (the list of moves is its
+  plan), the exact commit a build needs (`release-install`).
 
 ## Step 7. Subagents
 

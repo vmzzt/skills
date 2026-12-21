@@ -41,7 +41,7 @@ SCEN_RE = re.compile(r"^###\s+(S\d+)\s*:")
 FIELD_RE = re.compile(r"^(Scenarios|Files|Command|Expected|Done when|Hours|Waits on|Depends on|Owner)\s*:\s*(.*)$")
 CALENDAR_RE = re.compile(
     r"\b(day|dia)\s*\d+\b|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
-    r"|\b(segunda|terça|terca|quarta|quinta|sexta)-feira\b|\b(sábado|sabado|domingo)s?\b",
+    r"|\b(segunda|terça|terca|quarta|quinta|sexta)-feira\b|\b(sábado|sabado|domingo)\b",
     re.IGNORECASE)
 REQUIRED = ["Files", "Command", "Done when", "Hours", "Owner"]
 

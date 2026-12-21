@@ -64,7 +64,8 @@ Start the client agent with its working directory set to the sandbox and this co
 Environment of the client (anti-cheat): start it with `GIT_CEILING_DIRECTORIES=<parent of the sandbox>` (git
 never climbs into the repository), a temporary `HOME` and `XDG_*` folders (no shell history, no tool
 config, no saved login of the conductor; copy in only the login the agent tool needs), and no variable
-that points to the repository. Pass in the absolute `SKILLS_DIR` and `PLAYWRIGHT_BROWSERS_PATH` of the
+that points to the repository. Pass in the absolute `SKILLS_DIR` (an install
+outside the repository, never the `.agent/skills` of the project) and `PLAYWRIGHT_BROWSERS_PATH` of the
 conductor (a new `HOME` hides both): running `run_journey.py` from there is the one allowed read outside
 `packet/`. While the round runs, answer keys, expected-output files and earlier
 reports are outside the repository tree the client can reach. A run that read any of them is void.

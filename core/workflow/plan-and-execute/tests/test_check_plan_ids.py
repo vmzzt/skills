@@ -43,6 +43,8 @@ check("control: two distinct tasks pass", code == 0, out)
 for day in ("Saturday", "sunday", "sábado", "Sabado", "domingo"):
     code, out = run(task("T1", "first", "") + f"\nLands at: {day} 10:00\n")
     check(f"a plan that names {day} is refused", code == 1 and "calendar-day" in out, out)
+code, out = run(task("T1", "first", "").replace("Files: app.py", "Files: src/Domingos/a.py"))
+check("control: a folder named Domingos is no weekday", code == 0, out)
 # the template the agent copies holds no landing date: a date comes only from the wave layer, never in the plan
 TEMPLATE = os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "references", "plan-template.md")
 block = open(TEMPLATE, encoding="utf-8").read().split("```markdown\n", 1)[1].split("\n```", 1)[0]

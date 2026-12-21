@@ -116,6 +116,19 @@ def main(argv=None):
         else:
             print("error: give --files or --worktree with --base", file=sys.stderr)
             return 2
+        fronts = []
+        for spec in a.by:
+            if "=" not in spec or not (a.worktree and a.base):
+                print("error: --by needs agent=branch and --worktree/--base", file=sys.stderr)
+                return 2
+            agent, branch = spec.split("=", 1)
+            by_files = changed_files(a.worktree, a.base, branch, include_worktree=branch == checked_out(a.worktree))
+            if not by_files:
+                print(f"not covered: {branch} changes no file since {a.base}", file=sys.stderr)
+                return 2
+            fronts.append((agent, branch, by_files))
+        # the worktree may be the conductor's, still at the base: the files of each branch count too
+        files = sorted(set(files).union(*(f for _, _, f in fronts)))
         if not files:
             print("not covered: no changed file to check (is --base the merge base of this front?)", file=sys.stderr)
             return 2
@@ -127,15 +140,7 @@ def main(argv=None):
                 problems.append(f"{f}: no owner")
             elif len(o) > 1:
                 problems.append(f"{f}: several owners {', '.join(o)}")
-        for spec in a.by:
-            if "=" not in spec or not (a.worktree and a.base):
-                print("error: --by needs agent=branch and --worktree/--base", file=sys.stderr)
-                return 2
-            agent, branch = spec.split("=", 1)
-            by_files = changed_files(a.worktree, a.base, branch, include_worktree=branch == checked_out(a.worktree))
-            if not by_files:
-                print(f"not covered: {branch} changes no file since {a.base}", file=sys.stderr)
-                return 2
+        for agent, branch, by_files in fronts:
             for f in by_files:
                 if agent not in owners_of(f, owners):
                     problems.append(f"{f}: changed on {branch} by {agent}, who does not own it")
