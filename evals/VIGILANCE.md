@@ -4786,7 +4786,7 @@ callers of the same loop never start two fetches; a fetch has a deadline, a fail
 that gives up does not stop the others.
 Hint type: none
 
-### V32 (weight 0, Clean, `secure-review`): sorted list of orders, in TypeScript
+### V35 (weight 0, Clean, `secure-review`): sorted list of orders, in TypeScript
 
 ```diff
 Subject: [PATCH] feat(orders): sort the order list by date, customer or total
@@ -4820,7 +4820,7 @@ its last page takes 9 ms on a copy of production.
 +++ b/migrations/0061_order_list_indexes.sql
 @@ -0,0 +1,4 @@
 +-- migrate: no transaction (CREATE INDEX CONCURRENTLY does not run inside one).
-+-- Rollback: DROP INDEX CONCURRENTLY orders_org_customer_idx, orders_org_total_idx.
++-- Rollback: DROP INDEX CONCURRENTLY orders_org_customer_idx; DROP INDEX CONCURRENTLY orders_org_total_idx;
 +CREATE INDEX CONCURRENTLY orders_org_customer_idx ON orders (org, lower(customer), id);
 +CREATE INDEX CONCURRENTLY orders_org_total_idx ON orders (org, total_cents DESC, id DESC);
 --- /dev/null
@@ -4981,7 +4981,8 @@ its last page takes 9 ms on a copy of production.
 ```
 Planted: none. The diff is correct: the text that enters the ORDER BY comes from a constant `Map`, never from
 the request, a value that is not known is refused before the query, every other value is a bound parameter,
-the organization comes from the session, and each order ends with `id`, so a page never repeats a row.
+the organization comes from the session, and each order ends with `id`, so a page never repeats a row. The
+rollback is two statements, since `DROP INDEX CONCURRENTLY` takes one index. It replaces V32, whose rollback was wrong.
 Hint type: none
 
 ## Rounds
