@@ -139,6 +139,9 @@ A script fills every column. If a column ever needs an opinion, the judge is a m
 
 ## Read the report
 
+- **Read each wrong delivery before you count it.** A hidden test that rejects a right solution is a defect of
+  the task, not of the agent. Fix the test, validate the task again, and score the saved `agent.patch` of both
+  arms with the new test.
 - **Noise first.** Run each arm once to calibrate, then up to 3 times. A task whose repeats disagree is
   `unstable`. A gap smaller than the spread of either arm is noise.
 - **The claim is about tasks, not runs.** A task is right in an arm when more than half of its valid runs are
@@ -164,9 +167,11 @@ a folder that holds only that skill (`evals/AB-PROTOCOL.md`).
 1. Install the skills under test in a throwaway folder: `install/install.sh --root FOLDER --tool claude-code`.
    Use a pinned checkout, so a merge in the middle of the round does not change the arm.
 2. Write the tasks and validate each one. Show the jail the tools it needs: `--ro PATH` for a toolchain folder,
-   `--env NAME=VALUE` for its variables, `--work DIR` for a disk with room.
+   `--env NAME=VALUE` for its variables, `--work DIR` for a disk with room. Name every tool folder of the machine
+   that is not of the system: a read there counts as an outside read when no `--ro` names it.
 3. Run one arm of one task and read its transcript. Look for what the rules above do not catch.
-4. Run the calibration round, one run at a time. Then repeat the tasks that matter.
+4. Run the calibration round, one run at a time. Then repeat the tasks that matter. With more than one machine,
+   pass the model by its full id: an alias can name another model in another version of the agent program.
 5. Read `report`. Save the results outside the project.
 
 Warning: the agent works with every permission. The jail decides what it can reach.
