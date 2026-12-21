@@ -332,5 +332,26 @@ class G2SkippedFollowsThePlan(unittest.TestCase):
         self.assertIn("R0 or R1", out)
 
 
+class SpecStageRecipe(unittest.TestCase):
+    """check_matrix.py --stage spec needs the scenarios of G2, so with G2 in the plan it runs at the
+    end of `spec-bdd`, before the owner OK; deliver-task Step 1 runs it only with --g2-skipped."""
+
+    def recipes(self, skill):
+        import re
+        text = open(os.path.join(os.path.dirname(HERE), skill, "SKILL.md"), encoding="utf-8").read()
+        return re.findall(r"`([^`]*check_matrix\.py[^`]*--stage spec[^`]*)`", text)
+
+    def test_intake_never_asks_for_scenarios_that_do_not_exist_yet(self):
+        rec = self.recipes("deliver-task")
+        self.assertTrue(rec)
+        for c in rec:
+            self.assertIn("--g2-skipped", c)
+
+    def test_spec_bdd_runs_it_before_the_owner_ok(self):
+        rec = self.recipes("spec-bdd")
+        self.assertEqual(len(rec), 1, rec)
+        self.assertNotIn("--g2-skipped", rec[0])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
