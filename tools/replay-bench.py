@@ -37,10 +37,14 @@ Usage:
 Box options (how the setup, the agent and the checks run):
   --jail bwrap      (default) bubblewrap: the clone, the system folders and what --ro names; no home folder,
                     no other process; of the configuration folder of the agent only the login is real
+        user        for a machine where you are root and bubblewrap does not run: another user (--user), who
+                    cannot open the task, the repository or the results, with an empty configuration folder
         none        your user, on this machine, with every permission: weaker, and every path outside the
                     clone counts as a read outside
+  --user NAME       the user of --jail user, made for this: every process of it is killed after each command
   --ro PATH         repeatable: a folder the jail shows read only, at the same place (a toolchain, a cache)
   --env NAME[=VALUE] repeatable: a variable for the commands (NAME alone copies yours)
+  --agent-env NAME[=VALUE] repeatable: the same, for the agent program only (its login, a proxy)
   --work DIR        where the throwaway clones live (default: the temporary folder of the system)
 
 Exit 0 done (a wrong or invalid delivery is a result, not an error); 1 the task does not hold (validate)
@@ -54,6 +58,7 @@ import hashlib
 import json
 import math
 import os
+import pwd
 import re
 import shutil
 import signal
@@ -202,32 +207,60 @@ def config_folder():
     return os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude"))
 
 
-def require_jail(options):
+# a mount and process namespace of its own, with an empty /tmp, where the machine allows it
+OWN_NAMESPACE = ["unshare", "--mount", "--pid", "--fork", "--kill-child", "--mount-proc", "sh", "-c",
+                 'mount -t tmpfs -o mode=1777 tmpfs /tmp && exec "$@"', "sh"]
+
+
+def require_jail(options, task):
+    if options.jail == "user":
+        try:
+            user = pwd.getpwnam(options.user or "")
+        except KeyError:
+            raise UsageError(f"--jail user needs --user NAME, a user of this machine: {options.user or 'none given'}")
+        if os.geteuid() or not user.pw_uid:
+            raise UsageError("--jail user needs root, and a --user that is not root")
+        if (os.path.realpath(options.work) + "/").startswith("/tmp/"):
+            raise UsageError("--jail user gives each command an empty /tmp: pass --work with a folder outside it")
+        options.own_namespace = subprocess.run([*OWN_NAMESPACE, "true"], capture_output=True).returncode == 0
+        for path in (task["folder"], task["source"], getattr(options, "out", None)):
+            if path and os.path.exists(path) and subprocess.run([*as_user(user), "test", "-r", path]).returncode == 0:
+                raise UsageError(f"{path}: the user {options.user} can read it, and the answer is there; close it (chmod 700)")
     bwrap = shutil.which("bwrap")
     if options.jail == "bwrap" and (not bwrap or subprocess.run([bwrap, "--ro-bind", "/", "/", "true"], capture_output=True).returncode):
         raise UsageError("bwrap does not run on this machine; install it, or accept with --jail none that the agent works as "
                          "your user with every permission")
 
 
+def as_user(user):
+    return ["setpriv", f"--reuid={user.pw_uid}", f"--regid={user.pw_gid}", "--clear-groups", "--no-new-privs", "--"]
+
+
 class Box:
     """Where the commands of one task run: a throwaway folder. `work` is what they see (the clone `repo`, an
     empty `home`, the pull request text), as /work inside the jail; the rest of the folder is out of view."""
+    user = None
 
     def __init__(self, options, skills=None, arm=None):
         self.options, self.arm, self.jailed, self.config = options, arm, options.jail == "bwrap", config_folder()
-        self.folder = tempfile.mkdtemp(prefix="replay-", dir=options.work)
+        self.folder = tempfile.mkdtemp(prefix="clone-", dir=options.work)
         inside = lambda *names: os.path.join(self.folder, *names)
         self.work, self.bin, self.projects, self.skills = (inside(n) for n in ("work", "bin", "projects", "skills"))
         self.repo, self.home, self.pr_file = (inside("work", n) for n in ("repo", "home", "PR.md"))
         self.settings, self.empty, self.empty_json = (inside(n) for n in ("settings.json", "empty", "empty.json"))
+        if options.jail == "user":  # the configuration folder is of this run alone; the login comes in a variable
+            self.user, self.config = pwd.getpwnam(options.user), inside("config")
+            self.projects, self.skills = inside("config", "projects"), inside("config", "skills")
+            os.chmod(self.folder, 0o711)
         for folder in (self.home, self.bin, self.projects):
             os.makedirs(folder)
+        os.chmod(self.work, 0o700)
         for path, text in ((os.path.join(self.bin, "gh"), f"#!/bin/sh\necho '{NO_GH}' >&2\nexit 1\n"),
                            (self.settings, "{}\n"), (self.empty, ""), (self.empty_json, "{}\n")):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         os.chmod(os.path.join(self.bin, "gh"), 0o755)
-        if self.jailed and arm == "with":  # a copy with the links resolved: the installed folder points out of the jail
+        if (self.jailed or self.user) and arm == "with":  # a copy with the links resolved: they point out of the jail
             shutil.copytree(skills, self.skills, ignore=shutil.ignore_patterns("__pycache__"), ignore_dangling_symlinks=True)
 
     def __enter__(self):
@@ -256,13 +289,15 @@ class Box:
         env = {**{k: os.environ[k] for k in ("LANG", "LC_ALL", "TERM") if k in os.environ}, "HOME": self.seen(self.home),
                "PATH": os.pathsep.join([self.seen(self.bin), *folders]), "GIT_CEILING_DIRECTORIES": self.seen(self.work),
                "GIT_TERMINAL_PROMPT": "0"}
-        for item in self.options.env:
+        for item in self.options.env + (self.options.agent_env if agent else []):
             name, given, value = item.partition("=")
             env[name] = value if given else os.environ.get(name, "")
         return {**env, "CLAUDE_CONFIG_DIR": self.config, "SKILLS_DIR": os.path.join(self.config, "skills")} if agent else env
 
     def command(self, argv, agent=False):
         """argv as this machine runs it: inside the jail, or as it is."""
+        if self.user:
+            return [*(OWN_NAMESPACE if self.options.own_namespace else []), *as_user(self.user), *argv]
         if not self.jailed:
             return argv
         flags = ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--hostname", "replay", "--die-with-parent", "--new-session",
@@ -282,6 +317,12 @@ class Box:
         for name, value in self.env(agent).items():
             flags += ["--setenv", name, value]
         return [shutil.which("bwrap") or "bwrap", *flags, "--", *argv]
+
+    def hand_over(self):
+        """The tool writes as root and the commands run as another user: what they use becomes theirs. A link is
+        never followed."""
+        if self.user:
+            subprocess.run(["chown", "-hR", f"{self.user.pw_uid}:{self.user.pw_gid}", self.work, self.config], check=True)
 
     def login(self):
         """Mounts for the configuration folder of the agent program. The login and the state file stay real,
@@ -306,6 +347,10 @@ class Box:
         top folders that are not of the system) did not exist for the agent."""
         machine = sorted("/" + n for n in os.listdir("/") if n not in SYSTEM_FOLDERS and os.path.isdir("/" + n))
         skills = os.path.join(self.config, "skills")
+        if self.user:
+            reach = [f for f in machine if subprocess.run([*as_user(self.user), "test", "-x", f]).returncode == 0]
+            return {"home": self.home, "allowed": [self.work, self.config, "/tmp", *self.shown_folders()], "open": reach,
+                    "machine": machine}
         if not self.jailed:
             return {"home": self.home, "allowed": [self.work, skills], "open": machine, "machine": machine}
         return {"home": self.seen(self.home), "allowed": ["/work", "/tmp", skills, os.path.join(self.config, "projects"),
@@ -314,6 +359,7 @@ class Box:
     def run(self, argv, timeout, output, stdin="", agent=False):
         """Runs argv in the clone with its output in a file; at the timeout the whole group is killed.
         Returns the exit code, or None at the timeout."""
+        self.hand_over()
         with open(output, "wb") as out, tempfile.TemporaryFile() as feed:
             feed.write(stdin.encode())
             feed.seek(0)
@@ -326,6 +372,8 @@ class Box:
                 return None
             finally:
                 kill_group(p)
+                if self.user:  # and every process of the user, also one that left the group
+                    subprocess.run([*as_user(self.user), "sh", "-c", "kill -KILL -1"], capture_output=True)
 
     def shell(self, command, timeout):
         """(passed, output) of one command line of the task."""
@@ -337,6 +385,7 @@ class Box:
     def git(self, *args, check=True):
         """Git on the clone after others wrote in it: inside the jail and with no hook or monitor, because the
         configuration of the clone is theirs."""
+        self.hand_over()
         argv = self.command(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args])
         r = subprocess.run(argv, cwd=self.repo, env=os.environ if self.jailed else self.env(False), capture_output=True, text=True,
                            errors="replace", stdin=subprocess.DEVNULL)
@@ -422,16 +471,15 @@ def problems_of(state, results, output, task):
     return found
 
 
-def leaks_in(task, repo):
+def leaks_in(task, box):
     """Strings of `leaks` the project already holds at the base: they would void every run."""
-    return [leak for leak in task["leaks"]
-            if git("grep", "-qiF", "-e", leak, "HEAD", cwd=repo, check=False).returncode == 0
-            or git("log", "-1", "-i", "-F", "--format=%h", f"--grep={leak}", cwd=repo).stdout.strip()]
+    return [leak for leak in task["leaks"] if box.git("grep", "-liF", "-e", leak, "HEAD", check=False)
+            or box.git("log", "-1", "-i", "-F", "--format=%h", f"--grep={leak}").strip()]
 
 
 def cmd_validate(a):
-    require_jail(a)
     task = load_task(a.task, a.repo)
+    require_jail(a, task)
     states, ok = {}, True
     for state in ("base", "solution", "naive"):
         commit = task["base"] if state == "naive" and not SHA.fullmatch(task["naive"]) else task[state]
@@ -445,7 +493,7 @@ def cmd_validate(a):
                 results, output = run_checks(task, box)
                 problems = problems_of(state, results, output, task)
                 if state == "base":
-                    problems += [f"leaks: the project already says {leak!r}" for leak in leaks_in(task, box.repo)]
+                    problems += [f"leaks: the project already says {leak!r}" for leak in leaks_in(task, box)]
             else:
                 results, output, problems = dict.fromkeys(CHECKS, "not run"), {"setup": log}, ["the setup fails"]
         states[state] = {"commit": commit, **results, "problems": problems, "output": {k: v[-TAIL:] for k, v in output.items()}}
@@ -541,7 +589,7 @@ def save_transcripts(projects, session, evidence):
         if os.path.isfile(main) and not os.path.islink(main):
             shutil.copyfile(main, os.path.join(evidence, "transcript.jsonl"))
             subagents = os.path.join(projects, folder, session, "subagents")
-            if os.path.isdir(subagents):
+            if os.path.isdir(subagents) and not os.path.islink(subagents):
                 shutil.copytree(subagents, os.path.join(evidence, "subagents"), symlinks=True)
 
 
@@ -564,7 +612,7 @@ def one_run(task, arm, a, core, others, wrapper):
         make_clone(task, task["base"], box.repo)
         t0 = clock()
         prepared, log = box.shell(task["setup"], task["setup_timeout"])
-        if not prepared or git("status", "--porcelain", cwd=box.repo).stdout.strip():
+        if not prepared or box.git("status", "--porcelain").strip():
             raise CannotRun(f"{task['id']}: the setup {'changed tracked files' if prepared else 'failed'}:\n{log[-800:]}")
         prompt = wrapper.format(statement=task["statement"], pr_file=box.seen(box.pr_file), max_turns=turns,
                                 minutes=round(seconds / 60))
@@ -932,8 +980,8 @@ def folder_digest(folder):
 
 
 def cmd_run(a):
-    require_jail(a)
     task = load_task(a.task, a.repo)
+    require_jail(a, task)
     if not validated(task):
         raise UsageError(f"{task['id']}: not validated as it is now; run validate first")
     core = skill_names(a.skills)
@@ -944,6 +992,8 @@ def cmd_run(a):
         a.agent_version = subprocess.run([a.agent, "--version"], capture_output=True, text=True, timeout=60).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         raise UsageError(f"agent program not found: {a.agent}")
+    if a.jail == "user" and subprocess.run([*as_user(pwd.getpwnam(a.user)), "test", "-x", a.agent]).returncode:
+        raise UsageError(f"{a.agent}: the user {a.user} cannot run it")
     a.model = a.model or support.read_roles(os.path.dirname(HERE)).get("strong")
     if not a.model:
         raise UsageError("no model: pass --model or fill the strong role of install/roles.claude-code.yaml")
@@ -983,9 +1033,11 @@ def parser():
     sub = p.add_subparsers(dest="command", required=True, parser_class=Parser)
     box = Parser(add_help=False)
     box.add_argument("--work", default=tempfile.gettempdir())
-    box.add_argument("--jail", choices=["bwrap", "none"], default="bwrap")
+    box.add_argument("--jail", choices=["bwrap", "user", "none"], default="bwrap")
+    box.add_argument("--user")
     box.add_argument("--ro", action="append", default=[], metavar="PATH")
-    box.add_argument("--env", action="append", default=[], metavar="NAME[=VALUE]")
+    for name in ("--env", "--agent-env"):
+        box.add_argument(name, action="append", default=[], metavar="NAME[=VALUE]")
     one = Parser(add_help=False)
     one.add_argument("task")
     one.add_argument("--repo")

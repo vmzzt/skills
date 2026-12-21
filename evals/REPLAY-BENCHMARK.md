@@ -169,10 +169,13 @@ a folder that holds only that skill (`evals/AB-PROTOCOL.md`).
 4. Run the calibration round, one run at a time. Then repeat the tasks that matter.
 5. Read `report`. Save the results outside the project.
 
-Warning: the agent works with every permission. The default `--jail bwrap` (bubblewrap, Linux) shows it the
-clone, the system folders and what `--ro` names. It sees no home folder and no other process. Of the
-configuration folder of the agent program only the login is real. `--jail none` runs it as your user. Use that
-only on a machine with nothing to lose.
+Warning: the agent works with every permission. The jail decides what it can reach.
+
+| `--jail` | Use it when | What the agent reaches |
+|---|---|---|
+| `bwrap` (default) | bubblewrap runs on the machine | the clone, the system folders and what `--ro` names. No home folder, no other process. Of the configuration folder of the agent program only the login is real |
+| `user` | you are root on a throwaway machine, as in a cloud session | the clone, an empty configuration folder and what every user of the machine can read. It runs as `--user NAME`. The tool refuses to start when that user can read the task, the repository or the results. The login comes in a variable (`--agent-env NAME`) |
+| `none` | the machine has nothing to lose | everything your user reaches |
 
 ## Privacy
 

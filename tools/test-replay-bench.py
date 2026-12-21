@@ -760,7 +760,8 @@ class Jail(Bench):
         self.addCleanup(os.environ.pop, "CLAUDE_CONFIG_DIR", None)
         tool = os.path.join(self.tmp, "toolchain")
         os.makedirs(tool)
-        options = types.SimpleNamespace(work=self.work, jail="bwrap", ro=[tool], env=["STACK=1"], agent=self.agent)
+        options = types.SimpleNamespace(work=self.work, jail="bwrap", ro=[tool], env=["STACK=1"], agent_env=["LOGIN=token"],
+                                        agent=self.agent)
         with bench.Box(options, self.skills, "with") as box:
             argv = box.command(["agent", "-p"], agent=True)
             plain = box.command(["bash", "-c", "true"])
@@ -780,13 +781,18 @@ class Jail(Bench):
         for name in (".credentials.json", ".claude.json"):
             self.assertNotIn(os.path.join(self.config, name), covered)
         self.assertNotIn(self.config, plain, "the commands of a task see the login")
+        given = lambda command: {name for flag, name in zip(command, command[1:]) if flag == "--setenv"} & {"STACK", "LOGIN"}
+        self.assertEqual((given(argv), given(plain)), ({"STACK", "LOGIN"}, {"STACK"}))
 
     def test_missing_jail_is_a_usage_error(self):
         self.validate()
         self.order()
+        only_git = os.path.join(self.tmp, "only-git")
+        os.makedirs(only_git)
+        os.symlink(shutil.which("git"), os.path.join(only_git, "git"))
         r = subprocess.run([PY, "-I", SCRIPT, "run", self.path, "--skills", self.skills, "--out", self.out, "--agent", self.agent,
                             "--model", "m", "--work", self.work], capture_output=True, text=True,
-                           env={"PATH": os.path.join(self.tmp, "empty"), "CLAUDE_CONFIG_DIR": self.config})
+                           env={"PATH": only_git, "CLAUDE_CONFIG_DIR": self.config})
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertIn("--jail none", r.stderr)
 
@@ -818,6 +824,40 @@ class Jail(Bench):
         self.assertEqual(sorted(os.listdir(self.config)), [".claude.json", ".credentials.json", "commands", "history.jsonl", "plugins",
                                                             "projects", "settings.json", "skills"])
         self.assertEqual(os.listdir(os.path.join(self.config, "projects")), ["other"])
+
+
+    def test_user_jail_refuses_what_it_cannot_close(self):
+        ask = lambda *more: self.bench("validate", self.path, "--jail", "user", *more)
+        for more, message in (((), "--user NAME"), (("--user", "no-such-user"), "no-such-user"), (("--user", "root"), "not root")):
+            r = ask(*more)
+            self.assertEqual((r.returncode, message in r.stderr), (2, True), r.stderr)
+        if not os.geteuid():
+            self.assertIn("outside it", ask("--user", "nobody", "--work", self.work).stderr)
+            os.chmod(self.tmp, 0o755)  # now the user reaches the task, and the hidden tests in it
+            self.assertIn("can read it, and the answer is there", ask("--user", "nobody", "--work", "/var/tmp").stderr)
+
+    def test_both_arms_run_as_another_user(self):
+        if os.geteuid():
+            self.skipTest("not covered here: --jail user needs root")
+        place = tempfile.mkdtemp(prefix="replay-test-", dir="/var/tmp")
+        self.addCleanup(shutil.rmtree, place, ignore_errors=True)
+        os.chmod(place, 0o711)
+        self.validate()
+        self.agent = os.path.join(shutil.copytree(os.path.dirname(self.agent), os.path.join(place, "agent")), "agent")
+        self.order(peek=[self.repo, self.config, "/var/tmp"], shell=[f"touch /tmp/left; ls {self.folder} > seen.txt 2>&1; id -un >> seen.txt"])
+        r = self.bench("run", self.path, "--arm", "both", "--skills", self.skills, "--out", self.out, "--agent", self.agent, "--model", "m",
+                       "--jail", "user", "--user", "nobody", "--work", place, "--agent-env", "LOGIN=token")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        runs = {run["arm"]: run for run in self.records()}
+        self.assertEqual({arm: (run["valid"], run["invalid"], run["correct"], run["listing"]["names"]) for arm, run in runs.items()},
+                         {"with": (True, [], True, CORE), "without": (True, [], True, [])}, r.stdout)
+        for run, call in zip(sorted(runs.values(), key=lambda r: r["order"]), self.calls()):
+            self.assertEqual((call["peek"][self.repo], call["peek"][self.config], "LOGIN" in call["env"]), (False, False, True))
+            with open(os.path.join(run["folder"], "agent.patch"), encoding="utf-8") as f:
+                patch = f.read()
+            self.assertIn("+nobody\n", patch)
+            self.assertRegex(patch, "Permission denied|No such file", "the user reached the task folder")
+        self.assertEqual([n for n in os.listdir(place) if n != "agent"], [], "throwaway clones left behind")
 
 
 def alive(pid):
