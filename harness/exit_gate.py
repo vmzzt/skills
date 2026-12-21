@@ -4,7 +4,8 @@
 An author is a subagent that edited or committed inside a git repository, as entry_gate.py recorded.
 Its skill calls are compared with the author part of the lane chain (tools/skill-adherence.py, one
 source). Something missing: the stop is blocked one time with the list; the agent calls the skills or
-says in one line why each does not apply. A reviewer, a study, a search, an agent on a house entry skill
+says in one line why each does not apply, and repeats its whole report, because only the last message
+reaches whoever launched it. A reviewer, a study, a search, an agent on a house entry skill
 and the main session are never blocked, and no transcript is read.
 
 The lane is the last core entry skill called. The risk of the slow lane and the "review round" lane come
@@ -67,7 +68,8 @@ def handle(event):
     return {"decision": "block", "reason": (
         "You changed a repository and did not call these skills of your lane: " + ", ".join(gaps) + ". Call each now "
         "with the Skill tool and do its step, or write one line per skill saying why it does not apply. The review "
-        "is another agent's. This is asked once.")}
+        "is another agent's. Then repeat your whole final report in your last message, with the lines about the skills at "
+        "its end: only your last message reaches whoever launched you. This is asked once.")}
 
 
 if __name__ == "__main__":

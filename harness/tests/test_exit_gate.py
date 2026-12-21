@@ -52,6 +52,14 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(set(listed), set(R3) - {"tdd", "implement"})  # nothing called, no review seat
         self.assertEqual(self.stop(), "")
 
+    def test_the_block_asks_for_the_whole_report_again(self):
+        # only the last message reaches whoever launched the agent: an answer about skills alone hid the report
+        self.agent(["deliver-task"])
+        why = self.stop()
+        self.assertIn("repeat your whole final report in your last message", why)
+        self.assertIn("with the lines about the skills at its end", why)
+        self.assertIn("only your last message reaches whoever launched you", why)
+
     def test_the_risk_comes_from_the_call_or_from_the_report(self):
         self.agent(["deliver-task"])
         self.assertIn("impact-map", self.stop(last="Risk: R3. Done."))
