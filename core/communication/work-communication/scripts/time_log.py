@@ -15,7 +15,7 @@ Checks (each row is one delivered activity the client can audit):
   evidence-missing  the evidence names a file (a path or a name with an extension) that does not
                  exist under --root (default: the folder of the log, or the current folder for stdin),
                  or a commit that no --repo has (error). A commit is read in any form: after "commit",
-                 in backticks or parentheses, in a .../commit/<sha> URL, or alone when it mixes letters
+                 inside any punctuation, in a .../commit/<sha> URL, or alone when it mixes letters
                  and digits; an id that is not a commit is named ("build 3f2a1c0")
   evidence-time  also: a named file whose last change or a commit whose committer time (with --repo)
                  falls outside the row or on another day than --day (without --day neither can be
@@ -83,10 +83,26 @@ INTERNAL = [
 # waiting is internal only when it is what the row did (it opens the row or a clause of it): "waiting room",
 # "tempo de espera da fila" and "pedidos aguardando pagamento" are things the client received
 WAITING = (r"(?:^|[,;:.+/]\s*|\b(?:and|then|e|depois)\s+)"
-           r"(waiting (?:for|on)|idle time|aguardando|(?:em|à|tempo de) espera|espera(?= (?:d[aeo]s?|pel[ao]s?|por)\b))(?!\w)")
-COMMIT = re.compile(r"[0-9a-f]{7,40}", re.I)
-COMMIT_WORD = re.compile(r"(?:commits?|sha):?", re.I)
-OTHER_ID = re.compile(r"(?:build|image|digest|imagem):?", re.I)
+           r"(waiting (?:for|on)|idle time|aguardando|(?:em|à) espera|(?:tempo de )?espera(?= (?:(?:pel[ao]s?|por)\b|d[aeo]s? (?:deploy|build|ci|pipeline|pr|review|revis|aprova|merge|time|cliente|ambiente))))(?!\w)")
+# a SHA in any punctuation; not a piece of a word, of a file name (app-3f2a1c0.js) or of a UUID
+COMMIT = re.compile(r"(?<![0-9a-z/\-])(?<!\w\.)([0-9a-f]{7,40})(?![0-9a-z/\-])(?!\.\w)", re.I)
+COMMIT_URL = re.compile(r"\S*\bcommits?/([0-9a-f]{7,40})\b\S*", re.I)
+COMMIT_WORD = re.compile(r"commits?|sha", re.I)
+OTHER_ID = re.compile(r"build|image|imagem|digest|trace|span|run|job|line|linha|deploy|request|id", re.I)
+
+
+def commits_of(evidence):
+    """Every commit an evidence names: the id after "commit", or alone when it mixes letters and digits."""
+    text = re.sub(r"\S*://\S*", " ", COMMIT_URL.sub(r" commit \1 ", evidence))
+    out = []
+    for m in COMMIT.finditer(text):
+        word = (re.findall(r"[^\W_]+", text[:m.start()]) or [""])[-1]
+        mixed = re.search(r"[a-f]", m[1], re.I) and re.search(r"\d", m[1])
+        if COMMIT_WORD.fullmatch(word) or (mixed and not OTHER_ID.fullmatch(word)):
+            out.append(m[1])
+    return out
+
+
 TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 EVIDENCE_TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 FILE_LIKE = re.compile(r"^[\w.\-/]*[\w\-]\.[A-Za-z][A-Za-z0-9]{0,5}$|^[\w.\-]+/[\w.\-/]+$")
@@ -215,10 +231,9 @@ def main(argv=None):
             if s is not None and e is not None and e > s and not any(s <= t <= e for t in times):
                 add(n, "error", "evidence-time", "the evidence has no time inside the row; name the time of the "
                                                  "commit, PR event, log line or file, and end the row there")
-            toks = re.sub(r"\S*/commit/([0-9a-fA-F]{7,40})\S*", r"commit \1", r["evidence"])
-            toks = re.sub(r"[`,;()\[\]]", " ", toks).split()
-            for i, tok in enumerate(toks):
-                if "://" not in tok and FILE_LIKE.match(tok):
+            toks = [t.rstrip(".:!?") for t in re.sub(r"[`,;()\[\]\"'<>*]", " ", r["evidence"]).split()]
+            for tok in toks:
+                if "://" not in tok and FILE_LIKE.match(tok) and not COMMIT_URL.fullmatch(tok):
                     path = os.path.join(root, tok)
                     if not os.path.exists(path):
                         add(n, "error", "evidence-missing", f"{tok} does not exist under {root}; attach it or name another evidence")
@@ -228,10 +243,8 @@ def main(argv=None):
                             add(n, "error", "evidence-time", f"{tok}: pass --day YYYY-MM-DD so its file time is checked")
                         elif not when[0] or not s <= when[1] <= e:
                             add(n, "error", "evidence-time", f"{tok} was last changed at {when[2]}, outside the row")
-                before = toks[i - 1] if i else ""
-                named = COMMIT_WORD.fullmatch(before) or (not OTHER_ID.fullmatch(before) and re.search(r"[a-f]", tok, re.I)
-                                                          and re.search(r"\d", tok))
-                if COMMIT.fullmatch(tok) and named and s is not None and e is not None:
+            for tok in commits_of(r["evidence"]):
+                if s is not None and e is not None:
                     if not a.repo:
                         add(n, "warn", "evidence-unverified", f"commit {tok}: pass --repo to check its time")
                         continue

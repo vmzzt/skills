@@ -60,7 +60,7 @@ class Render(Base):
         self.assertNotIn("    at ", out)
         self.assertIn("127.0.0.1:9", out)
 
-    def dark(self, query):
+    def dark(self, query, scheme="dark"):
         """An app that follows the system theme against an artboard of the canvas template."""
         page = os.path.join(CANVAS, "orders-default.html")
         sha = subprocess.run([NODE, FIDELITY, "--digest", page], capture_output=True, text=True).stdout.strip()
@@ -73,9 +73,16 @@ class Render(Base):
                   "matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')</script></head>")
         with open(os.path.join(app_dir, "orders-default.html"), "w", encoding="utf-8") as f:
             f.write(app.replace("</head>", follow))
-        spec = {"url": pathlib.Path(app_dir, "orders-default.html").as_uri(), "colorScheme": "dark", "prototypeSha256": sha,
+        spec = {"url": pathlib.Path(app_dir, "orders-default.html").as_uri(), "prototypeSha256": sha,
                 "elements": [{"name": "page", "selector": "body", "props": ["background-color", "color"]}]}
+        if scheme:
+            spec["colorScheme"] = scheme
         return self.run_spec(spec, "--prototype", page + query)
+
+    def test_a_mismatch_with_no_scheme_in_the_spec_names_the_theme(self):
+        code, out = self.dark("?theme=dark", scheme=None)
+        self.assertEqual(code, 1, out)
+        self.assertIn("colorScheme", out)
 
     def test_dark_spec_against_a_light_artboard_names_the_switch(self):
         code, out = self.dark("")

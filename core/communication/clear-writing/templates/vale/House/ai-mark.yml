@@ -7,4 +7,5 @@ scope: raw
 tokens:
   - 'co-authored-by:'
   - 'generated (with|by) (an? )?(ai|agent|assistant|\[)'
+  - '(?m)^[^\p{L}\n]*generated (with|by) (?-i:\p{Lu})'
   - '(gerado|escrito) (com|por) (ia|intelig[êe]ncia artificial)\b'

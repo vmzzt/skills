@@ -299,6 +299,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 const rows = [];
+let themeNote = '';
 let failures = 0;
 const unverified = new Set();
 const reach = async (pg) => {
@@ -339,6 +340,9 @@ try {
     await proto.goto(protoUrl, { waitUntil: 'networkidle' });
     await reach(proto);
     const theme = await proto.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    if (!spec.colorScheme && theme === 'dark') {
+      themeNote = ' (the prototype shows the dark theme and the spec has no "colorScheme", so the app was opened in light)';
+    }
     if (spec.colorScheme && ['light', 'dark'].includes(theme) && theme !== spec.colorScheme) {
       throw new Error(`the prototype shows the ${theme} theme and the spec asks for ${spec.colorScheme}: open it with its own switch `
         + `(an artboard of the canvas: --prototype "<file>.html?theme=${spec.colorScheme}")`);
@@ -408,7 +412,7 @@ await browser.close();
 const header = '| element | selector | property | design | render | delta | result |\n|---|---|---|---|---|---|---|\n';
 const body = rows.map((r) => `| ${r.join(' | ')} |`).join('\n');
 const meta = `${protoUrl ? `Prototype: ${protoArg}${spec.prototypeSha256 ? ` (sha256 ${spec.prototypeSha256.slice(0, 12)})` : ''}\n` : ''}State: ${url} | ${JSON.stringify(spec.viewport || {})} | scheme ${spec.colorScheme || 'light'} | motion ${spec.reducedMotion || 'no-preference'}\n\n`;
-const report = `${meta}${header}${body}\n\n${failures ? `FAIL: ${failures} mismatch(es)` : 'OK: render matches the design spec'}\n`;
+const report = `${meta}${header}${body}\n\n${failures ? `FAIL: ${failures} mismatch(es)${themeNote}` : 'OK: render matches the design spec'}\n`;
 fs.writeFileSync(path.join(args.out, 'report.md'), report);
 fs.writeFileSync(path.join(args.out, 'measured.json'), JSON.stringify(rows, null, 2));
 console.log(report);
