@@ -203,7 +203,6 @@ Regras para escrever skills: [CONTRACT.pt-BR.md](CONTRACT.pt-BR.md). Princípios
 | `W` | W1 a W11 | regras de workflow de CI | secure-review |
 | `AC-` | AC-1 a AC-11 | regras de contrato de API | api-contract |
 | `EV-` | EV-1 a EV-6 | regras de contrato de evento | api-contract |
-| `M` | M1 a M11 | regras do lint de migração | data-evolution |
 | `FM-` | FM-1 a FM-11 | modos de falha de chamada remota ou mensagem | distributed-systems |
 | `L` | L1 a L8 | regras de log | observability |
 | `MR-` | MR-0 a MR-6 | regras de módulo | software-architecture |

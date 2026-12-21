@@ -150,7 +150,6 @@ for a stage is profile data (`roles` in `profiles/_template/profile.md`), never 
 | `W` | W1 to W11 | CI workflow rules | secure-review |
 | `AC-` | AC-1 to AC-11 | API contract rules | api-contract |
 | `EV-` | EV-1 to EV-6 | event contract rules | api-contract |
-| `M` | M1 to M11 | migration lint rules | data-evolution |
 | `FM-` | FM-1 to FM-11 | failure modes of a remote call or message | distributed-systems |
 | `L` | L1 to L8 | log rules | observability |
 | `MR-` | MR-0 to MR-6 | module rules | software-architecture |
