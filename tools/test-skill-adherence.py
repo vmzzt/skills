@@ -210,7 +210,7 @@ class Adherence(unittest.TestCase):
     def test_ship_by_hand_counts_when_the_author_opened_the_pr(self):
         # the core ship skill cannot load while the agent tool has a built-in of the same name: with
         # --ship-by-hand the slot is filled by the PR the author opened (gh pr create), never by nothing
-        opened = Transcript().skill("fast-lane").bash("npm test", "1 passed").bash("gh pr create --fill", "https://x/pull/1")
+        opened = Transcript().skill("fast-lane").bash("npm test", "1 passed").bash("gh pr create --fill", "https://example.com/o/r/pull/1")
         p = opened.write(self.d, "byhand.jsonl")
         row = run_json("--lane", "fast", "--ship-by-hand", p, "--reviewer", reviewer(self.d, "bh.jsonl"))["tasks"][0]
         self.assertNotIn("ship", row["missing"])
