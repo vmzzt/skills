@@ -27,6 +27,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
 
+### Fixed (guard, issue 105)
+
+- `harness/guard.py` is a floor plus new rules plus named exceptions (#105). The floor, `harness/guard_floor.py`, is
+  the guard of main, unchanged: nothing it blocked passes outside the exceptions. New rules: a gate before a push at
+  any distance (`npx`, `uvx`, `uv run`, `poetry run`, `pnpm vitest`, behind `env`, `timeout`, `sh -c`), `git -c` and
+  `git config` keys that make git run a program, and what the floor misses behind a wrapper. Exceptions, each with a
+  test for the case it lifts and one for the dangerous neighbour: the credential helper of git, text handed to a
+  program that only stores it (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
+  The guard answers exit 2 when it runs out of time (3 s) or crashes.
+
 ### Added (measured eval rounds)
 
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
