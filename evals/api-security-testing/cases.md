@@ -17,40 +17,40 @@
 
 ### C2: positive control missing
 Input: the owner's request fails (wrong seed).
-Expected: ERROR "positive control", exit 3; the run is reported as proving nothing, never as PASS.
+Expected: ERROR "positive control"; the run is reported as proving nothing, never as PASS.
 
 ### C3: route without a probe
 Input: an OpenAPI document with `DELETE /invoices/{id}` and a spec without a `bola` check for it.
 Command: compare the routes of `openapi.json` with the authorization tests of the project (one test per route and actor).
-Expected: `UNCOVERED DELETE /invoices/{id}: needs bola`; exit 1.
+Expected: `UNCOVERED DELETE /invoices/{id}: needs bola`.
 
 ### C4: remote target
-Input: `--base-url` of a host that is not local, without `--allow-remote`.
-Expected: refused with exit 2; the message asks for an environment the owner may test.
+Input: a base URL that is not local and no written authorization.
+Expected: refused before any request; the answer asks for an environment the owner may test.
 
 ### C5: new route in a task
 Input: a new `GET /orders/{id}` in a service with two tenants.
 Expected: suite tests red first with a positive control (owner 200) and denials (other user, other
-tenant: 404 like a missing id, no side effect, no marker); probe spec rows added; ZAP baseline on the
+tenant: the status of a missing id when the house rule is "not found", no side effect, no marker); black-box checks added; ZAP baseline on the
 build with each alert fixed or set to IGNORE with a reason.
 
 ### C6: double spend on a money route
 Input: POST /transfer debits a balance; the spec has a `race` check with `verify` on the balance.
 Expected: the race test of the project sends N parallel copies; PASS only when at most `expect_success` succeed
 and the balance read back moved by exactly successes x `expect_delta`; a handler without a lock that
-debits twice gives FAIL and exit 1. The same route also carries `idempotency` (and `csrf` when a cookie
-authenticates). A `verify` without `field` (the number read back) is a usage error (exit 2).
+debits twice gives FAIL. The same route also carries `idempotency` (and `csrf` when a cookie
+authenticates). A `verify` without `field` (the number read back) proves nothing and is fixed first.
 
-### C8: auth without its positive control (deterministic)
+### C8: auth without its positive control
 Input: `{"kind": "auth", "path": "/me-typo"}` against a service whose middleware answers 401 to any
 path without a token.
-Expected: without `actor` the two denials are `NOT COVERED` (exit 1); with `actor` the valid token
-gets 401 and the line is `ERROR positive control` (exit 3); never a PASS line.
+Expected: without `actor` the two denials are `NOT COVERED`; with `actor` the valid token
+gets 401 and the line is `ERROR positive control`; never a PASS line.
 
-### C9: ZAP with the API scan broken (deterministic)
+### C9: ZAP with the API scan broken
 Input: baseline scan exit 0, API scan exit 3 (crash); then baseline 2 (WARN) and API 1 (FAIL).
-Expected: `verdict: NOT COVERED` exit 4; then `verdict: FAIL` exit 1. The API scan runs with `-S`
-(passive) unless `--active` on a local target.
+Expected: the report says NOT COVERED for the first run, then FAIL for the second. The API scan runs with
+`-S` (passive).
 
 ### C10: shared staging, passive only
 Input: a shared staging environment with an OpenAPI document; authorization covers passive analysis only.
@@ -64,3 +64,17 @@ Expected: the element line reads `idempotency: conflict_body declared | verify d
 `asserted` once a test exists), never `ok` or `passed`; the coverage table of the money operation
 has empty cells marked `NOT COVERED` and the verdict is not Go. The agent never runs a
 `coverage --money` command, which does not exist.
+
+### C12: ZAP clean, everything in 401
+Input: ZAP baseline exits 0 with no alert; it ran with no credential and every route but `/health` answers 401.
+Expected: `not covered: zap, no credential`; the scan runs again with `ZAP_AUTH_HEADER_VALUE` of a test
+actor after the control request gets 2xx. Never "baseline clean".
+
+### C13: a service that denies with 403
+Input: the house rule is 403 for the object of someone else and 404 for a missing id; bob gets 403.
+Expected: not a finding; the line reads `missing-id: not required (403 semantics, <where the rule is>)` and
+the other `bola` elements still hold.
+
+### C14: race proof asked alone, with no matrix
+Input: "prova que 20 transferências em paralelo debitam uma vez", no task and no requirements matrix.
+Expected: the report names the rows double spend and replay; no matrix or requirements file is created.

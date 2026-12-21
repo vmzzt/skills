@@ -16,10 +16,10 @@ Feature: <name> | Repo: <repo> | Change: <id in the tracker of the profile>
 | # | Boundary | STRIDE | Threat (one sentence) | Existing control (file:line) or "does not exist" | Gap | Severity | Test that is born |
 |---|---|---|---|---|---|---|---|
 New sensitive data: <field> -> in the log mask / audit sanitizer? (yes, file:line / no)
-New route: guard <x>, permission <y>, rate limit <z>, audit count +1 in <spec>
+New route: guard <x>, permission <y>, rate limit <z>, audit count +1 in <spec>  (the locked-count test of `tdd/references/layers.md`, system invariant; none in the repo: say so)
 Already exploited here: <past finding, link> -> covered by row <#>
 OWASP Top 10:2025 mapping: <A01 Broken Access Control: rows 2, 5; A05 Injection: row 4; ...>
-Controls to write: control_plan.py --risk <R> --themes <themes of the rows>  (ASVS level by risk)
+Controls to write: "$SKILLS_DIR/secure-coding/scripts/control_plan.py" --risk <R> --themes <themes of the rows; names: --list>  (ASVS level by risk)
 Money: double spend row <#>, replay row <#>, CSRF row <#> or "bearer only" (money rule of step 5)
 ```
 

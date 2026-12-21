@@ -22,11 +22,19 @@ authorization tests that already cover the route you touched:
 ## Slow lane (CI gate, against an environment you own)
 
 ```bash
-docker run --rm -v "$(pwd)":/zap/wrk/:rw -t ghcr.io/zaproxy/zaproxy:stable \
-  zap-baseline.py -t https://staging.example.test -r zap-baseline.html
-docker run --rm -v "$(pwd)":/zap/wrk/:rw -t ghcr.io/zaproxy/zaproxy:stable \
-  zap-api-scan.py -t https://staging.example.test/openapi.json -f openapi -S -r zap-api.html
+# ZAP_AUTH_HEADER_VALUE ("Bearer <token>" of a test actor) is exported by the seed, never typed
+printf 'Authorization: %s' "$ZAP_AUTH_HEADER_VALUE" | curl -s -o /dev/null -w '%{http_code}\n' -H @- https://staging.example.test/<authenticated route>   # control: 2xx
+docker run --rm -v "$(pwd)":/zap/wrk/:rw -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE=staging.example.test \
+  -t ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t https://staging.example.test -c zap-rules.tsv -r zap-baseline.html
+docker run --rm -v "$(pwd)":/zap/wrk/:rw -e ZAP_AUTH_HEADER_VALUE -e ZAP_AUTH_HEADER_SITE=staging.example.test \
+  -t ghcr.io/zaproxy/zaproxy:stable zap-api-scan.py -t https://staging.example.test/openapi.json -f openapi -S -c zap-rules.tsv -r zap-api.html
 ```
+
+- Without the credential neither scan raises an alert for a route that answered 401 (the baseline exits 0
+  and only prints `Job spider error ... status code returned : 401`): that is `not covered: zap, no
+  credential`, never clean. The access log of the service shows whether the scan got 2xx.
+- `-c` is the rules file of the profile, in the mounted folder; leave it out while none exists.
+- A service on localhost: add `--network host` (Linux), or target `host.docker.internal`.
 
 `-S` (safe mode) is required: without it the API scan imports the document and runs an ACTIVE scan,
 which sends attack payloads and writes data. A command without `-S` is not the passive gate.

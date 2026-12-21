@@ -6,8 +6,9 @@
 #                [--image <syft image>]
 #   --image  default docker.io/anchore/syft:v1.57.2 (pin by digest in CI)
 # Run it on the target branch and on the change and diff the two; the components the change adds are
-# the ones to read (grype sbom:<file> for vulnerabilities).
-# Exit: 0 written, 4 NOT COVERED (no syft and no docker), 2 usage error.
+# the ones to read (known vulnerabilities: osv-scanner scan source -L <file>).
+# Exit: 0 written with at least one package, 4 NOT COVERED (no syft and no docker, syft failed, or no
+# package read), 2 usage error.
 set -uo pipefail
 DIR=""; OUT="sbom.cdx.json"; FORMAT="cyclonedx-json"; IMAGE="docker.io/anchore/syft:v1.57.2"
 need() { [ $# -ge 2 ] && [ -n "$2" ] || { echo "sbom: $1 needs a value (see --help)" >&2; exit 2; }; }
@@ -16,9 +17,10 @@ while [ $# -gt 0 ]; do
     --out) need "$@"; OUT="$2"; shift 2 ;;
     --format) need "$@"; FORMAT="$2"; shift 2 ;;
     --image) need "$@"; IMAGE="$2"; shift 2 ;;
-    -h|--help) sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
     -*) echo "sbom: unknown option: $1 (see --help)" >&2; exit 2 ;;
-    *) DIR="$1"; shift ;;
+    *) [ -z "$DIR" ] || { echo "sbom: only one <project dir>, got also: $1 (see --help)" >&2; exit 2; }
+       DIR="$1"; shift ;;
   esac
 done
 [ -n "$DIR" ] || { echo "sbom: missing <project dir> (see --help)" >&2; exit 2; }
@@ -32,6 +34,8 @@ elif command -v docker >/dev/null && docker info >/dev/null 2>&1; then
   docker run --rm --network none -v "$DIR:/src:ro" -v "$OUTDIR:/out" "$IMAGE" \
     scan dir:/src -o "$FORMAT=/out/$NAME" -q || { echo "sbom: syft container failed (image present? pull it once with network)" >&2; exit 4; }
 else
-  echo "verdict: NOT COVERED (no syft and no docker)"; exit 4
+  echo "verdict: NOT COVERED (no syft and no docker)" >&2; exit 4
 fi
+# every package of both formats carries a package URL (pkg:<type>/<name>)
+grep -q '"pkg:' "$OUT" || { echo "verdict: NOT COVERED (syft read no package in $DIR: no lockfile it knows?)" >&2; exit 4; }
 echo "sbom: $OUT ($FORMAT)"

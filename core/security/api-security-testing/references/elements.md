@@ -4,7 +4,7 @@ Read at `api-security-testing` Step 7.
 
 | Check | Required elements (each one proven only when `passed`; see the states below) |
 |---|---|
-| `bola` | positive control (owner succeeds on the same request); denied status; read back as owner shows no change; denied status equals the status of a missing id (`expect(denied.status).toBe(missing.status)`); the owner's marker value absent from the denied body |
+| `bola` | positive control (owner succeeds on the same request); denied status; read back as owner shows no change; when the house rule is "not found" semantics: denied status equals the status of a missing id (`expect(denied.status).toBe(missing.status)`), else write `missing-id: not required (403 semantics, <where the rule is>)`; the owner's marker value absent from the denied body |
 | `mass_assignment` | write with each protected field; read back (admin `read.actor` in the spec) shows each field unchanged |
 | `race` | N parallel copies; `expect_success` 1; `verify` read of the balance with the expected delta |
 | `idempotency` | first N calls in parallel under ONE new key; `conflict_body`; `verify` on the balance |
@@ -21,14 +21,11 @@ Each element has one of three states, never merged:
 |---|---|
 | `declared` | a field of the design spec (`verify`, `conflict_body`) with no test behind it yet |
 | `asserted` | an executable assertion in a test of the repository (`path::name`) that has not run on this build |
-| `passed` | that assertion ran green against the evaluated build, with the run id |
+| `passed` | that assertion ran green against the evaluated build, with the run id: the CI run number, or locally the commit SHA plus the test command and its summary line |
 
 A check is proven only when ALL its elements are `passed`. A spec field alone is `declared`; an
 element written as a comment, a TODO, a "could also" or prose next to the code is missing. Before
-sending, walk this table for every check in the answer:
-
-Required elements per check (`bola`, `mass_assignment`, `race`, `idempotency`, `csrf`, `jwt`, `auth`):
-`references/elements.md`.
+sending, walk the first table of this file for every check in the answer.
 
 The answer ends with one line per check: `<check>: <element> <state> | <element> <state> | ...`,
 naming every element of its row with `declared`, `asserted` or `passed (run <id>)`. An element that

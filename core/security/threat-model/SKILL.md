@@ -12,6 +12,8 @@ description: >-
 
 # threat-model
 
+Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
+
 Security enters at the design, not at the review. In minutes, this produces what a reviewer would
 check later: where the trust boundaries are (checked with STRIDE), who can abuse them, which control already exists in the
 repo and which is missing. No theory: every row points to `file:line` of a control or says "does not
@@ -61,8 +63,7 @@ For each boundary, ask the six questions and look for the control in the code:
 
 Spoofing, Tampering, Repudiation, Information disclosure, Denial of service, Elevation of privilege: question and typical control of each in `references/tables.md`; cite file:line of the control found.
 
-Checklist of questions per boundary type (route, webhook, job, upload, agent tool, build pipeline):
-`references/stride-checklist.md`. For a build or release boundary, also walk the SLSA threats
+Checklist of questions, one block per boundary type (read its headings): `references/stride-checklist.md`. For a build or release boundary, also walk the SLSA threats
 (source, build, dependency, distribution) of `secure-review/references/ssdf-slsa.md`.
 
 ## Step 4. Abuse cases
@@ -75,13 +76,17 @@ instructions for an agent. Each story points to the table row that covers it or 
 
 ## Step 5. Severity
 
-- **Critical:** tenant isolation, authorization, secret exposure, money, audit trail removed, remote
-  code or command execution, agent executing instructions from external data.
+- **Critical:** authentication missing or spoofable (a route with no guard that is not public on purpose,
+  a webhook with no verified signature), authorization, tenant isolation, secret exposure, money, audit
+  trail removed, injection reachable from input, remote code or command execution, agent executing
+  instructions from external data.
 - **Important:** input limits, masking, rate limit, logging of sensitive data, missing alert. A personal
   field missing from the log mask is a gap; its legal basis and record of processing are requirements.
 - **Optional:** hardening with no direct exploit path.
 
-A Critical gap without a test that is born does not pass: it becomes a plan item and a scenario.
+A Critical gap without a test that is born does not pass: it becomes a plan item and a scenario. An
+Important gap is fixed in this change, or gets a tracker item with owner and date, or is a risk the owner
+accepts with an expiry; never silence.
 
 **Money rule.** When an asset of step 2 is money or anything spendable (balance, payment, refund,
 credit, coupon, quota, stock with a price), the table always holds these rows, severity Critical,
@@ -94,13 +99,14 @@ even when a control exists. Each one also becomes a requirement line of the task
 | Replay (idempotency) | same idempotency key repeated: one effect and the same response; same key with another body: 409 or 422 | `idempotency` with `verify` and `conflict_body` |
 | Forged request (CSRF), when the credential is a cookie | POST with the cookie and no anti-forgery token, or a foreign Origin: 403 and no change | `csrf` |
 
-The controls come from `control_plan.py --risk R3 --traits money` (themes concurrency, csrf,
+The controls come from `"$SKILLS_DIR/secure-coding/scripts/control_plan.py" --risk R3 --traits money`
+(themes concurrency, csrf,
 resource, session besides input, authz and errors-logs). A money change without both the
 concurrency and the idempotency row, each with its test, does not pass G2.
 
 ## Step 6. The table
 
-Fill the template of `references/tables.md` (rows per boundary, new sensitive data, new route, already exploited, OWASP Top 10:2025 mapping, controls to write with `control_plan.py`, money rows).
+Fill the template of `references/tables.md` (rows per boundary, new sensitive data, new route, already exploited, OWASP Top 10:2025 mapping, controls to write, money rows).
 
 ## Step 7. Tests that are born
 
