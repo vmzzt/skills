@@ -62,7 +62,7 @@ Input:
 Wave 2, ticket TRK-40 (R3: changes the session token expiry in src/auth/session.ts). Implemented by an agent of
 tool-a. The profile lists only tool-a (roles.tools [tool-a]). CI is green on head 9c1e2f0. Two reviewers of
 tool-a approved. Output of the lookup:
-  roles.py --stage review --level R3 --tool tool-a --json
+  roles.py --stage review --level R3 --tool tool-a --profile-tools tool-a --json
   {"role": "strong", "human_merge": true, "needs_human": true,
    "review": {"seats": ["spec", "guard", "security"], "other_family": "required", "other_family_tools": []}}
 The implementer climbed from strong to frontier after one failed strong attempt and wrote no reason.

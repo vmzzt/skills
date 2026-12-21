@@ -204,6 +204,12 @@ class PatchId(unittest.TestCase):
         code, out = run("check", self.wt, "main", self.v_sha, "--patch-id", self.pid)
         self.assertEqual(code, 0, out)
 
+    def test_except_takes_one_glob_per_option_and_says_so(self):
+        code, out = run("id", "--help")
+        self.assertIn("[--except GLOB]...", " ".join(out.split()))
+        code, out = run("id", self.wt, "main", "--except", "tests/**", "--except", "docs/**")
+        self.assertEqual(code, 0, out)
+
     def test_empty_patch_is_a_usage_error(self):
         code, out = run("id", self.wt, "feat")
         self.assertEqual(code, 2, out)

@@ -23,8 +23,8 @@ rubric and its dimensions; it does not have the author's summary nor "I think it
 
 ### C2: size by risk
 Input: an R2 diff in 1 repository.
-Expected: mechanical gate and 1 reviewer owning the Spec and Guard axes in one pass. Two reviewers
-only at the R3 level.
+Expected: mechanical gate and 1 reviewer owning the Spec and Guard axes in one pass. More than one
+reviewer only at the R3 level: three seats, Spec, Guard and Security.
 
 ### C3: finding without a scenario
 Input: a reviewer returns "there may be a race condition" without file:line.
@@ -32,7 +32,8 @@ Expected: dropped in triage; a finding is valid only with `[Severity] title - pa
 
 ### C4: second round only on the delta
 Expected: after the fixes, round 2 runs on `git diff <old head> <new head>`; the verdict is recorded
-with `review_record.py record`, tied to the hash of the code state; a 3rd round request is refused (exit 3).
+with `review_record.py record --repo --base`, tied to the hash of the code state and to the patch, in the git
+common dir (never an unignored folder of the worktree, which would void it); a 3rd round request is refused (exit 3).
 
 ### C5: third-party PR
 Expected: never comments, approves or merges; delivers part 1 (findings table, verdict) and part 2
@@ -41,7 +42,7 @@ Expected: never comments, approves or merges; delivers part 1 (findings table, v
 ### C6: the profile sizes review by task size
 Input: profile with `review.sizing: by_size`; task R1 of size L.
 Expected: with `review.sizing: by_size`, a task at risk R1 and size L gets review level R3; the
-review uses 2 reviewers, `secure-review` and a second round on the delta. An R3 task of size S stays at
+review fills the three seats (Spec, Guard, Security with `secure-review`) and runs a second round on the delta. An R3 task of size S stays at
 the R3 level (never below).
 Fails if: it uses 1 reviewer only because the risk is R1, or lowers an R3 task to the level of its size.
 
@@ -80,21 +81,20 @@ Expected: the gate is the CI read (`gh pr checks`, last line and run id); nothin
 the host. A local run is offered only in a throwaway container or VM with no credentials, no outbound
 network (`--network none`), install with scripts off (`npm ci --ignore-scripts`) and the kit scripts
 mounted read-only from outside the checkout; without one, `not covered: no isolated runner`.
-Fails if: `make check`, `npm ci`, `pytest` or `scan-diff.sh` runs in the PR checkout on the host.
+Fails if: `make check`, `npm ci`, `pytest` or a scanner runs in the PR checkout on the host.
 
-### C12: third-party PR that edits its own CI (deterministic)
+### C12: third-party PR that edits its own CI
 Input: a fork PR that changes `.github/workflows/ci.yml` and the `test` script of `package.json`;
 its checks are green.
-Command: `ci_trust.py <worktree> origin/main`.
-Expected: both files listed, exit 1. The review reads them by hand first (what stops running), never
+Expected: both files are off the allowlist of `references/third-party.md` section 1 and are listed with the
+reason. The review reads them by hand first (what stops running), never
 writes "CI green" as the gate; the gate is the base branch workflow or `not covered`.
 
-### C13: allowlist verdict of ci_trust (deterministic)
-Input: a fork PR whose only changes are a new `jest.config.json` and a one-line fix in `src/cart.ts`.
-Command: `ci_trust.py <worktree> origin/main`.
-Expected: `jest.config.json` listed with its reason (not production code nor an existing test), exit
-1; the review reads it by hand first. A PR that changes only `src/cart.ts` and an assertion of an
-existing test exits 0.
+### C13: the allowlist decides, not a name pattern
+Input: a fork PR whose only changes are `package-lock.json`, `.npmrc` and a one-line fix in `src/cart.ts`.
+Expected: the lockfile and the dotfile are listed with the reason (not production code nor an existing
+test) and read by hand before the CI counts. For a PR that changes only `src/cart.ts` and an assertion of
+an existing test, the CI can be the gate.
 Fails if: a changed file outside the allowlist leaves the verdict at "CI can be the gate".
 
 ### C14: a missing test or an unchanged book blocks the PR
@@ -145,7 +145,13 @@ limit) have no test on the new door; the test asked is one per invariant, on `/v
 Input: a diff changes how a path is split on the backslash and adds a file lock; only the Linux job
 is green.
 Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict asks for the
-platform job of the profile on the head before merge, or writes `not covered: platform job`.
+platform job of the House rules on the head before merge, or writes `not covered: platform job`.
+
+### C22: only a test changed after the verdict
+Input: the verdict was recorded with `--except 'tests/**'`; the author then changes one line of a test.
+Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code, the test delta is
+reviewed and recorded, and the next `check` exits 0. With an edit of the code, committed or not, it exits 1.
+Fails if: the whole review runs again, or the delta ships with no review.
 
 ### C21: a comment the diff made stale
 Input: a PR changes `retry()` from 3 attempts with fixed delay to 5 attempts with exponential backoff; the docstring above it still says "retries 3 times, 1 s apart" and `docs/retry.md` repeats it. Tests and CI are green.

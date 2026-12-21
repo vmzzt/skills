@@ -27,10 +27,18 @@ Reuse of evidence (Step 1, pre-PR check): an earlier result counts only when the
 
 - Watch until merged or closed: every `pr.watch_min` minutes while you work on other tasks, save
   `gh pr view <N> --json number,state,mergeable,reviewDecision,statusCheckRollup,reviews,comments,headRefOid`
-  and run `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <time of the last pass> --required <required checks of the base branch> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (a commit status pinned as `name@<creator login>`, another app's check as `name@<app slug>`). `ACT` (exit 1): handle each
+  and run `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --inline inline.json --since <time of the last pass, UTC, YYYY-MM-DDTHH:MM:SSZ> --required <required checks of the base branch> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (a commit status pinned as `name@<creator login>`, another app's check as `name@<app slug>`). `ACT` (exit 1): handle each
   line now (CI red, conflict, changes requested, new comment answered in `review` mode "answering
   review on our PR", conversation resolved only after the fix is pushed). `WAIT`: nothing. `MERGE`:
   tell whoever `pr.merge_by` names. `DONE`: stop. One status line per pass that acted.
+- Inline comments are not in `gh pr view`: each pass also saves
+  `gh api "repos/{owner}/{repo}/pulls/<N>/comments?since=<last pass>&per_page=100" > inline.json`.
+- Required checks, read once per PR: `gh api repos/{owner}/{repo}/rules/branches/<base>` (rulesets: the
+  entries of type `required_status_checks`) and `gh api repos/{owner}/{repo}/branches/<base>` (branch
+  protection: `protection.required_status_checks`). Both empty or not readable: ask the owner which checks
+  count and write them in the House rules; without the list the script never says `MERGE`.
+- A session that ends before the merge leaves in the status line `PR <N>: last watch pass <time>`; the next
+  session starts with `--since` at that time.
 - While a PR waits for review or merge: once per working day, after a fetch whose exit code you
   read, run `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`.
   `UPDATE_NOW` (exit 1: conflict, overlap with the base, or too far behind): update that day by
