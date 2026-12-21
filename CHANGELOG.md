@@ -4,6 +4,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (real-work benchmark)
+
+- `evals/REAL-WORK-BENCHMARK.md` and `tools/skill-adherence.py` (with `tools/test-skill-adherence.py`): skill
+  adherence and outcome on real tasks, read from the agent transcripts: expected chain per lane, skills
+  invoked, gates seen (red first, review, verify, proof), brief lines, claim against invoked, cost, escapes,
+  score and verdict, and the ranking of missed skills by kind of agent. The chain follows the lane at its
+  risk (slow), ticket count (wave) or bug flag (fast); only a reviewer transcript other than the author's
+  is a review seat. First run: 3.7 percent mean adherence on the 16 tasks that owed a chain; the review
+  gate skipped in 15 of 16.
+
 ### Added (enforce, do not describe)
 
 - `tdd/references/correction-ladder.md`: a mistake that happened twice goes up architecture, types, a check whose
