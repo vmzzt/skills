@@ -101,6 +101,26 @@ class Ownership(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertIn("not covered", out)
 
+    def conductor(self):
+        """The conductor's own checkout, still at the base."""
+        wt = os.path.join(self.d, "conductor")
+        self.git("worktree", "add", "-q", "--detach", wt, self.base)
+        return self.run_it("--worktree", wt, "--base", self.base, "--by", "agentB=feat/b")
+
+    def test_a_front_is_checked_from_a_worktree_that_has_no_change_of_its_own(self):
+        self.write("src/invites/a.py", "x\n")
+        self.commit()
+        self.assertForeign(self.conductor(), "src/invites/a.py")
+
+    def test_two_owners_of_a_file_changed_only_on_the_branch_fail(self):
+        with open(self.owners, "a", encoding="utf-8") as f:
+            f.write("agentA src/web/b.py\n")
+        self.write("src/web/b.py", "x\n")
+        self.commit()
+        code, out = self.conductor()
+        self.assertEqual(code, 1, out)
+        self.assertIn("src/web/b.py: several owners agentA, agentB", out)
+
     def test_accented_path_matches_its_owner(self):
         self.write("src/web/ação.py", "x\n")
         code, out = self.front()

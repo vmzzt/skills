@@ -83,8 +83,9 @@ Classify each failure before touching anything:
 - **Product bug**: `debugging` for root cause, then `tdd` writes the failing test, then `implement` fixes.
   Every bug becomes a test; the finish-line script alone is not the regression guard.
 - **Script bug**: fix the script only with the diff shown and the reason written in the ledger.
-  Never weaken an assertion, widen a timeout to hide slowness, or skip a step to get a pass. Then build
-  again: a pass and a fail on one build id read as `FLAKY`.
+  Never weaken an assertion, widen a timeout to hide slowness, or skip a step to get a pass. Then commit
+  the fix and build from that commit, for a new build id: a pass and a fail on one id read as `FLAKY`. So
+  the script lives in the repository, never outside git.
 - **Environment problem**: at most `limits.env_problem_cap_min` minutes, then stop and report.
 
 Rules of the loop:
