@@ -44,7 +44,7 @@ class Shape(unittest.TestCase):
                 self.assertEqual(r.stdout, "")
 
     def test_the_gh_shape_and_null_fields_pass(self):
-        r = run([GOOD, {**GOOD, "number": 2, "mergedAt": None, "files": None, "comments": None, "reviews": None}])
+        r = run([GOOD, {**GOOD, "number": 2, "mergedAt": None, "files": None, "comments": [{"body": None}], "reviews": None}])
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("| #1 | MERGED | 2 |", r.stdout)
         self.assertIn("prs=2", r.stdout)

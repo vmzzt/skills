@@ -68,7 +68,8 @@ def shape_error(pr):
         items = pr.get(key) or []
         if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
             return f"{key} is not a list of objects"
-        if not all(isinstance(i.get(text, ""), str) for i in items):
+        empty = (type(None),) if text == "body" else ()
+        if not all(isinstance(i.get(text, ""), (str, *empty)) for i in items):
             return f"{key}.{text} is not text"
     return ""
 

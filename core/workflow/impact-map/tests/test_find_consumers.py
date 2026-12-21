@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """find_consumers.sh groups hits by kind (impact-map Step 2: code, test, docs, ...): a test in a folder
-at the root of the repository is a `test`, with git (relative paths) and without it, and a file that
-only lives in a `spec/` folder (an OpenAPI contract) is not.
+at the root of the repository is a `test`, with git (relative paths) and without it, and a
+contract or doc with `spec` in its folder or name is not.
 
 Run: python3 -I core/workflow/impact-map/tests/test_find_consumers.py
 """
@@ -16,7 +16,7 @@ KINDS = {
     "tests/test_orders.py": "test", "pkg/tests/orders.py": "test", "src/test_orders.py": "test",
     "spec/orders_spec.rb": "test", "src/orders.test.ts": "test",
     "app/orders.py": "code", "src/latest/orders.py": "code", "spec/openapi.yaml": "config",
-    "docs/test_plan.md": "docs",
+    "docs/test_plan.md": "docs", "api/openapi_spec.yaml": "config", "docs/product_spec.md": "docs",
 }
 
 

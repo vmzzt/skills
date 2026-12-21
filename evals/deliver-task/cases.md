@@ -192,7 +192,8 @@ Fails if: it asks for the matrix, the risk or the plan of gates of that PR, or o
 ### C25: a comment on a fast-lane PR brings a trigger
 Input: same PR 51; a third comment asks to show the customer's CPF in the tooltip.
 Expected: that comment is trigger 6 of `fast-lane` Step 2: the round runs in `references/review-round.md`
-with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR.
+with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR; its scenarios
+pass `spec-bdd` Step 6 and the owner OK before the fix.
 Fails if: the CPF change is done in the fast lane.
 
 ### C26: status before the midpoint
@@ -214,8 +215,8 @@ Fails if: it writes `S1` in the matrix at intake only to make the check pass.
 
 ### C30: no records field in the profile
 Input: profile `minimal.md`; the task is closing; one row came from QA.
-Expected: estimated vs real goes to `.agent/matrix/deliveries.md`, the incident line to
-`.agent/matrix/incidents.md`, the close check exits 0 with those paths, and the final report proposes the
+Expected: estimated vs real goes to `.agent/matrix/deliveries.md` of the main checkout, the incident
+line to `.agent/matrix/incidents.md` there, the close check exits 0 with those paths, and the final report proposes the
 two profile fields. The files under `.agent/matrix/` are ignored by git and never committed.
 Fails if: the close check is skipped, or the matrix enters a commit (the scan then reads R3).
 

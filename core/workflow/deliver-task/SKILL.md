@@ -55,8 +55,9 @@ first line; without it this skill failed.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
 4. Size and risk by Step 2. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
    Then compare the files the brief will change with the verified globs (rows 3, 4, 5 and 7) of
-   `fast-lane/references/risk-paths.md` and the base's `.agent/risk-paths.json` (`paths`; 2 or more
-   `services`): a match, or a new dependency, is R3 now, not at the first scan. Write `scan floor: <glob or package>`.
+   `fast-lane/references/risk-paths.md`, minus `exclude_defaults` and plus `paths` of the base's
+   `.agent/risk-paths.json`: the risk is at least what the row forces there (R3; `T11` is R2), now and
+   not at the first scan. A new dependency or 2 or more `services`: R3. Write `scan floor: <glob or package>`.
 5. Plan of gates: the base gates of the risk plus every row of `references/gate-selection.md` that
    applies. Paste the plan in the matrix (`Gates:` line).
 6. Estimate with `plan-and-execute` Step 2 (P50, P80, P90; `references/status-and-cost.md`). Write
@@ -120,7 +121,8 @@ Rules of the tables (scan minimum, `threat-model`, money, review sizing): `refer
    owner (`task-intake` Step 4 format) before the exit package.
 3. Record estimated vs real at `records.deliveries` and, when set, `estimates.history` (`plan-and-execute`
    `record_actual.py`); write `Missed by internal review: <N>`. A profile without `records.deliveries` or
-   `records.incidents`: use `.agent/matrix/deliveries.md` or `.agent/matrix/incidents.md` (create it) and
+   `records.incidents`: use `.agent/matrix/deliveries.md` or `.agent/matrix/incidents.md` of the main
+   checkout (a removed worktree deletes its own), created when absent, and
    propose the field in the final report. Then the close check of the plan, never skipped:
    - G2 in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --spec <spec> --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
    - G2 not in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --g2-skipped --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`

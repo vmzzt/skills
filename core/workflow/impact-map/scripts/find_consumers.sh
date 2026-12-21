@@ -14,7 +14,7 @@ repo=$1; shift
 
 classify() {
   case "$1" in
-    *.test.*|*.spec.*|*_test.*|*_spec.*|test_*|*/test_*.py|test/*|tests/*|__tests__/*|*/test/*|*/tests/*|*/__tests__/*|*Tests/*) echo test ;;
+    *.test.*|*.spec.*|*_test.*|*_spec.rb|test_*|*/test_*.py|test/*|tests/*|__tests__/*|*/test/*|*/tests/*|*/__tests__/*|*Tests/*) echo test ;;
     .github/*|.gitlab-ci*|*/.github/*|Jenkinsfile|azure-pipelines*|.circleci/*) echo ci ;;
     *Dockerfile*|*docker-compose*|*compose.y*ml|.devcontainer/*) echo build ;;
     *k8s/*|*kustomiz*|*helm/*|*charts/*|*terraform/*|*.tf|vercel.json|*deploy*|*manifests/*) echo deploy ;;

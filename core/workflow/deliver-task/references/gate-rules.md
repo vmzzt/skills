@@ -13,7 +13,8 @@ matrix, and the REQ rows and decisions also go in the final report as a table.
 
 A matrix, spec or record under `.agent/` (the default) is never committed: `risk_scan.py` reads any
 committed `.agent/**` file as agent config, R3. Before the first commit, `git check-ignore -q .agent/matrix/x`
-must exit 0; else add the line `.agent/matrix/` to the file `git rev-parse --git-path info/exclude` prints.
+must exit 0; else add the line `.agent/matrix/` to the file `git rev-parse --git-path info/exclude` prints
+(`.agent`, no slash, when `.agent` itself is a symlink; then `git check-ignore -q .agent` exits 0).
 A profile that points `records.matrix` outside `.agent/` decides whether it is committed.
 
 ## During a gate
