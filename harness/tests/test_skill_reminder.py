@@ -29,6 +29,21 @@ class Reminder(unittest.TestCase):
             for name in ("Skill tool", "deliver-task", "fast-lane", "study", "review"):
                 self.assertIn(name, spec["additionalContext"])
 
+    def prompt(self, text):
+        return run(json.dumps({"hook_event_name": "UserPromptSubmit", "session_id": "s", "prompt": text})).stdout
+
+    def test_an_automatic_notice_is_no_new_task(self):
+        # the first two forms were captured from the event of a real session (CLI 2.1.354)
+        for notice in ("<task-notification>\n<task-id>b1</task-id>", '<agent-message from="a1">\nhello\n</agent-message>',
+                       '<cross-session-message from="uds:/run/x">\nhello', "[SYSTEM NOTIFICATION - NOT USER INPUT]\nx",
+                       'Another Claude session sent a message:\n<agent-message from="a1">', "\n <task-notification>\nx"):
+            self.assertEqual(self.prompt(notice), "", notice)
+
+    def test_a_request_of_a_person_gets_the_reminder(self):
+        for text in ("fix the login bug", "why did <task-notification> show up twice?", "<b>bold</b> is broken",
+                     "Another Claude session is slow, look at it", ""):
+            self.assertIn("additionalContext", self.prompt(text), text)
+
     def test_nothing_else_prints_and_nothing_fails(self):
         for raw in ("", "x", "[]", '{"hook_event_name": "Stop"}'):
             r = run(raw)

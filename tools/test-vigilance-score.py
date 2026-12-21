@@ -42,6 +42,12 @@ class Score(unittest.TestCase):
         self.assertIn("hint 90%", out)
         self.assertIn("false alarms 2", out)
 
+    def test_a_record_that_counts_clean_runs_never_prints_false_alarms_zero(self):
+        code, out = run({"skill": "review", "runs": 3, "results": {"V1": {"blind": True}}, "clean_runs_with_a_blocking_finding": 1})
+        self.assertEqual(code, 0, out)
+        self.assertIn("clean runs with a blocking finding 1", out)
+        self.assertNotIn("false alarms", out)
+
     def test_fewer_than_three_runs_is_labeled_partial(self):
         code, out = run({"skill": "review", "runs": 1, "results": {"V1": {"blind": True, "hint": True}}})
         self.assertEqual(code, 0, out)

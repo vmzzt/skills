@@ -72,7 +72,7 @@ step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
 step "twins" python3 -I tools/check-twins.py
 want '^(tools/(profile-tighten|test-profile-tighten|lint-skills)|profiles/)' && step "profile tighten" python3 -I tools/test-profile-tighten.py
-want '^(tools/(vigilance-score|test-vigilance-score|vigilance-run|test-vigilance-run)|evals/VIGILANCE)' && step "vigilance score and runner (fake model)" bash -c 'python3 -I tools/test-vigilance-score.py && python3 -I tools/test-vigilance-run.py'
+want '^(tools/(vigilance-(score|run|table)|test-vigilance-(score|run|table))|evals/(VIGILANCE|vigilance-))' && step "vigilance score, runner (fake model) and block from the answers" bash -c 'python3 -I tools/test-vigilance-score.py && python3 -I tools/test-vigilance-run.py && python3 -I tools/test-vigilance-table.py'
 want '^tools/(skill-adherence|test-skill-adherence)' && step "skill adherence benchmark (synthetic transcripts)" python3 -I tools/test-skill-adherence.py
 if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
@@ -117,6 +117,16 @@ if want '^tools/(skill-listing|test-skill-listing|eval_support)'; then
   step "skill listing: check, plan, apply (fake CLI)" python3 -I tools/test-skill-listing.py
   [ $changed = 0 ] || step "trigger eval on the listing reader" python3 -I tools/test-trigger-eval.py
 fi
+# the change itself, not the tree (tools/check-change.py): eval record of a changed description, commit
+# subjects, AI marks, START.md link of the fast-lane triggers. CI without its base fails, never skips.
+want '^(tools/(check-change|test-check-change|lint-skills)|core/workflow/ship/scripts/(ai_marks|ship_check)|core/workflow/fast-lane/SKILL|START\.md)' && step "change rules: tests" python3 -I tools/test-check-change.py
+if [ -n "${CI:-}" ] || git rev-parse -q --verify "origin/main^{commit}" >/dev/null 2>&1; then
+  step "change rules" python3 -I tools/check-change.py
+else
+  echo "warn no origin/main to compare with; change rules NOT run"
+fi
+# the results block of evals/PROSE-AUDIT.md is printed from the runs, never typed
+want '^(tools/(prose-audit-table|test-prose-audit-table)|evals/(PROSE-AUDIT|prose-audit-runs))' && step "prose audit: block from the runs" python3 -I tools/test-prose-audit-table.py
 # replay benchmark: tools/replay-bench.py on a synthetic project with a fake agent (no model call, no network)
 want '^tools/(replay-bench|test-replay-bench|skill-adherence|eval_support)' && step "replay benchmark (synthetic project, fake agent)" python3 -I tools/test-replay-bench.py
 echo "time: $(( $(date +%s) - start )) s"

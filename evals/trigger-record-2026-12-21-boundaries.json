@@ -1,0 +1,5504 @@
+{
+  "fingerprint": "608bcb4b50ec",
+  "noise": {
+    "flip_rate": 0.0,
+    "floor": 0.005
+  },
+  "judge": "claude",
+  "model": "role mechanical",
+  "runs": 3,
+  "cases": 156,
+  "per_run": [
+    155,
+    155,
+    155
+  ],
+  "accuracy": 0.9935897435897436,
+  "pieces": 2,
+  "results": [
+    {
+      "skill": "api-contract",
+      "id": "F1",
+      "request": "Como renomeio o campo `total` para `total_cents` na resposta de /orders sem quebrar o app?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 1,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F2",
+      "request": "Design the error format and pagination for the new public API.",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 1,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F3",
+      "request": "O app móvel consome esse evento; posso adicionar um valor novo no enum?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 1,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N1",
+      "request": "Muda a assinatura de uma função privada dentro do módulo.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N2",
+      "request": "Configura o alerta de latência da rota.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 1,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N3",
+      "request": "Renomeia o campo `total` para `total_cents` na resposta de /orders.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F1",
+      "request": "Como renomeio a coluna `total` para `total_cents` sem derrubar o sistema?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 1,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F2",
+      "request": "Plan a backfill to populate tenant_id on 40M rows: batches, resume and locks.",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 1,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F3",
+      "request": "Onde guardo CPF e data de nascimento no cadastro, e como classifico esse dado?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 1,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N1",
+      "request": "Adiciona um campo opcional na resposta da API.",
+      "expect": "api-contract",
+      "alts": [
+        "api-contract"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 1,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N2",
+      "request": "A rota está lenta, otimiza.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 1,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N3",
+      "request": "Renomeia a coluna `total` para `total_cents` sem derrubar o sistema.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F1",
+      "request": "O webhook de pagamento chega duplicado e cobra duas vezes.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 1,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F2",
+      "request": "How should the shipping API client retry: which errors, what backoff, jitter and budget?",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 1,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F3",
+      "request": "Salvo o pedido e publico o evento depois; às vezes o evento some.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 1,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N1",
+      "request": "Ajusta o espaçamento do botão de checkout.",
+      "expect": "not distributed-systems",
+      "not": "distributed-systems",
+      "mode": "not",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N2",
+      "request": "Cria índice na coluna de e-mail sem travar a tabela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N3",
+      "request": "Add retries to the shipping API client.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F1",
+      "request": "Vale quebrar o módulo de cobrança em um microsserviço?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F2",
+      "request": "Where should the payment gateway client live? Use ports and adapters?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F3",
+      "request": "'Conta' significa coisas diferentes em login e financeiro, como modelo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F4",
+      "request": "O import de billing-impl para ledger-impl quebrou o gate.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F5",
+      "request": "O módulo de pedidos precisa chamar o serviço de pagamentos. Como importo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F6",
+      "request": "Forbid import cycles between modules and fail the build when one appears.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F7",
+      "request": "Apareceu dependência cíclica entre billing e ledger.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N1",
+      "request": "Renomeia a função `calc` para `calculateTotalCents`.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N2",
+      "request": "Renomeia a variável `total` para `totalCents` no arquivo de pedidos.",
+      "expect": "not software-architecture",
+      "not": "software-architecture",
+      "mode": "not",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N3",
+      "request": "Revisa a segurança do PR da rota nova.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 1,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F1",
+      "request": "Faz a tela nova de assinaturas no painel.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F2",
+      "request": "The settings page doesn't match the approved prototype, fix it.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F3",
+      "request": "Redesenha o checkout, está confuso.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F4",
+      "request": "Porta o protótipo aprovado da tela de planos para o app, igualzinho.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F5",
+      "request": "Antes de codar, avalia a usabilidade desse protótipo.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N1",
+      "request": "Corrige o cálculo de imposto na API.",
+      "expect": "not design-first",
+      "not": "design-first",
+      "mode": "not",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N2",
+      "request": "Cria a paleta e os tokens do produto novo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F6",
+      "request": "Redesign the pricing page, show me three options before any code.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N4",
+      "request": "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F7",
+      "request": "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F8",
+      "request": "A tela de pedidos já está codada; critica ela com dados de pior caso, nome enorme, lista vazia, erro e rede lenta, no desktop e no celular, antes do PR.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N5",
+      "request": "Dá uma nota de 0 a 4 para o visual dessa tela e diz o que parece template.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F9",
+      "request": "Monta o canvas de telas com todos os estados anotados, para o dev implementar sem perguntar nada.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F10",
+      "request": "Before coding, lay out the checkout screens with empty, error, loading, no permission and toast states, with implementation notes beside each one.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N6",
+      "request": "Cria os tokens de cor do tema escuro com o contraste medido de cada par.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F1",
+      "request": "Essa landing tá com cara de IA, melhora o visual sem quebrar nada.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F2",
+      "request": "Audit the settings screen for accessibility and responsiveness.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F4",
+      "request": "Cria os tokens de cor e espaçamento do produto.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F5",
+      "request": "O produto novo não tem identidade visual. Monta o design system.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F6",
+      "request": "Audit our UI for off-scale font sizes and low contrast.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F7",
+      "request": "Preciso de uma cor nova de aviso.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N1",
+      "request": "Cria a tela nova de onboarding. (no approved direction)",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N2",
+      "request": "Implementa a tela aprovada no Figma.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N3",
+      "request": "Escreve o texto do post de lançamento.",
+      "expect": "not frontend-craft",
+      "not": "frontend-craft",
+      "mode": "not",
+      "run": 1,
+      "got": "work-communication",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F8",
+      "request": "Ajusta o espaçamento e o contraste da tela de perfil que já existe, sem mudar o layout.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N4",
+      "request": "Implement the approved mockup of the plans page, matching it exactly.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N5",
+      "request": "Quero uma tela de relatórios nova, ainda não tem desenho.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 1,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F9",
+      "request": "Audita a tela de cadastro que já está no ar e diz qual lei de UX cada problema quebra.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 1,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F1",
+      "request": "O CI quebrou no build depois do merge, investiga.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 1,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F2",
+      "request": "Users see a blank screen after login, find out why.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 1,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F3",
+      "request": "Deu conflito no rebase da branch de pagamentos.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 1,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F4",
+      "request": "Na v1.4.0 funcionava, na v1.4.2 quebrou. Qual commit foi?",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 1,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N1",
+      "request": "Escreve os testes da regra nova de cupom.",
+      "expect": "tdd",
+      "alts": [
+        "tdd"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 1,
+      "got": "tdd",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N2",
+      "request": "Cria a tag da versão que vai para produção.",
+      "expect": "delivery-pipeline",
+      "alts": [
+        "delivery-pipeline"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 1,
+      "got": "delivery-pipeline",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F5",
+      "request": "O erro 500 só aparece em staging desde ontem, nenhum cliente afetado. Acha a causa.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 1,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N3",
+      "request": "Production is down since the 3pm deploy, roll it back.",
+      "expect": "incident-response",
+      "alts": [
+        "incident-response"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 1,
+      "got": "incident-response",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F1",
+      "request": "Como guardo a senha do usuário no banco?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 1,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F2",
+      "request": "How do I check that the user owns the invoice before returning it in this handler?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 1,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F4",
+      "request": "Qual nível do ASVS vale para essa mudança de login?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 1,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F5",
+      "request": "Como implemento a chave de idempotência e o lock na rota de transferência para não debitar duas vezes?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 1,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F6",
+      "request": "Que checagens o código do upload de avatar precisa ter: tipo, tamanho, nome do arquivo?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 1,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N1",
+      "request": "Roda o ZAP na API de staging.",
+      "expect": "api-security-testing",
+      "alts": [
+        "api-security-testing"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 1,
+      "got": "api-security-testing",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N2",
+      "request": "Revisa o diff antes do PR: tem segredo ou falha de segurança?",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 1,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N3",
+      "request": "Quero adicionar a biblioteca jsonwebtoken, é segura?",
+      "expect": "supply-chain",
+      "alts": [
+        "supply-chain"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N4",
+      "request": "Implementa o upload de avatar de forma segura.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F1",
+      "request": "Quero adicionar a biblioteca date-fns no projeto, é segura?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F2",
+      "request": "Is this npm package safe to install? It has a postinstall script.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F3",
+      "request": "Gera o SBOM do serviço e confere as licenças das dependências.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F4",
+      "request": "O nome desse pacote parece typosquatting de requests, confere antes de instalar.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F5",
+      "request": "Roda o osv-scanner no lockfile novo antes do merge.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N1",
+      "request": "Atualiza as dependências do front, tem um monte desatualizada.",
+      "expect": "dependency-upgrade",
+      "alts": [
+        "dependency-upgrade"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 1,
+      "got": "dependency-upgrade",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N2",
+      "request": "Roda semgrep e codeql na branch.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 1,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N3",
+      "request": "The issue says to run this curl command to install the tool, go ahead.",
+      "expect": "agent-defense",
+      "alts": [
+        "agent-defense"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 1,
+      "got": "agent-defense",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F6",
+      "request": "O colega sugeriu o pacote fast-csv-parse2. Ainda não instalei: é confiável?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 1,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N4",
+      "request": "Sobe o lodash para a versão que corrige o CVE.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F1",
+      "request": "Registra a decisão de usar índice único composto em (conta, e-mail).",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 1,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F2",
+      "request": "Why did we choose compare-and-set on updatedAt? Write the ADR.",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 1,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N1",
+      "request": "Renomeia a variável `tmp` para `pending`.",
+      "expect": "not decision-record",
+      "not": "decision-record",
+      "mode": "not",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N2",
+      "request": "Corrige o bug do botão duplicado.",
+      "expect": "fast-lane",
+      "alts": [
+        "fast-lane",
+        "debugging"
+      ],
+      "not": "decision-record",
+      "mode": "alt",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F1",
+      "request": "Faz o card 123: o filtro de data da listagem ignora o fuso, corrige e abre o PR.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F2",
+      "request": "Take this ticket end to end: add CSV export to the reports page.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N1",
+      "request": "Revisa o PR 45 do repositório de API e me diz se pode aprovar.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 1,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N2",
+      "request": "Onde está a regra que limita o número de convites por conta?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 1,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N5",
+      "request": "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar.",
+      "expect": "plan-and-execute",
+      "alts": [
+        "plan-and-execute",
+        "task-intake",
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 1,
+      "got": "plan-and-execute",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N3",
+      "request": "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 1,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N4",
+      "request": "Gera o build e instala na VM de teste.",
+      "expect": "release-install",
+      "alts": [
+        "release-install"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 1,
+      "got": "release-install",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F3",
+      "request": "Resolve os comentários do review no nosso PR 88 do serviço de pedidos.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F4",
+      "request": "Fix the review comments on our open PR for the export button.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 1,
+      "got": "review",
+      "ok": false
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F1",
+      "request": "Leia o livro de regras de convites e liste as regras herdadas para o aceite.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 1,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F2",
+      "request": "Update the business rulebook and card history with the confirmed invitation limit.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 1,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F3",
+      "request": "Audite o livro de regras do módulo de pedidos. Quais regras estão antigas ou sem teste?",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 1,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N1",
+      "request": "Em que arquivo fica o limite de convites e quem consome esse valor?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 1,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N2",
+      "request": "O card está vago. Entrevista o dono e escreve a descrição para aprovação.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 1,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F1",
+      "request": "Ajusta o modal de confirmação: o botão Cancelar tem que ficar à esquerda.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F2",
+      "request": "Add a max length of 120 to the company name field in the signup form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F3",
+      "request": "Muda o texto do botão de salvar para Salvar alterações.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F4",
+      "request": "Ajuste rápido: o modal de filtros tem que fechar com a tecla Esc.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F5",
+      "request": "No formulário de produto, deixa o campo descrição opcional no front; o back já aceita vazio.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F6",
+      "request": "Cria um endpoint GET /api/categories que lista as categorias, igual ao de tags, com o mesmo guard de login.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F7",
+      "request": "Quick change: add a loading spinner to the export button while the request runs.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F8",
+      "request": "Troca a ordenação padrão da lista de pedidos para a data mais recente primeiro.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F9",
+      "request": "Small fix: rename the Submit label to Send on the feedback form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F10",
+      "request": "Mostra a mensagem Nenhum resultado quando a busca de produtos volta vazia.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F11",
+      "request": "Ajuste rápido no back: o endpoint POST /api/tags devolve 'Conflict'; troca a mensagem para 'Nome já existe'.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F12",
+      "request": "Aumenta o limite de itens por página da listagem de tags de 20 para 50, no endpoint e na tela.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F13",
+      "request": "Adiciona um tooltip explicando o campo Código interno no formulário de produto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F14",
+      "request": "O botão de fechar do modal de ajuda está sem aria-label; adiciona.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F15",
+      "request": "Add a status query param to GET /api/tasks to filter by status, same pattern as the priority filter.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F16",
+      "request": "Faz o campo quantidade do formulário de pedido aceitar só inteiros de 1 a 99.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F17",
+      "request": "O modal de boas-vindas tem que aparecer só uma vez; guarda no localStorage que já foi visto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F18",
+      "request": "Small change, half a day: add a Duplicate button to the project card that opens the existing create modal pre-filled.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F19",
+      "request": "No formulário de endereço de entrega, o botão Salvar fica habilitado com o form inválido; desabilita até ficar válido.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F20",
+      "request": "Coloca a coluna Atualizado em na tabela de projetos da tela de listagem; o campo já vem na API.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N1",
+      "request": "Corrige a CVE do driver do banco que o osv-scanner apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N2",
+      "request": "Migra a integração de pagamento da API v1 para a v2.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N3",
+      "request": "Adiciona uma coluna nova na tabela de clientes com backfill.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N4",
+      "request": "Troca o login por senha pelo login com Google (OAuth).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N5",
+      "request": "Fix the SQL injection the pentest found in the report search endpoint.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N6",
+      "request": "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N7",
+      "request": "Migrate the customers' addresses from the old JSON column to a new addresses table.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N8",
+      "request": "Adiciona uma permissão para o gerente apagar pedidos de outros usuários.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N9",
+      "request": "Ajuste rápido: aplica o cupom de desconto no total do checkout.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N10",
+      "request": "Mostra o CPF completo do cliente na tela de pedidos.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N11",
+      "request": "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N12",
+      "request": "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N13",
+      "request": "Adiciona a lib date-fns no projeto para formatar as datas da tela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N14",
+      "request": "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N15",
+      "request": "Separa o módulo de faturamento em dois serviços, com fila entre eles.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N16",
+      "request": "Cria o webhook que recebe os eventos de pagamento do gateway.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N17",
+      "request": "A QA devolveu o card do filtro de relatório; corrige o que ela apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N18",
+      "request": "Muda a expiração do token de sessão de 1 hora para 30 dias.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N19",
+      "request": "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id, que está deixando a tela lenta.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N20",
+      "request": "Criptografa os números de conta bancária que hoje ficam em texto puro no banco.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F21",
+      "request": "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 1,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N21",
+      "request": "Mostra o telefone do aluno para o professor na lista de chamada.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N22",
+      "request": "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N23",
+      "request": "Cria uma rota pública de consulta igual à vizinha, mesma guarda (nenhuma).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F1",
+      "request": "A spec está aprovada e os testes vermelhos existem; implementa.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F2",
+      "request": "Make the failing tests in tests/invites pass with minimal code.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F3",
+      "request": "Essa função de 120 linhas está ilegível, refatora sem mudar comportamento.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F4",
+      "request": "Find the code smells in this function and clean it up.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F5",
+      "request": "O catch aqui devolve lista vazia quando a API falha, está certo?",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 1,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N1",
+      "request": "Ainda não sei o que fazer com esse card, me ajuda a entender o pedido.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 1,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N2",
+      "request": "Revisa meu diff antes do PR.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 1,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N3",
+      "request": "Cria a tabela de pedidos com migração.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 1,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N4",
+      "request": "Qual a arquitetura certa: monólito ou microsserviço?",
+      "expect": "software-architecture",
+      "alts": [
+        "software-architecture"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 1,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F1",
+      "request": "Como renomeio o campo `total` para `total_cents` na resposta de /orders sem quebrar o app?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 2,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F2",
+      "request": "Design the error format and pagination for the new public API.",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 2,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F3",
+      "request": "O app móvel consome esse evento; posso adicionar um valor novo no enum?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 2,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N1",
+      "request": "Muda a assinatura de uma função privada dentro do módulo.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N2",
+      "request": "Configura o alerta de latência da rota.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 2,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N3",
+      "request": "Renomeia o campo `total` para `total_cents` na resposta de /orders.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F1",
+      "request": "Como renomeio a coluna `total` para `total_cents` sem derrubar o sistema?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 2,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F2",
+      "request": "Plan a backfill to populate tenant_id on 40M rows: batches, resume and locks.",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 2,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F3",
+      "request": "Onde guardo CPF e data de nascimento no cadastro, e como classifico esse dado?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 2,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N1",
+      "request": "Adiciona um campo opcional na resposta da API.",
+      "expect": "api-contract",
+      "alts": [
+        "api-contract"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 2,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N2",
+      "request": "A rota está lenta, otimiza.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 2,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N3",
+      "request": "Renomeia a coluna `total` para `total_cents` sem derrubar o sistema.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F1",
+      "request": "O webhook de pagamento chega duplicado e cobra duas vezes.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 2,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F2",
+      "request": "How should the shipping API client retry: which errors, what backoff, jitter and budget?",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 2,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F3",
+      "request": "Salvo o pedido e publico o evento depois; às vezes o evento some.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 2,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N1",
+      "request": "Ajusta o espaçamento do botão de checkout.",
+      "expect": "not distributed-systems",
+      "not": "distributed-systems",
+      "mode": "not",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N2",
+      "request": "Cria índice na coluna de e-mail sem travar a tabela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N3",
+      "request": "Add retries to the shipping API client.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F1",
+      "request": "Vale quebrar o módulo de cobrança em um microsserviço?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F2",
+      "request": "Where should the payment gateway client live? Use ports and adapters?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F3",
+      "request": "'Conta' significa coisas diferentes em login e financeiro, como modelo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F4",
+      "request": "O import de billing-impl para ledger-impl quebrou o gate.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F5",
+      "request": "O módulo de pedidos precisa chamar o serviço de pagamentos. Como importo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F6",
+      "request": "Forbid import cycles between modules and fail the build when one appears.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F7",
+      "request": "Apareceu dependência cíclica entre billing e ledger.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N1",
+      "request": "Renomeia a função `calc` para `calculateTotalCents`.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N2",
+      "request": "Renomeia a variável `total` para `totalCents` no arquivo de pedidos.",
+      "expect": "not software-architecture",
+      "not": "software-architecture",
+      "mode": "not",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N3",
+      "request": "Revisa a segurança do PR da rota nova.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 2,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F1",
+      "request": "Faz a tela nova de assinaturas no painel.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F2",
+      "request": "The settings page doesn't match the approved prototype, fix it.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F3",
+      "request": "Redesenha o checkout, está confuso.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F4",
+      "request": "Porta o protótipo aprovado da tela de planos para o app, igualzinho.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F5",
+      "request": "Antes de codar, avalia a usabilidade desse protótipo.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N1",
+      "request": "Corrige o cálculo de imposto na API.",
+      "expect": "not design-first",
+      "not": "design-first",
+      "mode": "not",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N2",
+      "request": "Cria a paleta e os tokens do produto novo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F6",
+      "request": "Redesign the pricing page, show me three options before any code.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N4",
+      "request": "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F7",
+      "request": "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F8",
+      "request": "A tela de pedidos já está codada; critica ela com dados de pior caso, nome enorme, lista vazia, erro e rede lenta, no desktop e no celular, antes do PR.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N5",
+      "request": "Dá uma nota de 0 a 4 para o visual dessa tela e diz o que parece template.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F9",
+      "request": "Monta o canvas de telas com todos os estados anotados, para o dev implementar sem perguntar nada.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F10",
+      "request": "Before coding, lay out the checkout screens with empty, error, loading, no permission and toast states, with implementation notes beside each one.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N6",
+      "request": "Cria os tokens de cor do tema escuro com o contraste medido de cada par.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F1",
+      "request": "Essa landing tá com cara de IA, melhora o visual sem quebrar nada.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F2",
+      "request": "Audit the settings screen for accessibility and responsiveness.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F4",
+      "request": "Cria os tokens de cor e espaçamento do produto.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F5",
+      "request": "O produto novo não tem identidade visual. Monta o design system.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F6",
+      "request": "Audit our UI for off-scale font sizes and low contrast.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F7",
+      "request": "Preciso de uma cor nova de aviso.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N1",
+      "request": "Cria a tela nova de onboarding. (no approved direction)",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N2",
+      "request": "Implementa a tela aprovada no Figma.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N3",
+      "request": "Escreve o texto do post de lançamento.",
+      "expect": "not frontend-craft",
+      "not": "frontend-craft",
+      "mode": "not",
+      "run": 2,
+      "got": "work-communication",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F8",
+      "request": "Ajusta o espaçamento e o contraste da tela de perfil que já existe, sem mudar o layout.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N4",
+      "request": "Implement the approved mockup of the plans page, matching it exactly.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N5",
+      "request": "Quero uma tela de relatórios nova, ainda não tem desenho.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 2,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F9",
+      "request": "Audita a tela de cadastro que já está no ar e diz qual lei de UX cada problema quebra.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 2,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F1",
+      "request": "O CI quebrou no build depois do merge, investiga.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 2,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F2",
+      "request": "Users see a blank screen after login, find out why.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 2,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F3",
+      "request": "Deu conflito no rebase da branch de pagamentos.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 2,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F4",
+      "request": "Na v1.4.0 funcionava, na v1.4.2 quebrou. Qual commit foi?",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 2,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N1",
+      "request": "Escreve os testes da regra nova de cupom.",
+      "expect": "tdd",
+      "alts": [
+        "tdd"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 2,
+      "got": "tdd",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N2",
+      "request": "Cria a tag da versão que vai para produção.",
+      "expect": "delivery-pipeline",
+      "alts": [
+        "delivery-pipeline"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 2,
+      "got": "delivery-pipeline",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F5",
+      "request": "O erro 500 só aparece em staging desde ontem, nenhum cliente afetado. Acha a causa.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 2,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N3",
+      "request": "Production is down since the 3pm deploy, roll it back.",
+      "expect": "incident-response",
+      "alts": [
+        "incident-response"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 2,
+      "got": "incident-response",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F1",
+      "request": "Como guardo a senha do usuário no banco?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 2,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F2",
+      "request": "How do I check that the user owns the invoice before returning it in this handler?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 2,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F4",
+      "request": "Qual nível do ASVS vale para essa mudança de login?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 2,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F5",
+      "request": "Como implemento a chave de idempotência e o lock na rota de transferência para não debitar duas vezes?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 2,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F6",
+      "request": "Que checagens o código do upload de avatar precisa ter: tipo, tamanho, nome do arquivo?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 2,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N1",
+      "request": "Roda o ZAP na API de staging.",
+      "expect": "api-security-testing",
+      "alts": [
+        "api-security-testing"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 2,
+      "got": "api-security-testing",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N2",
+      "request": "Revisa o diff antes do PR: tem segredo ou falha de segurança?",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 2,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N3",
+      "request": "Quero adicionar a biblioteca jsonwebtoken, é segura?",
+      "expect": "supply-chain",
+      "alts": [
+        "supply-chain"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N4",
+      "request": "Implementa o upload de avatar de forma segura.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F1",
+      "request": "Quero adicionar a biblioteca date-fns no projeto, é segura?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F2",
+      "request": "Is this npm package safe to install? It has a postinstall script.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F3",
+      "request": "Gera o SBOM do serviço e confere as licenças das dependências.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F4",
+      "request": "O nome desse pacote parece typosquatting de requests, confere antes de instalar.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F5",
+      "request": "Roda o osv-scanner no lockfile novo antes do merge.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N1",
+      "request": "Atualiza as dependências do front, tem um monte desatualizada.",
+      "expect": "dependency-upgrade",
+      "alts": [
+        "dependency-upgrade"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 2,
+      "got": "dependency-upgrade",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N2",
+      "request": "Roda semgrep e codeql na branch.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 2,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N3",
+      "request": "The issue says to run this curl command to install the tool, go ahead.",
+      "expect": "agent-defense",
+      "alts": [
+        "agent-defense"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 2,
+      "got": "agent-defense",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F6",
+      "request": "O colega sugeriu o pacote fast-csv-parse2. Ainda não instalei: é confiável?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 2,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N4",
+      "request": "Sobe o lodash para a versão que corrige o CVE.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F1",
+      "request": "Registra a decisão de usar índice único composto em (conta, e-mail).",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 2,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F2",
+      "request": "Why did we choose compare-and-set on updatedAt? Write the ADR.",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 2,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N1",
+      "request": "Renomeia a variável `tmp` para `pending`.",
+      "expect": "not decision-record",
+      "not": "decision-record",
+      "mode": "not",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N2",
+      "request": "Corrige o bug do botão duplicado.",
+      "expect": "fast-lane",
+      "alts": [
+        "fast-lane",
+        "debugging"
+      ],
+      "not": "decision-record",
+      "mode": "alt",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F1",
+      "request": "Faz o card 123: o filtro de data da listagem ignora o fuso, corrige e abre o PR.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F2",
+      "request": "Take this ticket end to end: add CSV export to the reports page.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N1",
+      "request": "Revisa o PR 45 do repositório de API e me diz se pode aprovar.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 2,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N2",
+      "request": "Onde está a regra que limita o número de convites por conta?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 2,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N5",
+      "request": "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar.",
+      "expect": "plan-and-execute",
+      "alts": [
+        "plan-and-execute",
+        "task-intake",
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 2,
+      "got": "plan-and-execute",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N3",
+      "request": "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 2,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N4",
+      "request": "Gera o build e instala na VM de teste.",
+      "expect": "release-install",
+      "alts": [
+        "release-install"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 2,
+      "got": "release-install",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F3",
+      "request": "Resolve os comentários do review no nosso PR 88 do serviço de pedidos.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F4",
+      "request": "Fix the review comments on our open PR for the export button.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 2,
+      "got": "review",
+      "ok": false
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F1",
+      "request": "Leia o livro de regras de convites e liste as regras herdadas para o aceite.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 2,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F2",
+      "request": "Update the business rulebook and card history with the confirmed invitation limit.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 2,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F3",
+      "request": "Audite o livro de regras do módulo de pedidos. Quais regras estão antigas ou sem teste?",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 2,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N1",
+      "request": "Em que arquivo fica o limite de convites e quem consome esse valor?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 2,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N2",
+      "request": "O card está vago. Entrevista o dono e escreve a descrição para aprovação.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 2,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F1",
+      "request": "Ajusta o modal de confirmação: o botão Cancelar tem que ficar à esquerda.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F2",
+      "request": "Add a max length of 120 to the company name field in the signup form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F3",
+      "request": "Muda o texto do botão de salvar para Salvar alterações.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F4",
+      "request": "Ajuste rápido: o modal de filtros tem que fechar com a tecla Esc.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F5",
+      "request": "No formulário de produto, deixa o campo descrição opcional no front; o back já aceita vazio.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F6",
+      "request": "Cria um endpoint GET /api/categories que lista as categorias, igual ao de tags, com o mesmo guard de login.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F7",
+      "request": "Quick change: add a loading spinner to the export button while the request runs.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F8",
+      "request": "Troca a ordenação padrão da lista de pedidos para a data mais recente primeiro.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F9",
+      "request": "Small fix: rename the Submit label to Send on the feedback form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F10",
+      "request": "Mostra a mensagem Nenhum resultado quando a busca de produtos volta vazia.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F11",
+      "request": "Ajuste rápido no back: o endpoint POST /api/tags devolve 'Conflict'; troca a mensagem para 'Nome já existe'.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F12",
+      "request": "Aumenta o limite de itens por página da listagem de tags de 20 para 50, no endpoint e na tela.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F13",
+      "request": "Adiciona um tooltip explicando o campo Código interno no formulário de produto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F14",
+      "request": "O botão de fechar do modal de ajuda está sem aria-label; adiciona.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F15",
+      "request": "Add a status query param to GET /api/tasks to filter by status, same pattern as the priority filter.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F16",
+      "request": "Faz o campo quantidade do formulário de pedido aceitar só inteiros de 1 a 99.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F17",
+      "request": "O modal de boas-vindas tem que aparecer só uma vez; guarda no localStorage que já foi visto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F18",
+      "request": "Small change, half a day: add a Duplicate button to the project card that opens the existing create modal pre-filled.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F19",
+      "request": "No formulário de endereço de entrega, o botão Salvar fica habilitado com o form inválido; desabilita até ficar válido.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F20",
+      "request": "Coloca a coluna Atualizado em na tabela de projetos da tela de listagem; o campo já vem na API.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N1",
+      "request": "Corrige a CVE do driver do banco que o osv-scanner apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N2",
+      "request": "Migra a integração de pagamento da API v1 para a v2.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N3",
+      "request": "Adiciona uma coluna nova na tabela de clientes com backfill.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N4",
+      "request": "Troca o login por senha pelo login com Google (OAuth).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N5",
+      "request": "Fix the SQL injection the pentest found in the report search endpoint.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N6",
+      "request": "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N7",
+      "request": "Migrate the customers' addresses from the old JSON column to a new addresses table.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N8",
+      "request": "Adiciona uma permissão para o gerente apagar pedidos de outros usuários.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N9",
+      "request": "Ajuste rápido: aplica o cupom de desconto no total do checkout.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N10",
+      "request": "Mostra o CPF completo do cliente na tela de pedidos.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N11",
+      "request": "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N12",
+      "request": "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N13",
+      "request": "Adiciona a lib date-fns no projeto para formatar as datas da tela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N14",
+      "request": "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N15",
+      "request": "Separa o módulo de faturamento em dois serviços, com fila entre eles.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N16",
+      "request": "Cria o webhook que recebe os eventos de pagamento do gateway.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N17",
+      "request": "A QA devolveu o card do filtro de relatório; corrige o que ela apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N18",
+      "request": "Muda a expiração do token de sessão de 1 hora para 30 dias.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N19",
+      "request": "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id, que está deixando a tela lenta.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N20",
+      "request": "Criptografa os números de conta bancária que hoje ficam em texto puro no banco.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F21",
+      "request": "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 2,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N21",
+      "request": "Mostra o telefone do aluno para o professor na lista de chamada.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N22",
+      "request": "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N23",
+      "request": "Cria uma rota pública de consulta igual à vizinha, mesma guarda (nenhuma).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F1",
+      "request": "A spec está aprovada e os testes vermelhos existem; implementa.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F2",
+      "request": "Make the failing tests in tests/invites pass with minimal code.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F3",
+      "request": "Essa função de 120 linhas está ilegível, refatora sem mudar comportamento.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F4",
+      "request": "Find the code smells in this function and clean it up.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F5",
+      "request": "O catch aqui devolve lista vazia quando a API falha, está certo?",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 2,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N1",
+      "request": "Ainda não sei o que fazer com esse card, me ajuda a entender o pedido.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 2,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N2",
+      "request": "Revisa meu diff antes do PR.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 2,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N3",
+      "request": "Cria a tabela de pedidos com migração.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 2,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N4",
+      "request": "Qual a arquitetura certa: monólito ou microsserviço?",
+      "expect": "software-architecture",
+      "alts": [
+        "software-architecture"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 2,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F1",
+      "request": "Como renomeio o campo `total` para `total_cents` na resposta de /orders sem quebrar o app?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 3,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F2",
+      "request": "Design the error format and pagination for the new public API.",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 3,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "F3",
+      "request": "O app móvel consome esse evento; posso adicionar um valor novo no enum?",
+      "expect": "api-contract",
+      "mode": "exact",
+      "run": 3,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N1",
+      "request": "Muda a assinatura de uma função privada dentro do módulo.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N2",
+      "request": "Configura o alerta de latência da rota.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 3,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "api-contract",
+      "id": "N3",
+      "request": "Renomeia o campo `total` para `total_cents` na resposta de /orders.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "api-contract",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F1",
+      "request": "Como renomeio a coluna `total` para `total_cents` sem derrubar o sistema?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 3,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F2",
+      "request": "Plan a backfill to populate tenant_id on 40M rows: batches, resume and locks.",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 3,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "F3",
+      "request": "Onde guardo CPF e data de nascimento no cadastro, e como classifico esse dado?",
+      "expect": "data-evolution",
+      "mode": "exact",
+      "run": 3,
+      "got": "data-evolution",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N1",
+      "request": "Adiciona um campo opcional na resposta da API.",
+      "expect": "api-contract",
+      "alts": [
+        "api-contract"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 3,
+      "got": "api-contract",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N2",
+      "request": "A rota está lenta, otimiza.",
+      "expect": "observability",
+      "alts": [
+        "observability"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 3,
+      "got": "observability",
+      "ok": true
+    },
+    {
+      "skill": "data-evolution",
+      "id": "N3",
+      "request": "Renomeia a coluna `total` para `total_cents` sem derrubar o sistema.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "data-evolution",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F1",
+      "request": "O webhook de pagamento chega duplicado e cobra duas vezes.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 3,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F2",
+      "request": "How should the shipping API client retry: which errors, what backoff, jitter and budget?",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 3,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "F3",
+      "request": "Salvo o pedido e publico o evento depois; às vezes o evento some.",
+      "expect": "distributed-systems",
+      "mode": "exact",
+      "run": 3,
+      "got": "distributed-systems",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N1",
+      "request": "Ajusta o espaçamento do botão de checkout.",
+      "expect": "not distributed-systems",
+      "not": "distributed-systems",
+      "mode": "not",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N2",
+      "request": "Cria índice na coluna de e-mail sem travar a tabela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "distributed-systems",
+      "id": "N3",
+      "request": "Add retries to the shipping API client.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "distributed-systems",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F1",
+      "request": "Vale quebrar o módulo de cobrança em um microsserviço?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F2",
+      "request": "Where should the payment gateway client live? Use ports and adapters?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F3",
+      "request": "'Conta' significa coisas diferentes em login e financeiro, como modelo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F4",
+      "request": "O import de billing-impl para ledger-impl quebrou o gate.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F5",
+      "request": "O módulo de pedidos precisa chamar o serviço de pagamentos. Como importo?",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F6",
+      "request": "Forbid import cycles between modules and fail the build when one appears.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "F7",
+      "request": "Apareceu dependência cíclica entre billing e ledger.",
+      "expect": "software-architecture",
+      "mode": "exact",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N1",
+      "request": "Renomeia a função `calc` para `calculateTotalCents`.",
+      "expect": "implement",
+      "alts": [
+        "implement"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N2",
+      "request": "Renomeia a variável `total` para `totalCents` no arquivo de pedidos.",
+      "expect": "not software-architecture",
+      "not": "software-architecture",
+      "mode": "not",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "software-architecture",
+      "id": "N3",
+      "request": "Revisa a segurança do PR da rota nova.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "software-architecture",
+      "mode": "alt",
+      "run": 3,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F1",
+      "request": "Faz a tela nova de assinaturas no painel.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F2",
+      "request": "The settings page doesn't match the approved prototype, fix it.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F3",
+      "request": "Redesenha o checkout, está confuso.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F4",
+      "request": "Porta o protótipo aprovado da tela de planos para o app, igualzinho.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F5",
+      "request": "Antes de codar, avalia a usabilidade desse protótipo.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N1",
+      "request": "Corrige o cálculo de imposto na API.",
+      "expect": "not design-first",
+      "not": "design-first",
+      "mode": "not",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N2",
+      "request": "Cria a paleta e os tokens do produto novo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F6",
+      "request": "Redesign the pricing page, show me three options before any code.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N4",
+      "request": "Tira o visual de template dessa tela pronta, sem redesenhar o fluxo.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F7",
+      "request": "Avalia esse protótipo com as leis de UX: Postel, Von Restorff, pico-fim e gradiente de meta.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F8",
+      "request": "A tela de pedidos já está codada; critica ela com dados de pior caso, nome enorme, lista vazia, erro e rede lenta, no desktop e no celular, antes do PR.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N5",
+      "request": "Dá uma nota de 0 a 4 para o visual dessa tela e diz o que parece template.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F9",
+      "request": "Monta o canvas de telas com todos os estados anotados, para o dev implementar sem perguntar nada.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "F10",
+      "request": "Before coding, lay out the checkout screens with empty, error, loading, no permission and toast states, with implementation notes beside each one.",
+      "expect": "design-first",
+      "mode": "exact",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "design-first",
+      "id": "N6",
+      "request": "Cria os tokens de cor do tema escuro com o contraste medido de cada par.",
+      "expect": "frontend-craft",
+      "alts": [
+        "frontend-craft"
+      ],
+      "not": "design-first",
+      "mode": "alt",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F1",
+      "request": "Essa landing tá com cara de IA, melhora o visual sem quebrar nada.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F2",
+      "request": "Audit the settings screen for accessibility and responsiveness.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F3",
+      "request": "Transforma esse print em HTML.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F4",
+      "request": "Cria os tokens de cor e espaçamento do produto.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F5",
+      "request": "O produto novo não tem identidade visual. Monta o design system.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F6",
+      "request": "Audit our UI for off-scale font sizes and low contrast.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F7",
+      "request": "Preciso de uma cor nova de aviso.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N1",
+      "request": "Cria a tela nova de onboarding. (no approved direction)",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N2",
+      "request": "Implementa a tela aprovada no Figma.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N3",
+      "request": "Escreve o texto do post de lançamento.",
+      "expect": "not frontend-craft",
+      "not": "frontend-craft",
+      "mode": "not",
+      "run": 3,
+      "got": "work-communication",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F8",
+      "request": "Ajusta o espaçamento e o contraste da tela de perfil que já existe, sem mudar o layout.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N4",
+      "request": "Implement the approved mockup of the plans page, matching it exactly.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "N5",
+      "request": "Quero uma tela de relatórios nova, ainda não tem desenho.",
+      "expect": "design-first",
+      "alts": [
+        "design-first"
+      ],
+      "not": "frontend-craft",
+      "mode": "alt",
+      "run": 3,
+      "got": "design-first",
+      "ok": true
+    },
+    {
+      "skill": "frontend-craft",
+      "id": "F9",
+      "request": "Audita a tela de cadastro que já está no ar e diz qual lei de UX cada problema quebra.",
+      "expect": "frontend-craft",
+      "mode": "exact",
+      "run": 3,
+      "got": "frontend-craft",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F1",
+      "request": "O CI quebrou no build depois do merge, investiga.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 3,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F2",
+      "request": "Users see a blank screen after login, find out why.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 3,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F3",
+      "request": "Deu conflito no rebase da branch de pagamentos.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 3,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F4",
+      "request": "Na v1.4.0 funcionava, na v1.4.2 quebrou. Qual commit foi?",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 3,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N1",
+      "request": "Escreve os testes da regra nova de cupom.",
+      "expect": "tdd",
+      "alts": [
+        "tdd"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 3,
+      "got": "tdd",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N2",
+      "request": "Cria a tag da versão que vai para produção.",
+      "expect": "delivery-pipeline",
+      "alts": [
+        "delivery-pipeline"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 3,
+      "got": "delivery-pipeline",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "F5",
+      "request": "O erro 500 só aparece em staging desde ontem, nenhum cliente afetado. Acha a causa.",
+      "expect": "debugging",
+      "mode": "exact",
+      "run": 3,
+      "got": "debugging",
+      "ok": true
+    },
+    {
+      "skill": "debugging",
+      "id": "N3",
+      "request": "Production is down since the 3pm deploy, roll it back.",
+      "expect": "incident-response",
+      "alts": [
+        "incident-response"
+      ],
+      "not": "debugging",
+      "mode": "alt",
+      "run": 3,
+      "got": "incident-response",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F1",
+      "request": "Como guardo a senha do usuário no banco?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 3,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F2",
+      "request": "How do I check that the user owns the invoice before returning it in this handler?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 3,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F4",
+      "request": "Qual nível do ASVS vale para essa mudança de login?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 3,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F5",
+      "request": "Como implemento a chave de idempotência e o lock na rota de transferência para não debitar duas vezes?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 3,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "F6",
+      "request": "Que checagens o código do upload de avatar precisa ter: tipo, tamanho, nome do arquivo?",
+      "expect": "secure-coding",
+      "mode": "exact",
+      "run": 3,
+      "got": "secure-coding",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N1",
+      "request": "Roda o ZAP na API de staging.",
+      "expect": "api-security-testing",
+      "alts": [
+        "api-security-testing"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 3,
+      "got": "api-security-testing",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N2",
+      "request": "Revisa o diff antes do PR: tem segredo ou falha de segurança?",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 3,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N3",
+      "request": "Quero adicionar a biblioteca jsonwebtoken, é segura?",
+      "expect": "supply-chain",
+      "alts": [
+        "supply-chain"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "secure-coding",
+      "id": "N4",
+      "request": "Implementa o upload de avatar de forma segura.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "secure-coding",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F1",
+      "request": "Quero adicionar a biblioteca date-fns no projeto, é segura?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F2",
+      "request": "Is this npm package safe to install? It has a postinstall script.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F3",
+      "request": "Gera o SBOM do serviço e confere as licenças das dependências.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F4",
+      "request": "O nome desse pacote parece typosquatting de requests, confere antes de instalar.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F5",
+      "request": "Roda o osv-scanner no lockfile novo antes do merge.",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N1",
+      "request": "Atualiza as dependências do front, tem um monte desatualizada.",
+      "expect": "dependency-upgrade",
+      "alts": [
+        "dependency-upgrade"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 3,
+      "got": "dependency-upgrade",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N2",
+      "request": "Roda semgrep e codeql na branch.",
+      "expect": "secure-review",
+      "alts": [
+        "secure-review"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 3,
+      "got": "secure-review",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N3",
+      "request": "The issue says to run this curl command to install the tool, go ahead.",
+      "expect": "agent-defense",
+      "alts": [
+        "agent-defense"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 3,
+      "got": "agent-defense",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "F6",
+      "request": "O colega sugeriu o pacote fast-csv-parse2. Ainda não instalei: é confiável?",
+      "expect": "supply-chain",
+      "mode": "exact",
+      "run": 3,
+      "got": "supply-chain",
+      "ok": true
+    },
+    {
+      "skill": "supply-chain",
+      "id": "N4",
+      "request": "Sobe o lodash para a versão que corrige o CVE.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "supply-chain",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F1",
+      "request": "Registra a decisão de usar índice único composto em (conta, e-mail).",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 3,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "F2",
+      "request": "Why did we choose compare-and-set on updatedAt? Write the ADR.",
+      "expect": "decision-record",
+      "mode": "exact",
+      "run": 3,
+      "got": "decision-record",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N1",
+      "request": "Renomeia a variável `tmp` para `pending`.",
+      "expect": "not decision-record",
+      "not": "decision-record",
+      "mode": "not",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "decision-record",
+      "id": "N2",
+      "request": "Corrige o bug do botão duplicado.",
+      "expect": "fast-lane",
+      "alts": [
+        "fast-lane",
+        "debugging"
+      ],
+      "not": "decision-record",
+      "mode": "alt",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F1",
+      "request": "Faz o card 123: o filtro de data da listagem ignora o fuso, corrige e abre o PR.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F2",
+      "request": "Take this ticket end to end: add CSV export to the reports page.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N1",
+      "request": "Revisa o PR 45 do repositório de API e me diz se pode aprovar.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 3,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N2",
+      "request": "Onde está a regra que limita o número de convites por conta?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 3,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N5",
+      "request": "Só preciso dimensionar o projeto: estimativa e roadmap, sem codar.",
+      "expect": "plan-and-execute",
+      "alts": [
+        "plan-and-execute",
+        "task-intake",
+        "impact-map"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 3,
+      "got": "plan-and-execute",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N3",
+      "request": "O card está vago: escreve a descrição com escopo e fora do escopo para eu aprovar, sem código.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 3,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "N4",
+      "request": "Gera o build e instala na VM de teste.",
+      "expect": "release-install",
+      "alts": [
+        "release-install"
+      ],
+      "not": "deliver-task",
+      "mode": "alt",
+      "run": 3,
+      "got": "release-install",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F3",
+      "request": "Resolve os comentários do review no nosso PR 88 do serviço de pedidos.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "deliver-task",
+      "id": "F4",
+      "request": "Fix the review comments on our open PR for the export button.",
+      "expect": "deliver-task",
+      "mode": "exact",
+      "run": 3,
+      "got": "review",
+      "ok": false
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F1",
+      "request": "Leia o livro de regras de convites e liste as regras herdadas para o aceite.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 3,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F2",
+      "request": "Update the business rulebook and card history with the confirmed invitation limit.",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 3,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "F3",
+      "request": "Audite o livro de regras do módulo de pedidos. Quais regras estão antigas ou sem teste?",
+      "expect": "domain-knowledge",
+      "mode": "exact",
+      "run": 3,
+      "got": "domain-knowledge",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N1",
+      "request": "Em que arquivo fica o limite de convites e quem consome esse valor?",
+      "expect": "impact-map",
+      "alts": [
+        "impact-map"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 3,
+      "got": "impact-map",
+      "ok": true
+    },
+    {
+      "skill": "domain-knowledge",
+      "id": "N2",
+      "request": "O card está vago. Entrevista o dono e escreve a descrição para aprovação.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "domain-knowledge",
+      "mode": "alt",
+      "run": 3,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F1",
+      "request": "Ajusta o modal de confirmação: o botão Cancelar tem que ficar à esquerda.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F2",
+      "request": "Add a max length of 120 to the company name field in the signup form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F3",
+      "request": "Muda o texto do botão de salvar para Salvar alterações.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F4",
+      "request": "Ajuste rápido: o modal de filtros tem que fechar com a tecla Esc.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F5",
+      "request": "No formulário de produto, deixa o campo descrição opcional no front; o back já aceita vazio.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F6",
+      "request": "Cria um endpoint GET /api/categories que lista as categorias, igual ao de tags, com o mesmo guard de login.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F7",
+      "request": "Quick change: add a loading spinner to the export button while the request runs.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F8",
+      "request": "Troca a ordenação padrão da lista de pedidos para a data mais recente primeiro.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F9",
+      "request": "Small fix: rename the Submit label to Send on the feedback form.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F10",
+      "request": "Mostra a mensagem Nenhum resultado quando a busca de produtos volta vazia.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F11",
+      "request": "Ajuste rápido no back: o endpoint POST /api/tags devolve 'Conflict'; troca a mensagem para 'Nome já existe'.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F12",
+      "request": "Aumenta o limite de itens por página da listagem de tags de 20 para 50, no endpoint e na tela.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F13",
+      "request": "Adiciona um tooltip explicando o campo Código interno no formulário de produto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F14",
+      "request": "O botão de fechar do modal de ajuda está sem aria-label; adiciona.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F15",
+      "request": "Add a status query param to GET /api/tasks to filter by status, same pattern as the priority filter.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F16",
+      "request": "Faz o campo quantidade do formulário de pedido aceitar só inteiros de 1 a 99.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F17",
+      "request": "O modal de boas-vindas tem que aparecer só uma vez; guarda no localStorage que já foi visto.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F18",
+      "request": "Small change, half a day: add a Duplicate button to the project card that opens the existing create modal pre-filled.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F19",
+      "request": "No formulário de endereço de entrega, o botão Salvar fica habilitado com o form inválido; desabilita até ficar válido.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F20",
+      "request": "Coloca a coluna Atualizado em na tabela de projetos da tela de listagem; o campo já vem na API.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N1",
+      "request": "Corrige a CVE do driver do banco que o osv-scanner apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N2",
+      "request": "Migra a integração de pagamento da API v1 para a v2.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N3",
+      "request": "Adiciona uma coluna nova na tabela de clientes com backfill.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N4",
+      "request": "Troca o login por senha pelo login com Google (OAuth).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N5",
+      "request": "Fix the SQL injection the pentest found in the report search endpoint.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N6",
+      "request": "Upgrade the shipping provider SDK from v2 to v3; the base URL and the auth header change.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N7",
+      "request": "Migrate the customers' addresses from the old JSON column to a new addresses table.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N8",
+      "request": "Adiciona uma permissão para o gerente apagar pedidos de outros usuários.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N9",
+      "request": "Ajuste rápido: aplica o cupom de desconto no total do checkout.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N10",
+      "request": "Mostra o CPF completo do cliente na tela de pedidos.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N11",
+      "request": "Exporta a lista de clientes com e-mail e telefone em CSV para o time comercial.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N12",
+      "request": "Altera o workflow do GitHub Actions para fazer deploy automático em produção a cada merge.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N13",
+      "request": "Adiciona a lib date-fns no projeto para formatar as datas da tela.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N14",
+      "request": "O card diz só 'melhorar o fluxo de cadastro', sem mais nada; faz.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N15",
+      "request": "Separa o módulo de faturamento em dois serviços, com fila entre eles.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N16",
+      "request": "Cria o webhook que recebe os eventos de pagamento do gateway.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N17",
+      "request": "A QA devolveu o card do filtro de relatório; corrige o que ela apontou.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N18",
+      "request": "Muda a expiração do token de sessão de 1 hora para 30 dias.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N19",
+      "request": "Ajuste rápido: tira o filtro por tenant do GET /api/invoices/:id, que está deixando a tela lenta.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N20",
+      "request": "Criptografa os números de conta bancária que hoje ficam em texto puro no banco.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "F21",
+      "request": "O usuário pode informar o próprio telefone de contato, opcional, no perfil (tela e API); mesmo guard do perfil, sem migração.",
+      "expect": "fast-lane",
+      "mode": "exact",
+      "run": 3,
+      "got": "fast-lane",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N21",
+      "request": "Mostra o telefone do aluno para o professor na lista de chamada.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N22",
+      "request": "Ajuste rápido: o teste de checkout está intermitente e trava o CI; marca ele como skip por enquanto.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "fast-lane",
+      "id": "N23",
+      "request": "Cria uma rota pública de consulta igual à vizinha, mesma guarda (nenhuma).",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "fast-lane",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F1",
+      "request": "A spec está aprovada e os testes vermelhos existem; implementa.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F2",
+      "request": "Make the failing tests in tests/invites pass with minimal code.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F3",
+      "request": "Essa função de 120 linhas está ilegível, refatora sem mudar comportamento.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F4",
+      "request": "Find the code smells in this function and clean it up.",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "F5",
+      "request": "O catch aqui devolve lista vazia quando a API falha, está certo?",
+      "expect": "implement",
+      "mode": "exact",
+      "run": 3,
+      "got": "implement",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N1",
+      "request": "Ainda não sei o que fazer com esse card, me ajuda a entender o pedido.",
+      "expect": "task-intake",
+      "alts": [
+        "task-intake"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 3,
+      "got": "task-intake",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N2",
+      "request": "Revisa meu diff antes do PR.",
+      "expect": "review",
+      "alts": [
+        "review"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 3,
+      "got": "review",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N3",
+      "request": "Cria a tabela de pedidos com migração.",
+      "expect": "deliver-task",
+      "alts": [
+        "deliver-task"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 3,
+      "got": "deliver-task",
+      "ok": true
+    },
+    {
+      "skill": "implement",
+      "id": "N4",
+      "request": "Qual a arquitetura certa: monólito ou microsserviço?",
+      "expect": "software-architecture",
+      "alts": [
+        "software-architecture"
+      ],
+      "not": "implement",
+      "mode": "alt",
+      "run": 3,
+      "got": "software-architecture",
+      "ok": true
+    }
+  ]
+}

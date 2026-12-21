@@ -1,11 +1,12 @@
 ---
 name: supply-chain
 description: >-
-  Verdict on a package before it enters or goes up: known vulnerabilities (osv-scanner), malice
-  signals (install script, network at install, obfuscation, typosquat, new maintainer), isolated install with network logged, SBOM, license, pinning, Scorecard; the verdict
-  blocks. Use only for a question or verdict about a package, or an SBOM. An order to add the library
-  ("adiciona a lib X no projeto") is deliver-task, which calls this. Gatilhos: "posso adicionar a lib X?", "esse pacote é
-  seguro?", "pacote suspeito", "gera o SBOM", "licença da dependência", "is this package safe",
+  Answers whether a package is safe before it enters or goes up: known vulnerabilities
+  (osv-scanner), malice signals (install script, network at install, obfuscation, typosquat, new
+  maintainer), isolated install with network logged, SBOM, license, pinning, Scorecard; the verdict
+  blocks. Use only when the request asks about a package or an SBOM; an order to add one is
+  deliver-task, which calls this. Gatilhos: "posso adicionar a lib X?", "esse pacote é seguro?",
+  "pacote suspeito", "gera o SBOM", "licença da dependência", "is this package safe",
   "typosquatting".
 ---
 
