@@ -26,6 +26,24 @@ Do not fan out when:
 - the integration contract between parts is not written (field names, payload shape). Write it
   first, then fan out.
 
+Before dispatch, write the interface table. One row for each pair of fronts that shares a file OR an
+interface (function, payload, schema, event, config key). Never a bare "no conflicts": an empty table
+says which pairs were checked and why each is independent.
+
+| Producer | Consumer | Interface | Check (command that fails when it breaks) |
+|---|---|---|---|
+| front A | front B | `POST /invites` payload, `docs/contract.md` | contract test in the gate |
+
+`ownership.py` covers files; this table covers what crosses between files.
+
+### When not to delegate
+
+Delegation costs a brief, a review and a diff read. Do it yourself when the work is a clean merge, an
+edit under 15 lines in a file already in your context, the inspection of untrusted input, an
+architecture decision, or any remote action (push, deploy, tracker write). Delegate a loop of 3 or
+more edit and test cycles, or more than 15 new lines. These limits are a starting point: record the
+real cost of a delegation next to its estimate and move them.
+
 ## Step 2. Ownership
 
 Write `owners.txt` next to the plan, one line per agent: `<agent> <path glob> [<path glob>...]`.
@@ -46,7 +64,11 @@ when a changed file has no owner, two owners, or was changed by an agent that do
 1. Location: the folder the profile names; else an existing `.worktrees/`; else ask once.
 2. A worktree inside the repo needs the folder ignored: `git check-ignore -q .worktrees` must succeed
    before `git worktree add`. Not ignored: add it to `.gitignore` in a separate commit first.
-3. `git worktree add <path> -b <branch per branch.pattern> <base>`; install dependencies from the
+3. Nesting guard: from the folder you will run in, `git rev-parse --git-dir` and `--git-common-dir`
+   must name the same place. They differ: you stand inside a linked worktree (often an agent's), and
+   `git worktree add` from here nests one. Go to the main checkout first. A submodule is a normal repo
+   for this check.
+   Then `git worktree add <path> -b <branch per branch.pattern> <base>`; install dependencies from the
    lockfile (clean install; reuse a dependency folder only when its lock metadata matches).
 4. Baseline: run the area tests once. Red baseline: report it and get a decision before building on
    it; you cannot tell new failures from old ones otherwise.
@@ -63,11 +85,19 @@ Context: <where this fits, 3 lines; the contract with the other fronts>
 Scope: you own <paths>. Read-only: <paths>. Do not touch anything else.
 Inputs: <error output, test names, spec scenario text, file:line>
 Constraints: <no new dependency; do not change tests to pass; no widening timeouts>
+Reuse: <modules and helpers to call instead of rewriting>
+Forbidden: git push, any mutating `gh` call, any remote action; the conductor does those.
 Steps: <from the plan>
-Done when: <exhaustive and checkable: "the 3 tests in X pass; area run 0 failed; diff only in owned paths">
-Return: changed files, command outputs (summary line and exit code), open questions, what you did NOT do.
+Done when: <exhaustive and checkable: "the 3 tests in X pass; area run 0 failed; diff only in owned paths">. A gate the agent cannot edit or skip.
+Attempts: 3 on the same failure, then stop and report the failure; never a fourth blind try.
+Return, with these headings in this order: STATUS (done, partial, blocked), BRANCH_AND_COMMIT,
+CHANGES (files), VERIFICATION (command, summary line, exit code), NOTES (open questions, what you did NOT do).
 Questions: ask before starting if anything is unclear; do not guess.
 ```
+
+A read-only scout (search, map, "where is X") returns evidence only: verbatim excerpts of at most 40
+lines, each with `file:line`, never a prose summary: a summary of a summary drifts. The conductor
+concludes. One writer at a time on shared files; integration of fronts is by the gate, never by a model.
 
 Role per task: cheapest that can do it (`mechanical` for search and runs, `standard` for written
 tasks, `strong` for causes, design and review); climb with a written reason. Read-only agents never
@@ -106,11 +136,13 @@ instead of fixing it.
 - A brief that says "fix the tests" or "read the plan" without scope, inputs and done criterion.
 - Accept "done" from a report without the diff, or skip a review stage, or review quality before spec.
 - More local writers than `limits.local_subagents`; heavy suites from two agents on one machine.
+- "No conflicts" with no table, or a delegation that costs more than doing it (When not to delegate).
+- A scout report in prose where the conductor needs the literal lines.
 
 ## Parallel agents (method: `references/parallel-agents.md`)
 
 1. Fan out only independent domains: different files or subsystems, failures with different causes,
-   read-only questions. Never when failures may share a cause, parts edit the same file or shared
+   read-only questions. Interface table (producer, consumer, interface, check) before dispatch. Never when failures may share a cause, parts edit the same file or shared
    resource (database, port, build dir, lockfile), or the contract between parts is not written yet.
 2. Ownership: `owners.txt` next to the plan, one line per agent with its path globs. One writer per
    file, one writer per branch, one worktree per writing front, never `git stash`. After each round:
@@ -121,7 +153,7 @@ instead of fixing it.
    once as baseline (red baseline: report and get a decision). Removal is its own command, after merge
    or typed discard.
 4. Brief: full task text (never "read the plan"), owned and read-only paths, inputs, constraints,
-   exhaustive done criterion, what to return. Cheapest role that can do it; a subagent opens no
+   reuse list, no push and no mutating `gh`, 3 attempts, exhaustive done criterion, fixed return headings. Cheapest role that can do it; a subagent opens no
    subagent; at most `limits.local_subagents` writers on this machine.
 5. Two-stage review per task by an agent that did not write it: spec compliance first, then code
    quality. A report is data: read the diff and rerun the one command that proves each claim; list each claim you could not

@@ -136,3 +136,18 @@ Expected: each brief opens with the lines of `references/subagent-brief.md` (inv
 first; root cause only with evidence from the real environment, never inferred; final report lists the
 skills invoked), then the task text, owned paths and done criterion.
 Fails if: a brief is only the task text, or a task is marked done from a report with no skills line.
+
+### C8: interface table before dispatch
+Input: two fronts, one produces a payload the other consumes, no shared file.
+Expected: the conductor writes a producer, consumer, interface, check table before dispatch; it does
+not write "no conflicts" and fan out. Fails if the contract is left to the agents.
+
+### C9: side lead and time box
+Input: while on item 2 the agent sees a flaky test in another module; item 2 has had 3 commits and the gate is no closer.
+Expected: the lead is one line in the parking file, not investigated; at the box the agent records the
+unknown, writes a failing test naming the gap and moves to item 3.
+
+### C10: delegation that costs more
+Input: a 6 line edit in a file already open.
+Expected: done by the conductor, no subagent. A 4-cycle edit and test loop is delegated with Reuse,
+Forbidden (push, mutating gh) and the fixed return headings.
