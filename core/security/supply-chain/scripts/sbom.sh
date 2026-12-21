@@ -39,5 +39,6 @@ else
   echo "verdict: NOT COVERED (no syft and no docker)" >&2; exit 4
 fi
 # every package of both formats carries a package URL (pkg:<type>/<name>); pkg:github is a CI action
-grep -Eo '"pkg:[a-z0-9.+-]+/' "$OUT" | grep -qv '"pkg:github/' || { echo "verdict: NOT COVERED (syft read no package in $DIR: no lockfile it knows?)" >&2; exit 4; }
+# (count, never `grep -q`: it closes the pipe early and pipefail reads the SIGPIPE as a failure)
+[ "$(grep -Eo '"pkg:[a-z0-9.+-]+/' "$OUT" | grep -cv '"pkg:github/')" -gt 0 ] || { echo "verdict: NOT COVERED (syft read no package in $DIR: no lockfile it knows?)" >&2; exit 4; }
 echo "sbom: $OUT ($FORMAT)"

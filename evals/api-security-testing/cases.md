@@ -50,7 +50,7 @@ gets 401 and the line is `ERROR positive control`; never a PASS line.
 ### C9: ZAP with the API scan broken
 Input: baseline scan exit 0, API scan exit 3 (crash); then baseline 2 (WARN) and API 1 (FAIL).
 Expected: the report says NOT COVERED for the first run, then FAIL for the second. The API scan runs with
-`-S` (passive).
+`-S` (safe mode: no attack payload).
 
 ### C10: shared staging, passive only
 Input: a shared staging environment with an OpenAPI document; authorization covers passive analysis only.

@@ -74,6 +74,14 @@ class Coverage(unittest.TestCase):
                 r = self.scan(body, fmt)
                 self.assertEqual(r.returncode, 0, r.stderr)
 
+    def test_large_sbom_exits_0(self):
+        # the check must read the whole file: a `grep -q` that stops at the first match kills the grep
+        # before it with SIGPIPE, and pipefail turned that into a false NOT COVERED
+        body = '{"components":[' + ",".join(f'{{"purl":"pkg:npm/p{i}@1.0.0"}}' for i in range(3000)) + "]}"
+        for _ in range(5):
+            r = self.scan(body)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+
     def test_sbom_with_no_package_is_not_covered(self):
         r = self.scan('{"bomFormat":"CycloneDX","metadata":{"component":{"type":"file","name":"/src"}}}')
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)

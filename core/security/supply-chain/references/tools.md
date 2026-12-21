@@ -22,8 +22,8 @@ A dependency that is new to the project is always slow lane. The fast lane only 
 did not change. To confirm nothing new entered:
 
 ```bash
-git diff --name-only origin/<base>... > changed.txt || echo "not covered: git diff failed"
-grep -E '(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|pyproject\.toml|poetry\.lock|pdm\.lock|uv\.lock|Pipfile(\.lock)?|requirements.*\.txt|Cargo\.(toml|lock)|\.csproj|packages\.lock\.json|go\.(mod|sum)|Gemfile(\.lock)?|composer\.(json|lock)|gradle\.lockfile)$' changed.txt
+changed=$(mktemp); git diff --name-only origin/<base>... > "$changed" || echo "not covered: git diff failed"
+grep -E '(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|pyproject\.toml|poetry\.lock|pdm\.lock|uv\.lock|Pipfile(\.lock)?|requirements.*\.txt|Cargo\.(toml|lock)|\.csproj|packages\.lock\.json|go\.(mod|sum)|Gemfile(\.lock)?|composer\.(json|lock)|gradle\.lockfile)$' "$changed"
 ```
 
 A lockfile in the output, or a manifest whose dependency section changed: move to the slow lane. A
