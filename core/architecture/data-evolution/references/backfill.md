@@ -8,6 +8,9 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - Idempotent: rerun produces the same result; writes use upsert or `where new is distinct from f(old)`
   (MySQL: `not (new <=> f(old))`). `where new is null` never repairs a row that diverged and never ends
   when `f(old)` is null.
+- Ends at phase 5: once the code writes only the new column the old one is stale, so the job and its
+  divergent-row query read every fresh row as divergent and a rerun overwrites it with the old value.
+  The phase 5 deploy removes or disables the job.
 - Batched by primary key range, with a small sleep between batches and a pause while
   replica lag or lock waits pass the limit of the profile; batch size measured, not guessed.
 - Resumable: stores the last processed key; a crash restarts from there.

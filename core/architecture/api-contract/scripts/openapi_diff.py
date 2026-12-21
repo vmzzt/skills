@@ -7,13 +7,13 @@ Detects (BREAKING): removed path, operation, 2xx response, response header or me
 parameter; parameter, body or body field made required; removed or retyped response property; removed
 property of a request body that refuses unknown fields; changed type, format or default; request values
 narrowed (enum, const, pattern, lengths, bounds, null, additionalProperties); response values widened
-(enum value added or enum dropped unless x-extensible-enum true, null, additionalProperties); changed
+(enum value added or enum dropped unless the base has x-extensible-enum true, null, additionalProperties); changed
 security. allOf is merged. Webhooks (x-webhooks in 3.0) and callbacks are compared with the directions swapped (the
 provider sends the request). Additive changes, and a default added where there was none, are INFO.
 Resolves local $ref (#/components/...) and $ref to a file in the folder of the document or below
 (`./payload.json`, `schemas/a.yaml#/Pet`). A $ref it cannot read (missing file or pointer, URL,
 absolute path, a path that leaves the folder), a loop of $ref with no schema, any changed keyword not
-listed above (oneOf, anyOf, not, uniqueItems, servers and so on; prose and x- keys are ignored), a base
+listed above (oneOf and anyOf with a real choice, not, uniqueItems, servers and so on; prose and x- keys are ignored), a base
 with no operation, and a file that base and head both read (each revision needs its own folder) are
 printed `not covered` and never count as clean. A Path Item may be a $ref.
 Exit 1 on any BREAKING or not covered, 0 otherwise, 2 on bad input.
@@ -67,6 +67,11 @@ def pointer(doc, ptr):
     return cur
 
 
+def beside_ref(keys):
+    """OpenAPI 3.1: keywords next to a $ref apply too; prose and x- keys do not count."""
+    return any(k not in PROSE and not k.startswith("x-") for k in keys)
+
+
 def inline_external(node, here, root, main, nc, cache, stack=(), chain=()):
     """Replace every $ref to another file by its content (recursively, relative to the file that holds
     the ref). A local '#/' ref of the main document stays for Doc.deref. What cannot be read goes to nc.
@@ -84,7 +89,7 @@ def inline_external(node, here, root, main, nc, cache, stack=(), chain=()):
     target, _, ptr = ref.partition("#")
     if not target and here == main:
         return node
-    if SCHEMA & set(rest):  # OpenAPI 3.1: keywords next to a $ref apply too
+    if beside_ref(set(rest) - {*METHODS, "parameters", "servers"}):  # not a Path Item, which has no allOf
         return inline_external({"allOf": [{"$ref": ref}, rest]}, here, root, main, nc, cache, stack, chain)
     if "://" in target or target.startswith("/") or (target[1:2] == ":"):
         nc.append(f"{ref}: only files in the folder of the spec are read")
@@ -153,9 +158,17 @@ def flat(doc, s, seen=()):
             return {}
         seen = seen + (s["$ref"],)
         rest = {k: v for k, v in s.items() if k != "$ref"}
-        if SCHEMA & set(rest):
+        if beside_ref(rest):
             return flat(doc, {"allOf": [{"$ref": s["$ref"]}, rest]}, seen[:-1])
     s = doc.deref(s)
+    for k in ("anyOf", "oneOf"):  # one branch, or one branch plus null, is that branch: no real choice
+        opts = s.get(k)
+        if isinstance(opts, list) and opts and "allOf" not in s:
+            real = [o for o in opts if bare(o) != {"type": "null"}]
+            if len(real) == 1:
+                s = {x: v for x, v in s.items() if x != k}
+                s["allOf"] = [real[0]] if len(real) == len(opts) else [real[0], {"nullable": True}]
+                break
     out = {k: v for k, v in s.items() if k != "allOf"}
     for sub in s.get("allOf", []):
         for k, v in flat(doc, sub, seen).items():
@@ -282,7 +295,7 @@ def cmp_values(b, h, where, out, direction):
         hit(True, f"enum introduced {sorted(he)} (accepted values narrowed)")
     elif request and he is not None and be - he:
         hit(True, f"enum values removed {sorted(be - he)}")
-    elif not request and be is not None and not h.get("x-extensible-enum"):
+    elif not request and be is not None and not b.get("x-extensible-enum"):  # what clients were told
         if he is None:
             hit(True, "enum dropped in response (clients may reject unknown values)")
         elif he - be:
@@ -308,6 +321,8 @@ def cmp_schema(base, head, bd, hd, where, out, direction, depth=0, pairs=()):
         return
     if bt is None and ht is not None and request and not (ht == "object" and "properties" in b):
         out.append(("BREAKING", f"{where}: type introduced {ht} (accepted values narrowed)"))
+    if bt is None and bnull != hnull:
+        bd.nc.append(f"{where}: null accepted by a schema with no type, not compared (read it against step 3)")
     if bt is not None and bnull != hnull:
         out.append(("BREAKING" if request == bnull else "INFO", f"{where}: null {'accepted' if bnull else 'refused'} -> "
                     f"{'accepted' if hnull else 'refused'}"))
@@ -404,6 +419,10 @@ def cmp_responses(bd, hd, bres, hres, w, out, got):
                 continue
             old, new = bd.deref(bheads[name]), hd.deref(hheads[name])
             leftovers(bd, old, new, {"schema", "required"}, f"{w} {code} header {name}")
+            was, now = old.get("required") is True, new.get("required") is True
+            if was != now and was == (got == "response"):
+                out.append(("BREAKING", f"{w} {code}: header {name} "
+                            + ("no longer guaranteed" if was else "became required")))
             cmp_schema(old.get("schema", {}), new.get("schema", {}), bd, hd, f"{w} {code} header {name}", out, got)
         for name in hheads:
             if name not in bheads:

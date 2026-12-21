@@ -67,5 +67,5 @@ release gate:
 | Backfill | Idempotency (run twice, same state), resume after crash at batch k, verification query = 0 |
 | New constraint | Test with existing violating rows: migration reports them, does not silently delete |
 | Dual write | Test that both columns are written; read path switch behind flag both ways; an old-only write after the backfill makes the verification query fail |
-| Stop old writes | Test that an insert with only the new column succeeds on the schema of phase 5 |
+| Stop old writes | Test that an insert with only the new column succeeds on the schema of phase 5; a backfill rerun after it changes no row (the job is off) |
 | Sensitive field | Test that logs and API errors do not contain it; fixture scan clean |

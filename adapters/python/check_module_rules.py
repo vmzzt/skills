@@ -8,7 +8,7 @@ EX-1/EX-2: every `ignored_imports` entry (`ignore_imports` before import-linter 
 Runtime: Python 3.11 or later (tomllib); on an older Python, the tomli package.
 MR-0:    every package under <root>/modules/<name>/ is `api` or `impl` (plus __init__.py), and the
        top level of the root package only has `modules`, `kernel` and the composition root.
-(EX-3, unused exceptions, is native: import-linter fails on an entry that matches nothing.)
+EX-3:    unused exceptions are native to import-linter; here, no contract may turn that failure off.
 
 Usage: check_module_rules.py --pyproject pyproject.toml --package-dir src/<root_package>
                              [--root-modules main,app] [--today YYYY-MM-DD]
@@ -63,6 +63,13 @@ def toml_entries(data):
             values = c.get(option, []) if isinstance(c, dict) else []
             out += [(n, v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
     return out
+
+
+def check_unused_alert(data):
+    return [f"EX-3 contract '{c.get('id') or c.get('name')}': {option} must stay \"error\", got {c[option]!r}"
+            for c in data["tool"]["importlinter"]["contracts"] if isinstance(c, dict)
+            for option in ("unmatched_ignored_imports_alerting", "unmatched_ignore_imports_alerting")
+            if str(c.get(option, "error")).lower() != "error"]
 
 
 HEADER = re.compile(r"^\s*(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
@@ -175,7 +182,7 @@ def main():
     except (OSError, ValueError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
-    problems = check_exceptions(text, today, toml_entries(data)) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
+    problems = check_unused_alert(data) + check_exceptions(text, today, toml_entries(data)) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
     for p in problems:
         print(p)
     print(f"FAIL: {len(problems)} problem(s)" if problems else "OK: exceptions dated and layout classified")

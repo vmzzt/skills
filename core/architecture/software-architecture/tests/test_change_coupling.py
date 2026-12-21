@@ -54,6 +54,11 @@ class Coupling(unittest.TestCase):
                 self.assertIn("not covered", err)
                 self.assertIn(f"depth {depth}", err)
 
+    def test_monorepo_measured_by_app_is_covered(self):
+        files = ["apps/web/src/modules/a/x.ts", "apps/web/src/modules/b/x.ts", "apps/api/src/modules/a/x.ts"]
+        code, out, err = run(repo(files), "1 year ago")
+        self.assertEqual((code, out), (0, "6 apps/api apps/web\n"), err)
+
     def test_no_pair_says_what_was_measured(self):
         d = repo(["src/a/x.ts"])
         with open(os.path.join(d, "src", "y.ts"), "w", encoding="utf-8") as f:
