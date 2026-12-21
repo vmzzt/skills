@@ -49,8 +49,6 @@ keep their descriptions. Most others keep only the name, and the ones that compe
 - Real work before the change: `check` on 174 transcripts of 36 hours found 0 with the 46 descriptions. A second
   reader, written without the code of the tool, gave the same counts on all of them.
 - Second machine (Claude Code 2.1.351), same day, before the plan: 0 of 46 on a 200K window, 19 of 46 on a 1M window.
-- Cost: the list of the interactive session grew from 11,679 to 19,692 tokens. The first request of a main session
-  grew from 52,858 to 60,251 input tokens, and on the 200K window from 40,533 to 50,626.
 - The names and the descriptions of the tool's own skills stay even when they pass the budget: 11,549 characters
   on the 200K window.
 - One account shortened each description to a few words instead of dropping it. `check` counts such a

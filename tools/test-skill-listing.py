@@ -594,6 +594,9 @@ class Apply(Tiered):
             self.assertIn(f"{link} is a link to {os.path.realpath(self.settings)}", err)
             self.assertIn("--follow-link", err)
             self.assertEqual((self.read(), self.copies(), os.path.islink(link)), (SETTINGS, [], True))
+        for tail in ("/", "/."):  # the same link, spelled so that `islink` says no
+            self.assertEqual(self.apply("--confirm", settings=link + tail)[0], 2, tail)
+            self.assertEqual((self.read(), self.copies()), (SETTINGS, []), tail)
 
     def test_follow_link_shows_the_target_and_keeps_the_link(self):
         link = os.path.join(self.d, "settings-link.json")
@@ -617,6 +620,26 @@ class Apply(Tiered):
         self.assertIn("read-only", err)
         self.assertEqual((self.read(), os.listdir(self.folder)), (SETTINGS, ["settings.json"]))
         self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o444)
+
+    @unittest.skipUnless(hasattr(os, "geteuid"), "no user ids on this system")
+    def test_apply_refuses_a_file_of_another_user(self):
+        real = os.geteuid
+        self.addCleanup(setattr, os, "geteuid", real)
+        os.geteuid = lambda: real() + 1
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = sl.main(["apply", "--root", self.root, "--tiers", self.tiers, "--listing", self.full,
+                            "--settings", self.settings, "--confirm"])
+        self.assertEqual((code, self.read(), os.listdir(self.folder)), (2, SETTINGS, ["settings.json"]))
+        self.assertIn("belongs to another user", err.getvalue())
+
+    def test_apply_keeps_the_group(self):
+        other = [g for g in getattr(os, "getgroups", list)() if g != os.getegid()]
+        if not other:
+            self.skipTest("this user is in one group only")
+        os.chown(self.settings, -1, other[0])
+        self.assertEqual(self.apply("--confirm")[0], 0)
+        for name in ("settings.json", *self.copies()):
+            self.assertEqual(os.stat(os.path.join(self.folder, name)).st_gid, other[0], name)
 
     @unittest.skipUnless(resource, "no file size limit on this system")
     def test_a_write_cut_halfway_leaves_no_file(self):

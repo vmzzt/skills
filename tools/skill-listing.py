@@ -49,9 +49,9 @@ Usage:
            <file>.bak-<date>-<time> is left first, next to the file. Without --confirm it only says what would
            change: it names every skill, and warns when an agent definition next to the file (agents/**/*.md,
            `skills:`) preloads one that goes away. No other key and no other value of the file is printed: it
-           can hold private values. The file has to exist ({} is enough) and to be writable. A change that
-           another program makes meanwhile is found up to the last step; one in the instant of the rename is
-           lost. A hard link stops following the file.
+           can hold private values. The file has to exist ({} is enough), to belong to the user who runs this
+           and to be writable. A change that another program makes meanwhile is found up to the last step; one
+           in the instant of the rename is lost. A hard link stops following the file.
   --follow-link  a settings file that is a link is refused without this option; with it the output shows the
            target, the target changes and the link stays
 
@@ -480,15 +480,18 @@ def edited(text, overrides, budget):
     return with_member(text, start, "env", {BUDGET: budget}) if env is None else with_member(text, env, BUDGET, budget)
 
 
-def create(path, text, mode):
-    """A new file, private until it is complete, then with the mode of the file it stands for. A name that is
-    taken, by a link too, is refused; a file that cannot be completed goes away."""
+def create(path, text, like):
+    """A new file, private until it is complete, then with the group and the mode of the file it stands for
+    (`like`, its os.stat). A name that is taken, by a link too, is refused; a file that cannot be completed
+    goes away."""
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     try:
         with os.fdopen(fd, "wb") as f:
             f.write(text.encode("utf-8"))
             f.flush()
-            os.fchmod(fd, mode)
+            if os.fstat(fd).st_gid != like.st_gid:
+                os.fchown(fd, -1, like.st_gid)
+            os.fchmod(fd, stat.S_IMODE(like.st_mode))
             os.fsync(fd)
     except BaseException as e:
         os.unlink(path)
@@ -498,8 +501,8 @@ def create(path, text, mode):
     return path
 
 
-def leave_copy(path, text, mode):
-    return create(f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}", text, mode)
+def leave_copy(path, text, like):
+    return create(f"{path}.bak-{time.strftime('%Y%m%d-%H%M%S')}", text, like)
 
 
 def read_text(path):
@@ -522,11 +525,11 @@ def read_settings(path):
 def write_settings(path, old, new):
     """Leaves a copy, then replaces the file in one step. A change made by another program meanwhile wins, and
     a failure at any step leaves the folder as it was."""
-    mode = stat.S_IMODE(os.stat(path).st_mode)
+    like = os.stat(path)
     made = []
     try:
-        made.append(create(os.path.join(os.path.dirname(path), f".{uuid.uuid4().hex}"), new, mode))
-        made.append(leave_copy(path, old, mode))
+        made.append(create(os.path.join(os.path.dirname(path), f".{uuid.uuid4().hex}"), new, like))
+        made.append(leave_copy(path, old, like))
         if read_text(path) != old:
             raise support.InputError(f"{path} changed while this ran; nothing was written, run it again")
         os.replace(made[0], path)
@@ -538,11 +541,17 @@ def write_settings(path, old, new):
 
 
 def settings_target(given, follow_link):
-    """The file to change. A link and a read-only file are how an owner says hands off, so both stop here."""
+    """The file to change. A link, a file of another user and a read-only file are how an owner says hands off,
+    so all stop here: the write makes a new file, and that one belongs to whoever runs this."""
     target = os.path.realpath(given)
+    if os.path.basename(given) in ("", "."):  # `link/` and `link/.` hide a link from `islink`
+        raise support.InputError(f"{given} is not the path of a file")
     if os.path.islink(given) and not follow_link:
         raise support.InputError(f"{given} is a link to {target}; give that path, or add --follow-link")
-    if not (os.stat(target).st_mode & 0o222 and os.access(target, os.W_OK)):
+    info = os.stat(target)
+    if hasattr(os, "geteuid") and info.st_uid != os.geteuid():
+        raise support.InputError(f"{target} belongs to another user; run this as its owner. Nothing was written")
+    if not (info.st_mode & 0o222 and os.access(target, os.W_OK)):
         raise support.InputError(f"{target} is read-only; nothing was written")
     return target
 
