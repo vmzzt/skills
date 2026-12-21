@@ -67,6 +67,12 @@ Then tell the agent what to do. It answers `fast lane` or `slow lane: <trigger>`
 Trial without touching your folders: `bash install/install.sh --root "$(mktemp -d)"`. Name collisions:
 `--prefix sk-`. Codex only: `--tool codex`. Any folder: `--target DIR`. All flags: `install.sh --help`.
 
+Check that Claude Code receives the skills: `python3 ~/src/skills/tools/skill-listing.py check --run` starts
+one short session and exits 1 when a core description is missing or cut. The tool lists the name of every
+skill, but it drops the descriptions of the least used ones when the list passes a budget. A new skill then
+arrives as a bare name, and the agent never picks it. If the check fails, write a tier file for your other
+skills and run `plan`, then `apply`: they set the two settings that keep the core whole (`skill-listing.py --help`).
+
 ## Layout
 
 ```text

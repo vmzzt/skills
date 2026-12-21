@@ -32,6 +32,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
+- `tools/skill-listing.py`: `check` exits 1 when a real session does not receive every core description, `plan` and `apply` set the two settings that fix it; `tools/trigger-eval.py --listing` measures the choice on that real list.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)
 
