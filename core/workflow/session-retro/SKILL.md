@@ -55,16 +55,29 @@ A candidate with low stability or high coverage does not get a new asset.
 
 ## Step 5. Smallest form
 
-Pick the lightest form that works, in this order: nothing; a line in an existing rule; a script or
-hook (when the check is mechanical); a reference in a skill; a command; a new skill (only when no skill
-owns the trigger: `CONTRACT.md` section 1). Anything that changes a rule, a skill or a permission is a
-proposal for the owner, not an edit.
+First ask whether the repeat can be made impossible. A friction that is a repeated mistake of the
+agents goes up the correction ladder before any prose form: architecture, types, a lint or CI check
+whose message names the fix, a test, and docs last (`tdd/references/correction-ladder.md`). A prose
+rule is chosen only when no check can see the case, and its row in the rule and what enforces it table
+says `nothing`.
+
+For every other friction pick the lightest form that works, in this order: nothing; a line in an
+existing rule; a script or hook (when the check is mechanical); a reference in a skill; a command; a new
+skill (only when no skill owns the trigger: `CONTRACT.md` section 1). Anything that changes a rule, a
+skill or a permission is a proposal for the owner, not an edit.
 
 ## Step 6. Report
 
 At most one screen: `candidate | count | cost | existing coverage | proposed form | why this form`,
 then a `Skipped` list with the reason (one occurrence, unstable, already covered) and `Needs more
 evidence` with what to log next. If nothing qualifies, say "No repeat worth packaging yet."
+
+## Step 7. Prose audit (on request)
+
+A different question from repeats: which sentences of the agent instruction files earn their tokens.
+Run it when the owner asks, or when a file passes its size target. Method, table and the experiment
+that decides each kept sentence: `references/prose-audit.md`. Each rule gets an enforcer or is marked
+`advisory`; the result is a proposal, never an edit.
 
 ## Never
 

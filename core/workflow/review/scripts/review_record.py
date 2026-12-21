@@ -3,12 +3,14 @@
 
 Usage:
   review_record.py <dir> record --hash H --verdict block|merge-with-fixes|merge --round 1|2 --risk R0..R3
-                                [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"]
-  review_record.py <dir> check --hash H
+                                [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"] [--patch-id ID]
+  review_record.py <dir> check --hash H [--patch-id ID]
 
 `check` exits 0 only when the latest record for H has verdict merge, and R3 records carry the owner
 OK. Merge-with-fixes means the code will change: the fixed delta gets round 2, recorded with its own hash. Any other hash means the code changed after the review: exit 1.
-Rounds: a third round is refused (exit 3).
+`--patch-id` (from ship-wave `patch_id_check.py id`) binds the verdict to the patch too: after a rebase the
+hash changes, the patch does not, and `check --hash NEW --patch-id ID` still finds the record. A changed
+patch finds nothing: exit 1. Rounds: a third round is refused (exit 3).
 """
 import argparse
 import datetime as dt
@@ -64,8 +66,10 @@ def main(argv=None):
     r.add_argument("--reviewers", default="")
     r.add_argument("--note", default="")
     r.add_argument("--owner-ok", default="")
+    r.add_argument("--patch-id", default="")
     c = sub.add_parser("check")
     c.add_argument("--hash", required=True)
+    c.add_argument("--patch-id", default="")
     a = p.parse_args(argv)
     if a.cmd == "record":
         try:
@@ -82,7 +86,7 @@ def main(argv=None):
         entry = {"at": dt.datetime.now().isoformat(timespec="seconds"), "hash": a.hash,
                  "verdict": a.verdict, "round": a.round, "risk": a.risk,
                  "reviewers": [x for x in a.reviewers.split(",") if x], "note": a.note,
-                 "owner_ok": a.owner_ok}
+                 "owner_ok": a.owner_ok, "patch_id": a.patch_id}
         try:
             with open(os.path.join(a.dir, FILE), "a", encoding="utf-8") as f:
                 f.write(json.dumps(entry, ensure_ascii=False) + "\n")
@@ -93,6 +97,10 @@ def main(argv=None):
         return 0
 
     mine = [x for x in records if x["hash"] == a.hash]
+    if not mine and a.patch_id:
+        mine = [x for x in records if x.get("patch_id") == a.patch_id]
+        if mine:
+            print(f"hash {a.hash[:12]} is new but the patch {a.patch_id[:12]} is the one reviewed (rebase)")
     if not mine:
         last = records[-1]["hash"][:12] if records else "none"
         print(f"NO review for current diff {a.hash[:12]} (last reviewed: {last}). Code changed after review.")
