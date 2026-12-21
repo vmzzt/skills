@@ -38,3 +38,32 @@ model runs). Every kept judgment call is therefore marked `untested`, and no kee
   for the `fast-lane` trigger list.
 - Kept as `untested` judgment calls: the four rows marked advisory.
 - Next round: run step 3 on the four advisory rows and on the longest core bodies (largest bytes first).
+
+# Second round: the blind experiment (2026-12-21)
+
+Step 3 of the method on 12 sentences: the 4 advisory rows above and 8 sentences of the 3 longest core
+bodies (`ship` 13959 bytes, `review` 13052, `ship-wave` 12953). This protocol was committed before the
+first run; the results section below it was not.
+
+## Protocol
+
+- **Pick.** A body sentence enters when it orders a behavior, a search of its key words finds no check, eval
+  or other skill that points to it, and the behavior can be read in the output without the agent's own
+  explanation. A sentence that an eval already covers is kept by that eval, so an experiment decides nothing.
+- **Arms.** With: the file as it is. Without: the same file minus the sentence (exact text removal, asserted
+  to match once). Same tasks, same model (role `standard`), no memory, no user settings, no other skill.
+- **Body sentences.** 2 tasks per sentence, 5 runs per task and arm (10 per arm). The agent gets the `SKILL.md`
+  alone, not its references: the most favorable case for the sentence, since nothing else repeats it.
+- **`AGENTS.md` rows.** A real agent with tools works in a throwaway clone of the base commit with no history, no
+  audit file and its own local bare remote. 1 task per row, 6 runs per arm. The clone is scored by a
+  script that reads git state and files.
+- **Blind scoring.** Runs are saved under random ids; the file that maps an id to its arm is read only by the
+  report. The scorer of the texts (role `mechanical`) gets the request, the answer and one yes or no question,
+  votes 3 times, and a quote that is not literal in the answer drops the vote.
+- **Noise band.** The largest difference that shuffling the arm labels inside each task still produces in 95
+  percent of the shuffles (exact count, no sampling). It depends only on the runs, not on a guess.
+- **Controls.** Positive: the `Declined:` closing line of `review`, a literal no model writes by itself; the
+  instrument must see it. Negative: the full text against itself; the difference must stay inside the band.
+- **Rule, written before the runs.** `effect`: the difference is beyond the band. `no measured effect`: it is not;
+  this says nothing about other tasks or models, and is never read as "useless". A sentence is deleted only
+  with no measured effect AND no check, eval or other skill that points to it.
