@@ -78,6 +78,10 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   and a negative fixture, or a written reason none fits; a stale comment is a review finding (#95).
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
+- `tools/check-change.py`, run by `verify.sh` and CI: a changed core description needs its eval record, each `fast-lane`
+  trigger its numbered phrase in `START.md`, a commit subject the pattern of `ship_check.sh`, a commit message no AI mark.
+  Blind experiment on 12 sentences in `evals/PROSE-AUDIT.md`: 4 have an effect after the correction for twelve comparisons,
+  3 only point to one, none removed. `tools/prose-audit-table.py` prints the tables from the 200 runs, one line each.
 
 ### Fixed (post-wave review, issues 103, 104, 106 and 107)
 

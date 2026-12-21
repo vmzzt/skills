@@ -117,5 +117,15 @@ if want '^tools/(skill-listing|test-skill-listing|eval_support)'; then
   step "skill listing: check, plan, apply (fake CLI)" python3 -I tools/test-skill-listing.py
   [ $changed = 0 ] || step "trigger eval on the listing reader" python3 -I tools/test-trigger-eval.py
 fi
+# the change itself, not the tree (tools/check-change.py): eval record of a changed description, commit
+# subjects, AI marks, START.md link of the fast-lane triggers. CI without its base fails, never skips.
+want '^(tools/(check-change|test-check-change|lint-skills)|core/workflow/ship/scripts/(ai_marks|ship_check)|core/workflow/fast-lane/SKILL|START\.md)' && step "change rules: tests" python3 -I tools/test-check-change.py
+if [ -n "${CI:-}" ] || git rev-parse -q --verify "origin/main^{commit}" >/dev/null 2>&1; then
+  step "change rules" python3 -I tools/check-change.py
+else
+  echo "warn no origin/main to compare with; change rules NOT run"
+fi
+# the results block of evals/PROSE-AUDIT.md is printed from the runs, never typed
+want '^(tools/(prose-audit-table|test-prose-audit-table)|evals/(PROSE-AUDIT|prose-audit-runs))' && step "prose audit: block from the runs" python3 -I tools/test-prose-audit-table.py
 echo "time: $(( $(date +%s) - start )) s"
 [ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }
