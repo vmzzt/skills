@@ -182,6 +182,6 @@ at once. Coverage is a consequence, never a goal (`references/layers.md`).
 
 ## Step 11. Definition of done (G4 and test part of G7)
 
-Checks 1 to 10 (rule at lowest layer, class rule or reason, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason, expected values sourced with characterization tests listed): table with the evidence of each in `references/layers.md`.
+Checks 1 to 11 (rule at lowest layer, class rule or reason, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason, expected values sourced with characterization tests listed): table with the evidence of each in `references/layers.md`.
 
 What could not be run goes to the report as "not covered", never as "ok".
