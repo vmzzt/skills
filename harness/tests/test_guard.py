@@ -156,6 +156,31 @@ BLOCK = [
     ("gate then sudo -u push", bash("pytest && sudo -u vm git push")),
     ("rm joined by a backslash and a new line", bash("rm -rf \\\n/")),
     # pager, editor and sequence.editor: the value decides
+    # round 3: a backslash at the end of a comment or of a quoted heredoc body joins nothing
+    ("comment ending in a backslash, then force push", bash("echo ok # note \\\ngit push --force origin main")),
+    ("comment ending in a backslash, then rm", bash("echo ok # note \\\nrm -rf /")),
+    ("comment ending in a backslash, then a key read", bash("echo ok # note \\\ncat .env")),
+    ("quoted heredoc body ending in a backslash", bash("cat <<'EOF'\nx\\\nEOF\ngit push --force origin main")),
+    # the heredoc belongs to the command that holds <<, wherever the shell sits on the line
+    ("bash heredoc then && echo", bash("bash <<'EOF' && echo ok\ngit push --force origin main\nEOF")),
+    ("bash heredoc then ; true", bash("bash <<'EOF'; true\nrm -rf /\nEOF")),
+    ("bash heredoc then & wait", bash("bash <<'EOF' & wait\ngit push --force origin main\nEOF")),
+    ("heredoc piped into bash then && true", bash("cat <<'EOF' | bash && true\nrm -rf /\nEOF")),
+    ("ssh -p 22 host bash heredoc", bash("ssh -p 22 host bash <<'EOF'\nrm -rf /\nEOF")),
+    ("docker exec -i c bash heredoc", bash("docker exec -i c bash <<'EOF'\nrm -rf /\nEOF")),
+    ("busybox sh heredoc", bash("busybox sh <<'EOF'\nrm -rf /\nEOF")),
+    ("xargs sh heredoc", bash("xargs sh <<'EOF'\nrm -rf /\nEOF")),
+    ("here-string with $'...' into bash", bash("bash <<<$'git push --force origin main'")),
+    ("here-string piped into bash", bash("cat <<<'rm -rf /' | bash")),
+    # a long run of here-strings must not make the guard slow (the hook has 5 s)
+    ("20 KB of here-strings then force push", bash("cat " + "<<<a " * 5000 + "; git push --force origin main")),
+    # more prefixes and a closed list of editors and pagers
+    ("time -p force push", bash("time -p git push --force origin main")),
+    ("sudo -iu root rm", bash("sudo -iu root rm -rf /")),
+    ("coproc force push", bash("coproc git push --force origin main")),
+    ("core.editor busybox sh", bash("git config core.editor 'busybox sh'")),
+    ("core.editor xargs sh", bash("git config core.editor 'xargs sh'")),
+    ("core.sshCommand with ProxyCommand", bash("git config core.sshCommand 'ssh -o ProxyCommand=nc'")),
     ("core.editor with a path", bash("git config core.editor /tmp/evil")),
     ("core.pager with a bang", bash("git config core.pager '!sh x'")),
     ("sequence.editor with a path", bash("git config sequence.editor /tmp/evil")),
@@ -227,6 +252,13 @@ PASS = [
     ("sudo -u root ls", bash("sudo -u root ls /srv")),
     ("a backslash at the end of a line joins a harmless command", bash("ls \\\n-la")),
     ("a deep but harmless nesting", bash('echo "$(' * 30 + "date" + ')"' * 30)),
+    # round 3: text that only quotes a dangerous command is not that command
+    ("echo of a force push in single quotes", bash("echo 'git push --force origin main'")),
+    ("grep for rm -rf in single quotes", bash("grep 'rm -rf /' notes.md")),
+    ("quoted heredoc written to a file", bash("cat > notes.md <<'EOF'\ngit push --force origin main\nEOF")),
+    ("bash heredoc with a harmless script and a later line", bash("bash <<'EOF' && echo ok\nls\nEOF")),
+    ("comment ending in a backslash, harmless next line", bash("echo ok # note \\\ngit status")),
+    ("core.sshCommand ssh with a key", bash("git config core.sshCommand 'ssh -i key'")),
 ]
 
 
@@ -243,7 +275,7 @@ def main():
             r = run(event)
             took = time.monotonic() - start
             ok = r.returncode == want and (want == 0 or "blocked by harness/guard.py" in r.stderr)
-            slow = "levels" in name and took > 1.0  # the hook has a 5 s timeout: nesting must stay cheap
+            slow = ("levels" in name and took > 1.0) or ("20 KB" in name and took > 0.5)  # the hook has a 5 s timeout: nesting must stay cheap
             fails += (not ok) or slow
             print(f"{'OK  ' if ok and not slow else 'FAIL'} {'block' if want else 'pass '} {name}"
                   + ("" if ok else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})")
@@ -256,6 +288,23 @@ def main():
     ok = r.returncode == 2 and took < 1.0
     fails += not ok
     print(f"{'OK  ' if ok else 'FAIL'} block 19 levels of nested substitution end fast ({took:.2f} s)")
+    # round 3: a raw-text backstop reads the whole command, whatever the parser made of it. It looks past
+    # only what the parser proved to be a quoted literal argument of a command that is not a shell.
+    sys.path.insert(0, os.path.dirname(GUARD))
+    import guard
+    for text, expect in (
+            ("sh -c 'git push --force origin main'", True),
+            ("echo 'git push --force origin main' | bash", True),
+            ("x='rm -rf /'; $x", True),
+            ("eval 'rm -rf /'", True),
+            ("echo 'unclosed; rm -rf /", True),
+            ("echo 'git push --force origin main'", False),
+            ("grep 'rm -rf /' notes.md", False),
+            ("git commit -m \"bump; make test green\" && git push", False)):
+        got = bool(guard.backstop(text))
+        ok = got == expect
+        fails += not ok
+        print(f"{'OK  ' if ok else 'FAIL'} backstop {'sees' if expect else 'ignores'} {text[:60]!r}")
     print(f"{len(BLOCK)} block cases, {len(PASS)} pass cases, {fails} failed")
     return 1 if fails else 0
 

@@ -11,6 +11,7 @@ Um hook opcional do Claude Code, `guard.py`. Ele para um deslize óbvio antes de
 | Teste ou gate (também atrás de `npx`, `uv run`, `poetry run`) seguido de push ou merge na mesma linha de comando (`&&`, `;`, `&`, quebra de linha, subshell, `sh -c`, atrás de `env`, `timeout`, `nice`); `;` dentro de aspas e `git stash push` não contam | `npx vitest run && git push` |
 | Escrita em `.git/hooks`, `.git/config` ou `config.worktree`; ler passa, e `.gitmodules` passa | `echo x > .git/hooks/pre-commit` |
 | `git -c` ou `--config-env` que define `core.hooksPath`; `git config` que grava chave que faz o git rodar programa (`core.hooksPath`, `include.path`, `filter.*` sempre; `core.pager`, `core.editor`, `core.fsmonitor`, `core.sshCommand` quando o valor é shell, caminho ou pipe; `alias.*` com `!`) | `git config core.hooksPath /tmp/evil` |
+| Os mesmos verbos perigosos em qualquer lugar do texto cru do comando (force push na main, `rm -rf` da raiz, escrita de `core.hooksPath` ou em `.git/hooks`, gate antes de push), a menos que o parser prove que o trecho é comentário ou argumento entre aspas de um comando sem shell na linha | `x='rm -rf /'; $x` |
 | Script entregue a um shell por heredoc ou here-string; comando aninhado além de 32 níveis ou maior que 100000 caracteres (bloqueado) | `bash <<'EOF'` com force push no corpo |
 | Comando escondido em `$(...)` ou crase, também dentro de aspas duplas | `echo "$(rm -rf /)"` |
 | Evento do hook que ele não consegue ler (falha fechado) | JSON truncado, `tool_input` que não é objeto |
