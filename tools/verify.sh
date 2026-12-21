@@ -102,5 +102,7 @@ if command -v gitleaks >/dev/null; then
 else
   echo "warn gitleaks not installed; secret scan NOT run"
 fi
+# replay benchmark: tools/replay-bench.py on a synthetic project with a fake agent (no model call, no network)
+want '^tools/(replay-bench|test-replay-bench|skill-adherence|eval_support)' && step "replay benchmark (synthetic project, fake agent)" python3 -I tools/test-replay-bench.py
 echo "time: $(( $(date +%s) - start )) s"
 [ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }
