@@ -7,7 +7,9 @@ PATH: no model call, no network. Expected numbers are counted by hand next to th
 Usage: tools/test-skill-listing.py   (no arguments; verify.sh runs it)
 Exit 0 when every case passed, 1 when a case failed, 2 on a usage error.
 """
+import contextlib
 import importlib.util
+import io
 import json
 import os
 import random
@@ -17,7 +19,13 @@ import stat
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
+
+try:
+    import resource
+except ImportError:  # not on Windows
+    resource = None
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPT = os.path.join(HERE, "skill-listing.py")
@@ -69,9 +77,10 @@ class Base(unittest.TestCase):
     def transcript(self, *records, name="s.jsonl"):
         return self.path(name, "".join(json.dumps(r) + "\n" for r in records))
 
-    def run_tool(self, *args, env=None, cwd=None):
+    def run_tool(self, *args, env=None, cwd=None, file_limit=None):
+        limit = file_limit and (lambda: resource.setrlimit(resource.RLIMIT_FSIZE, (file_limit, file_limit)))
         r = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True,
-                           env=env, cwd=cwd or self.d, timeout=60)
+                           env=env, cwd=cwd or self.d, timeout=60, preexec_fn=limit)
         self.assertNotIn("Traceback", r.stderr)
         return r.returncode, r.stdout, r.stderr
 
@@ -113,6 +122,8 @@ class Check(Base):
         self.assertIn("core with description: 1 of 2\n", out)
         self.assertIn("core with a cut description: 1 (beta)\n", out)
         self.assertEqual(code, 1)
+        inside = self.transcript(attachment([ALPHA, "- beta: Plans\u2026 and builds."]))
+        self.assertEqual(self.check(inside)[0], 0, "an ellipsis inside the text is not a cut")
 
     def test_text_format_equals_attachment_format(self):
         lines = [ALPHA, "- beta", "- other:thing (second name): Does things.", "- multi: First line.",
@@ -128,6 +139,8 @@ class Check(Base):
         _, (row,) = self.check_json(b)
         self.assertEqual((row["names"], row["with_description"]), (6, 4))  # alpha, other:thing, multi, srv:one
         self.assertEqual(row["core_name_only"], ["beta"])
+        both = self.transcript(attachment([ALPHA, BETA]), blob(HEAD + "\n\n" + ALPHA + "\n- beta"), name="both.jsonl")
+        self.assertEqual(self.check(both)[0], 0, "the attachment wins over the text that repeats it")
         wrapped = self.transcript(blob("<system-reminder>\n" + HEAD + "\n\n" + ALPHA + "\n" + BETA
                                        + "\n</system-reminder>", role="user"), name="w.jsonl")
         self.assertEqual(self.check(wrapped)[0], 0)
@@ -386,7 +399,8 @@ class Plan(Tiered):
             "skillOverrides": {"delta": "name-only", "eps:Thing": "off", "zeta": "user-invocable-only"}})
         self.assertIn("4 names in 116 characters", err)
         self.assertEqual(json.loads(self.plan("--margin", "0")[1])["env"][BUDGET], "116")
-        self.assertEqual(self.plan("--margin", "-5")[0], 2)
+        for margin in ("-5", "101"):
+            self.assertEqual(self.plan("--margin", margin)[0], 2)
 
     def test_the_tier_file_is_yaml(self):
         try:
@@ -413,8 +427,9 @@ class Plan(Tiered):
         self.assertEqual(code, 2)
         self.assertIn("beta", err)
         # 1536 characters is the cap of the agent tool for one description, whatever the budget
-        capped = self.transcript(attachment(FULL + ["- long: " + "x" * 1535 + "\u2026"]), name="r.jsonl")
-        self.assertEqual(self.plan(listing=capped)[0], 0)
+        for length, code in ((1535, 0), (1534, 2)):
+            capped = self.transcript(attachment(FULL + ["- long: " + "x" * length + "\u2026"]), name="r.jsonl")
+            self.assertEqual(self.plan(listing=capped)[0], code)
 
     def test_plan_reports_untiered_and_unlisted(self):
         ghost = self.with_line('  ghost: {"tier": "off", "reason": "removed last month"}')
@@ -454,6 +469,11 @@ class Plan(Tiered):
         for text in ("", "skills:\n", 'gamma: {"tier": "on", "reason": "no block"}\n'):
             self.assertEqual(self.plan(tiers=self.path("more.yaml", text))[0], 2)
         self.assertEqual(self.plan(tiers=os.path.join(self.d, "none.yaml"))[0], 2)
+        with open(os.path.join(self.d, "latin.yaml"), "wb") as f:
+            f.write(TIERS.replace("every week", "toda ter\u00e7a").encode("latin-1"))
+        code, _, err = self.plan(tiers=os.path.join(self.d, "latin.yaml"))
+        self.assertEqual(code, 2)
+        self.assertIn("latin.yaml: not UTF-8 text", err)
 
 
 # the owner's file: own order, four spaces, an inline list, accents, a key the tool must not know about
@@ -494,9 +514,9 @@ class Apply(Tiered):
         with open(path or self.settings, encoding="utf-8", newline="") as f:
             return f.read()
 
-    def apply(self, *args, settings=None):
+    def apply(self, *args, settings=None, **kw):
         return self.run_tool("apply", "--root", self.root, "--tiers", self.tiers, "--listing", self.full,
-                             "--settings", settings or self.settings, *args)
+                             "--settings", settings or self.settings, *args, **kw)
 
     def copies(self):
         return sorted(n for n in os.listdir(self.folder) if ".bak-" in n)
@@ -550,15 +570,101 @@ class Apply(Tiered):
             for private in ("test-secret-token", "TOKEN_OF_A_SERVICE", "notify", "m-large", "permissions", "other:", "sess"):
                 self.assertNotIn(private, out + err)
 
-    def test_apply_through_a_link_keeps_the_link(self):
+    def test_apply_refuses_a_link_without_the_flag(self):
         link = os.path.join(self.d, "settings-link.json")
         os.symlink(self.settings, link)
-        code, out, _ = self.apply("--confirm", settings=link)
+        for args in ([], ["--confirm"]):
+            code, out, err = self.apply(*args, settings=link)
+            self.assertEqual((code, out), (2, ""))
+            self.assertIn(f"{link} is a link to {os.path.realpath(self.settings)}", err)
+            self.assertIn("--follow-link", err)
+            self.assertEqual((self.read(), self.copies(), os.path.islink(link)), (SETTINGS, [], True))
+
+    def test_follow_link_shows_the_target_and_keeps_the_link(self):
+        link = os.path.join(self.d, "settings-link.json")
+        os.symlink(self.settings, link)
+        target = f"settings: {os.path.realpath(self.settings)} (the target of the link {link})\n"
+        code, out, _ = self.apply("--follow-link", settings=link)
+        self.assertEqual((code, self.read()), (2, SETTINGS))
+        self.assertIn(target, out)
+        code, out, _ = self.apply("--follow-link", "--confirm", settings=link)
         self.assertEqual(code, 0)
+        self.assertIn(target, out)
         self.assertTrue(os.path.islink(link))
-        self.assertIn(os.path.realpath(self.settings), out)
         self.assertEqual(json.loads(self.read())["env"][BUDGET], "134")
-        self.assertEqual(len(self.copies()), 1)
+        (copy,) = self.copies()  # next to the target, and the output says where
+        self.assertIn(f"copy: {os.path.join(os.path.realpath(self.folder), copy)}\n", out)
+
+    def test_apply_refuses_a_read_only_file(self):
+        os.chmod(self.settings, 0o444)
+        code, _, err = self.apply("--confirm")
+        self.assertEqual(code, 2)
+        self.assertIn("read-only", err)
+        self.assertEqual((self.read(), os.listdir(self.folder)), (SETTINGS, ["settings.json"]))
+        self.assertEqual(stat.S_IMODE(os.stat(self.settings).st_mode), 0o444)
+
+    @unittest.skipUnless(resource, "no file size limit on this system")
+    def test_a_write_cut_halfway_leaves_no_file(self):
+        # the system stops the write inside the new file, then inside the copy of a longer old file
+        padded = SETTINGS.replace('"other": "off",', '"other": "off",' + " " * 40000)
+        for text, limit in ((SETTINGS, 100), (padded, 20000)):
+            self.write(text)
+            code, _, err = self.apply("--confirm", file_limit=limit)
+            self.assertEqual((code, os.listdir(self.folder)), (2, ["settings.json"]), limit)
+            self.assertEqual(self.read(), text)
+            self.assertRegex(err, r"cannot read or write \S*/home/\S+: ")
+
+    def copy_names(self):
+        """The name of the copy for this second and for the next ones."""
+        now = time.time()
+        return [f"settings.json.bak-{time.strftime('%Y%m%d-%H%M%S', time.localtime(now + s))}" for s in range(-1, 9)]
+
+    def test_the_copy_never_replaces_an_existing_file(self):
+        names = self.copy_names()
+        for name in names:
+            self.write("older copy", name=name)
+        self.assertEqual(self.apply("--confirm")[0], 2)
+        self.assertEqual({self.read(os.path.join(self.folder, n)) for n in names}, {"older copy"})
+        self.assertEqual((self.read(), sorted(os.listdir(self.folder))), (SETTINGS, ["settings.json", *names]))
+
+    def test_the_copy_never_follows_a_link(self):
+        mine = self.path("mine.txt", "mine")
+        for name in self.copy_names():
+            os.symlink(mine, os.path.join(self.folder, name))
+        self.assertEqual(self.apply("--confirm")[0], 2)
+        self.assertEqual((self.read(mine), self.read()), ("mine", SETTINGS))
+
+    def test_apply_names_each_skill_it_changes(self):
+        for args in ([], ["--confirm"]):
+            _, out, _ = self.apply(*args)
+            for line in ("off -> name-only: 1 (delta)", "off -> unset: 1 (gamma)", "name-only -> unset: 1 (alpha)",
+                         "unset -> off: 1 (eps:Thing)", "unset -> user-invocable-only: 1 (zeta)"):
+                self.assertIn(f"  {line}\n", out)
+
+    def test_apply_warns_on_a_skill_an_agent_preloads(self):
+        team = os.path.join(self.folder, "agents", "team")
+        os.makedirs(team)
+        for name, text in (("one.md", "---\nname: one\nskills: eps:Thing, alpha\n---\nzeta is only a word here\n"),
+                           ("two.md", "---\nskills:\n  - zeta\n  - \"eps:Thing\"\ntools: Read, gamma\n---\n"),
+                           ("three.md", "---\nname: three\n---\nskills: zeta\n")):
+            with open(os.path.join(team, name), "w") as f:
+                f.write(text)
+        os.symlink("nowhere", os.path.join(team, "gone.md"))  # a link to nothing defines no agent
+        _, out, _ = self.apply()
+        self.assertIn("warning: hidden, and preloaded by an agent definition: "
+                      "2 (eps:Thing in one.md, two.md; zeta in two.md)\n", out)
+        shutil.rmtree(os.path.dirname(team))
+        self.assertNotIn("warning", self.apply()[1])
+
+    def test_apply_stops_when_more_than_the_two_keys_would_change(self):
+        real = sl.edited
+        self.addCleanup(setattr, sl, "edited", real)
+        sl.edited = lambda *args: real(*args).replace("m-large", "m-other")
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()) as err:
+            code = sl.main(["apply", "--root", self.root, "--tiers", self.tiers, "--listing", self.full,
+                            "--settings", self.settings, "--confirm"])
+        self.assertEqual((code, self.read(), self.copies()), (2, SETTINGS, []))
+        self.assertIn("nothing was written", err.getvalue())
 
     def test_apply_twice_is_a_no_op(self):
         self.apply("--confirm")

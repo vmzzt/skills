@@ -10,7 +10,8 @@ Usage:
   skill-listing.py check [--format md|json] [--save FILE] TRANSCRIPT [TRANSCRIPT ...]
   skill-listing.py check --run [--subagent] [--settings FILE | --full] [--model ID] [--timeout S] [--save FILE]
   skill-listing.py plan --tiers FILE --listing FILE [--listing FILE ...] [--margin PERCENT]
-  skill-listing.py apply --settings FILE --tiers FILE --listing FILE [...] [--margin PERCENT] [--confirm]
+  skill-listing.py apply --settings FILE --tiers FILE --listing FILE [...] [--margin PERCENT] [--follow-link]
+                         [--confirm]
 
   check    reads session transcripts (JSON Lines) or a saved listing and prints, for each: names in the
            listing, names with description, core skills with description, with a cut description, with
@@ -30,7 +31,8 @@ Usage:
   plan     prints, as JSON that `--settings` accepts, the two settings that keep the core whole: the
            `skillOverrides` of the tier file, and in `env` the smallest character budget that holds every
            description of the `on` tier plus the margin (default 15 percent). A number and not a share of
-           the window, because a share shrinks with the model. The summary goes to standard error.
+           the window, because a share shrinks with the model. The vendor keeps this variable as a legacy
+           name: run `check --run` again after an update. The summary goes to standard error.
   --tiers  YAML; one line per skill inside the block `skills:`, the value in JSON form:
              skills:
                docs-helper: {"tier": "name-only", "reason": "called by name"}
@@ -41,11 +43,17 @@ Usage:
   --listing  a listing with every description (`check --run --full --save`, or the transcript of an
            interactive session started with a high budget, which also lists the skills of MCP servers)
 
-  apply    writes the plan into a settings file (a link is followed and kept): the value of `skillOverrides`
-           and of `env.SLASH_COMMAND_TOOL_CHAR_BUDGET` change, every other character stays. An override
-           the tier file does not name is kept; one on a skill that is `on` is removed. A copy named
-           <file>.bak-<date>-<time> is left first. Without --confirm it only says what would change.
-           No other key and no other value of the file is printed: it can hold private values.
+  apply    writes the plan into a settings file: the value of `skillOverrides` and of
+           `env.SLASH_COMMAND_TOOL_CHAR_BUDGET` change, every other character stays. An override the tier file
+           does not name is kept; one on a skill that is `on` is removed. A copy named
+           <file>.bak-<date>-<time> is left first, next to the file. Without --confirm it only says what would
+           change: it names every skill, and warns when an agent definition next to the file (agents/**/*.md,
+           `skills:`) preloads one that goes away. No other key and no other value of the file is printed: it
+           can hold private values. The file has to exist ({} is enough) and to be writable. A change that
+           another program makes meanwhile is found up to the last step; one in the instant of the rename is
+           lost. A hard link stops following the file.
+  --follow-link  a settings file that is a link is refused without this option; with it the output shows the
+           target, the target changes and the link stays
 
 Common options:
   --root REPO    repository that defines the core (core/<family>/<skill>/SKILL.md); default: this one
@@ -82,7 +90,7 @@ ELLIPSIS = "\u2026"
 WHOLE, CUT, NAME_ONLY, ABSENT = "whole", "cut", "name only", "absent"
 BUDGET = "SLASH_COMMAND_TOOL_CHAR_BUDGET"
 NO_LIMIT = "1000000"
-MAX_DESCRIPTION = 1536  # the agent tool cuts one description here, whatever the budget
+MAX_DESCRIPTION = 1536  # default of `skillListingMaxDescChars`: one description is cut here, whatever the budget
 HIDDEN = ("user-invocable-only", "off")
 TIERS = ("on", "name-only", *HIDDEN)
 TIER_LINE = re.compile(r'  ("?)([^\s"#-][^\s"]*)\1: (\{.*)')
@@ -339,8 +347,10 @@ def check(a):
 def read_tiers(path):
     """name -> tier, from the block `skills:`. A line that does not fit stops with its number: a tier that
     is skipped in silence would show up only as a missing description."""
-    with open(path, encoding="utf-8") as f:
-        lines = f.read().splitlines()
+    try:
+        lines = read_text(path).splitlines()
+    except UnicodeDecodeError:
+        raise support.InputError(f"{path}: not UTF-8 text") from None
     tiers, inside = {}, False
     for n, line in enumerate(lines, 1):
         if not line.strip() or line.lstrip().startswith("#"):
@@ -471,13 +481,20 @@ def edited(text, overrides, budget):
 
 
 def create(path, text, mode):
-    """A new file, private until it is complete, then with the mode of the file it stands for."""
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
-    with os.fdopen(fd, "wb") as f:
-        f.write(text.encode("utf-8"))
-        f.flush()
-        os.fchmod(fd, mode)
-        os.fsync(fd)
+    """A new file, private until it is complete, then with the mode of the file it stands for. A name that is
+    taken, by a link too, is refused; a file that cannot be completed goes away."""
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    try:
+        with os.fdopen(fd, "wb") as f:
+            f.write(text.encode("utf-8"))
+            f.flush()
+            os.fchmod(fd, mode)
+            os.fsync(fd)
+    except BaseException as e:
+        os.unlink(path)
+        if isinstance(e, OSError):
+            e.filename = path
+        raise
     return path
 
 
@@ -520,8 +537,48 @@ def write_settings(path, old, new):
     return made[1]
 
 
+def settings_target(given, follow_link):
+    """The file to change. A link and a read-only file are how an owner says hands off, so both stop here."""
+    target = os.path.realpath(given)
+    if os.path.islink(given) and not follow_link:
+        raise support.InputError(f"{given} is a link to {target}; give that path, or add --follow-link")
+    if not (os.stat(target).st_mode & 0o222 and os.access(target, os.W_OK)):
+        raise support.InputError(f"{target} is read-only; nothing was written")
+    return target
+
+
+def moves(before, after):
+    """One line per kind of change, with the name of every skill in it."""
+    kinds = {}
+    for n in sorted(before.keys() | after.keys()):
+        if before.get(n) != after.get(n):
+            kinds.setdefault(f"{before.get(n, 'unset')} -> {after.get(n, 'unset')}", []).append(n)
+    return "".join(f"  {kind}: {named(names)}\n" for kind, names in sorted(kinds.items()))
+
+
+def preloads(folder):
+    """[(skill, agent definition)] of the definitions under `folder` that list skills in their frontmatter."""
+    found = []
+    paths = glob.glob(os.path.join(glob.escape(folder), "agents", "**", "*.md"), recursive=True)
+    for path in sorted(filter(os.path.isfile, paths)):
+        with open(path, encoding="utf-8", errors="replace") as f:
+            head = re.match(r"---\n(.*?)\n---", f.read(), re.S)
+        block = re.search(r"^skills:(.*(?:\n[ \t-].*)*)", head[1], re.M) if head else None
+        found += [(skill, os.path.basename(path)) for skill in re.findall(r"[^\s,\[\]\"']+", block[1] if block else "")]
+    return found
+
+
+def preload_warning(folders, hidden):
+    users = {}
+    for skill, agent in [x for folder in sorted(folders) for x in preloads(folder)]:
+        if skill in hidden and agent not in users.setdefault(skill, []):
+            users[skill].append(agent)
+    text = "; ".join(f"{skill} in {', '.join(agents)}" for skill, agents in sorted(users.items()))
+    return f"warning: hidden, and preloaded by an agent definition: {len(users)} ({text})\n" if users else ""
+
+
 def apply(a):
-    p, path = make_plan(a), os.path.realpath(a.settings)
+    p, path = make_plan(a), settings_target(a.settings, a.follow_link)
     old, data = read_settings(path)
     before, was = data.get("skillOverrides", {}), data.get("env", {}).get(BUDGET, "unset")
     after = {n: p.overrides.get(n, t) for n, t in before.items() if n not in p.freed}
@@ -534,11 +591,15 @@ def apply(a):
     if json.loads(new) != want:
         raise support.InputError(f"{path}: cannot change only the two keys; nothing was written")
     changed = sum(before[n] != after[n] for n in before.keys() & after.keys())
-    print(f"settings: {path}\n{p.summary}\n"
+    through = f" (the target of the link {a.settings})" if os.path.islink(a.settings) else ""
+    print(f"settings: {path}{through}\n{p.summary}\n"
           f"skillOverrides: {len(after.keys() - before.keys())} added, {changed} changed, "
           f"{len(before.keys() - after.keys())} removed, "
           f"{len(after.keys() - p.overrides.keys())} kept that the tier file does not name\n"
-          f"env.{BUDGET}: {was} -> {p.budget}")
+          f"{moves(before, after)}"
+          f"env.{BUDGET}: {was} -> {p.budget}\n"
+          + preload_warning({os.path.dirname(path), os.path.dirname(os.path.abspath(a.settings))},
+                            {n for n, tier in p.overrides.items() if tier in HIDDEN}), end="")
     if not a.confirm:
         raise support.InputError("refused: apply writes only with --confirm (OK of the owner); nothing was written")
     print(f"copy: {write_settings(path, old, new)}\napplied; prove it with `check --run`")
@@ -567,6 +628,7 @@ def main(argv=None):
     d.set_defaults(run_command=plan)
     e = sub.add_parser("apply")
     e.add_argument("--settings", required=True, metavar="FILE")
+    e.add_argument("--follow-link", action="store_true")
     e.add_argument("--confirm", action="store_true")
     e.set_defaults(run_command=apply)
     for p in (d, e):
