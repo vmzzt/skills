@@ -44,7 +44,9 @@ Na parada, nunca são bloqueados: revisor, estudo, busca e sessão principal. `r
 
 Skills de outros fluxos e pastas ignoradas ficam num arquivo local, por pasta:
 `~/.config/skills-repo/skill-gate.json` (formato em `harness/skill-gate.example.json`). `SKILLS_GATE=off`
-desliga as travas numa execução. Evento, estado ou configuração quebrada deixa o agente seguir.
+desliga as travas numa execução. Evento, estado ou configuração quebrada deixa o agente seguir e mostra
+`not checked` na sessão. Skill de casa só vale se estiver instalada. `"ignore": true` desliga tudo numa pasta e
+nas worktrees dos repositórios dela. O que passa pelas travas está em `harness/README.md`.
 
 O merge passa por `tools/merge-pr.py --repo DONO/REPO --pr N`: CI verde no head, última review com a linha
 `APROVADO` e `Head: <sha>` atual, e revisor local que não é autor. As saídas `--revisor-externo` e

@@ -9,6 +9,7 @@ Run: python3 -I harness/tests/test_exit_gate.py
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -83,8 +84,20 @@ class ExitGate(unittest.TestCase):
         self.assertEqual(self.stop(last="slow lane: review round on https://example.com/pull/12\nDone."), "")
 
     def test_an_author_released_without_an_entry_skill_hears_it(self):
-        self.agent(["secure-review"], did=("gave_up", "commit"))
+        self.agent(["tdd"], did=("gave_up", "commit"))
         self.assertIn("deliver-task", self.stop())
+
+    def test_a_reviewer_released_at_the_edit_is_not_blocked_at_the_stop(self):
+        # review 2, finding 5: a mutation run in a clone outside the temp folders
+        for n, skill in enumerate(("review", "secure-review", "post-wave-audit", "study")):
+            state.add_skill("s", "v%d" % n, skill, "")
+            state.add("s", "v%d" % n, "gave_up")
+            state.add("s", "v%d" % n, "edit")
+            self.assertEqual(self.stop(agent="v%d" % n), "", skill)
+
+    def test_the_last_entry_skill_gives_the_lane(self):
+        self.agent(["deliver-task", "fast-lane", "ship"])
+        self.assertEqual(self.stop(), "")
 
     def test_an_author_with_a_house_entry_follows_the_house_chain(self):
         self.agent(["house-delivery"])
@@ -107,7 +120,8 @@ class ExitGate(unittest.TestCase):
         for raw in ("", "x", "[]", '{"hook_event_name": "SubagentStop"}'):
             r = subprocess.run([sys.executable, "-I", exit_gate.__file__], input=raw, capture_output=True, text=True,
                                env=self.env)
-            self.assertEqual((r.returncode, r.stdout), (0, ""))
+            self.assertEqual(r.returncode, 0)
+            self.assertNotIn("decision", r.stdout)
             self.assertNotIn("Traceback", r.stderr)
 
 
@@ -115,7 +129,7 @@ class Settings(unittest.TestCase):
     def test_the_example_wires_each_gate_and_nothing_on_stop(self):
         with open(os.path.join(ROOT, "settings.example.json")) as f:
             hooks = json.load(f)["hooks"]
-        wired = {(ev, m.get("matcher", ""), os.path.basename(h["command"].split('"')[1]))
+        wired = {(ev, m.get("matcher", ""), re.search(r"(\w+\.py)", h["command"]).group(1))
                  for ev, ms in hooks.items() for m in ms for h in m["hooks"]}
         self.assertLessEqual({
             ("PreToolUse", "Skill|Write|Edit|NotebookEdit|Bash", "entry_gate.py"),
@@ -123,6 +137,14 @@ class Settings(unittest.TestCase):
             ("SubagentStop", "", "exit_gate.py"), ("SubagentStart", "", "skill_reminder.py"),
             ("UserPromptSubmit", "", "skill_reminder.py")}, wired)
         self.assertNotIn("Stop", hooks)
+        # review 2, finding 1: a file that is not there must not stop every tool call
+        gates = [h["command"] for ms in hooks.values() for m in ms for h in m["hooks"]
+                 if not re.search("guard|prompt_log", h["command"])]
+        self.assertEqual(len(gates), 6)
+        for command in gates:
+            r = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True,
+                               env={"PATH": os.environ["PATH"], "HOME": "/nonexistent"})
+            self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "", ""), command)
         for _, _, script in wired:
             self.assertTrue(os.path.isfile(os.path.join(ROOT, script)), script)
 

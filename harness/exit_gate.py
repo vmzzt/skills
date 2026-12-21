@@ -23,6 +23,7 @@ sys.path.insert(0, HERE)
 import agent_state as state  # noqa: E402
 
 LANES = dict(zip(state.ENTRY, ("slow", "fast", "wave")))
+REVIEWING = {"review", "secure-review", "post-wave-audit", "study"}  # may edit a clone to test a finding
 RISK_IN_TEXT = re.compile(r"\b(?:risk|risco)\b[^\n]{0,24}?\b(R[0-3])\b", re.I)
 
 
@@ -40,7 +41,8 @@ def missing(records, last):
     calls = [r for r in records if r["kind"] == "skill"]
     entry = next((r for r in reversed(calls) if r["name"] in LANES), None)
     if entry is None:
-        return ["deliver-task or fast-lane"] if any(r["kind"] == "gave_up" for r in records) else []
+        released = any(r["kind"] == "gave_up" for r in records)
+        return ["deliver-task or fast-lane"] if released and not {r["name"] for r in calls} & REVIEWING else []
     lane = LANES[entry["name"]]
     if entry["name"] == "deliver-task" and (entry.get("round") or state.ROUND.search(last)):
         lane = "round"

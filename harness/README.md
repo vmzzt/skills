@@ -67,7 +67,7 @@ No gate reads a transcript.
 |---|---|---|
 | `skill_reminder.py` | UserPromptSubmit, SubagentStart | adds one text of at most 400 characters: which skill opens a task |
 | `entry_gate.py` | PreToolUse on Skill, UserPromptExpansion | records each skill call of each agent |
-| `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or `git commit` inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
+| `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
 | `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
@@ -83,22 +83,38 @@ Who passes:
 `review`, `secure-review`, `post-wave-audit` and `study` do not open the edit gate: a reviewer reports, it
 does not fix.
 
-Known limits: a file written by a Bash command is seen only at its commit; a commit made inside a script,
-or in a folder only the shell knows (`cd "$(mktemp -d)"`), is not seen; the main session keeps its pass
-until it ends or is cleared; an agent can still call the skill and not follow it, which the benchmark and
-the review measure.
+**What passes the entry gate without a skill.** The gate is a reminder for an agent that forgot, not a wall:
+
+- a file changed by a Bash command (`sed -i`, Python, a redirect): the gate waits for its commit;
+- a commit the command line does not show: inside a script, by a git alias (`git ci`), by `git pull` or `commit-tree`, or with
+  the repository named from outside (`--git-dir`, `GIT_DIR`);
+- a commit in a folder only the shell knows (`cd "$(mktemp -d)"`), and a command over 400,000 characters;
+- the main session keeps its pass while it goes on; after 7 days with no new record it is asked again;
+- an agent can call the skill and not follow it: the benchmark and the review measure that.
+
+**What passes the merge gate.** `gh pr merge` inside a script, a Python call or a gh alias; `curl -X PUT
+.../merge`; the GraphQL mutation; an API path with a query string; a local merge pushed to the base branch.
+Only branch protection on the server stops these.
 
 **House skills and ignored folders.** Names of other workflows stay out of this repository, in a local
 file `~/.config/skills-repo/skill-gate.json` (or `$SKILLS_GATE_CONFIG`), by folder. Format:
-`harness/skill-gate.example.json`. A house name counts only in its folder, and its author is not compared
-with the core chain at the stop.
+`harness/skill-gate.example.json`. A house name counts only in its folder and only when the skill is installed
+(`skills/<name>/SKILL.md` in the profile or in the `.claude` of the project); its author is not compared with
+the core chain at the stop. `"ignore": true` turns the gates off for a folder, everything under it and the
+worktrees of its repositories: no denial, no stop check, no merge refusal for a command that runs there, no
+reminder for a session that starts there. Use it to install in steps.
 
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
-gave_up, exit_block; never a path, a command or a text. Delete the folder at any time.
+gave_up, exit_block; never a path, a command or a text. A file with no new record for 7 days is deleted.
 
 **Off.** `SKILLS_GATE=off` in the environment of the tool turns the gates off for a run. A broken event,
-state or configuration lets the agent go on, with one line on stderr.
+state or configuration lets the agent go on.
+
+**When a gate is not checking.** It lets the call pass and shows `<hook>: not checked (<error>)` in the session.
+Usual causes: a typo in `skill-gate.json` (check it with `python3 -m json.tool`), a state folder that cannot be
+written, a full disk. A hook file that is not there is different: the command of the example exits 0 and shows
+nothing, so a checkout of an older branch in the linked clone never stops the work, and never checks it either.
 
 ### Merge: `tools/merge-pr.py`
 
@@ -112,7 +128,9 @@ It reads the PR by the REST API and merges the checked sha only when:
 2. the last review opens with the line `APROVADO`, has `Head: <40 hex>` equal to the current head, and
    nothing against it came later;
 3. the reviewer is a local agent with its own transcript that called `review` or `secure-review`, cites
-   this PR, wrote that verdict and is not the author (no edit of a file of the PR, no commit of the PR).
+   this PR, whose last verdict on this head is `APROVADO` followed by its `Head:` line in the same text, and that
+   is neither the author (no edit of a file of the PR, no commit of the PR) nor the main session that launched
+   an author.
 
 `--revisor-externo "<who and link>"` replaces rule 3 for a reviewer in the cloud, in another tool or
 machine, or a person. `--ok-dono "<sentence and date>"` replaces rules 2 and 3. Each use is written to
@@ -133,7 +151,10 @@ install/install.sh --tool claude-code --hooks --confirm   # links every hook int
 ```
 
 Then merge `harness/settings.example.json` into `~/.claude/settings.json` by hand (the installer
-never edits settings). Leave out the entries you do not want. A blocked call shows its reason to the agent.
+never edits settings). The skill gates find their folder by themselves: the
+example uses `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks`, where the installer links them. To see the folder of a
+profile, run `echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks"` in a shell of that profile. `guard.py` and
+`prompt_log.py` keep `$HOME/.claude`: change it by hand for another profile. Leave out the entries you do not want. A blocked call shows its reason to the agent.
 The links point into this clone: the branch checked out here is what every session runs.
 
 ## Test

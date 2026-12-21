@@ -10,8 +10,9 @@ It reads GitHub by the REST API (gh api) and merges when all of this is true:
   2. the last review opens with the line APROVADO and has one line `Head: <sha>` with the current head;
      nothing came after it (a CHANGES_REQUESTED review, a comment that opens with MUDANÇAS NECESSÁRIAS);
   3. the reviewer is a local agent with its own transcript: it called review or secure-review, cites this
-     PR, wrote the verdict with this head, and is not the author (it edited no file of the PR outside a
-     throwaway clone, and none of its git commands made a commit of the PR).
+     PR, its last verdict on this head (the verdict line, then `Head: <sha>`, in one text) is APROVADO, and
+     it is neither the author (it edited no file of the PR outside a throwaway clone, and none of its git
+     commands made a commit of the PR) nor the main session that launched an author.
 The merge is pinned to the checked sha: a push in between makes GitHub refuse it.
 
 Two exits, each written to <state>/merge-exceptions.md, which the owner reads, before the merge:
@@ -36,14 +37,12 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "harness"))
 from agent_state import state_dir  # noqa: E402
-from entry_gate import in_repository, temp_folders  # noqa: E402
+from entry_gate import MAKES_COMMITS, repository, temp_folders  # noqa: E402
 from shell_words import commands  # noqa: E402
 
 REVIEW_SKILLS = {"review", "secure-review"}
 AGAINST = "MUDANÇAS NECESSÁRIAS"
 HEAD_LINE = re.compile(r"^Head:\s*([0-9a-f]{40})\s*$", re.M)
-VERDICT = re.compile(r"(?:^|[\n'\"])APROVADO\s*\n")
-MAKES_COMMITS = {"commit", "merge", "rebase", "cherry-pick", "revert", "am", "pull", "commit-tree"}
 
 
 class Failure(Exception):
@@ -118,11 +117,21 @@ def git_verb(words):
     return next((w for w in words[1:] if w in MAKES_COMMITS), "")
 
 
-def reviewer_problem(path, repo, number, files, commit_times):
-    """"" when this transcript is an independent reviewer of the PR, else why not."""
+def cites_by_number(words, repo, number):
+    """"yes" for `gh pr <verb> N` with this repository, "maybe" with none named, "" for anything else."""
+    if os.path.basename(words[0]) != "gh" or words[1:2] != ["pr"] or str(number) not in words[2:]:
+        return ""
+    named = [w.split("=", 1)[1] if "=" in w else "".join(words[i + 1:i + 2]) for i, w in enumerate(words)
+             if w in ("-R", "--repo") or w.startswith("--repo=")]
+    return "maybe" if not named else "yes" if named[-1].lower() == repo.lower() else ""
+
+
+def read_transcript(path, repo, number, head, files, commit_times):
+    """What one transcript did about the PR: {"author": why or "", "problem": why it is no reviewer or ""}."""
     link = re.compile(rf"{re.escape(repo)}/pulls?/{number}(?!\d)", re.I)
-    by_number = re.compile(rf"\bgh pr (?:view|diff|checks|checkout|review|comment) {number}(?!\d)")
-    called = cites = wrote = numbered = names_repo = False
+    verdict = re.compile(rf"(?:^|[\n'\"])(APROVADO|{AGAINST})(?:\s|\\n)+Head:\s*{head}")
+    called = cites = numbered = names_repo = False
+    last_verdict = ""
     git_calls, author = {}, ""
     with open(path, encoding="utf-8", errors="replace") as fh:
         for raw in fh:
@@ -139,7 +148,8 @@ def reviewer_problem(path, repo, number, files, commit_times):
                 if not isinstance(block, dict):
                     continue
                 if entry.get("type") == "assistant" and block.get("type") in ("text", "tool_use"):
-                    wrote = wrote or any(VERDICT.search(s) for s in strings(block.get("input") or block.get("text")))
+                    for text in strings(block.get("input") or block.get("text")):
+                        last_verdict = (verdict.findall(text) or [last_verdict])[-1]
                 if block.get("type") == "tool_result" and block.get("tool_use_id") in git_calls:
                     start = git_calls.pop(block["tool_use_id"])
                     if any(start - 1 <= t <= when(entry["timestamp"]) + 1 for t in commit_times):
@@ -155,22 +165,25 @@ def reviewer_problem(path, repo, number, files, commit_times):
                         author = "edited a file of this PR"
                 elif name == "Bash":
                     text = str(data.get("command"))
-                    numbered = numbered or bool(by_number.search(text))
-                    if "git" in text and any(git_verb(c.words) for c in commands(text, None)):
+                    run = [c.words for c in commands(text, None)] if "git" in text or "gh" in text else []
+                    how = {cites_by_number(words, repo, number) for words in run}
+                    cites, numbered = cites or "yes" in how, numbered or "maybe" in how
+                    if any(map(git_verb, run)):
                         git_calls[block.get("id")] = when(entry["timestamp"])
+    problem = author and f"is an author: it {author}"
     if not called:
-        return "never called review or secure-review"
-    if not cites and not (numbered and names_repo):
-        return "does not cite this PR"
-    if not wrote:
-        return "did not write an APROVADO verdict"
-    return author and f"is an author: it {author}"
+        problem = "never called review or secure-review"
+    elif not cites and not (numbered and names_repo):
+        problem = "does not cite this PR"
+    elif last_verdict != "APROVADO":
+        problem = "did not write an APROVADO verdict for this head"
+    return {"author": author, "problem": problem}
 
 
 def throwaway(file):
     folder = os.path.realpath(os.path.dirname(file))
     in_temp = any(folder == t or folder.startswith(t + os.sep) for t in temp_folders())
-    return in_temp and not in_repository(folder)
+    return in_temp and not repository(folder)
 
 
 def local_reviewer_problems(base, repo, number, head):
@@ -185,7 +198,12 @@ def local_reviewer_problems(base, repo, number, head):
         with open(path, "rb") as fh, mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ) as data:
             if data.find(head.encode()) < 0:
                 continue
-        why = reviewer_problem(path, repo, number, files, commit_times)
+        pr = (repo, number, head, files, commit_times)
+        why = read_transcript(path, *pr)["problem"]
+        # a main session is no reviewer of what its own subagents wrote
+        launched = [] if why else glob.glob(os.path.join(path[:-6], "subagents", "**", "*.jsonl"), recursive=True)
+        if any(read_transcript(p, *pr)["author"] for p in launched if os.path.getmtime(p) >= min(commit_times)):
+            why = "is the conductor of an author"
         if not why:
             return []
         notes.append(f"{os.path.basename(path)[:-6]} {why}")

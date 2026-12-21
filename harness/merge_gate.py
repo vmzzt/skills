@@ -4,7 +4,8 @@
 Refuses a raw `gh pr merge`, `gh pr -R OWNER/REPO merge` or `gh api .../pulls/N/merge` that writes, and
 the message names the tool, which checks the CI, the verdict and the reviewer first. The command is read
 by its words (shell_words.py): a text, a comment or a heredoc that cites a merge passes. It asks GitHub
-nothing. A broken event passes; SKILLS_GATE=off turns it off.
+nothing. A folder the local configuration ignores merges its own way. A broken event passes;
+SKILLS_GATE=off turns it off.
 
 Usage: merge_gate.py   (reads the hook JSON on stdin; settings: harness/settings.example.json)
 """
@@ -14,7 +15,7 @@ import sys
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
-from agent_state import run_hook  # noqa: E402
+from agent_state import folder_rules, run_hook  # noqa: E402
 
 TOOL = os.path.join(os.path.dirname(HERE), "tools", "merge-pr.py")
 MERGE_PATH = re.compile(r"(^|/)pulls/[^/]+/merge$")
@@ -57,7 +58,9 @@ def handle(event):
     if "merge" not in text:
         return None
     from shell_words import commands
-    if not any(is_raw_merge(c.words) for c in commands(text, event.get("cwd") or "/")):
+    cwd = event.get("cwd") or "/"
+    folders = [c.cwd or cwd for c in commands(text, cwd) if is_raw_merge(c.words)]
+    if all(folder_rules(os.path.realpath(f))[1] for f in folders):
         return None
     why = (f"Merge with the tool, not with raw gh: python3 {TOOL} --repo OWNER/REPO --pr N. It merges the "
            "checked head only with a green CI and an independent APROVADO for that head. "

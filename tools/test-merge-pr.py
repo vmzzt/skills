@@ -156,6 +156,8 @@ class MergePr(unittest.TestCase):
         self.reviews = [self.review(OK_BODY)]
         self.comments = [{"body": "MUDANÇAS NECESSÁRIAS: missed one", "created_at": "2026-12-21T13:00:00Z"}]
         self.refused("after the approval")
+        self.comments[0]["created_at"] = self.reviews[0]["submitted_at"]  # the same second: refused
+        self.refused("after the approval")
         self.comments[0]["created_at"] = "2026-12-21T09:00:00Z"
         self.merged()
 
@@ -168,9 +170,9 @@ class MergePr(unittest.TestCase):
         self.merged()
 
     # --- who reviewed --------------------------------------------------------------------------------------------
-    def only(self, calls, **kw):
+    def only(self, calls, name="x", **kw):
         subprocess.run(["rm", "-r", os.path.join(self.dir, "projects")], check=True)
-        self.transcript("x", calls, **kw)
+        self.transcript(name, calls, **kw)
 
     def test_the_reviewer_needs_its_own_review_of_this_pr(self):
         for calls, why in ((self.reviewer(skill="tdd"), "review"), (self.reviewer(pr="https://github.com/o/r/pull/120"), "cite"),
@@ -182,6 +184,45 @@ class MergePr(unittest.TestCase):
             self.merged()
         self.only(self.reviewer(), sub=False)
         self.merged()
+
+    def test_the_verdict_is_for_this_head_in_one_block(self):
+        # review 2, finding 3: approved another PR and only looked at this one
+        look = ("Bash", {"command": "gh pr view 12 --repo o/r"}, "https://github.com/o/r/pull/12 " + HEAD)
+        self.only(self.reviewer(pr="https://github.com/o/r/pull/7", head=OLD) + [look])
+        self.refused("did not write an APROVADO verdict")
+        # asked for changes on this head; the approval is a fixture it wrote
+        fixture = ("Write", {"file_path": "/tmp/t.py", "content": "body = 'APROVADO\\nHead: %s'" % OLD}, "ok")
+        self.only(self.reviewer(verdict="MUDANÇAS NECESSÁRIAS") + [fixture])
+        self.refused("did not write an APROVADO verdict")
+        # the last verdict on this head is the one that counts
+        self.only(self.reviewer() + self.reviewer(verdict="MUDANÇAS NECESSÁRIAS"))
+        self.refused("did not write an APROVADO verdict")
+        self.only(self.reviewer(verdict="MUDANÇAS NECESSÁRIAS") + self.reviewer())
+        self.merged()
+
+    def test_the_conductor_of_an_author_is_no_reviewer(self):
+        # review 2, finding 4: session S launched the author, then reviews and approves it
+        commit = ("Bash", {"command": "cd /w/gone && git commit -qm x"}, "")
+        self.only(self.reviewer(), sub=False, name="s1")
+        self.transcript("author", [commit], at="2026-12-21T10:%02d:00.000Z")
+        self.refused("conductor of an author")
+        self.only(self.reviewer(), sub=False, name="s1")
+        self.transcript("helper", [("Bash", {"command": "ls"}, "")])
+        self.merged()
+        # a subagent of that session is still an independent reviewer
+        self.only([commit], name="author", at="2026-12-21T10:%02d:00.000Z")
+        self.transcript("rev", self.reviewer())
+        self.merged()
+
+    def test_a_number_cites_only_its_repository(self):
+        def look(flags):
+            return [("Skill", {"skill": "review"}, "ok"), ("Bash", {"command": "gh pr view 12" + flags}, HEAD),
+                    ("Write", {"file_path": "/tmp/v.md", "content": OK_BODY}, "in o/r")]
+        self.only(look(" -R x/y"))
+        self.refused("cite")
+        for flags in (" -R o/r", " --repo=O/R", ""):
+            self.only(look(flags))
+            self.merged()
 
     def test_an_author_never_approves_itself(self):
         commit = ("Bash", {"command": "cd /w/gone && git commit -qm x"}, "")

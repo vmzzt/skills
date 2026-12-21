@@ -7,6 +7,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skill_reminder.py")
@@ -31,7 +32,14 @@ class Reminder(unittest.TestCase):
     def test_nothing_else_prints_and_nothing_fails(self):
         for raw in ("", "x", "[]", '{"hook_event_name": "Stop"}'):
             r = run(raw)
-            self.assertEqual((r.returncode, r.stdout), (0, ""), raw)
+            self.assertEqual(r.returncode, 0, raw)
+            self.assertNotIn("additionalContext", r.stdout)
+        with tempfile.NamedTemporaryFile("w", suffix=".json") as f:
+            f.write('{"folders": [{"path": "/srv/example/house", "ignore": true}]}')
+            f.flush()
+            for cwd, silent in (("/srv/example/house/app", True), ("/srv/example/other", False)):
+                r = run(json.dumps({"hook_event_name": "SubagentStart", "cwd": cwd}), SKILLS_GATE_CONFIG=f.name)
+                self.assertEqual(r.stdout == "", silent, cwd)
         r = run('{"hook_event_name": "SubagentStart"}', SKILLS_GATE="off")
         self.assertEqual(r.stdout, "")
 

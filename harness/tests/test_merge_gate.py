@@ -9,6 +9,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -49,6 +50,18 @@ class MergeGate(unittest.TestCase):
         for cmd in FINE:
             self.assertIsNone(merge_gate.handle(event(cmd)), cmd)
 
+    def test_an_ignored_folder_merges_its_own_way(self):
+        work = os.path.realpath(tempfile.mkdtemp(prefix="merge-gate-"))
+        with open(os.path.join(work, "gate.json"), "w") as f:
+            json.dump({"folders": [{"path": work + "/house", "ignore": True}]}, f)
+        os.environ["SKILLS_GATE_CONFIG"] = os.path.join(work, "gate.json")
+        self.addCleanup(os.environ.pop, "SKILLS_GATE_CONFIG")
+        inside = {**event("gh pr merge 12"), "cwd": work + "/house/app"}
+        self.assertIsNone(merge_gate.handle(inside))
+        self.assertIsNone(merge_gate.handle(event("cd %s/house && gh pr merge 12" % work)))
+        self.assertTrue(merge_gate.handle(event("gh pr merge 12")))
+        self.assertTrue(merge_gate.handle({**inside, "tool_input": {"command": "gh pr merge 1; cd /w && gh pr merge 2"}}))
+
     def test_as_a_command(self):
         def run(raw, **env):
             return subprocess.run([sys.executable, "-I", merge_gate.__file__], input=raw, capture_output=True,
@@ -58,7 +71,8 @@ class MergeGate(unittest.TestCase):
         self.assertEqual(run(json.dumps(event(RAW[0])), SKILLS_GATE="off").stdout, "")
         for raw in ("", "x", "[]", '{"tool_name": "Bash"}'):
             r = run(raw)
-            self.assertEqual((r.returncode, r.stdout), (0, ""))
+            self.assertEqual(r.returncode, 0)
+            self.assertNotIn("permissionDecision", r.stdout)
             self.assertNotIn("Traceback", r.stderr)
 
 

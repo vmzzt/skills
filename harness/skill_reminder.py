@@ -2,7 +2,7 @@
 """Optional Claude Code hook (UserPromptSubmit, SubagentStart): a short reminder of the entry skill.
 
 Adds one text of at most 400 characters to the context and never blocks. entry_gate.py is what acts.
-SKILLS_GATE=off turns it off.
+A session in a folder the local configuration ignores gets nothing. SKILLS_GATE=off turns it off.
 
 Usage: skill_reminder.py   (reads the hook JSON on stdin; settings: harness/settings.example.json)
 """
@@ -10,7 +10,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from agent_state import run_hook  # noqa: E402
+from agent_state import folder_rules, run_hook  # noqa: E402
 
 TEXT = ("New task: first call its entry skill with the Skill tool. A change: deliver-task, or fast-lane when it is "
         "small. Many tickets: ship-wave. Read-only: study. Reviewing: review. Then call each skill of the lane at "
@@ -20,7 +20,7 @@ TEXT = ("New task: first call its entry skill with the Skill tool. A change: del
 
 def handle(event):
     name = event["hook_event_name"]
-    if name not in ("UserPromptSubmit", "SubagentStart"):
+    if name not in ("UserPromptSubmit", "SubagentStart") or folder_rules(os.path.realpath(event.get("cwd") or "/"))[1]:
         return None
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": TEXT}}
 

@@ -12,6 +12,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -33,7 +34,8 @@ class Gate(unittest.TestCase):
         self.config = os.path.join(self.dir, "gate.json")
         self.temp = os.path.join(self.dir, "temp")
         self.env = {"PATH": os.environ.get("PATH", ""), "SKILLS_STATE_DIR": os.path.join(self.dir, "state"),
-                    "SKILLS_GATE_CONFIG": self.config, "SKILLS_GATE_TEMP": self.temp}
+                    "SKILLS_GATE_CONFIG": self.config, "CLAUDE_CONFIG_DIR": os.path.join(self.dir, "profile"),
+                    "SKILLS_GATE_TEMP": self.temp}
         self.addCleanup(os.environ.update, dict(os.environ))
         os.environ.update(self.env)
 
@@ -106,6 +108,12 @@ class Gate(unittest.TestCase):
         self.assertEqual(self.edit(now=160), "")
         self.assertEqual(self.kinds().count("gave_up"), 1)
 
+    def test_a_clock_that_goes_back_still_releases(self):
+        # review 2, finding 6: `now` below the last denial is a new round, not the same one for an hour
+        self.assertNotEqual(self.edit(now=5000), "")
+        self.assertNotEqual(self.edit(now=1400), "")
+        self.assertEqual(self.edit(now=1500), "")
+
     # --- what is not a change in a repository ---------------------------------------------------
     def test_a_file_outside_a_repository_passes(self):
         self.assertEqual(self.edit(os.path.join(self.plain, "x.md")), "")
@@ -141,7 +149,10 @@ class Gate(unittest.TestCase):
         cases = ["git commit -m x", "git add -A && git commit -qm x", "git -c user.name=a commit -m x",
                  "git -C %s commit -m x" % self.repo, "cd %s && git commit -m x" % self.repo,
                  "bash -c 'git commit -m x'", "git commit -F - <<'EOF'\nbody\nEOF",
-                 "D=%s; cd $D; git --no-pager commit" % self.repo]
+                 "D=%s; cd $D; git --no-pager commit" % self.repo,
+                 # the other verbs that make a commit (review 2, finding 7)
+                 "git merge topic", "git cherry-pick abc", "git revert abc", "git rebase main", "git am x.patch",
+                 "git --work-tree . commit -m x", "git commit -n -m x", "git merge -n topic"]
         for n, cmd in enumerate(cases):
             cwd = self.plain if self.repo in cmd else self.repo
             self.assertNotEqual(self.bash(cmd, cwd=cwd, agent="c%d" % n), "", cmd)
@@ -152,18 +163,62 @@ class Gate(unittest.TestCase):
                  "echo \"git patch-id at the verdict commit\"", "cat .git/hooks/pre-commit",
                  "git rev-parse 'HEAD^{commit}'", "git log --grep commit", "git show commit",
                  "cat > n.md <<'EOF'\ngit commit -m x\nEOF", "git commit --help", "git commit --dry-run",
-                 "gh pr comment 1 --body 'then; git commit'", "git status # git commit"]
+                 "gh pr comment 1 --body 'then; git commit'", "git status # git commit",
+                 # these end or prepare a merge without a commit, or only move the branch forward
+                 "git merge --abort", "git rebase --abort", "git merge --ff-only origin/main", "git cherry-pick -n abc",
+                 "git merge-base a b", "git pull",
+                 # a real reviewer built a merge to test with it: no branch moves
+                 "git commit-tree abc -p HEAD -m x"]
         for cmd in cases:
             self.assertEqual(self.bash(cmd), "", cmd)
         self.assertEqual(self.kinds(), [])
 
     def test_a_commit_elsewhere_or_in_an_unknown_folder_passes(self):
-        for cmd in ("cd %s && git commit -m x" % self.plain, "cd \"$(mktemp -d)\" && git init && git commit -m x",
+        self.assertNotEqual(self.bash("git -C app commit -m x", cwd=os.path.dirname(self.repo), agent="rel"), "")
+        for cmd in ("cd %s && git commit -m x" % self.plain, "git -C notes commit -m x", "cd \"$(mktemp -d)\" && git init && git commit -m x",
                     "git -C /nonexistent/x commit -m x"):
             self.assertEqual(self.bash(cmd), "", cmd)
 
     # --- local configuration ----------------------------------------------------------------------
+    def house_skill(self, name="house-delivery", root=None):
+        folder = os.path.join(root or os.path.join(self.dir, "profile"), "skills", name)
+        os.makedirs(folder)
+        open(os.path.join(folder, "SKILL.md"), "w").close()
+
+    def rules(self, *folders):
+        with open(self.config, "w") as f:
+            json.dump({"folders": folders}, f)
+
+    def test_a_house_skill_that_is_not_installed_opens_nothing(self):
+        self.rules({"path": self.other, "entry": ["house-delivery"]})
+        self.skill("house-delivery")
+        why = self.edit(os.path.join(self.other, "x.py"))
+        self.assertIn("deliver-task", why)
+        self.assertNotIn("house-delivery", why)
+        self.house_skill(root=os.path.join(self.other, ".claude"))  # a skill of the project counts too
+        self.assertEqual(self.edit(os.path.join(self.other, "x.py")), "")
+
+    def test_an_ignored_folder_never_ends_the_check_of_the_line(self):
+        self.rules({"path": self.other, "ignore": True})
+        both = "cd %s && git commit -m x; cd %s && git commit -m x"
+        self.assertNotEqual(self.bash(both % (self.other, self.repo)), "")
+
+    def test_any_rule_that_ignores_wins(self):
+        self.rules({"path": self.other, "ignore": True}, {"path": os.path.dirname(self.other), "entry": ["x"]})
+        self.assertEqual(self.edit(os.path.join(self.other, "x.py")), "")
+
+    def test_a_worktree_follows_the_rules_of_its_repository(self):
+        # the canary install ignores the folders of two nodes; their worktrees live anywhere
+        self.rules({"path": self.other, "ignore": True})
+        tree = os.path.join(self.dir, "tree")
+        os.makedirs(tree)
+        with open(os.path.join(tree, ".git"), "w") as f:
+            f.write("gitdir: %s/.git/worktrees/tree\n" % self.other)
+        self.assertEqual(self.edit(os.path.join(tree, "x.py")), "")
+        self.assertEqual(self.kinds(), [])
+
     def test_house_names_count_only_in_their_folder(self):
+        self.house_skill()
         with open(self.config, "w") as f:
             json.dump({"folders": [{"path": self.other, "entry": ["house-delivery"]},
                                    {"path": self.repo + "/docs", "ignore": True}]}, f)
@@ -215,13 +270,42 @@ class Gate(unittest.TestCase):
         for raw, env in (("not json", {}), ("[]", {}), ("", {}), (json.dumps({**good, "tool_input": 3}), {}),
                          (json.dumps({**good, "session_id": None}), {}), (json.dumps(good), {"SKILLS_STATE_DIR": blocker})):
             r = self.run_hook(raw, **env)
-            self.assertEqual((r.returncode, r.stdout), (0, ""), raw)
+            self.assertPassesWithAWarning(r)
             self.assertNotIn("Traceback", r.stderr)
         with open(self.config, "w") as f:
             f.write("{broken")
         r = self.run_hook(json.dumps(good))
-        self.assertEqual((r.returncode, r.stdout), (0, ""))
+        self.assertPassesWithAWarning(r)
         self.assertIn("gate.json", r.stderr)
+
+    def assertPassesWithAWarning(self, r):
+        # review 2, finding 2: stderr of an exit 0 is shown to nobody, systemMessage is
+        self.assertEqual(r.returncode, 0)
+        out = json.loads(r.stdout)
+        self.assertEqual(list(out), ["systemMessage"])
+        self.assertIn("entry_gate.py: not checked", out["systemMessage"])
+
+    def test_a_corrupt_line_is_skipped(self):
+        for n, junk in enumerate(('{"kind": "ski', "null", "[1]", '{"kind": "skill"}', '{"kind": "denied"}', "\x00\x00")):
+            who = {"agent": "j%d" % n}
+            agent_state.add("s1", who["agent"], "denied", at=1)
+            with open(agent_state.path("s1", who["agent"]), "a") as f:
+                f.write(junk + "\n")
+            self.assertNotEqual(self.edit(now=1.5, **who), "", junk)   # still gated
+            self.skill("deliver-task", **who)
+            self.assertEqual(self.edit(now=1.5, **who), "", junk)      # and a valid record still opens it
+
+    def test_state_older_than_a_week_is_deleted(self):
+        self.skill("deliver-task", agent="old")
+        self.skill("deliver-task", agent="recent")
+        folder = os.path.dirname(agent_state.path("s1", "old"))
+        other = os.path.join(folder, "notes.txt")
+        open(other, "w").close()
+        now = time.time()
+        for file, days in ((agent_state.path("s1", "old"), 8), (agent_state.path("s1", "recent"), 6), (other, 30)):
+            os.utime(file, (now - days * 86400,) * 2)
+        self.skill("deliver-task", agent="new")
+        self.assertEqual(sorted(os.listdir(folder)), ["notes.txt", "s1.new.jsonl", "s1.recent.jsonl"])
 
     def test_ids_never_leave_the_state_folder(self):
         p = agent_state.path("../../x", "a/../../b")
