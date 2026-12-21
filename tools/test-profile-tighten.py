@@ -10,6 +10,7 @@ Run: python3 -I tools/test-profile-tighten.py
 """
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -106,7 +107,7 @@ class Tighten(unittest.TestCase):
                             "licenses: {allow: [mit], deny: [sspl-1.0]}}\nknowledge:")
         for old, new, key in (("scorecard_min: 5", "scorecard_min: 2", "security.scorecard_min"),
                               ("cooldown_days: 7", "cooldown_days: 0", "security.cooldown_days"),
-                              ("deny: [sspl-1.0]", "deny: []", "security.licenses.deny"),
+                              ("deny: [sspl-1.0]", "deny: [busl-1.1]", "security.licenses.deny"),
                               ("allow: [mit]", "allow: [mit, sspl-1.0]", "security.licenses.allow")):
             code, out = run(base, base.replace(old, new))
             self.assertEqual(code, 1, (key, out))
@@ -115,10 +116,35 @@ class Tighten(unittest.TestCase):
                         .replace("deny: [sspl-1.0]", "deny: [sspl-1.0, busl-1.1]"))
         self.assertEqual(code, 0, out)
 
+    # source: supply-chain Step 0 and references/sbom-license.md: an empty list is the written default
+    def test_a_base_with_the_default_license_lists_still_refuses_a_looser_project(self):
+        base = BASE.replace("knowledge:", "security: {licenses: {allow: [], deny: []}}\nknowledge:")
+        for project, key in (("security: {licenses: {allow: [gpl-3.0-only]}}", "security.licenses.allow"),
+                             ("security: {licenses: {deny: [wtfpl]}}", "security.licenses.deny"),
+                             ("security: {scorecard_min: 0}", "security.scorecard_min")):
+            for b in (base, BASE):  # BASE has no security section at all
+                code, out = run(b, BASE.replace("knowledge:", project + "\nknowledge:"))
+                self.assertEqual(code, 1, (key, out))
+                self.assertIn(key, out)
+        same = "security: {licenses: {allow: [MIT], deny: [AGPL-1.0-only, agpl-3.0-only, AGPL-3.0-or-later, " \
+               "SSPL-1.0, BUSL-1.1, Commons-Clause, wtfpl]}, scorecard_min: 5}"
+        code, out = run(base, BASE.replace("knowledge:", same + "\nknowledge:"))
+        self.assertEqual(code, 0, out)  # fewer allowed, more denied, ids in another case
+
+    def test_the_default_license_lists_are_the_ones_of_the_reference(self):
+        t = load_tool("profile-tighten")
+        with open(os.path.join(ROOT, "core", "security", "supply-chain", "references", "sbom-license.md"),
+                  encoding="utf-8") as f:
+            text = f.read()
+        for kind, ids in t.LICENSES.items():
+            row = re.search(rf"^\| {kind} \| ([^|]+) \|", text, re.M)
+            self.assertEqual(tuple(x.strip() for x in row.group(1).split(",")), ids, kind)
+
     def test_every_key_the_tool_compares_exists_in_the_template(self):
         t = load_tool("profile-tighten")
         template = t.load(os.path.join(ROOT, "profiles", "_template", "profile.md"))
-        keys = (*t.LISTS_ONLY_GROW, *t.LISTS_ONLY_SHRINK, *t.CAPS_ONLY_FALL, *t.FLOORS_ONLY_RISE, *t.GUARDS)
+        keys = (*t.LISTS_ONLY_GROW, *(f"security.licenses.{k}" for k in t.LICENSES), *t.CAPS_ONLY_FALL,
+                *t.FLOORS_ONLY_RISE, *t.GUARDS)
         self.assertEqual([k for k in keys if t.get(template, k) is None], [])
 
     def test_bad_input_is_usage_error_not_traceback(self):
@@ -206,6 +232,7 @@ class ProfileFields(unittest.TestCase):
 
     def test_a_file_name_is_not_a_field(self):
         self.assertEqual(self.lint(SKILL + "\nWrite `tracker.md` and `tracker.json`; the profile stays.\n"), [])
+        self.assertEqual(self.lint(SKILL + "\n```bash\njq .state tracker.json > tracker.md\n```\n"), [])
 
     def test_a_field_nobody_reads_fails(self):
         self.one(self.lint(template=TEMPLATE.replace('  tool: ""', '  tool: ""\n  orphan: ""')),

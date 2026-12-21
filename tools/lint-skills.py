@@ -798,7 +798,9 @@ def profile_reads(root, sections):
         lines = open(p, encoding="utf-8").read().splitlines()
         for i, (line, state, _) in enumerate(fenced_lines(lines), 1):
             if state == "code":
-                reads += [(p, i, m.group(0)) for m in FIELD.finditer(line) if m.group(1) in sections]
+                reads += [(p, i, m.group(0)) for m in FIELD.finditer(line) if m.group(1) in sections
+                          and (m.group(0).rsplit(".", 1)[-1] not in FILE_EXT
+                               or m.group(0).split(".")[1] in (sections.get(m.group(1)) or {}))]
         for start, text in md_items(lines):
             found = []
             for s in SPAN.finditer(text):

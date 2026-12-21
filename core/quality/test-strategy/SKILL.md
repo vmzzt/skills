@@ -87,8 +87,8 @@ git show origin/main:.agent/test-rules.json > /tmp/base-rules.json   # the rules
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
 repository, external client, auth, dependency, CI, infra, mobile, tests, docs) and prints the test
-types each area requires, with the owner skill. House rules (`--rules`) add areas and tests,
-never remove a default test type; the rules of the target branch (`--base-rules`, `none` when it has
+types each area requires, with the owner skill. The rules file of the house (`--rules`) adds areas and tests,
+never removes a default test type; the rules of the target branch (`--base-rules`, `none` when it has
 no rules file) keep their areas and tests whatever the change does to its own copy. `--strict` exits 1 when a source file matched no area: classify it by hand.
 
 Then the `strong` role adjusts the plan with step 1 and writes it in the spec:
