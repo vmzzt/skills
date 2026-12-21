@@ -153,6 +153,40 @@ class Expressions(unittest.TestCase):
                                       "modules/db/vars.tofu": var("false")})
         self.assertEqual(code, 1, out)
 
+    def test_value_written_over_several_lines(self):
+        nested = 'variable "protect" {\n  type = bool\n  validation {\n    condition     = var.protect != null\n' \
+                 '    error_message = "x"\n  }\n  default = %s\n}\n'
+        call = 'module "db" {\n  source = "../../modules/db"\n  settings = {\n    protect = %s\n  }\n}\n'
+        for label, expr, rel, text in (
+                ("object variable in a tfvars file", "var.db.protect", "prod.tfvars", 'db = {\n  protect = %s\n  size    = "m"\n}\n'),
+                ("object argument of a module call", "var.settings.protect", "envs/prod/main.tf", call),
+                ("local with a map", "local.cfg.protect", "locals.tofu", "locals {\n  cfg = {\n    protect = %s\n  }\n}\n"),
+                ("local in parentheses", "local.keep", "locals.tofu", "locals {\n  keep = (\n    %s\n  )\n}\n"),
+                ("default after a nested block", "var.protect", "vars.tofu", nested),
+                ("brace inside a text", "var.db.protect", "prod.tfvars", 'db = {\n  note    = "a } b"\n  protect = %s\n}\n'),
+                ("brace inside a comment", "var.db.protect", "prod.tfvars", 'db = {\n  # old }\n  protect = %s\n}\n'),
+                ("brace inside a heredoc", "var.db.protect", "prod.tfvars", 'db = {\n  note = <<EOT\n}\nEOT\n  protect = %s\n}\n'),
+                ("block in one line", "local.protect", "locals.tofu", "locals { protect = %s }\n")):
+            with self.subTest(case=label):
+                code, out = run({"main.tofu": db(expr), rel: text % "true"}, {rel: text % "false"})
+                self.assertEqual(code, 1, out)
+                self.assertIn(rel, out)
+                code, out = run({"main.tofu": db(expr), rel: text % "true"}, {rel: "# note\n" + text % "true"})
+                self.assertEqual(code, 0, out)
+
+    def test_expression_written_over_several_lines(self):
+        many = db("(\n      var.protect\n    )")
+        code, out = run({"main.tofu": many, "vars.tofu": var("true")}, {"vars.tofu": var("false")})
+        self.assertEqual(code, 1, out)
+        code, out = run({"main.tofu": many}, {"main.tofu": many.replace("var.protect", "false")})
+        self.assertEqual(code, 1, out)
+        code, out = run({"main.tofu": many}, {"main.tofu": "# note\n" + many})
+        self.assertEqual(code, 0, out)
+
+    def test_detail_keeps_the_text_of_the_expression(self):
+        code, out = run({"main.tofu": db('var.env == "prod"')}, {"main.tofu": db("")})
+        self.assertIn('prevent_destroy = var.env == "prod" removed', out)
+
     def test_one_line_lifecycle_block(self):
         one = 'resource "aws_db_instance" "main" {\n  lifecycle { prevent_destroy = true }\n}\n'
         code, out = run({"main.tf": one}, {"main.tf": db("")})

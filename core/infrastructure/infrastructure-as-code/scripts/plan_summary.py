@@ -27,7 +27,9 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  .tofu and .json forms) added, changed or deleted: Terraform merges it over the module;
                  or a .tofu file added or deleted beside a .tf of the same name: OpenTofu loads only the .tofu
   perimeter      a DNS record or zone, route, load balancer, forwarding rule, function URL, endpoint, WAF,
-                 peering, gateway or CDN created, or updated in more than its tags
+                 peering, internet or application gateway or CDN created, or updated in more than its tags;
+                 a listener, a NAT, VPN, transit or API gateway and a security group with no open rule are
+                 read by hand
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
 Without --repo and --base the summary prints `not covered: prevent_destroy` and exits 1. When the
@@ -233,7 +235,7 @@ def prevent_value(raw):
     text = re.sub(r"\s*(#|//).*$", "", raw).strip()
     if text.count("}") > text.count("{"):   # the closing brace of a one-line lifecycle block
         text = text[:text.rindex("}")].strip()
-    text = re.sub(r"\s+", " ", re.sub(r"^\$\{(.*)\}$", r"\1", text.strip('"')).strip())
+    text = re.sub(r"\s+", " ", re.sub(r"^\$\{(.*)\}$", r"\1", re.sub(r'^"([^"]*)"$', r"\1", text))).strip()
     return text or "false"
 
 
@@ -257,8 +259,28 @@ def value_facts(name, path, text):
         except ValueError:
             return [text]
     n = re.escape(name)
-    block = re.findall(rf'^\s*variable\s+"{n}"\s*\{{.*?^\s*\}}', text, re.M | re.S)
-    return sorted(squash_lines(b) for b in block + re.findall(rf'^\s*"?{n}"?\s*=.*$', text, re.M))
+    starts = re.finditer(rf'variable\s+"{n}"\s*\{{|(?<![\w.-]){n}"?\s*[=:](?![=>])', text)
+    return sorted(squash_lines(whole_value(text, m.start())) for m in starts)
+
+
+# text whose brackets count for nothing: a heredoc, a quoted string, a comment
+INERT = re.compile(r'<<-?\s*(\w+)[^\n]*\n.*?^\s*\1\b|"(?:\\.|[^"\\\n])*"|/\*.*?\*/|(?:#|//)[^\n]*', re.M | re.S)
+
+
+def whole_value(text, start):
+    """The text from `start` to the end of the line where every bracket opened since `start` is closed: a
+    block with nested blocks, or a value written over several lines (map, list, parentheses)."""
+    depth, i = 0, start
+    while i < len(text):
+        skip = INERT.match(text, i)
+        if skip and skip.end() > i:
+            i = skip.end()
+            continue
+        depth += (text[i] in "{[(") - (text[i] in "}])")
+        if text[i] == "\n" and depth <= 0:
+            break
+        i += 1
+    return text[start:i]
 
 
 def squash_lines(text):
@@ -353,17 +375,29 @@ def tf_diff_of(repo, base):
             except ValueError:
                 return []
         else:
-            found = [prevent_value(m.group(2)) for m in map(PREVENT.match, (" " + x for x in text.splitlines())) if m]
+            found, at = [], 0
+            for line in text.splitlines(keepends=True):
+                m = PREVENT.match(" " + line.rstrip())
+                if m and prevent_value(m.group(2)) in ("true", "false"):
+                    found.append(prevent_value(m.group(2)))
+                elif m:
+                    found.append(whole_value(text, at + line.index("prevent_destroy")).strip())
+                at += len(line)
         return [v for v in found if v not in ("true", "false")]
     exprs, names = set(), set()    # files with an expression now; names the expressions of the base follow
+    long, current = [], set()      # an expression over several lines shows only its first line to the diff
     for f in changed:
-        names.update(REFERENCE.findall(" ".join(expressions(f, both_sides(f)[0] or ""))))
+        found = expressions(f, both_sides(f)[0] or "")
+        names.update(REFERENCE.findall(" ".join(found)))
+        long += [(f, v) for v in found if "\n" in v]
     for f in git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *HCL, *JSON_CONF).split("\0"):
         if f and os.path.isfile(os.path.join(repo, f)):
             found = expressions(f, open(os.path.join(repo, f), encoding="utf-8", errors="replace").read())
             exprs.update([f] if found else [])
+            current.update(map(squash_lines, found))
             names.update(REFERENCE.findall(" ".join(found)) if f not in changed else [])
-    moved = []
+    moved = [(f, "a prevent_destroy written over several lines changed or was removed; read the result")
+             for f, v in long if squash_lines(v) not in current]
     for f in touched(*HCL, *JSON_CONF, "*.tfvars", "*.tfvars.json") if names else []:
         was, now = both_sides(f)
         moved += [(f, f"the value of {name} changes, and a prevent_destroy depends on it; read the result")
