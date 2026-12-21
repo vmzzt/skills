@@ -712,14 +712,15 @@ def new_rule(event, command):
     return ""
 
 
-_HELPER_BODY = r"(?P<body>(?:\\.|(?!(?P=q)).)*)(?P=q)"
+# the body ends at the closing quote. Single quotes have no escape in a shell; double quotes read \" as text.
+_HELPER_BODIES = (("'", r"(?P<body>[^']*)'"), ('"', r'(?P<body>(?:\\.|[^"\\])*)"'))
 # `-c 'credential.helper=!...'` and `-c credential.helper='!...'` (also with a host in the key, in single or
 # double quotes, with \" inside), as an option or as a variable that is passed later
-HELPERS = [re.compile(p + _HELPER_BODY, re.S) for p in (
-    r"""-c\s+(?P<q>['"])credential[^'"]*?\.helper=!""",
-    r"""-c\s+credential[^\s'"=]*\.helper=(?P<q>['"])!""",
-    r"""\b\w+=(?P<q>['"])credential[^'"]*?\.helper=!""",
-    r"""\b\w+=credential[^\s'"=]*\.helper=(?P<q>['"])!""")]
+HELPERS = [re.compile(p % q + body, re.S) for q, body in _HELPER_BODIES for p in (
+    r"""-c\s+%scredential[^'"]*?\.helper=!""",
+    r"""-c\s+credential[^\s'"=]*\.helper=%s!""",
+    r"""\b\w+=%scredential[^'"]*?\.helper=!""",
+    r"""\b\w+=credential[^\s'"=]*\.helper=%s!""")]
 
 
 def except_credential_helper(command):
@@ -743,7 +744,8 @@ def helper_bodies(command):
     for pattern in HELPERS:
         for m in pattern.finditer(command):
             text = HELPER_PRINT.sub(r"\1 : ", m.group("body"))
-            bodies.append(re.sub(r"\b\w+\s*\(\)\s*\{|\}", ";", text))  # f(){ cmd; }: the judge sees cmd first
+            # f(){ cmd; }: the judge sees cmd first. Only a } that stands alone closes the function: ${HOME} stays
+            bodies.append(re.sub(r"\b\w+\s*\(\)\s*\{|(?<![^;\s])\}", ";", text))
     return bodies
 
 

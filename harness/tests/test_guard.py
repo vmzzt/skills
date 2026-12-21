@@ -23,6 +23,12 @@ def bash(cmd, cwd=FEATURE_REPO):
 HOST = "github" + ".com"  # written in two parts: the lint reads a host of the form github.com.helper as a URL
 
 BLOCK = [
+    # review of the follow-up: ${VAR} inside a helper body stays whole, and a single quote ends at the next quote
+    ("helper body rm of ${HOME}", bash("git -c credential.helper='!f(){ :; rm -rf ${HOME}; }; f' fetch")),
+    ("helper body rm of ${HOME}, first command", bash("git -c credential.helper='!f(){ rm -rf ${HOME}; }; f' fetch")),
+    ("helper body cat of ${D}/.env", bash("git -c 'credential.helper=!f(){ :; cat ${D}/.env; }; f' fetch")),
+    ("helper body cat of a key under ${HOME}", bash("git -c credential.helper='!f(){ :; cat ${HOME}/.ssh/id_ed25519; }; f' fetch")),
+    ("single-quoted helper ending in a backslash, then a print outside it", bash("git -c credential.helper='!x\\' fetch; echo password=$GH_TOKEN; echo '")),
     # follow-up on exception 1: the body of a credential helper is always judged, in both quote forms
     ("helper body that reads .env", bash("git -c 'credential.helper=!f(){ cat .env; }; f' fetch")),
     ("helper body that reads .env, quote after the equals sign", bash("git -c credential.helper='!f(){ cat .env; }; f' fetch")),
@@ -253,6 +259,7 @@ BLOCK = [
     ("sequence.editor with a path", bash("git config sequence.editor /tmp/evil")),
 ]
 PASS = [
+    ("helper that prints the password with ${VAR}", bash("git -c credential.helper= -c credential.helper='!f(){ echo username=x; echo password=${GH_TOKEN}; }; f' fetch")),
     # follow-up on exception 1: the forms used every day
     ("helper, quote after the equals sign, f() with a space, then push", bash("git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f' push -q origin HEAD:main")),
     ("helper with a host, quote after the equals sign", bash("git -c credential.https://" + HOST + ".helper= -c credential.https://" + HOST + ".helper='!f(){ echo username=x; echo password=$GH_TOKEN; }; f' fetch")),
