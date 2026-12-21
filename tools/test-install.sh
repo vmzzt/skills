@@ -84,7 +84,9 @@ out="$(bash install/install.sh --dry-run --root "$w/dry" 2>&1)"; rc=$?
 out="$(bash install/install.sh --root "$w/hk" --tool claude-code --hooks 2>&1)"; rc=$?
 [ $rc = 0 ] && [ "$(readlink -f "$w/hk/.claude/hooks/guard.py")" = "$(readlink -f harness/guard.py)" ] \
   && [ "$(readlink -f "$w/hk/.claude/hooks/prompt_log.py")" = "$(readlink -f harness/prompt_log.py)" ] \
-  && ok "--hooks links harness/guard.py and prompt_log.py" || bad "--hooks (exit $rc): $out"
+  && [ "$(readlink -f "$w/hk/.claude/hooks/entry_hook.py")" = "$(readlink -f harness/entry_hook.py)" ] \
+  && [ "$(readlink -f "$w/hk/.claude/hooks/exit_hook.py")" = "$(readlink -f harness/exit_hook.py)" ] \
+  && ok "--hooks links harness/guard.py, prompt_log.py, entry_hook.py and exit_hook.py" || bad "--hooks (exit $rc): $out"
 
 r="$w/h5/root"; o="$w/h5/outside"; mkdir -p "$r" "$o/agentdir" "$o/gitdir/info"
 mkdir -p "$r/p1"; ln -s "$o/agentdir" "$r/p1/.agent"

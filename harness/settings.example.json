@@ -7,6 +7,22 @@
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/hooks/prompt_log.py\"",
             "timeout": 5
+          },
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/entry_hook.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/entry_hook.py\"",
+            "timeout": 5
           }
         ]
       }
@@ -18,7 +34,29 @@
           {
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/hooks/guard.py\"",
-            "timeout": 5
+            "timeout": 20
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/exit_hook.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/exit_hook.py\"",
+            "timeout": 30
           }
         ]
       }

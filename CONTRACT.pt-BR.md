@@ -15,7 +15,7 @@ Núcleo: 46 skills em 7 famílias: workflow 18, quality 6, design 2, security 7,
 | `evals/<skill>/` | Casos de disparo e de comportamento de cada skill do core | Não (nome de modelo só nos registros de resultado `evals/RESULTS.md` e `evals/BEHAVIOR.md`) | Livre |
 | `tools/` | Lint, eval de disparo, geradores de catálogo e de AGENTS.md | Não; só o serviço público que uma integração opcional chama (`tools/jev.py`), nunca cliente ou pessoa | Inglês |
 | `install/` | Instalação por symlink e tabelas de papel para modelo | Não (nome de modelo só em `roles.*.yaml` e `speech.yaml`; o lint H5 aceita também os registros de resultado `evals/RESULTS.md` e `evals/BEHAVIOR.md`) | Inglês |
-| `harness/` | Um hook opcional do agente (`guard.py`) que barra deslizes óbvios; sem constantes de perfil | Não | Inglês |
+| `harness/` | Hooks opcionais do agente: `guard.py` (deslizes óbvios, merge sem revisão), registro de pedidos, aderência às skills (entrada e saída); sem constantes de perfil | Não | Inglês |
 | `templates/` | Documentos de projeto que o time guarda no próprio repositório | Não | Inglês |
 
 Perfil que descreve processo interno de um cliente mora fora de qualquer repositório público, numa

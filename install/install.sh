@@ -15,7 +15,7 @@
 #                                      agent). With --root, DIR is taken relative to the root
 #   --profile-skills DIR               repeatable; also link DIR/skills/* (a profile folder, in this
 #                                      repository or private, outside git)
-#   --hooks                            also link the optional Claude Code hook harness/guard.py and harness/prompt_log.py into
+#   --hooks                            also link the optional Claude Code hooks harness/guard.py, prompt_log.py, entry_hook.py and exit_hook.py into
 #                                      <claude config dir>/hooks (merge harness/settings.example.json by hand)
 #   --project REPO --profile NAME|DIR  link a project profile into REPO/.agent/ (profile.md, skills/);
 #                                      NAME is a folder of profiles/, DIR any profile folder
@@ -366,6 +366,8 @@ if [ "$hooks" = 1 ]; then
   echo "hooks -> $hd"
   link "$here/harness/guard.py" "$hd/guard.py"
   link "$here/harness/prompt_log.py" "$hd/prompt_log.py"
+  link "$here/harness/entry_hook.py" "$hd/entry_hook.py"
+  link "$here/harness/exit_hook.py" "$hd/exit_hook.py"
   echo "note: settings.json is not edited; merge harness/settings.example.json by hand"
 fi
 if [ -n "$project" ]; then

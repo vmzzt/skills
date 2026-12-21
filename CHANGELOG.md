@@ -4,6 +4,20 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (skill adherence enforcement)
+
+- `harness/entry_hook.py` (UserPromptSubmit, SubagentStart): one short line, the first action of a new task is
+  its entry skill by the Skill tool, plus the seat id of the transcript.
+- `harness/exit_hook.py` (Stop, SubagentStop): scores the closing transcript with `tools/skill-adherence.py`
+  from the entry skill on and blocks the stop with the exact missing author skills and gates (review seats
+  excluded: enforced at merge); at most 2 blocks per item, escape by a line in the exceptions queue, every
+  outcome logged and counted by `--report`.
+- `harness/guard.py`: `gh pr merge` refused without an approved GitHub review or an `APROVADO` comment whose
+  seat is a reviewer transcript that invoked review and did not open the PR; `--check-merge` by hand.
+- `tools/brief.py`: the subagent brief (3 fixed lines, lane chain from `chain_for`, no self-review, closing
+  fields with `Skills used`), `--check` and `--check-report`; `tools/pre-merge-adherence.sh` for Codex.
+- `tools/skill-adherence.py`: `author_chain`, `ENTRY_SKILL`, and the facts writes, declared risk and PR numbers opened.
+
 ### Added (real-work benchmark)
 
 - `evals/REAL-WORK-BENCHMARK.md` and `tools/skill-adherence.py` (with `tools/test-skill-adherence.py`): skill

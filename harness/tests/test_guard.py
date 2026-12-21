@@ -82,7 +82,6 @@ PASS = [
     ("commit then push", bash("git add -A && git commit -m 'fix: x' && git push")),
     ("gate and push on separate lines", bash("npm test\ngit push")),
     ("gate or-ed with an echo, no push", bash("npm test || echo failed")),
-    ("merge on its own", bash("gh pr merge 12 --squash")),
     ("cat .git/config is a read", bash("cat .git/config")),
     ("git config read", bash("git config --get remote.origin.url")),
     ("Write on .git/info/exclude", {"tool_name": "Write", "tool_input": {"file_path": ".git/info/exclude"}}),

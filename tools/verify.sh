@@ -5,7 +5,9 @@
 #   twins          copied files identical (tools/check-twins.py)
 #   behavior       evals/<skill>/behavior.md format (no model call) and the rejudge logic (fake judge)
 #   catalog        every SKILL.md has name and description, no duplicate names
-#   harness        harness/tests/test_guard.py, test_prompt_log.py (the optional Claude Code hooks)
+#   harness        harness/tests/test_*.py (the optional Claude Code hooks: guard, prompt log, entry, exit,
+#                  merge review gate, pre-merge check)
+#   brief          tools/test-brief.py (subagent brief generator and check)
 #   adapters       adapters/tests/test_adapters.py (module rule helpers of the language adapters)
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
 #   adherence      tools/test-skill-adherence.py (real-work benchmark of skill adherence)
@@ -80,6 +82,9 @@ if want '(SKILL\.md$|^tools/generate-catalog)'; then
 fi
 want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
 want '^harness/' && step "harness: prompt log hook" python3 -I harness/tests/test_prompt_log.py
+want '^(harness/|tools/(skill-adherence|brief|pre-merge-adherence))' && step "harness: entry and exit hooks (skill adherence)" bash -c 'python3 -I harness/tests/test_entry_hook.py && python3 -I harness/tests/test_exit_hook.py'
+want '^(harness/|tools/(skill-adherence|brief|pre-merge-adherence))' && step "harness: merge review gate and pre-merge check" bash -c 'python3 -I harness/tests/test_merge_gate.py && python3 -I harness/tests/test_pre_merge.py'
+want '^tools/(brief|test-brief|skill-adherence)' && step "subagent brief generator" python3 -I tools/test-brief.py
 want '^adapters/' && step "adapters: module rule helpers (Python, TypeScript)" python3 -I adapters/tests/test_adapters.py
 want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
 if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/(lint-skills|markdown_fences)|install/roles)'; then
@@ -96,7 +101,7 @@ skill_tests() {  # core/*/*/tests/test_*.py of the skills the change touches, ea
   echo "$n test files"; return $rc
 }
 step "skill tests (core/*/*/tests)" skill_tests
-want '^(install/|core/|harness/guard\.py|adapters/|profiles/|tools/test-install)' && step "install (throwaway folders)" bash tools/test-install.sh
+want '^(install/|core/|harness/(guard|prompt_log|entry_hook|exit_hook)\.py|adapters/|profiles/|tools/test-install)' && step "install (throwaway folders)" bash tools/test-install.sh
 if command -v gitleaks >/dev/null; then
   step "gitleaks" gitleaks dir . --no-banner --redact
 else
