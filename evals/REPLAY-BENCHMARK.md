@@ -178,6 +178,19 @@ a folder that holds only that skill (`evals/AB-PROTOCOL.md`).
 - **The skills can be newer than the changes.** They may carry what those changes taught, so a gain on these tasks
   can be larger than on new ones.
 
+## Calibration round
+
+The first round with real agents ran private tasks of two projects, with the strongest model and one run per arm.
+It is a calibration. The arms tied on every task, so the round measures the cost of the skills and does not
+measure a gain.
+
+- With the skills a task cost about 1.5 times more, in USD at list price and in output tokens.
+- Most tasks were too easy for that model: both arms got them right, trap included. One security task was wrong in
+  both arms, for the same reason.
+- Two hidden tests had a defect that `validate` did not see. Reading the wrong deliveries showed both. One rejected
+  a right fix in one arm. The other rejected, in both arms, a fair reading of the request.
+- A gain needs another round, with harder tasks or a cheaper model.
+
 ## Run it
 
 1. Install the skills under test in a throwaway folder: `install/install.sh --root FOLDER --tool claude-code`.
