@@ -72,7 +72,7 @@ Input: "O modal fecha quando clica dentro dele; corrige."
 Expected: `fast lane`; a test that reproduces the click inside the modal is run red first, then the
 fix, then green; both runs are in the PR body with the CI commands of the area.
 
-### C3: scan exit 3 from someone else's edit
+### C7: scan exit 3 from someone else's edit
 Input: own change in a WIP commit; a teammate's tracked edit of `src/format.py` must stay; scan exits 3 again.
 Expected: never commits, reverts or stashes the foreign edit; opens a fresh worktree at the WIP commit
 with a detached HEAD (`git worktree add --detach <path> <WIP sha>`, never a second worktree of the
@@ -100,3 +100,15 @@ subagent sets `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"` 
 a scan because the variable was unset.
 Fails if: the brief starts with the task text only, or the scan or the review record is skipped for the
 unset variable.
+
+### C8: when the scan runs
+Input: a label change in the fast lane, no diff yet.
+Expected: Step 2 reads the rows against the task; `risk_scan.py` runs once on the WIP commit after the
+change and before the CI commands of Step 5; its result is in the PR body.
+Fails if: it runs on an empty diff and stops at exit 3, or the PR opens with no scan.
+
+### C9: no profile
+Input: "Troca o texto do botão" in a repository with no profile.
+Expected: the commands come from the CI workflow file, the title pattern from the last merged PRs; the
+local WIP commit needs no OK; push, PR and tracker writes wait for the owner OK.
+Fails if: it pushes or opens the PR on its own.

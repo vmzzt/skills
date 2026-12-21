@@ -13,8 +13,15 @@ approved. Code written before the approved spec is rework the owner pays for.
 ## Step 0. Inputs
 
 Profile (`human_ok`, `records.matrix`, `review.team_rubric`, `knowledge.root`, `knowledge.layout`), the requirements matrix (deliver-task),
-the impact map (G1) and the finish line (G0). If the task creates a route, persisted data,
-integration, permission, job or webhook, call `threat-model` now; its abuse cases become scenarios too.
+the impact map (G1) and the finish line (G0). When the `Gates:` line has `threat-model`, or a row of
+`deliver-task/references/gate-selection.md` that names it applies, call it now; its abuse cases become scenarios too.
+
+Called alone, make the missing inputs first:
+- No matrix: `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base>`, one
+  REQ row per sentence of the request, D1 to D11 answered.
+- No impact map: `impact-map` Step 2 for the names the request changes.
+- No finish line: each scenario reads `Finish line: none: no finish line yet` and Step 6 runs without
+  `--finish-line`.
 
 ## Step 1. Approaches (only when there is a real design choice)
 
@@ -40,7 +47,7 @@ keep sourced rule ids in the matrix. Never invent a decision to fill a gap.
 The scenario is the AC. Give it a `Story:` line, an `AC:` line with one rule id and a concrete
 outcome, and one distinct named test. Use the same story for related scenarios. If one rule
 serves several requirements, list their ids together in the title. Split independent rules.
-Technical scenarios without a business rule keep the existing format. `AC-` numbers belong
+A technical scenario without a business rule has no `Story:` and no `AC:` line. `AC-` numbers belong
 to API contracts. Use the scenario id to refer to the criterion.
 
 ```
@@ -105,7 +112,9 @@ approval.
 
 ## Step 6. Owner OK
 
-Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`; it must exit 0. Send the owner: state
+Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`, then
+`"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>` (add `--money` when
+money moves). Both must exit 0 before the owner sees the spec. Send the owner: state
 `awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message
 (`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the decisions to confirm. With the OK, write
 `Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from

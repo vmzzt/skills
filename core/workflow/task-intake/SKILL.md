@@ -26,7 +26,8 @@ brief and the description draft and stops. A question about the code ("where is 
 
 ## Step 0. Load the profile
 
-Read `tracker` (card format, `tracker.read_cmd`, `tracker.publish_cmd`, `tracker.token_env`),
+Read `tracker` (card format, `tracker.read_cmd`, `tracker.publish_cmd`, `tracker.token_env`,
+`tracker.existing_card`),
 `records.matrix` (default `.agent/matrix/<task>.md`), `records.rules_index`, `project.repos`,
 `knowledge.root`, `knowledge.layout`, `knowledge.write` and `human_ok`. Without a profile, ask
 only for the tracker and where the code lives. Keep decisions in the brief if no book is configured.
@@ -39,8 +40,8 @@ Use the request to identify the scope. Search read-only in this order, even for 
    applicable rule ids. Defer the code comparison to item 3. Record a missing book or unresolved
    path. Never search unrelated nodes.
 2. **Tracker.** Read the card, every comment, linked tickets and PRs. Check for an existing
-   task with the profile search, `gh pr list --state all --search "<keyword>"` and `gh issue list
-   --state all --search "<keyword>"` (open AND closed: a closed PR may hold the same change, or the
+   task with the profile search and, on GitHub, `gh pr list --state all --search "<keyword>"` and
+   `gh issue list --state all --search "<keyword>"`; another host: its equivalent (open AND closed: a closed PR may hold the same change, or the
    reason it was refused).
 3. **Code and tests.** Trace current behavior and the tests that guard it. Cite `path:line`.
    Read the README and rules index. Keep observed behavior separate from intent. Run the reported case on
@@ -122,8 +123,10 @@ Render the brief as the task description in the card format of the profile (sect
 
 1. Write the approval line in the brief, on its own line: `Brief approved by owner at: dd/mm hh:mm sha256:<digest>`,
    the digest from `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --digest`. A later edit makes it stale.
-2. Publish the description to the tracker only when `human_ok` allows and the owner said yes; read it
-   back and diff it against the file. A tracker write without the OK never happens.
+2. Publish to the tracker only when `human_ok` allows and the owner said yes. New card: the text is its
+   description. Existing card: the text goes as a comment and the description stays untouched
+   (`tracker.existing_card: comment_only`, also the default without a profile). Read it back and diff
+   it against the file. A tracker write without the OK never happens.
 3. Run `"$SKILLS_DIR/task-intake/scripts/check_brief.py" <file> --stage approved`: no `unknown`, no `[assumption]`, the approval
    line present. Exit 0 is the handoff.
 

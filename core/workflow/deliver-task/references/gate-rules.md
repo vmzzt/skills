@@ -8,9 +8,13 @@ A PR or delivery asked: every selected gate runs. Asked only to implement or fix
 (consumers, in the report), G2 and G3 when the plan selects them (approved before code, never after),
 G4 and G5 with their evidence (red then green, positive control on money or access, CI commands once),
 and STOP at `in code`: no reviewer subagent, no G6 to G8, no smoke server; the report lists G6 to G8
-as `pending: runs when the PR is asked`. With no profile, matrix and spec are local files outside the
-repository (never committed), the owner OK is written there, and the REQ rows and decisions also go
-in the final report as a table.
+as `pending: runs when the PR is asked`. With no profile, the owner OK is written in the local
+matrix, and the REQ rows and decisions also go in the final report as a table.
+
+A matrix, spec or record under `.agent/` (the default) is never committed: `risk_scan.py` reads any
+committed `.agent/**` file as agent config, R3. Before the first commit, `git check-ignore -q .agent/matrix/x`
+must exit 0; else add the line `.agent/matrix/` to the file `git rev-parse --git-path info/exclude` prints.
+A profile that points `records.matrix` outside `.agent/` decides whether it is committed.
 
 ## During a gate
 
