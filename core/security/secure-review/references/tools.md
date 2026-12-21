@@ -29,11 +29,12 @@ trusted="$(mktemp -d)"                                # scanner config as the ba
 git show "${base:?no merge base}:.gitleaks.toml" >"$trusted/gitleaks.toml" 2>/dev/null \
   || printf '[extend]\nuseDefault = true\n' >"$trusted/gitleaks.toml"
 # review: every commit of the branch, merges (-m) and files marked binary (--text) included
-gitleaks git -v --redact --config "$trusted/gitleaks.toml" --gitleaks-ignore-path "$trusted" --ignore-gitleaks-allow \
-  --log-opts="-m --text ${base:?no merge base}..$(git rev-parse HEAD)" "$(git rev-parse --absolute-git-dir)"
+head="$(git rev-parse HEAD)"; git_dir="$(git rev-parse --absolute-git-dir)"
+(cd "$trusted" && gitleaks git -v --redact --config gitleaks.toml --gitleaks-ignore-path . --ignore-gitleaks-allow \
+  --log-opts="-m --text ${base:?no merge base}..$head" "$git_dir")
 gitleaks git -v --staged --redact                     # author, before the commit: the staged diff only
 git archive "${base:?no merge base}" .semgrep | tar -x -C "$trusted"   # the rules path of the repository, as the base has it
-semgrep scan --metrics=off --disable-nosem --config "$trusted/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
+semgrep scan --metrics=off --disable-nosem --x-ignore-semgrepignore-files --config "$trusted/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
 osv-scanner scan source -r .                          # when a manifest or lockfile changed
 zizmor --offline .github/workflows && actionlint      # when a workflow changed
 ```
@@ -43,11 +44,14 @@ zizmor --offline .github/workflows && actionlint      # when a workflow changed
   is not read. With `-m`, a finding that a merge brought from the target is pre-existing.
 - `0 commits scanned` on that line is `not covered: gitleaks, empty or wrong range`, also with "no leaks
   found" and exit 0: gitleaks exits 0 when git refuses the range.
+- A `.gitleaks.toml` that extends a file by `path` stops with a load error: copy that file from the base
+  (`git show "$base:<path>"`) to the same path under `$trusted`, never from the checkout.
 - `Targets scanned: 0` in semgrep while code changed is `not covered: semgrep`, also with exit 0.
 - A branch that changes what a scanner skips (`.gitleaks.toml`, `.gitleaksignore`, `.semgrepignore`,
-  `osv-scanner.toml`, `.gitattributes`, or a new `gitleaks:allow` or `nosemgrep` comment) is a finding
+  `osv-scanner.toml`, `zizmor.yml`, `actionlint.yaml`, `.gitattributes`, or a new `gitleaks:allow`, `nosemgrep` or
+  `zizmor: ignore` comment) is a finding
   that blocks until a human accepts it; the
-  review scan ignores the comments, so an accepted one shows again: check its reason.
+  gitleaks and semgrep lines ignore the comments, so an accepted one shows again: check its reason.
 - No semgrep rules in the repository: `--config p/default`, still with `--metrics=off`, and the report says
   "registry rules, not pinned".
 - Commit before a `--baseline-commit` scan: an uncommitted change may or may not be read.

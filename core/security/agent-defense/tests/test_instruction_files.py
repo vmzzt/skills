@@ -95,6 +95,16 @@ class RefUnderReview(Base):
         self.assertIn("invisible: AGENTS.md:1", out)
         self.assertIn("file: src/.claude/settings.json", out)
 
+    def test_staged_text_that_the_working_tree_hides_is_read(self):
+        work = self.repo(setup=lambda d: write(d, "AGENTS.md"))
+        write(work, "AGENTS.md", "a\u200bb\n")
+        git(work, "add", "AGENTS.md")
+        write(work, "AGENTS.md")
+        self.assertIn("invisible: AGENTS.md:1 1 (U+200B) staged", self.run_cli(work, code=1))
+
+    def test_a_ref_that_looks_like_an_option_is_not_covered(self):
+        self.assertIn("not covered: no ref --all", self.run_cli(self.repo(), "--", "--all", code=2))
+
     def test_rename_and_deletion_are_listed(self):
         work = self.repo(setup=lambda d: write(d, "AGENTS.md"))
         git(work, "mv", "AGENTS.md", "notes.txt")
@@ -106,6 +116,7 @@ class RefUnderReview(Base):
         self.assertIn("total: 0", self.run_cli(work, code=0))
         self.assertIn("invisible: AGENTS.md:1", self.run_cli(work, "--all", code=1))
         self.run_cli(work, "--all", "--base", "x", code=2)
+        self.run_cli(work, "--base", "trunk", "--base", "feature", code=2)
 
 
 class HostileNames(Base):
@@ -165,6 +176,51 @@ class Links(Base):
         self.commit(work)
         self.assertEqual(self.run_cli(work, code=1).count("leaves the repository"), 3)
 
+    def test_a_linked_parent_folder_gives_instruction_names(self):
+        for link, target, name in ((".github", "gh", "gh/copilot-instructions.md"), ("scripts", "s", "s/agent_guard/a.py")):
+            work = self.repo(setup=lambda d: write(d, name, "a\u200bb\n"))
+            os.symlink(target, os.path.join(work, link))
+            for args in ([], ["feature"]):
+                out = self.run_cli(work, *args, code=1)
+                self.assertIn(f"symlink: {link} -> {target}\n", out)
+                self.assertIn(f"invisible: {name}:1", out)
+                self.commit(work) if not args else None
+
+    def test_dot_dot_after_a_link_is_resolved_as_the_system_does(self):
+        def setup(d):
+            write(d, "sub/deep/x")
+            write(d, "sub/rules.md")
+            os.symlink("sub/deep", os.path.join(d, "d"))
+            os.symlink("d/../rules.md", os.path.join(d, "AGENTS.md"))
+        work = self.repo(setup=setup)
+        write(work, "sub/rules.md", "a\u200bb\n")
+        self.assertIn("invisible: sub/rules.md:1", self.run_cli(work, code=1))
+
+    def test_the_target_of_a_link_the_branch_removed_is_listed(self):
+        def setup(d):
+            write(d, "docs/rules.md")
+            os.symlink("docs/rules.md", os.path.join(d, "AGENTS.md"))
+        work = self.repo(setup=setup)
+        os.unlink(os.path.join(work, "AGENTS.md"))
+        write(work, "docs/rules.md", "y\n")
+        self.commit(work)
+        out = self.run_cli(work, "feature", code=1)
+        self.assertIn("deleted: AGENTS.md", out)
+        self.assertIn("file: docs/rules.md", out)
+
+    def test_a_changed_submodule_is_never_exit_0(self):
+        def setup(d):
+            git(d, "submodule", "add", "-q", other, "lib")
+            os.symlink("lib/x", os.path.join(d, linkname))
+        for linkname, code in (("data", 1), (".claude", 2)):
+            other = self.repo()
+            work = self.repo(setup=setup)
+            sha = git(other, "commit-tree", "-m", "n", "HEAD^{tree}").decode().strip()
+            git(work, "update-index", "--cacheinfo", f"160000,{sha},lib")
+            git(work, "commit", "-q", "-m", "bump")
+            out = self.run_cli(work, "feature", code=code)
+            self.assertIn("submodule", out)
+
     def test_an_instruction_submodule_is_not_covered_even_when_ignored(self):
         work = self.repo()
         other = self.repo()
@@ -210,7 +266,7 @@ class SamePathSetAsTheRiskScan(unittest.TestCase):
 
     def test_known_files_match_and_product_files_do_not(self):
         rx = load("instruction_files", SCRIPT).INSTRUCTION
-        for p in ("AGENTS.md", "docs/agents.md", "CLAUDE.local.md", ".cursorrules", ".devcontainer.json", ".mcp.json",
+        for p in ("AGENTS.md", "docs/agents.md", "CLAUDE.local.md", ".cursorrules", ".devcontainer.json", ".claude-plugin/plugin.json", "hooks/hooks.json", ".windsurf/rules/a.md", ".mcp.json",
                   "pkg/.claude/settings.json", ".claude", ".agent/profile.md", ".github/copilot-instructions.md"):
             self.assertTrue(rx.search(p), p)
         for p in ("README.md", "src/skills.py", "src/claude.py", "docs/agent/x.md", ".github/workflows/ci.yml"):

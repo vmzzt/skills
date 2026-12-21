@@ -116,6 +116,15 @@ class BrokenControlsFile(unittest.TestCase):
                     self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
 
+    def test_a_character_that_cannot_be_encoded_is_no_traceback(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"themes": {"x": {**self.THEME, "cwe": ["\ud800"]}}, "levels": {"R1": 1}, "traits": {}}, f)
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "--controls", path, "--risk", "R1", "--themes", "x"],
+                               capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+
     def test_complete_file_still_plans(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "c.json")

@@ -30,7 +30,7 @@ def fast_lane():
 class FastLane(unittest.TestCase):
     def test_gitleaks_reads_the_commits_of_the_branch(self):
         """With nothing staged, `--staged` prints "no leaks found" on a branch that holds a secret."""
-        self.assertRegex(fast_lane(), r"(?m)^gitleaks git .*--log-opts=")
+        self.assertRegex(fast_lane(), r"(?m)^[^#\n]*gitleaks git .*--log-opts=")
 
     def test_an_empty_merge_base_stops_the_scan(self):
         """`..HEAD` is an empty range: gitleaks reads 0 commits and exits 0."""
@@ -74,7 +74,7 @@ class FastLaneRun(unittest.TestCase):
                 git("add", "-A")
                 git("commit", "-q", "-m", text)
 
-            stub = ('#!/usr/bin/env python3\nimport os, sys\nprint(os.path.basename(sys.argv[0]), *sys.argv[1:])\n'
+            stub = ('#!/usr/bin/env python3\nimport os, sys\nprint(os.path.basename(sys.argv[0]), *sys.argv[1:])\nprint("cwd:", sorted(os.listdir()))\n'
                     'a = sys.argv\nif "--config" in a:\n    p = a[a.index("--config") + 1]\n'
                     '    p = os.path.join(p, "r.yml") if os.path.isdir(p) else p\n    print("config:", open(p).read())\n')
             for tool in ("gitleaks", "semgrep", "osv-scanner", "zizmor", "actionlint"):
@@ -98,8 +98,9 @@ class FastLaneRun(unittest.TestCase):
         for part in (f"-m --text {base}..{head}", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "--redact", " -v "):
             self.assertIn(part, review)
         self.assertTrue(review.endswith("/.git"), review)
+        self.assertIn("cwd: ['gitleaks.toml']", out, "an `extend` path is resolved from the current folder")
         semgrep = next(x for x in out.splitlines() if x.startswith("semgrep"))
-        for part in (f"--baseline-commit {base}", "--metrics=off", "--disable-nosem", "--error"):
+        for part in (f"--baseline-commit {base}", "--metrics=off", "--disable-nosem", "--x-ignore-semgrepignore-files", "--error"):
             self.assertIn(part, semgrep)
 
     def test_no_merge_base_runs_no_scan(self):

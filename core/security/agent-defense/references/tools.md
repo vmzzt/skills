@@ -29,7 +29,7 @@ git fetch origin pull/12/head:refs/review/12                             # someo
 "$SKILLS_DIR/agent-defense/scripts/instruction_files.py" --all           # a repository opened cold: every instruction file
 ```
 
-Exit 0: no instruction file; 1: at least one listed; 2: `not covered`, never "nothing to do": fix the cause
+Exit 0: nothing to read; 1: an instruction file, a link out of the repository or a changed submodule; 2: `not covered`, never "nothing to do": fix the cause
 and run again. "No changed instruction file" needs the ref under review named and exit 0. The default branch
 comes from the remote (`--base` names another). Any file listed, a `deleted:` one included: slow lane.
 

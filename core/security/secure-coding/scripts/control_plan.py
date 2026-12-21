@@ -115,6 +115,8 @@ def main(argv=None):
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    sys.stdout.reconfigure(errors="backslashreplace")
+    sys.stderr.reconfigure(errors="backslashreplace")
     try:
         data = load(a.controls)
     except SystemExit as e:
