@@ -102,5 +102,13 @@ if command -v gitleaks >/dev/null; then
 else
   echo "warn gitleaks not installed; secret scan NOT run"
 fi
+# the change itself, not the tree (tools/check-change.py): eval record of a changed description, commit
+# subjects, AI marks, START.md link of the fast-lane triggers. CI without its base fails, never skips.
+want '^(tools/(check-change|test-check-change|lint-skills)|core/workflow/ship/scripts/ai_marks)' && step "change rules: tests" python3 -I tools/test-check-change.py
+if [ -n "${CI:-}" ] || git rev-parse -q --verify "origin/main^{commit}" >/dev/null 2>&1; then
+  step "change rules" python3 -I tools/check-change.py
+else
+  echo "warn no origin/main to compare with; change rules NOT run"
+fi
 echo "time: $(( $(date +%s) - start )) s"
 [ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }

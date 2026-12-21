@@ -68,3 +68,36 @@ first run; the results section below it was not.
 - **Rule, written before the runs.** `effect`: the difference is beyond the band. `no measured effect`: it is not;
   this says nothing about other tasks or models, and is never read as "useless". A sentence is deleted only
   with no measured effect AND no check, eval or other skill that points to it.
+
+## The four candidate checks of the first round
+
+Built in `tools/check-change.py` (27 tests in `tools/test-check-change.py`, 20 of 20 hand-made mutants killed).
+`tools/verify.sh` runs it last, on the laptop and in CI. CI now checks out the history of the pull request;
+with no base to compare, CI fails and the laptop says that the rules did not run.
+
+| Rule | It fails when | Red on a real past mistake | Green on |
+|---|---|---|---|
+| `record` | a core `description` appears, changes or goes away and no trigger eval record moves | `1b8b1ad` (2 descriptions), `f523562` (PR 89) and `22ce0d2` (PR 90), a new skill each, none measured | `ed2c821` (PR 14), 6 descriptions and their record |
+| `start-link` | a trigger of `fast-lane` Step 2 has no word of its own in the slow-lane rows of `START.md` | `277ab45` to `5d0d979`: trigger 11 (public route, webhook, job, integration) was missing in `START.md` for 5 days | `bf7392d` (PR 4), which added it |
+| `marks` | a commit message carries an AI mark (`ai_marks.sh`) | `ee22a97` (PR 7) and `e2eff0d`, which PRs 8, 11, 12, 13 and 14 carried along: a session trailer | `324b05a`, the squash of PR 7 |
+| `subject` | a commit subject is not a Conventional Commit of a known type | `d06aa68`, `e0ade49`, `a50fef9` (PR 6), three merges titled `merge: ...` by hand. Weak evidence: no other subject of the history broke the rule | the merges that git titled |
+
+The first three rules were already written in `AGENTS.md` or `CONTRIBUTING.md` when they were broken. The sentence
+was there and did not stop the mistake.
+
+**False positives.** `main` has 31 commits, not 60, so the sample is every commit of `main` against its parent,
+plus each of the 35 pull requests up to number 121, open or merged, as CI would see it (head against merge
+base, 288 commits).
+
+| Rule | Red commits of `main` | Red pull requests | False positives |
+|---|---|---|---|
+| `record` | 3 of 31 | 2 of 35 | 0 |
+| `start-link` | 10 of 31, all one mistake | 3 of 35, the same mistake | 0 |
+| `marks` | 0 of 31 | 6 of 35, two commits | 0 |
+| `subject` | 0 of 31 | 1 of 35 | 0 |
+
+Since the `START.md` fix, `main` would have stopped twice in 21 commits, both times for a new skill whose
+description nobody had measured. The way out is cheap: run the eval, or write one line in `evals/RESULTS.md` that
+says it is pending. Not covered: the title and the body of a pull request, which a squash turns into the commit
+of `main`; `ship_check.sh pre --body` reads them before the pull request, and the push to `main` is checked after.
+
