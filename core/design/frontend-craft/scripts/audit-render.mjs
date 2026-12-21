@@ -47,7 +47,17 @@ const page = await browser.newPage({
   viewport: { width: Number(arg('width', 1440)), height: Number(arg('height', 900)) },
   colorScheme: arg('scheme', 'light'),
 });
-try { await page.goto(url, { waitUntil: 'networkidle' }); } catch (e) {
+// a page that polls is never idle: wait for the load, then at most IDLE_MS for the network to go quiet, and
+// say when it did not
+const IDLE_MS = 10000;
+async function open(pg, address) {
+  await pg.goto(address);
+  try { await pg.waitForLoadState('networkidle', { timeout: IDLE_MS }); } catch (e) {
+    if (e.name !== 'TimeoutError') throw e;
+    console.error(`note: ${pg.url()} kept the network busy for ${IDLE_MS / 1000} s (polling or a slow request); the page was measured as it was then`);
+  }
+}
+try { await open(page, url); } catch (e) {
   await browser.close();
   bad(`cannot open ${url}: ${String(e.message).split('\n')[0]}`);
 }

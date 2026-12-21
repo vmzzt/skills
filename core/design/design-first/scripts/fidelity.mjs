@@ -302,6 +302,16 @@ const rows = [];
 let themeNote = '';
 let failures = 0;
 const unverified = new Set();
+// a page that polls is never idle: wait for the load, then at most IDLE_MS for the network to go quiet, and
+// say when it did not
+const IDLE_MS = 10000;
+async function open(pg, address) {
+  await pg.goto(address);
+  try { await pg.waitForLoadState('networkidle', { timeout: IDLE_MS }); } catch (e) {
+    if (e.name !== 'TimeoutError') throw e;
+    console.error(`note: ${pg.url()} kept the network busy for ${IDLE_MS / 1000} s (polling or a slow request); it was measured as it was then: add a wait step for data that comes later`);
+  }
+}
 const reach = async (pg) => {
   for (const step of spec.before || []) {
     if (step.action === 'click') await pg.click(step.selector);
@@ -337,7 +347,7 @@ try {
         return route.abort();
       });
     }
-    await proto.goto(protoUrl, { waitUntil: 'networkidle' });
+    await open(proto, protoUrl);
     await reach(proto);
     const theme = await proto.evaluate(() => document.documentElement.getAttribute('data-theme'));
     if (!spec.colorScheme && theme === 'dark') {
@@ -366,7 +376,7 @@ try {
     }
     await proto.close();
   }
-  await page.goto(url, { waitUntil: 'networkidle' });
+  await open(page, url);
   await reach(page);
   await page.screenshot({ path: path.join(args.out, 'render.png'), fullPage: spec.fullPage !== false });
 
