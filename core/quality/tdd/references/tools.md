@@ -16,10 +16,11 @@ Keep the fix in production files and the test in test files, both uncommitted:
 ```bash
 git status --short                                    # inventory: modified, staged and new (??) fix files
 git add -N <new fix files>                            # a new file enters the diff (intent to add)
-git diff HEAD -- src/ > /tmp/fix.patch                # only the production change, staged or not
-git apply --stat /tmp/fix.patch                       # must list every fix file; missing one: stop
-if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
-if git apply /tmp/fix.patch; then <test command>; echo "with fix: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
+P="$(git rev-parse --git-path fix.patch)"                          # one per worktree; a fixed /tmp name is shared by every agent
+git diff HEAD -- src/ > "$P"                # only the production change, staged or not
+git apply --stat "$P"                       # must list every fix file; missing one: stop
+if git apply -R "$P"; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply "$P"; then <test command>; echo "with fix: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 `git diff` alone misses a staged change and an untracked file: the patch comes out short or empty

@@ -26,6 +26,7 @@ Usage: test_plan.py --files changed.txt --base-rules base.json|none [--risk R2] 
 import argparse
 import fnmatch
 import json
+import re
 import sys
 
 
@@ -55,7 +56,7 @@ DEFAULT_AREAS = [
      "tests": [["migration on data of the previous version", "data-evolution", "migrates N-1 data, backfill run twice is idempotent"],
                ["rollback rehearsal on a copy", "data-evolution", "down path or restore measured against the window"],
                ["integration with the real engine", "test-strategy", "same major version as production, in a container"]]},
-    {"name": "contract", "globs": ["*openapi*.json", "*openapi*.yaml", "*openapi*.yml", "*swagger*.[!mr]*", "*.proto",
+    {"name": "contract", "globs": ["*openapi*.json", "*openapi*.yaml", "*openapi*.yml", "*swagger*.[!mr]*", "*swagger*.rb", "*.proto",
                                     "*asyncapi*.[!mr]*", "*.avsc", "*schemas/*.json", "*.graphql"],
      "tests": [["breaking diff of the spec", "api-contract", "openapi_diff.py exit 0 or a decision record"],
                ["consumer-driven contract verification", "api-contract", "every deployed consumer verified, can-i-deploy green"]]},
@@ -105,8 +106,9 @@ DEFAULT_AREAS = [
                ["MASVS checks that apply", "test-strategy", "storage, network and deep link checks pass"],
                ["update from the previous store version", "release-install", "local data kept after update"]]},
     {"name": "tests", "globs": ["test/*", "tests/*", "*/test/*", "*/tests/*", "*[._-]test/*", "*[._-]tests/*", "*__tests__/*",
-                                 "*/androidtest/*", "spec/*.rb", "*/spec/*.rb", "spec/*.[jt]s", "*/spec/*.[jt]s",
-                                 "*_test.*", "*.test.*", "*_spec.*", "*.spec.*", "test_*.py"],
+                                 "spec/*.rb", "*/spec/*.rb", "spec/*.[jt]s", "*/spec/*.[jt]s", "spec/*.php", "*/spec/*.php",
+                                 "spec/support/*", "spec/fixtures/*", "spec/cassettes/*",
+                                 "*_test.[!t]*", "*_test.ts*", "*.test.*", "*_spec.rb", "*.spec.*", "test_*.py"],
      "tests": [["changed tests rerun for stability", "tdd", "N of N green (flaky.sh)"],
                ["no weakened assertion, skip or lowered count", "review", "diff of the tests read"]]},
     {"name": "docs", "globs": ["*.md", "*.rst", "*.adoc", "docs/*", "*/docs/*", "LICENSE*", "*.txt"],
@@ -182,9 +184,12 @@ def classify(path, areas):
     while p.startswith("./"):
         p = p[2:]
     low = p.lower()
+    # MyAppTests/ and src/integrationTest/ are test folders, src/latest/ is not: only the case tells them apart
+    words = re.sub(r"(?<=[a-z0-9])(?=Tests?/)|(?<=[A-Z])(?=Tests?/)", "-", p).lower()
     for a in areas:
         for g in a["globs"]:
-            if fnmatch.fnmatchcase(low, g.lower()) or fnmatch.fnmatchcase(low.rsplit("/", 1)[-1], g.lower()):
+            if fnmatch.fnmatchcase(low, g.lower()) or fnmatch.fnmatchcase(low.rsplit("/", 1)[-1], g.lower()) or (
+                    a["name"] == "tests" and fnmatch.fnmatchcase(words, g.lower())):
                 return a["name"]
     return None
 

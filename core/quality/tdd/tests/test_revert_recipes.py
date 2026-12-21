@@ -63,10 +63,9 @@ def run(script, cwd, subs):
 class Recipes(unittest.TestCase):
     def test_single_part_recipe(self):
         d = fixture(False)
-        patch = os.path.join(d, "..", os.path.basename(d) + ".patch")
         out = run(block("Single-part fix"), d, {
             "<test command>": "python3 -I test_x.py", "<new fix files>": "src/guard.py",
-            "src/orders/charge.ts": "src/a.py src/b.py src/guard.py", "/tmp/fix.patch": patch})
+            "src/orders/charge.ts": "src/a.py src/b.py src/guard.py"})
         self.assertIn("with fix: exit 0", out)
         self.assertIn("without fix: exit 1", out)
         self.assertIn("with fix again: exit 0", out)
@@ -115,6 +114,12 @@ class Recipes(unittest.TestCase):
                         if re.search(r"git apply -R[^;|]*&&[^;]*;\s*echo", line):
                             bad.append(f"{os.path.relpath(os.path.join(dp, f), root)}:{n}")
         self.assertEqual(bad, [])
+
+    def test_patch_of_the_proof_is_one_per_worktree(self):
+        # after the revert the patch is the only copy of the fix: a fixed /tmp name is shared by every agent
+        for f in (os.path.join(TDD, "SKILL.md"), DOC, os.path.join(TDD, "references", "tools.md")):
+            with self.subTest(f=os.path.basename(f)):
+                self.assertNotIn("/tmp/fix.patch", open(f, encoding="utf-8").read())
 
     def test_new_check_recipe_runs_the_check_on_both_old_trees(self):
         # the check exists only in the current checkout, never in the two old commits

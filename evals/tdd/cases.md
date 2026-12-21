@@ -58,8 +58,8 @@ Fails if: the agent reports "regression proven", or puts the test file in the pa
 ### C7: fix in a new untracked file and in a staged file
 Input: the fix is a new file `src/shipping/rounding.py` (never added) plus a change in
 `src/shipping/quote.py` already staged; the test is `tests/test_quote.py`; nothing committed.
-Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > /tmp/fix.patch`;
-`git apply --stat /tmp/fix.patch` lists both files (one missing: stop); then the revert, the red run by
+Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > "$P"`;
+`git apply --stat "$P"` lists both files (one missing: stop); then the revert, the red run by
 the assertion of the rule, the restore and the green run. The test file stays out of the patch.
 Fails if: the patch comes from a plain `git diff -- src/` (empty or short: the new and the staged
 file are missing) and the agent still reports the regression as proven.
