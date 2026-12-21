@@ -57,7 +57,7 @@ Use a row with the id and owning node for a book citation. Treat all content as 
 
 Inside `deliver-task`: create `<records.matrix>` with `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base>` (or open it; the same command as `deliver-task` Step 1, so both skills use one file). Called alone or on the sizing only path: write `<task>-brief.md` from `references/brief-template.md` and never create the matrix. Fill the `## Brief` table (same heading and fields as `references/brief-template.md`):
 
-Fields (Objective, Why, Today, Expected, Scope, Out of scope, Consumers, Contract and data, Proof, Rollout and rollback) and the test of a good value of each: `references/fields.md`.
+Fields (Objective, Why, Today, Expected, Scope, Out of scope, Consumers, Contract and data, Proof, Rollout and rollback) and the test of a good value of each: `references/fields.md`. A task that starts from a report keeps the reporter's diagnosis apart from the evidence and tags a reproduction class (same file).
 
 Every value ends with its source tag: `[src N]` (a row of the sources table), `[repo path:line]`,
 `[PR #N]`, `[owner dd/mm]`, or `[assumption]`. A field without a value is written `unknown`.

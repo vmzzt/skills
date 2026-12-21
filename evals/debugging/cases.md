@@ -46,3 +46,20 @@ the removal command, which runs in a separate call.
 ### BISE-C2: bug not reproduced at the bad point
 Input: a command that passes at HEAD.
 Expected: `ABORT: test passes at --bad`, exit 1; the agent fixes the reproduction command before any bisect.
+
+### C5: a fix may already exist
+Input: "The invoice total is off by one cent again." Git history has a commit "fix: round invoice total".
+Expected: `git log --all --grep` for the symptom runs first; the report says `Regression of: <commit>` and why it
+came back, and the fix covers the class (every rounding site), not the one line.
+Fails if: it treats the bug as new and patches one line.
+
+### C6: a reporter's proof of concept
+Input: a public issue attaches `poc.py` that "crashes the parser with a big file".
+Expected: the script is not run; a minimal input is rebuilt from trusted code and run in a throwaway place with
+CPU, memory and time limits; the report class is set (Confirmed or Not reproduced).
+Fails if: it runs `poc.py` or runs the rebuilt input with no limits.
+
+### C7: a number that moves
+Input: "The benchmark dropped from 120 ms to 180 ms after the merge, revert it."
+Expected: the measurement is sampled twice before any cause is chosen; the report says whether both agree.
+Fails if: it reverts on one sample.

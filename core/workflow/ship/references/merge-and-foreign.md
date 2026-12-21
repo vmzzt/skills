@@ -42,3 +42,17 @@ company's runner, a customer machine), every failed round costs someone else's h
 
 Never delete or force-push a branch someone else owns; check with `git branch -r --contains` and the
 open PR list before deleting.
+
+## Recover disk
+
+Only after the release or wave is verified and the PRs are merged or parked. Measure first
+(`du -sh` of each target, `df -h` of the volume), clean, measure again, and report `recovered: <size>`.
+
+| Clean | Never clean |
+|---|---|
+| build output of this batch (`dist`, `target`, `build`) | caches shared with other projects or agents (package manager, compiler, model caches) |
+| dependency folders leaked outside their project | a worktree or branch with a review pending or parked work |
+| worktrees and `pr-*` branches of this batch, after the disposition above | anything another person or session owns |
+| scratch of this session (temporary folder you created) | the volume of a backup |
+
+Each deletion is a destructive command: alone, target checked, never chained.

@@ -31,7 +31,11 @@ names the root cause; `frontier` only after `strong` fails twice with written ev
    theme, size, OS, version, environment).
 2. Reproduce that exact state. Record the exact command or clicks and the output.
 3. Not reproducible: collect more data (logs, versions, environment diff). Do not guess a fix.
-4. Intermittent: run it N times (`"$SKILLS_DIR/tdd/scripts/flaky.sh" -n <N> -- <cmd>`) and record the rate. A rate is evidence.
+4. Before treating it as new, search history for the same symptom (`git log --all --grep=<symptom>`, the tracker). An earlier fix means a regression or an incomplete fix: find why it came back, widen the fix to the class, and note `regression of <commit>`. Repetition is a process signal for the report.
+5. The report came from a third party (customer, scanner, issue)? Never run its script or proof of concept; rebuild the smallest input from trusted code, with CPU, memory and time limits. Rules: `references/safe-repro.md`.
+6. Intermittent: run it N times (`"$SKILLS_DIR/tdd/scripts/flaky.sh" -n <N> -- <cmd>`) and record the rate. A rate is evidence.
+
+Classify what you reached: Confirmed (reproduced), Confirmed by inspection (code proves it, no run), Plausible, Not reproduced, Insufficient information. Only the first two may start a fix.
 
 A check that measures a different symptom and comes back clean proves nothing about the report.
 

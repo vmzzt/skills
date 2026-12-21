@@ -12,3 +12,14 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - Proposing a fix before tracing the data flow.
 - "One more attempt" after two failed ones.
 - Declaring "fixed" after measuring something other than what was reported.
+
+## Diagnostic traps
+
+Each one has a test that runs before the fix is chosen.
+
+| Trap | Test |
+|---|---|
+| A number that moves is treated as fixed | Sample it twice, apart in time or load; use it only when both agree |
+| The obvious owner of the fault is blamed | Count the whole suspect population (callers, hosts, versions); the owner is guilty only if the others are clean |
+| A start-up failure is retried or patched | Classify first: config, permission, missing dependency or race; a retry that passes proves nothing |
+| The same failure hits several jobs or machines | Look at what they share (runner image, clock, quota, network, secret) before any per-case fix |

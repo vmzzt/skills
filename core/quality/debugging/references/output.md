@@ -6,7 +6,8 @@ Read at the Output step of `SKILL.md`. Fill every line; a line that does not app
 
 ```
 Bug: <one sentence, as reported>
-Reproduced: <command or steps> -> <observed output>
+Reproduced: <command or steps> -> <observed output> | class: <Confirmed | Confirmed by inspection | Plausible | Not reproduced | Insufficient information>
+Regression of: <commit and why it came back> | none found: <grep used>
 Root cause: <file:line> <why>
 Evidence: <log lines, boundary that broke, bisect result>
 Fix: <file:line> <what changed>
