@@ -17,7 +17,8 @@
 //   "reducedMotion": "no-preference", // or "reduce"
 //   "fullPage": true,
 //   "tolerancePx": 1,                 // allowed delta for px values
-//   "before": [ { "action": "click", "selector": "#open-panel" } ],   // optional: reach the state
+//   "before": [ { "action": "click", "selector": "#open-panel" } ],   // optional: reach the state, in order:
+//                                     // click | hover | wait (selector), fill (selector, value), press (value: a key)
 //   "prototype": "proto/settings-v3.html",   // optional (or --prototype): the APPROVED prototype
 //   "prototypeSha256": "<digest>",           // required with a prototype: `panel.py --digest` (or
 //                                            // `fidelity.mjs --digest`) of the HTML and the local files it
@@ -36,7 +37,8 @@
 // expected values are measured on the prototype (same selector, or "prototypeSelector"). An explicit
 // "expect" value wins over the prototype value. The prototype screenshot is the left side of
 // side-by-side.png when --design is not given. The "before" steps run on the prototype too.
-// Exit 0 when every expectation holds, 1 on any mismatch or missing element, 2 on bad input.
+// Exit 0 when every expectation holds, 1 on any mismatch or missing element, 2 on bad input or when a page
+// does not open, does not reach the state, or the prototype shows another theme than "colorScheme".
 const USAGE = 'usage: node fidelity.mjs --spec spec.json --out <dir> [--design design.png] [--url <url>] [--prototype <url|file.html>]';
 if (process.argv.slice(2).some((a) => a === '-h' || a === '--help')) { console.log(USAGE); process.exit(0); }
 import fs from 'node:fs';
@@ -177,6 +179,9 @@ if (process.argv[2] === '--digest') {
 const args = Object.fromEntries(
   process.argv.slice(2).reduce((acc, cur, i, all) => (cur.startsWith('--') ? [...acc, [cur.slice(2), all[i + 1]]] : acc), []),
 );
+const OPTIONS = ['spec', 'out', 'design', 'url', 'prototype'];
+const typo = Object.keys(args).find((k) => !OPTIONS.includes(k));
+if (typo) { console.error(`bad input: unknown option --${typo}\n${USAGE}`); process.exit(2); }
 if (!args.spec || !args.out) {
   console.error(USAGE);
   process.exit(2);
@@ -191,6 +196,15 @@ try {
 if (!Array.isArray(spec.elements) || spec.elements.length === 0) {
   console.error('bad input: spec.elements is empty; a fidelity check with nothing to measure proves nothing');
   process.exit(2);
+}
+const STEPS = { click: ['selector'], hover: ['selector'], wait: ['selector'], fill: ['selector', 'value'], press: ['value'] };
+if (spec.before !== undefined && !Array.isArray(spec.before)) { console.error('bad input: before is not a list of steps'); process.exit(2); }
+for (const step of spec.before || []) {
+  const needs = Object.hasOwn(STEPS, step?.action) ? STEPS[step.action] : null;
+  if (!needs || needs.some((k) => step[k] === undefined)) {
+    console.error(`bad input: before step ${JSON.stringify(step)}: ${needs ? `${step.action} needs ${needs.join(' and ')}` : `action is one of ${Object.keys(STEPS).join(', ')}`}`);
+    process.exit(2);
+  }
 }
 const url = args.url || spec.url;
 const protoArg = args.prototype || spec.prototype;
@@ -290,6 +304,8 @@ const unverified = new Set();
 const reach = async (pg) => {
   for (const step of spec.before || []) {
     if (step.action === 'click') await pg.click(step.selector);
+    if (step.action === 'fill') await pg.fill(step.selector, String(step.value));
+    if (step.action === 'press') await pg.keyboard.press(String(step.value));
     if (step.action === 'hover') await pg.hover(step.selector);
     if (step.action === 'wait') await pg.waitForSelector(step.selector);
   }
@@ -322,6 +338,11 @@ try {
     }
     await proto.goto(protoUrl, { waitUntil: 'networkidle' });
     await reach(proto);
+    const theme = await proto.evaluate(() => document.documentElement.getAttribute('data-theme'));
+    if (spec.colorScheme && ['light', 'dark'].includes(theme) && theme !== spec.colorScheme) {
+      throw new Error(`the prototype shows the ${theme} theme and the spec asks for ${spec.colorScheme}: open it with its own switch `
+        + `(an artboard of the canvas: --prototype "<file>.html?theme=${spec.colorScheme}")`);
+    }
     await proto.screenshot({ path: path.join(args.out, 'prototype.png'), fullPage: spec.fullPage !== false });
     for (const el of spec.elements) {
       const props = [...new Set([...(el.props || []), ...Object.keys(el.expect || {})])];
@@ -377,9 +398,12 @@ try {
       </div></body>`);
     await side.screenshot({ path: path.join(args.out, 'side-by-side.png'), fullPage: true });
   }
-} finally {
+} catch (e) {  // nothing was measured to the end: no verdict, no report
   await browser.close();
+  console.error(`bad input: ${String(e.message || e).split('\n')[0]}`);
+  process.exit(2);
 }
+await browser.close();
 
 const header = '| element | selector | property | design | render | delta | result |\n|---|---|---|---|---|---|---|\n';
 const body = rows.map((r) => `| ${r.join(' | ')} |`).join('\n');

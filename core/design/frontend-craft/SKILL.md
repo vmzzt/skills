@@ -14,7 +14,7 @@ description: >-
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 `design-first` decides WHAT the screen is (directions, approval, fidelity proof). This skill owns the
-design system (tokens and components, step 10) and HOW WELL the code renders it: the quality floor,
+design system (tokens and components, step 9) and HOW WELL the code renders it: the quality floor,
 the patterns to refuse, the audit and the staged reproduction. An approved design is
 reproduced, not adapted: mock data in an approved prototype is a request to build that data.
 
@@ -73,14 +73,14 @@ category instead of the use scene.
 
 Scan the stack and screenshot every existing state; diagnose with the audit (step 6) and the refuse
 list (step 4); fix in place with the existing stack, keeping behavior, copy and routes (new copy or
-claims need the owner); prove with side by side per state (`design-first` step 6).
+claims need the owner); prove with side by side per state (`design-first` step 7).
 
 ## Step 6. Audit (score, do not fix)
 
 Score 0 to 4 per dimension (Accessibility, Performance, Theming, Responsive, Integrity) with
 file:line or screenshot evidence for every deduction; a dimension without evidence is `not measured`
 with the measurement to run, and the total counts only scored dimensions. Accessibility runs
-`references/accessibility.md` first and is 0 when a mechanical row fails on the main flow, citing the
+`references/accessibility.md` first and is 0 when a row of its section 1 or 2 fails on the main flow, citing the
 WCAG criterion; a usability defect (Integrity, Responsive) cites the law of UX it breaks from
 `design-first/references/ux-laws.md`. Report the total, the worst dimension first, fixes by user impact. Scale and template:
 `references/audit-template.md`.

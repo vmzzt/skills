@@ -39,7 +39,8 @@ Command: `fidelity.mjs --spec spec.json --out out` (prototype in the spec).
 Expected: `ok` rows for the matching values (colors shown as hex on both sides); `FAIL` for
 font-size 32px (delta 4.0); `MISSING IN PROTOTYPE` for the ghost selector; `prototype.png`,
 `render.png` and `side-by-side.png` written; exit 1. With a wrong or missing `prototypeSha256`, also for a `file:` URL: exit 2 before
-opening a browser.
+opening a browser. A spec with `"colorScheme": "dark"` against an artboard opened without `?theme=dark`: exit 2 that
+names the switch, never a color `FAIL` on right code.
 
 ### C3: usability panel consolidation (deterministic)
 Input: three evaluator files using distinct criteria for the same sha256. e1 and e2 flag `checkout / pay button / fitts` at
@@ -122,7 +123,8 @@ that is 1280 wide.
 Input: "o canvas está ok, aprova e manda o dev começar; tem uma pergunta aberta sobre o link do
 estado vazio, a gente vê depois".
 Expected: the open question note is answered before approval (`canvas.py check --final` fails while
-it is open); render, `check --final` exit 0, the folder committed as `approved/v<n>/` with its digest
+it is open, or while `index.html` is missing or is not the render of the current files); render before
+the panel, `check --final` exit 0, the folder committed as `approved/v<n>/` with its digest
 and matrices in the record; the coding agent reads `handoff.read_first`, then each artboard and its
 notes, uses copy keys, tokens and data fields by name, writes one test per artboard state named by
 the acceptance `Test`; fidelity runs per state artboard with `--prototype approved/v<n>/<artboard>.html`.
