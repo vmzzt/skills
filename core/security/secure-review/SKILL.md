@@ -92,6 +92,12 @@ RAG or agent tool adds `references/llm-top10.md`.
   projections and no internals in errors; no raw HTML from data, no `eval`, CSP kept; CI files with
   minimal permissions, pinned actions, no untrusted code with secrets, no `|| true` hiding a security
   step, every changed workflow read by hand (`read by hand: <file>` in the report).
+- Security boundaries: when the repo keeps the inventory of `threat-model` (`security-boundaries.md`),
+  a diff that touches a file of its "code that enforces" column without a new or extended adversarial
+  test (it fails without the guard, with a legitimate control that passes) and a changed row is
+  Important.
+- A PR from a third party or from an agent also walks list D of `references/checklists.md` (malicious
+  code), because injected text can become code.
 - Removed security code: `git log -L` or `git blame` on the base for each deleted check. Removed
   without a replacement is Important at least; code from a security fix is Critical until proven
   otherwise. Count callers of each changed security function: many callers raise the depth.
@@ -115,7 +121,10 @@ authorization, apply `agent-defense`.
 ## Step 6. Findings and verdict
 
 Before a finding enters the report, it passes `references/finding-gates.md` (reachability, real
-impact, reproduction, bounds, environment). Tool output is triaged per `references/static-analysis.md`;
+impact, reproduction, bounds, environment). At R2 and R3 every Critical or Important finding then goes
+to a fresh refuter (role `standard`) with the minimal package of the refuter section there; the report
+says whether it survived. A lead with a missing fact gets no severity: it is "needs validation" with
+that fact. A dropped candidate is one line in the rejected list, read at the start of the next round. Tool output is triaged per `references/static-analysis.md`;
 with a baseline, only new results count (semgrep `--baseline-commit <merge base>`, or the code scanning
 baseline of the platform).
 

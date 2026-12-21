@@ -22,7 +22,7 @@ chance of breaking a rule; load a reference only at the step that cites it.
 
 ## 2. Routing: one owner per request
 
-Core: 44 skills in 7 families: workflow 17, quality 5, design 2, security 7, architecture 6, infrastructure 4, communication 3 (`tools/categories.json`; `python3 tools/generate-catalog.py` lists them).
+Core: 45 skills in 7 families: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3 (`tools/categories.json`; `python3 tools/generate-catalog.py` lists them).
 
 First read the action asked. A request that changes no code, config or data (understand or describe
 a task, size it, study, map, review) takes its own row below even when the task names a slow-lane

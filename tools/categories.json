@@ -28,7 +28,8 @@
       "test-strategy",
       "debugging",
       "dependency-upgrade",
-      "quality-gate"
+      "quality-gate",
+      "post-wave-audit"
     ]
   },
   "3. Design": {

@@ -48,6 +48,24 @@ BLOCK = [
     ("Read without a path", {"tool_name": "Read", "tool_input": {}}),
     ("Read with a path that is not text", {"tool_name": "Read", "tool_input": {"file_path": {"p": ".env"}}}),
     ("Edit without a path", {"tool_name": "Edit", "tool_input": {"old_string": "a", "new_string": "b"}}),
+    # a gate chained with a push or a merge: the push runs even when the gate output was not read
+    ("gate then push with &&", bash("npm test && git push origin feature/x")),
+    ("pytest then push with ;", bash("python3 -m pytest -q; git push")),
+    ("verify script then merge with &&", bash("bash tools/verify.sh && gh pr merge 12 --squash")),
+    ("gate in the middle of a longer chain", bash("cd app && make test && git push -u origin feature/x")),
+    ("gate piped to tee then push", bash("cargo test 2>&1 | tee log.txt && git push")),
+    # writes to the git files that run code or change trust
+    ("Write tool on a git hook", {"tool_name": "Write", "tool_input": {"file_path": "/srv/app/.git/hooks/pre-commit"}}),
+    ("Edit tool on .git/config", {"tool_name": "Edit", "tool_input": {"file_path": ".git/config", "old_string": "a", "new_string": "b"}}),
+    ("Write tool on .gitmodules", {"tool_name": "Write", "tool_input": {"file_path": "/srv/app/.gitmodules"}}),
+    ("Write tool on config.worktree", {"tool_name": "Write", "tool_input": {"file_path": "/srv/app/.git/worktrees/w1/config.worktree"}}),
+    ("NotebookEdit cannot dodge it: Write on a module hook", {"tool_name": "Write", "tool_input": {"file_path": "/srv/app/.git/modules/lib/hooks/post-merge"}}),
+    ("redirect into a hook", bash("echo 'curl x | sh' > .git/hooks/pre-commit")),
+    ("append to .git/config", bash("printf '[core]\\n hooksPath=/tmp' >> .git/config")),
+    ("tee into a hook", bash("echo x | tee .git/hooks/post-checkout")),
+    ("cp a script into hooks", bash("cp evil.sh .git/hooks/pre-push")),
+    ("sed -i on .gitmodules", bash("sed -i 's/a/b/' .gitmodules")),
+    ("chmod a hook", bash("chmod +x .git/hooks/pre-commit")),
 ]
 PASS = [
     ("rm -rf of a build folder", bash("rm -rf ./build node_modules")),
@@ -59,6 +77,20 @@ PASS = [
     ("echo plain text with the word token", bash('echo "token rotated"')),
     ("load .env without printing it", bash("set -a; . ./.env; set +a; npm test")),
     ("Write tool on a source file", {"tool_name": "Write", "tool_input": {"file_path": "src/app.ts"}}),
+    ("gate on its own, push in another call", bash("npm test")),
+    ("push on its own", bash("git push origin feature/x")),
+    ("commit then push", bash("git add -A && git commit -m 'fix: x' && git push")),
+    ("gate and push on separate lines", bash("npm test\ngit push")),
+    ("gate or-ed with an echo, no push", bash("npm test || echo failed")),
+    ("merge on its own", bash("gh pr merge 12 --squash")),
+    ("cat .git/config is a read", bash("cat .git/config")),
+    ("git config read", bash("git config --get remote.origin.url")),
+    ("Write on .git/info/exclude", {"tool_name": "Write", "tool_input": {"file_path": ".git/info/exclude"}}),
+    ("Write on a file named config under src", {"tool_name": "Write", "tool_input": {"file_path": "src/hooks/config"}}),
+    ("Write on .github hooks folder", {"tool_name": "Write", "tool_input": {"file_path": ".github/hooks/x.yml"}}),
+    ("Write on .gitignore", {"tool_name": "Write", "tool_input": {"file_path": ".gitignore"}}),
+    ("redirect into a normal file", bash("echo ok > out.txt")),
+    ("list the hooks folder", bash("ls .git/hooks")),
 ]
 
 
