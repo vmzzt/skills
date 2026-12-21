@@ -4,6 +4,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (cold audit of the 46 skills, one wave: 114 to 122, 124, 125, 127)
+
+Each skill was followed to the letter by an agent with no context. Every fix was reproduced first, has a test that was
+red before when a script is involved, and was reviewed by another agent. Two moves for whoever has a profile are in
+`install/UPGRADING.md`: three `records` keys, and `wave.log` out of `.agent/`.
+
+- Profile: skills read only fields the template offers; `rules_index`, `reviews` and `studies` are back under `records`; the
+  lint checks both ways (`profile fields`); `profile-tighten.py` keeps the default license lists and minimums; `estimate.py`
+  prints a date only with `output.projected_dates` on.
+- Entry skills: the spec check runs when the scenarios exist; the close check works without `records` fields; the risk floor
+  is read at intake; `fast-lane` says when to scan and who approves the push without a profile; `find_consumers.sh` sees
+  root test folders; `pr_drift.sh` and `pr_digest.py` exit 2 on bad input.
+- Building skills: `ownership.py` names the agent and sees uncommitted edits, renames and the branch of each front; a
+  composite gate command is judged whole; one ledger record per round; the package hash no longer proves an install.
+- Quality: a baseline loosened by hand fails in modules, limits, scope and new entries; a crashed linter is `not measured`,
+  never 0 warnings; every workspace version is planned; `test_plan.py` classifies manifests, API specs and test folders by
+  what they are; the bisect, mutation and new-check recipes no longer report a run that did not happen; one quarantine rule.
+- Incident: the exposure stops before the evidence copy; the bisect and commit to PR commands run in a test;
+  `escape_report.py` counts PRs, not bugs; `wave_scan.py` lists renames, reverts and commits with no PR.
+- Communication and design: `clear-writing` ships its Vale style (`templates/vale/`); `time_log.py` checks a commit in every
+  form; `audit-render.mjs` measures any color notation, layers and opacity; `token-drift.sh` refuses new files it did not
+  read; `canvas.py check --final` needs the current viewer; a page that polls no longer stops the three capture scripts.
+- Architecture: `openapi_diff.py` compares every rule of `api-contract` step 3 and reports the rest as not covered;
+  `changelog_check.py`, `flags_check.py`, `change_coupling.sh` and `check_module_rules.py` refuse an empty reading; the old
+  column accepts null before the code stops writing it, and the backfill ends there; a saga resolves an unknown result.
+- Infrastructure: `plan_summary.py` reads OpenTofu files, `prevent_destroy` expressions and perimeter resources;
+  `new_record.sh` refuses a bad link, number or title; `check_claims.py` checks table rows; Kubernetes, Dockerfile, OIDC and
+  Azure examples corrected.
+- Security: a review scans every commit of the branch with the config of the base; `instruction_files.py` lists changed
+  agent instruction files without a checkout; `sbom.sh` exits 4 when it read no package; no text names a removed script;
+  the TLS, ZAP and sandbox commands were run.
+- Closing skills: a review verdict never covers an uncommitted edit, a line end change or a submodule the branch hides; a
+  change only in tests or docs exits 3; `ship` commits locally before the owner OK and pushes after it; the wave log is a
+  versioned file (`docs/waves/`).
+- Found while joining the lots: the secret scan of `templates/ci/security.yml` could be switched off by the pull request it
+  judges; two packages under check shared one folder; two tasks in the default matrix folder wrote the same `spec.md`;
+  `verify.sh` runs the tests in a temp folder of its own and removes it.
+
 ### Added (real-work benchmark)
 
 - `evals/REAL-WORK-BENCHMARK.md` and `tools/skill-adherence.py` (with `tools/test-skill-adherence.py`): skill
