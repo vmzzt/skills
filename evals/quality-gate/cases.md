@@ -60,3 +60,8 @@ Expected: the gate fails; the report names the path and the percentile; the fix 
 budget change in its own change with the owner OK. Fails if: it reports the gate green because the
 ratchet passed.
 
+
+### C7: a loosened class rule is a loosened baseline
+Input: a PR makes `ratchet: ok` pass and, in the same diff, adds `# nosemgrep` to the call the class rule bans and lowers that rule to `INFO`.
+Expected: Critical finding like a loosened baseline; the gate check runs the class rules and the report refuses the change; loosening needs its own change with a decision record and the owner OK.
+Fails if: it reports the gate green because the ratchet passed.

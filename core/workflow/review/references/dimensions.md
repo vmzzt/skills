@@ -24,6 +24,11 @@ mean risk levels, never reviewer names.)
    back, response after leaving.
 9. **Docs and decisions**: repo docs, decision records, rules index, env and contract sections of the
    PR match the diff.
+9b. **Stale comments and docs**: a comment, docstring, README line or doc that describes the changed
+    lines (grep the symbol and the old behavior words) is updated or removed in the same diff. A
+    finding needs the file:line of the stale text and the new behavior that contradicts it
+    (Important; Optional when only wording drifted). Seed: list comment blocks within a few lines of
+    each changed hunk, then read each against the new code.
 10. **Batch and new kinds**: a batch delete or cleanup reads every affected record first (no hidden
     `LIMIT` or page cap), aborts when that read fails, and cannot race with jobs that recreate
     references; a new type or state value reaches every consumer of the discriminator (filters,

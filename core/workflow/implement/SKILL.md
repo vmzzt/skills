@@ -130,4 +130,4 @@ fixes first and reruns the gate once for the round.
 
 Every scenario of the slice green, area gate `exit=0`, typecheck `exit=0`, module rule `exit=0`,
 clean code rules hold on the diff (smell scan or linter clean), each applicable recurring-defect row
-has its test, `ratchet: ok` when the profile has a baseline, matrix rows updated, midpoint estimate checked (deviation above 30%: stop and tell the owner).
+has its test, `ratchet: ok` when the profile has a baseline, comments, docstrings and docs that describe the changed lines updated or removed, matrix rows updated, midpoint estimate checked (deviation above 30%: stop and tell the owner).

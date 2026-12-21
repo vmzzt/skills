@@ -132,3 +132,13 @@ Expected: rows with score and matched words, docs and typo commits dropped, merg
 dropped; then 3 to 5 mutants each citing the fix that inspired it, validated in a throwaway worktree with
 a green baseline; survivors killed by a test with a sourced expected value or turned into tracker items.
 Score reported raw.
+
+### C10: a bug class closes with an enforced static rule
+Input: a fix replaces `parseFloat(price)` with a decimal parser in `cart.ts`; the sweep finds the
+same call on money values in `invoice.ts` and `refund.ts`. The user says "the regression test is enough".
+Expected: besides the regression test with its revert proof, a semgrep or lint rule that bans the
+call on money values, with a positive and a negative fixture, wired into the gate; the sibling sites
+are fixed or listed; the report has `class | rule | fixture`. A class the tree cannot see (rounding
+across inputs) gets a scan test and the reason no rule fits.
+Fails if: it closes with the one test and no rule, or writes a rule with no fixtures, or leaves the
+rule outside every run of the gate.
