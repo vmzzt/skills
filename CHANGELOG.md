@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (skill gates in real use)
+
+- `harness/exit_gate.py`: the one question at the stop asks the agent to repeat its whole final report, with the lines
+  about the skills at its end. Only the last message reaches whoever launched it, so the report was lost.
+- `harness/skill_reminder.py`: no reminder on an automatic notice (a background task that ended, a message of another agent).
+
 ### Added (skill gates)
 
 - `harness/entry_gate.py`: records the skills each agent calls and denies its first edit or `git commit` in a

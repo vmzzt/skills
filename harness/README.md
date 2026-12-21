@@ -84,10 +84,10 @@ No gate reads a transcript.
 
 | Piece | Event | What it does |
 |---|---|---|
-| `skill_reminder.py` | UserPromptSubmit, SubagentStart | adds one text of at most 400 characters: which skill opens a task |
+| `skill_reminder.py` | UserPromptSubmit, SubagentStart | adds one text of at most 400 characters: which skill opens a task; nothing on an automatic notice (background task, message of another agent) |
 | `entry_gate.py` | PreToolUse on Skill, UserPromptExpansion | records each skill call of each agent |
 | `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
-| `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, then stops |
+| `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, answers it at the end of its whole report, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
 Who passes:
