@@ -6,17 +6,25 @@ this level alone?" with our own history, not with opinion.
 
 ## 1. Find the first bad commit
 
-Bisect on the regression test written in Step 5 (it fails on the bad version and passes on the good
-one), in a throwaway worktree:
+Bisect on the regression test written in Step 5, in a throwaway worktree. The test was written after the
+bug: save it outside the tree (absolute path), or every old commit fails for a missing file and an innocent
+one takes the blame. First prove by hand, with the same `check`: exit 0 on the last good tag, and the
+assertion of the bug (not an import or build error) on the bad tag.
 
 ```bash
-git worktree add --detach ../bisect <bad tag>
-cd ../bisect
+git worktree add --detach <worktree> <bad tag>
+cd <worktree>
 git bisect start <bad tag> <last good tag>
-git bisect run <command that runs only the regression test>
+check='c=125
+  mkdir -p "$(dirname <test path>)" && cp <saved test> <test path> && <build> && { <run only that test>; c=$?; }
+  rm -f <test path>; git checkout -q -- <test path> 2>/dev/null
+  exit $c'
+git bisect run sh -c "$check"
 git bisect log > bisect.log      # evidence: keep it next to the incident file
 git bisect reset
 ```
+
+Exit 125 skips a commit that does not build. When the test cannot run on the good tag, use `git blame`.
 
 When bisect cannot run (the test needs production data, the build of old commits is gone):
 
@@ -32,11 +40,13 @@ format or rename change is not the origin: keep reading back. No commit explains
 ## 2. Map the commit to its PR
 
 ```bash
-git log --merges --first-parent --ancestry-path <origin sha>..<bad tag> --format='%H %s' | tail -1
+for c in $(git rev-list --first-parent --reverse <last good tag>..<bad tag>); do
+  git merge-base --is-ancestor <origin sha> "$c" && { git log -1 --format='%H %s' "$c"; break; }
+done
 ```
 
-The first merge on the first-parent line after the commit is the merge of its PR. With a squash
-merge, the commit is the PR's own commit: search it with the forge CLI of the profile (the PR whose
+The first commit of the first-parent line that contains the origin is the merge of its PR. With a squash
+merge, it is the PR's own commit: search it with the forge CLI of the profile (the PR whose
 merge commit is that sha). Record the full PR URL.
 
 ## 3. The escape line
@@ -55,10 +65,11 @@ copied here: the report joins them from the wave log, so one record never disagr
 ## 4. The report
 
 `escape_report.py` counts, per level and review type, the PRs merged in the window (a `reopened`
-line with its merge commit counts: the PR reached the branch) and the escapes that point to them. It
+line with its merge commit counts: the PR reached the branch) and how many of them an escape points to: two
+bugs of one PR count once. It
 prints the rate and its 95 percent Wilson interval, because a rate from few PRs swings: 1 escape in
 10 PRs is 10 percent, with an interval from about 2 to 40 percent. A cell decides only when the
-interval clears the threshold and it has at least `--min-escapes` escapes and `--min-prs` PRs. Read
+interval clears the threshold and it has at least `--min-escapes` escaped PRs and `--min-prs` PRs. Read
 the table this way:
 
 | Cell | Decision printed | What the owner does |
@@ -69,6 +80,7 @@ the table this way:
 | any review, fewer PRs than `min_prs` | too few PRs to decide | wait for more data; never generalize from 3 PRs |
 | human or both, lower bound above the threshold | recommend to the owner: find the missing check | the gap is a test or a scan, not who reviewed |
 
-Escapes whose PR is outside the wave log are listed apart: they show work that skipped the wave or a
+An escape whose PR merged before the window is listed as merged outside it: run the report again on the
+window of that merge. Escapes whose PR is not in the wave log are listed apart: they show work that skipped the wave or a
 log that was not written. Both are findings for the owner. Compare reports only over windows of the
 same length, and say the size of each cell next to its rate.

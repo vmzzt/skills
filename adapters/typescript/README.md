@@ -117,7 +117,7 @@ Add to the same `metrics.py` call when the project has them:
 |---|---|---|
 | Coverage | the jest or vitest coverage command with the `lcov` reporter writes `coverage/lcov.info` | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
-| Warnings | `npx eslint . -f unix | grep -cE ':[0-9]+:[0-9]+:'` | `--warnings <n>` |
+| Warnings | `rm -f .quality/eslint.json; npx eslint . -f json -o .quality/eslint.json`, then `node -p "require('./.quality/eslint.json').reduce((n, f) => n + f.warningCount + f.errorCount, 0)"`; no file written is `not measured` | `--warnings <n>` |
 
 Alternative complexity tool: the ESLint `complexity` rule (`["error", 10]`) as a local guard; the gate still reads lizard.
 

@@ -12,7 +12,8 @@ description: >-
 
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
-A change may add code; it may not make any metric worse, not by 0.01. The baseline is what the code
+A change may add code; it may not make any metric worse, not by 0.01. Only the two maximums (`max_ccn`,
+`max_module_lines`) may rise, up to their limit. The baseline is what the code
 is today, recorded in the repository, and it only moves toward better. The gate costs seconds in CI
 and removes a whole class of review comments ("this file is too big", "coverage dropped").
 
@@ -53,7 +54,10 @@ change at a time (step 4). Commands: `references/measure.md`.
 ## Step 3. Check every change
 
 1. Measure the head (step 1).
-2. Read the target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
+2. Bring the branch up to date with `origin/<target>` and measure again: a target that tightened after
+   the branch was cut prints `baseline loosened` for a change that never touched the file. Call it loosened
+   only when `git diff origin/<target>...HEAD -- .quality/baseline.json` shows the edit. Then read the
+   target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
 3. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json
    --base-baseline .quality/base-baseline.json`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
@@ -68,17 +72,13 @@ change at a time (step 4). Commands: `references/measure.md`.
    fixture, a new `nosemgrep` or ignore entry, a lower severity, a wider path exclude) is a loosened
    baseline: same Critical finding, same refusal.
 
-The check fails when:
-
-Measure with the limits of the baseline (or stricter): a count over a looser limit fails as `FAIL: measured with a looser or no limit`.
-
-Rows `FAIL: worse`, `FAIL: metric no longer measured`, `FAIL: over the limit and grew`, `FAIL: crosses the limit`, `FAIL: baseline loosened in this change`: meanings in `references/rows.md`.
+The check fails on every `FAIL` row; the meaning of each is in `references/rows.md`. Measure with the
+limits of the baseline or stricter.
 
 ## Step 4. Fix a regression or tighten
 
-Fix in the code, with the move that matches the row (moves from `implement` step 3):
-
-Move per row (coverage down, complexity, module size, duplication, warnings): table in `references/rows.md`.
+Fix in the code, with the move that matches the row (table in `references/rows.md`, moves from
+`implement` step 3).
 
 Forbidden ways to turn the gate green: excluding a file or folder from measurement, raising a limit,
 lowering a threshold in a tool config, removing or loosening a class rule, deleting a test, editing `baseline.json` by hand. Each one is a
