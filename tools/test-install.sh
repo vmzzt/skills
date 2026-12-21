@@ -83,7 +83,8 @@ out="$(bash install/install.sh --dry-run --root "$w/dry" 2>&1)"; rc=$?
 [ $rc = 0 ] && [ ! -e "$w/dry" ] && grep -q "  link review -> " <<<"$out" && ok "--dry-run prints the plan and writes nothing" || bad "--dry-run (exit $rc): $out"
 out="$(bash install/install.sh --root "$w/hk" --tool claude-code --hooks 2>&1)"; rc=$?
 [ $rc = 0 ] && [ "$(readlink -f "$w/hk/.claude/hooks/guard.py")" = "$(readlink -f harness/guard.py)" ] \
-  && ok "--hooks links harness/guard.py" || bad "--hooks (exit $rc): $out"
+  && [ "$(readlink -f "$w/hk/.claude/hooks/prompt_log.py")" = "$(readlink -f harness/prompt_log.py)" ] \
+  && ok "--hooks links harness/guard.py and prompt_log.py" || bad "--hooks (exit $rc): $out"
 
 r="$w/h5/root"; o="$w/h5/outside"; mkdir -p "$r" "$o/agentdir" "$o/gitdir/info"
 mkdir -p "$r/p1"; ln -s "$o/agentdir" "$r/p1/.agent"

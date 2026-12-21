@@ -17,6 +17,13 @@ Arquivos modelo passam: `.env.example`, `.env.sample`, `.env.template`, `.env.di
 (`templates/pre-commit-config.yaml`), o CI (`templates/ci/security.yml`), a proteção de branch e as
 permissões do agente.
 
+## Registro de pedidos (opcional, UserPromptSubmit)
+
+`prompt_log.py` grava cada pedido do dono, sem os formatos comuns de segredo, num arquivo privado fora do
+repositório (`$SKILLS_STATE_DIR`, ou `$XDG_STATE_HOME/skills-harness`, ou `~/.local/state/skills-harness`),
+sem depender do agente. Depois de uma compactação de contexto, o agente relê esse arquivo e confia nos
+pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
+
 ## Instalação
 
 ```bash

@@ -5,6 +5,12 @@ Thank you for helping. A change here changes how agents work, so every change ca
 1. Read `CONTRACT.md`. One owner per trigger: a method that serves one skill is a reference of that
    skill, not a new skill. Ids come from the closed list of `CONTRACT.md` section 4.
 2. Change the skill and its `evals/<skill>/cases.md` together. A new rule needs a case that shows it.
+   Budget of always-loaded text: a model follows roughly 150 to 200 instructions at once, and every line of
+   a `SKILL.md` body, `AGENTS.md` or `START.md` competes for them. Before adding a rule, apply the removal
+   test: "would the agent make a mistake if this line were gone?" If not, do not add it; if an older line
+   fails the same test, remove it in the same change. A rule whose detail is long goes to `references/`
+   (loaded at the step that cites it). An `@import` or an include does not save context: the file loads
+   anyway.
 3. Run `bash tools/verify.sh` until it prints `verify: ok` (the same checks as CI). When a
    `description` or an eval changed, also run `python3 tools/trigger-eval.py --runs 3` (target 98% or
    more on average) and, for a changed skill body, `python3 tools/behavior-eval.py --skills <name>`
