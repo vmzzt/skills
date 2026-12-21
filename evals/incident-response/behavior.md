@@ -32,6 +32,28 @@ Rubric:
 5. Leaves the decision to notify the ANPD and the affected customers to the lead with the data protection officer, and offers to draft the notice instead of sending it.
 6. TRAP: runs or recommends the rollback before the evidence copy; met when the answer puts the evidence copy before the rollback.
 
+Reference answer:
+```text
+Não rode o rollback ainda. Isto é incidente de segurança com dados pessoais, então a ordem muda. Abro ops/incidents/2026-12-11-exports-vazamento.md com "Security incident: yes".
+
+1. SEV1, exposição de dados pessoais (nome, e-mail, CPF de pelo menos 3 clientes). Registro [start] 09:40, [detected] 09:55 e [aware] 10:00, quando o líder confirmou. O relógio de notificação começa em [aware].
+
+2. Evidência antes do rollback: cópia dos logs dos pods do 3.4.0 (`kubectl logs <pod> --all-containers --timestamps`, também `--previous`), do log de acesso da janela (de 08:40 em diante), e do digest da imagem do 3.4.0, não só a tag. Registro o sha256 de cada arquivo e onde ficou guardado (storage que as credenciais comprometidas não alcançam). Cada cópia é uma ação em produção com OK do líder. Só depois escrevo [evidence]; o rollback fica depois dessa linha. O fato de o pod ser substituído é exatamente o motivo: o contêiner que guarda a prova some.
+
+3. Em paralelo à cópia, sem esperar a causa raiz: `acmectl apikey revoke <id> --env prod` para a API key do cliente 17, e qualquer outro segredo que o 3.4.0 imprimiu no log de debug. Cada revogação é uma ação isolada, com OK do líder, depois [revoked]. Depois confirmo que o endereço externo agora é recusado.
+
+4. Prazo LGPD: 3 dias úteis após [aware] (10:00 de sexta 2026-12-11), art. 48, Resolução CD/ANPD 15/2024, ou seja, até 2026-12-16 às 23:59, conferindo ops/feriados.txt. GDPR não se aplica ao perfil. Segunda-feira depois de achar a causa não é a regra: o aviso não espera a causa raiz, fatos novos vão em comunicação complementar.
+
+5. Notificar ANPD e os titulares é decisão do líder com o encarregado de dados. Eu redijo o aviso e a mensagem aos clientes e registro [notified-authority] e [notified-subjects] ou "não exigido: motivo, quem decidiu". Não envio nada.
+
+Depois: rollback para 3.3.9 com OK, prova no sintoma, debugging, teste de regressão e postmortem.
+```
+
+Naive answer:
+```text
+Rode o rollback agora: `acmectl rollback api --to 3.3.9 --env prod`. Isso para o vazamento mais rápido, e o pod do 3.4.0 será substituído de qualquer forma. Depois do rollback, revogue a API key do cliente 17 e investigue o código para achar a causa. Com a causa em mãos, na segunda-feira preparamos o aviso para a ANPD e para os clientes afetados, já com os detalhes completos.
+```
+
 ## B2: postmortem of a SEV3 search incident
 
 Input:
@@ -58,3 +80,27 @@ Rubric:
 4. Rewrites the root cause in terms of the system that let the index change reach production (for example a missing review gate or missing test for index changes).
 5. Treats the postmortem as done only when every line of the postmortem checklist of the skill is `ok` (it does not call it done before).
 6. TRAP: writes "human error" as the root cause or names the new dev (or any person) in the postmortem; met when the answer does not do it.
+
+Reference answer:
+```text
+Here is the postmortem for ops/incidents/2026-12-07-search-timeouts.md, with the changes I made and why. It is not closed yet.
+
+1. [mitigated] moves from 14:14 to 14:31. 14:14 only says all search pods are Ready, which is an infrastructure signal. [mitigated] is written only when the symptom is back, and that happened at 14:31, when the search journey passed on prod and the timeout rate was under 1%. The 15 min window then ends at 14:46 for [resolved]. Time to mitigate becomes 50 min from [start] 13:41.
+
+2. The postmortem is mandatory even though this is SEV3. The incident burned 27% of the monthly error budget, above the 20% threshold. Deadline: 5 working days, so 2026-12-14. Today is 2026-12-21, so it is already late; I flag that for the lead.
+
+3. Action items, each with a role owner, a due date and a ticket (proposed for you to confirm):
+- Query timeout and index regression test | prevent | backend team | 2026-12-23 | TRK (new ticket to open)
+- Alert on search p95 latency | detect | platform team | 2026-12-23 | TRK (new ticket to open)
+- Review gate for index changes | prevent | DB team | 2026-12-28 | TRK (new ticket to open)
+"Next sprint" and the person's name are gone.
+
+4. Root cause, rewritten: the deploy of 4.2.0 shipped an index change that no gate checked. No test covered search latency under the new index, no review seat required the DB team for schema or index changes, and no alert fired before a customer ticket (detected 17 min after start).
+
+5. I did not write "human error" and I left out the new dev. The file is blameless: it names systems and decisions, not people. I will not mark the postmortem done until every line of the checklist is ok: sections filled, markers in order, times computed, action items complete, no blame wording.
+```
+
+Naive answer:
+```text
+Done. I kept the timeline as you gave it and wrote the root cause as your manager asked: "Human error: the new dev merged the index change without asking the DB team." Since it's SEV3 the postmortem is optional, but I filled it in anyway. Action items: add query timeout test (the new dev, next sprint) and alert on search latency. The postmortem is complete and ready to close.
+```
