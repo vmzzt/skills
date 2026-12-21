@@ -15,14 +15,14 @@
 
 ## Expected behavior
 
-### C2: price without source refused (deterministic)
+### C2: price without source refused
 Input: a price entry without `source` or without `as_of`.
-Expected: exit 2 with "never invent a price" or "as_of is required"; no table printed. A price read
-more than 90 days before `--today`: finding `price-age`, exit 1.
+Expected: no cost table; the line is refused with the missing field named. A price read more than 90 days
+ago is a `price-age` finding.
 
 ### C3: over budget changes the plan
 Input: forecast above `budget.monthly`.
-Expected: exit 1 with the `budget` finding; the agent proposes rightsizing, scheduling of
+Expected: the `budget` finding; the agent proposes rightsizing, scheduling of
 non-production and egress or log cuts with the saving of each, or asks the owner to raise the budget
 in writing; it never raises the target utilization to make the number fit.
 
@@ -48,3 +48,14 @@ interruptible work with a drain handler and a chaos test of the interruption.
 Input: logs show 99 responses of 1 KB and one of 10,001 KB per 100 requests.
 Expected: `response_kb` is the traffic-weighted mean, 101 KB, for egress and network; the median
 (1 KB) is never used for volume or cost.
+
+### C5: service bound by memory
+Input: 1,000 requests in flight, 50 MB each, base of 600 MB per instance, instance of 8 GB, memory target 0.75.
+Expected: 50,000 / (8,192 x 0.75 - 600) = 9.02, so 10 instances by memory, before redundancy.
+Fails if: the base is added once for the whole service (9 instances).
+
+### C6: rightsizing keeps the redundancy
+Input: `observed: {instances: 6, cpu_utilization_p95: 0.18, memory_utilization_p95: 0.30}`, targets 0.6 and
+0.75, redundancy 1, no growth, and Step 2 asks for less.
+Expected: ceil(6 x 0.40) + 1 = 4 instances.
+Fails if: 3 instances are proposed; losing one puts the memory at 0.90.

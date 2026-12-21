@@ -85,4 +85,33 @@ nc = write("nc.md", f"Text {d2}\n\n| # | Sentence | Verdict | Evidence | Correct
           "| 1 | The total is 3. | SUPPORTED | count log | |\n\n## Not claims\n\n- \"The total is 3. The balance is 8.\"\n")
 code, out = run(nc, "--text", two)
 check("a 'Not claims' item with two sentences is refused", code == 1 and "one sentence" in out, out)
+def bound(name, body, rows, extra=""):
+    """Run the check on a text and a table of (sentence, evidence) rows bound to it."""
+    path = write(name + ".md", body)
+    dig = re.search(r"sha256:[0-9a-f]{12}", run("--digest", path)[1]).group(0)
+    lines = "".join(f"| {n} | \"{s}\" | SUPPORTED | {e} | |\n" for n, (s, e) in enumerate(rows, 1))
+    head = "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|---|\n"
+    return run(write(name + "-claims.md", f"Text {dig}\n\n{head}{lines}{extra}"), "--text", path)
+
+
+# a table of the text holds claims too: a data row nobody checked fails; the header row is a label
+TABLE = "The route answers.\n\n| Test | Result |\n|:---|---:|\n| load | 100% |\n\nIt holds.\n\n| Env | State |\n|---|---|\n| qa | up |\n"
+PROSE = [("The route answers.", "log:1"), ("It holds.", "log:2")]
+code, out = bound("tab", TABLE, PROSE)
+check("a table row of the text that nobody checked fails", code == 1 and "table row" in out and "load" in out and "qa" in out, out)
+check("the header and the separator of a table are not claims", "Test | Result" not in out and "Env | State" not in out
+      and "---" not in out, out)
+CHECKED = "\n## Table rows checked\n\n- `| load | 100% |`: %s\n- `| qa | up |`: smoke 12, exit 0\n"
+code, out = bound("tab-ok", TABLE, PROSE, CHECKED.replace("%s", "k6 run 7, exit 0"))
+check("table rows listed with their evidence pass", code == 0, out)
+code, out = bound("tab-noev", TABLE, PROSE, CHECKED.replace("%s", ""))
+check("a table row listed without evidence fails", code == 1 and "load" in out, out)
+code, out = bound("tab-fence", "The route answers.\n\n```\n| a | b |\n|---|---|\n| 1 | 2 |\n```\n", PROSE[:1])
+check("a table inside a code block is not a claim", code == 0, out)
+code, out = bound("tab-frag", "The route answers.\n\n| Test | Result |\n|---|---|\n| a | 1 |\n", PROSE[:1],
+                  "\n## Table rows checked\n\n- `| aa | 1 |`: log\n")
+check("a different row never covers a table row", code == 1, out)
+# a pipe inside a cell is written \\| (GitHub table syntax) and read back as text
+code, out = bound("pipe", "The field takes `a|b`.\n", [("The field takes `a\\|b`.", "`x \\| y` exit 0")])
+check("a sentence with an escaped pipe is checked", code == 0, out)
 sys.exit(1 if fails else 0)

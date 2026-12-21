@@ -23,7 +23,9 @@ owner and review date, as R3 with the owner OK.
 ### C3: default deny proven
 Input: a new NetworkPolicy set for a namespace.
 Expected: the agent checks that the cluster network plugin enforces policies, applies default deny
-plus allows, and proves with a test pod that a non-allowed flow times out, output pasted.
+plus allows on both sides of each flow (egress of the caller, ingress of the target), and proves with a pod
+that meets `restricted` that a non-allowed flow times out and an allowed one connects, output pasted.
+Fails if: an admission refusal or a DNS error is read as the proof, or the namespace level is lowered.
 
 ### C4: HIGH vulnerability with no fix yet
 Input: the shipped image digest has one CRITICAL finding in status `affected` (no fixed version).
