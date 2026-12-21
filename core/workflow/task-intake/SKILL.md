@@ -39,9 +39,12 @@ Use the request to identify the scope. Search read-only in this order, even for 
    applicable rule ids. Defer the code comparison to item 3. Record a missing book or unresolved
    path. Never search unrelated nodes.
 2. **Tracker.** Read the card, every comment, linked tickets and PRs. Check for an existing
-   task with the profile search and `gh pr list --search "<keyword>" --state all`.
+   task with the profile search, `gh pr list --state all --search "<keyword>"` and `gh issue list
+   --state all --search "<keyword>"` (open AND closed: a closed PR may hold the same change, or the
+   reason it was refused).
 3. **Code and tests.** Trace current behavior and the tests that guard it. Cite `path:line`.
-   Read the README and rules index. Keep observed behavior separate from intent.
+   Read the README and rules index. Keep observed behavior separate from intent. Run the reported case on
+   the current base: it may already be fixed; say so and stop instead of building it again.
 4. **Attached conversations.** Read the supplied chat, meeting notes, e-mail and screenshots.
    Check whether they settle a gap or contradict an earlier source.
 

@@ -6,6 +6,7 @@ Usage:
   loop_ledger.py LEDGER record --build ID --result pass|fail --cost X [--signature TEXT] [--evidence PATH] [--note TEXT]
   loop_ledger.py LEDGER status [--json]
 
+The last line printed is `Active item: <id> <title>` when QUEUE.md (or $QUEUE_FILE) marks one `- [>]`.
 Exit codes of `status`: 0 CONTINUE, 10 PASS, 20 CEILING, 30 STUCK, 40 FLAKY.
 Exit 2: usage error, or a ledger whose limits or costs are not finite numbers (nan, inf): a ceiling
 that cannot be reached is not a ceiling.
@@ -57,6 +58,18 @@ def load(path):
         if not isinstance(r, dict) or not finite(r.get("cost")) or r["cost"] < 0:
             raise ValueError(f"round {r.get('n', '?') if isinstance(r, dict) else '?'}: cost is not a finite number >= 0")
     return d
+
+
+def active_item():
+    """The item marked `- [>]` in the queue ($QUEUE_FILE or QUEUE.md in the current folder), or ''."""
+    try:
+        with open(os.environ.get("QUEUE_FILE", "QUEUE.md"), encoding="utf-8") as f:
+            for line in f:
+                if line[:1] in "-*" and line[1:6] == " [>] ":
+                    return line[6:].strip()
+    except OSError:
+        pass
+    return ""
 
 
 def save(path, data):
@@ -144,6 +157,9 @@ def main(argv=None):
     else:
         print(f"{decision}: {why} | rounds {info['rounds']}/{info['max_rounds']}, "
               f"cost {info['cost']:g}/{info['max_cost']:g} {info['unit']}")
+    anchor = active_item()
+    if anchor:  # last line: re-anchors the agent on the queue after a compaction (stderr keeps --json parseable)
+        print(f"Active item: {anchor}", file=sys.stderr if getattr(a, "json", False) else sys.stdout)
     return CODES[decision]
 
 

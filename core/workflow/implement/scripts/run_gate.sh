@@ -4,6 +4,7 @@
 #
 # Usage: run_gate.sh <log-dir> <label> -- <command> [args...]
 # Exit:  the exit code of <command> (2 on usage error).
+# Last line: `Active item: <id> <title>`, the item marked `- [>]` in QUEUE.md (or $QUEUE_FILE), when there is one.
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 set -u
 if [ "$#" -lt 4 ] || [ "$3" != "--" ]; then
@@ -30,4 +31,10 @@ fi
 last=$(grep -v '^# exit=' "$log" | grep -v '^[[:space:]]*$' | tail -n 1)
 echo "$label exit=$code seconds=$((end - start)) log=$log"
 echo "$label last line: $last"
+# Re-anchor after a compaction: the marked item of the queue is the LAST line printed.
+queue=${QUEUE_FILE:-QUEUE.md}
+if [ -r "$queue" ]; then
+  active=$(grep -m1 -E '^[-*] \[>\] ' "$queue" | sed -E 's/^[-*] \[>\] //')
+  [ -n "$active" ] && echo "Active item: $active"
+fi
 exit "$code"

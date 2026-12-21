@@ -42,6 +42,9 @@ per functional requirement; the task finish line is the set of them. Each one ha
    without them: ask the owner before round 1.
 8. **Owner channel** (owner: see `deliver-task/references/glossary.md`): how the proof reaches the owner.
 
+Proof budget: one table `claim | owner of the proof | smallest evidence`, each claim once; state the
+owner cannot show is made visible by a verification affordance (`references/evidence.md`).
+
 Run the script once before any code change. It must fail for the reason the task exists. If it passes
 already, the task is wrong or the script is: stop and find out which.
 

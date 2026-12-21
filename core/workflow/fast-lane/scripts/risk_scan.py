@@ -120,6 +120,11 @@ TEST_DEF = re.compile(r"^\s*(async\s+)?def\s+test_|\b(it|test|describe)\s*\(|\[(
                       r"|^\s*func\s+Test|@Test\b")
 # A whole added line that is a comment: a destructive SQL word there is not a statement.
 COMMENT_LINE = re.compile(r"^\s*(#|//|--(\s|$)|/\*|\*(?!/)(\s|$)|<!--|REM\s)", re.IGNORECASE)
+# Added lines that depend on the platform (paths, line endings, file locks, git plumbing): Linux green
+# is not proof for a product that installs elsewhere. A hint: the profile platform job must be green.
+PLATFORM = re.compile(
+    r"canonicaliz|realpath|os\.sep|path\.sep|PathSeparator|\bflock\b|lockf|LockFile"
+    r"|git\W+(update-ref|hash-object|cat-file|read-tree|write-tree|symbolic-ref|rev-list|ls-tree)\b")
 UNSUPPORTED = re.compile(r"[{}]|^\.?/")
 
 
@@ -514,6 +519,7 @@ def scan(repo: str, base: str, head: str) -> dict:
                                         " own contact field is not"})
 
     skip_content = LOCKFILES + DOCS + list(cfg.get("generated", []))
+    platform_seen = set()
     for path, sign, text in changed_lines(repo, mb, head_sha):
         if matches(path, skip_content):
             continue
@@ -524,6 +530,11 @@ def scan(repo: str, base: str, head: str) -> dict:
                                 "evidence": f"{path}: test declaration removed; confirm where it moved"
                                             " or what replaced it"})
             continue
+        if sign == "+" and not in_test and path not in platform_seen and (PLATFORM.search(text) or text.endswith("\r")):
+            platform_seen.add(path)
+            signals.append({"trigger": "PLATFORM", "origin": "hint",
+                            "evidence": f"{path}: path, line ending, file lock or git plumbing touched; the"
+                                        " platform job of the profile (not Linux alone) must be green before merge"})
         if THRESHOLD.search(text):
             signals.append({"trigger": "T14", "origin": "hint",
                             "evidence": f"{path}: coverage threshold changed; confirm the threshold did not go down"})

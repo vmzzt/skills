@@ -70,7 +70,7 @@ Keep them next to `plan.md`; after a context compaction re-read only these files
 
 | File | Holds | Rule |
 |---|---|---|
-| `QUEUE.md` | items in the owner's order; the active one marked | the owner orders it, the agent never reorders |
+| `QUEUE.md` | items in the owner's order; the active one marked `- [>] <id> <title>` (`run_gate.sh` and `loop_ledger.py` print it as their last line) | the owner orders it, the agent never reorders |
 | `PARKING.md` | one line per side lead: where seen, why it might matter | worked only when it blocks the gate of the active item |
 | `QUESTIONS.md` | what only the owner can answer | the agent writes it and keeps working on what does not depend on it |
 | `STATUS.md` | done, now, next, blockers | at most 120 lines; long records go in their own file |

@@ -66,6 +66,11 @@ roles = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(roles)
 
 RESULTS = {"merged", "waiting-human", "needs-human", "stopped", "reopened"}
+OPEN_RESULTS = ("waiting-human", "needs-human", "stopped")
+# the only reasons a ticket may stay open; "needs rebase", "needs a test", "small decision", "backlog" are work
+OPEN_CATEGORIES = ("hostile", "author-draft", "changes-direction", "unsafe-to-do", "external-dependency",
+                   "owner-decision", "author-only-fact")
+COST_DETAIL = ("input", "cache_read", "cache_write", "output", "reasoning")
 POST = {"green", "red", "none-listed", "not-deployed"}
 REVIEW_TYPES = {"agent", "human", "both"}
 COST = re.compile(r"n/d|\d+(\.\d+)? [a-z_]+")
@@ -206,6 +211,23 @@ def problems(rec, tools, stages, integration=None, protected=(), max_rounds=3, s
         out.append("merged without a deploy check: post_deploy not-deployed needs deploy_note")
     if merged and rec["post_deploy"] == "red":
         out.append("post_deploy red on a merged ticket: the result is reopened, with the fix-forward PR")
+
+    if rec["result"] in OPEN_RESULTS:
+        why_open = rec.get("open_reason")
+        if not isinstance(why_open, dict):
+            out.append(f"{rec['result']} needs open_reason {{category, evidence, unblock_attempt}}: a ticket stays open only for a reason of the closed list")
+        else:
+            if why_open.get("category") not in OPEN_CATEGORIES:
+                out.append(f"open_reason.category '{why_open.get('category')}' is not on the closed list {list(OPEN_CATEGORIES)}: "
+                           "rebase, tests, a small decision or backlog are work, not a reason")
+            for key in ("evidence", "unblock_attempt"):
+                if not isinstance(why_open.get(key), str) or len(why_open[key].strip()) < 10:
+                    out.append(f"open_reason.{key} is empty: write what was seen and what was tried to unblock")
+    detail = rec.get("cost_detail")
+    if detail is not None:
+        if not isinstance(detail, dict) or set(detail) - set(COST_DETAIL) or not all(
+                v == "n/d" or (isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0) for v in detail.values()):
+            out.append(f"cost_detail must be an object with keys from {list(COST_DETAIL)}, each a number or n/d read from the runtime")
 
     st = rec["stages"]
     if not isinstance(st, dict):

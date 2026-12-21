@@ -27,6 +27,7 @@ is amended or squashed later.
 | 11 route, webhook, job | R2 | hints |
 | 13 hard to reverse | R3 | `DROP` and `TRUNCATE` statements verified (a destructive word in a whole-line comment is a hint); `DELETE` and drop operations are hints |
 | 14 weaker test or check | R2 | added lines and removed test files |
+| platform hotspot (`PLATFORM`) | hint | an added line with a path separator, `realpath`, a file lock, git plumbing or a CRLF ending: the platform job of the profile (Windows, macOS) must be green before merge, not Linux alone (`review` Step 0) |
 | 6 personal data file touched (`pii_paths`) | R1 (hint) | paths; read the change: a new audience or sink is a row 6 trigger and slow lane, a person editing their own contact field is not |
 
 Rows 1, 2, 9 and 12 need judgment, and so does the full row 6: the scan cannot see them. Above 400 changed lines the scan

@@ -55,8 +55,9 @@ settings, and platform hotspots. Each line is explained by the PR or it is a **B
   the checkout waits for the isolated runner of section 1;
 - a binary, native module or minified bundle with no source and no build provenance in the PR. A
   build workflow counts as provenance only when it is trusted, pinned and not edited by this PR.
-  Triage of the artifact itself: `supply-chain` (imports as a capability map, strings in both
-  encodings); it never runs on the owner's machine.
+  Without that provenance the verdict is Block until the triage of `supply-chain/references/binary-triage.md`
+  is written (imports as a capability map, strings in both encodings); the artifact never runs on the
+  owner's machine.
 
 An empty inventory (`none`) proves only that these patterns are absent; it never replaces reading
 the diff.

@@ -114,6 +114,9 @@ defect of the PR text.
    c. `git push`. A refusal by a hook or by branch protection: read its line, fix the cause (secret, AI
       mark, direct push to a protected branch), commit again. Never `--no-verify`; skip a check only
       after the owner OK in chat, cited in the report.
+   Never chain a gate (tests, lint, `verify.sh`) with `git push` or `gh pr merge` by `&&` or `;`: the gate
+   runs in its own step, its exit code is read, and the push or the merge is a separate action
+   (`harness/guard.py` blocks the chained form).
    Never force over someone else's commits (`--force-with-lease` only after your own rebase); never
    push to a protected branch. A PR someone already reviewed gets a one-line notice to that reviewer, by name, first and, after
    the push, the range to re-read (`git diff --stat <last-reviewed-sha> <new-head>`).
