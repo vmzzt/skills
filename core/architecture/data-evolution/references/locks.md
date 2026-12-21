@@ -8,7 +8,7 @@ for PostgreSQL and MySQL/InnoDB, the most common cases. Adapters or profiles add
 | `CREATE INDEX` (PostgreSQL) | Blocks writes for the whole build | `CREATE INDEX CONCURRENTLY` (outside a transaction; check for invalid index after failure) |
 | `DROP INDEX` (PostgreSQL) | Strong lock | `DROP INDEX CONCURRENTLY` |
 | `ALTER TABLE ... ADD COLUMN ... DEFAULT <constant>` | PostgreSQL 11+: metadata only. Older: full rewrite | On old versions: add nullable, backfill, then set default |
-| `ADD COLUMN ... DEFAULT <volatile>` (`random()`, `gen_random_uuid()`, `clock_timestamp()`, `nextval()`; on PostgreSQL 11 and later a constant or stable default such as `now()` is not rewritten) | Table rewrite | Add nullable, backfill in batches, then set the default (lint M11) |
+| `ADD COLUMN ... DEFAULT <volatile>` (`random()`, `gen_random_uuid()`, `clock_timestamp()`, `nextval()`; on PostgreSQL 11 and later a constant or stable default such as `now()` is not rewritten) | Table rewrite | Add nullable, backfill in batches, then set the default (Squawk `adding-field-with-default`) |
 | `ALTER COLUMN TYPE` | Usually full rewrite with exclusive lock | New column, dual write, backfill, switch, drop |
 | `ALTER COLUMN SET NOT NULL` (PostgreSQL) | Full scan under exclusive lock | Add `CHECK (col IS NOT NULL) NOT VALID`, `VALIDATE CONSTRAINT`, then SET NOT NULL (12+ uses the check) |
 | `ADD FOREIGN KEY` | Validates under lock on both tables | `ADD CONSTRAINT ... NOT VALID`, then `VALIDATE CONSTRAINT` |
@@ -27,7 +27,10 @@ code, so expand and contract applies to readers: readers accept both shapes befo
   create indexes concurrently or online; add constraints as not validated, then validate separately;
   avoid table rewrites (type change, volatile default on old engines).
 - Set a lock timeout and a statement timeout in the migration session, so a blocked migration fails
-  fast instead of queueing every query behind it.
+  fast instead of queueing every query behind it. Exception: `CREATE INDEX CONCURRENTLY` and `VALIDATE
+  CONSTRAINT` run long by design, so `SET statement_timeout = 0` (or a limit measured on a copy); the
+  index build also takes `SET lock_timeout = 0`: it waits for older transactions without blocking
+  writes, and either timeout leaves an invalid index.
 - One index per migration on large tables; a failed concurrent build leaves an invalid index: the
   migration checks and drops it before retrying.
 - New query pattern: prove the index is used (`EXPLAIN` on production-like data) before and after.

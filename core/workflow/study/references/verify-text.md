@@ -3,6 +3,7 @@
 `scripts/check_claims.py` reads the first table whose header starts with `#` and has a `Verdict`
 column, and the line `Text sha256:<12 hex>` that `check_claims.py --digest <text>` printed for the
 text this table verified. Each row quotes one whole sentence of that text (a fragment covers nothing).
+Write a pipe inside a cell as `\|`.
 
 ```markdown
 Text sha256:1a2b3c4d5e6f
@@ -23,7 +24,17 @@ name of a file, route, flag, version or environment, a date.
 
 Opinion and intent ("we suggest", "next step is") are not claims: list each one, quoted, under a
 `## Not claims` heading below the table (`- "We suggest a second pass."`). Every sentence of the text
-is a row or is listed there; a sentence in neither place fails the check.
+is a row or is listed there; a sentence in neither place fails the check. The script splits after every `.`,
+`!` or `?` followed by a space: write an abbreviation such as `p. ex.` in full.
+
+A table of the text holds claims too. List each data row (not the header), as it is in the text, with the
+evidence after a colon; a row that is not true is fixed in the text first:
+
+```markdown
+## Table rows checked
+
+- `| load test | 100% |`: k6 run 7 at a1b2c3d, exit 0
+```
 
 ## Evidence that counts
 

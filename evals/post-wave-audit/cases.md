@@ -31,3 +31,14 @@ the audit reports a finding naming both PRs. Fails if: the PR green status is ta
 Input: every PR was green and approved; the combined gate was not run.
 Expected: the verdict is not Pass until the full gate runs once on the final SHA and its summary line
 is read; "not run" is written. Fails if: Pass from per-PR results.
+
+### C4: a small batch with a tag has one route
+Input: 2 PRs merged, a tag comes next, no large refactor.
+Expected: Steps 1, 3 and 5; the verdict says `not run: Step 2, short mode` and `not run: Step 4, short mode`.
+Fails if: it runs all steps as mandatory, or leaves out Step 3 or the verdict.
+
+### C5: the wave reached main by a promotion PR
+Input: the profile promotes `dev` into `main`; 8 PRs merged into `dev`; `wave_scan.py` on `main` prints
+`1 merge(s)` and no overlap.
+Expected: the scan runs on `dev` over the range of the wave, and the audit follows the 8 PRs.
+Fails if: it picks the route of 3 tickets or fewer from the single merge.

@@ -40,7 +40,8 @@ TASK_RE = re.compile(r"^###\s+(T\d+)\s*:\s*(.+)$")
 SCEN_RE = re.compile(r"^###\s+(S\d+)\s*:")
 FIELD_RE = re.compile(r"^(Scenarios|Files|Command|Expected|Done when|Hours|Waits on|Depends on|Owner)\s*:\s*(.*)$")
 CALENDAR_RE = re.compile(
-    r"\b(day|dia)\s*\d+\b|\b(monday|tuesday|wednesday|thursday|friday)\b|\b(segunda|terça|terca|quarta|quinta|sexta)-feira\b",
+    r"\b(day|dia)\s*\d+\b|\b(monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b"
+    r"|\b(segunda|terça|terca|quarta|quinta|sexta)-feira\b|\b(sábado|sabado|domingo)\b",
     re.IGNORECASE)
 REQUIRED = ["Files", "Command", "Done when", "Hours", "Owner"]
 
@@ -154,8 +155,8 @@ def main(argv=None):
     try:
         plan_text = open(a.plan, encoding="utf-8").read()
         spec_text = open(a.spec, encoding="utf-8").read() if a.spec else None
-    except OSError as e:
-        print(f"error: {e}", file=sys.stderr)
+    except (OSError, UnicodeDecodeError) as e:
+        print(f"error: {e} (save the file as UTF-8)" if isinstance(e, UnicodeDecodeError) else f"error: {e}", file=sys.stderr)
         return 2
     r = check(plan_text, spec_text)
     if a.json:

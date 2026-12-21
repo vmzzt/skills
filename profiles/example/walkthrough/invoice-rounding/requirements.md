@@ -1,10 +1,10 @@
 # TRK-231: invoice total is one cent below the receipt
 
-Size: S   Risk: R3   Gates: slow lane (money rule); R3 pure logic: no threat-model, mutation and 2 reviewers stay
+Size: S   Risk: R3   Gates: slow lane (money rule); R3 pure logic: no threat-model, mutation and the 3 review seats stay
 Estimate: 1 h before G2; 1 h after G2
 Spec approved by owner at: 08/12 09:30 sha256:d63e7d3b1211
 R3 decision: money, so R3. Pure calculation, no new entry, permission or integration: no threat-model;
-mutation on the changed file and 2 reviewers stay.
+mutation on the changed file and the 3 review seats stay.
 
 ## Requirements
 

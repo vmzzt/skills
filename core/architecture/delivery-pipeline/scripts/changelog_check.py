@@ -6,21 +6,25 @@ Fails (exit 1) on: a duplicate section heading (two `## [Unreleased]` or two `##
 conflict marker left by a merge (`<<<<<<<`, `=======`, `>>>>>>>`, and the diff3 base marker `|||||||`);
 an entry under Unreleased that sits outside a `###` category; with --previous (the file as it was at
 the base, `git show <base>:CHANGELOG.md`), a released section that changed or vanished (an entry stuck
-in a frozen section after a clean merge shows up here). A released section is frozen: the next
+in a frozen section after a clean merge shows up here; the link references at the end of the file belong
+to no section); a file with no version heading to read (`not covered`). Headings read: `## [1.2.0]`,
+`## 1.2.0`, `## v1.2.0`, `## Unreleased`, with or without a date. A released section is frozen: the next
 release is cut from Unreleased, never edited in place.
-Prints `bump: patch|minor|major` from the categories under Unreleased: Removed or a line with
-BREAKING is major, Added or Changed is minor, Fixed, Security or Deprecated is patch (versioning.md
-V3 proposes it; the version owner confirms).
+Prints `bump: patch|minor|major` from the categories under Unreleased: Removed, a Breaking
+category or a line with BREAKING is major; Added, Changed or Deprecated is minor; Fixed, Security or a
+category outside Keep a Changelog is patch (versioning.md V3 proposes it; the version owner confirms).
 Exit 2 on bad input (file missing or unreadable).
 """
 import argparse
 import re
 import sys
 
-HEAD = re.compile(r"^## \[([^\]]+)\]")
-CATEGORY = re.compile(r"^### (\w+)")
+HEAD = re.compile(r"^## +(?:\[([^\]]+)\]|(v?\d[^\s(]*|unreleased\b))", re.I)
+LINK = re.compile(r"^\[[^\]]+\]:\s")
+CATEGORY = re.compile(r"^### \W*(\w+)")
+ENTRY = re.compile(r"^ {0,3}[-*+]\s")
 MARKER = re.compile(r"^(<{7}|={7}|>{7}|\|{7})(\s|$)")
-MAJOR, MINOR, PATCH = {"removed"}, {"added", "changed"}, {"fixed", "security", "deprecated"}
+MAJOR, MINOR = {"removed", "breaking"}, {"added", "changed", "deprecated"}  # any other category: patch
 
 
 class Once(argparse.Action):
@@ -44,9 +48,11 @@ def sections(text):
     """[(name, [lines])] in file order; lines before the first heading belong to the name ''."""
     out = [("", [])]
     for line in text.splitlines():
+        if LINK.match(line):
+            continue
         m = HEAD.match(line)
         if m:
-            out.append((m.group(1).strip(), []))
+            out.append(((m.group(1) or m.group(2)).strip(), []))
         else:
             out[-1][1].append(line)
     return out
@@ -62,6 +68,9 @@ def read(path):
             return f.read()
     except OSError as e:
         print(f"bad input: cannot read {path}: {e.strerror}", file=sys.stderr)
+        sys.exit(2)
+    except UnicodeDecodeError:
+        print(f"bad input: {path} is not UTF-8 text", file=sys.stderr)
         sys.exit(2)
 
 
@@ -79,6 +88,8 @@ def main():
         if name and name.lower() in seen:
             problems.append(f"duplicate section [{name}]")
         seen.add(name.lower())
+    if seen == {""}:
+        problems.append("not covered: no version heading (`## [1.2.0]` or `## 1.2.0`) was read")
     bump = None
     for name, lines in sections(text):
         if name.lower() != "unreleased":
@@ -88,11 +99,10 @@ def main():
             m = CATEGORY.match(line)
             if m:
                 cat = m.group(1).lower()
-                continue
-            if line.startswith("- "):
-                if cat is None:
+            elif cat is None:
+                if ENTRY.match(line):
                     problems.append(f"entry outside a category under Unreleased: {line[:60]}")
-                    continue
+            elif line.strip() and not line.lstrip().startswith("<!--"):  # a list, a table or prose: all count
                 level = "major" if (cat in MAJOR or "BREAKING" in line) else "minor" if cat in MINOR else "patch"
                 bump = max(bump, level, key=("patch", "minor", "major").index) if bump else level
     if a.previous:

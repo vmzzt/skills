@@ -50,7 +50,7 @@ All must exit 0. An optional private terms list (companies and people) stays out
   `references/tools.md` (`CONTRACT.md` section 8).
 - Two lanes: `fast-lane` for small daily work, `deliver-task` for the slow lane; a change to a trigger
   list of `fast-lane` Step 2 updates `START.md` in the same change.
-- No em dash. No AI mark in commits or PRs. Conventional Commits; commit and push together.
+- No em dash. No AI mark in commits or PRs. Conventional Commits; commit locally, push only after the owner OK.
 - No secret, token, personal e-mail, internal IP, personal path or client data in any layer.
 - A real install into agent folders (`~/.claude/skills`, `~/.agents/skills`) only with the owner OK
   (`install.sh --confirm`). Test with `--root <throwaway folder>`.

@@ -8,8 +8,8 @@ skill or a `DESIGN.md` in the product repo) and is the source for `design-first`
 
 ## 0. Inputs
 
-1. Project profile: product, surfaces (web, desktop, mobile), where the tokens file lives, design
-   tool library, who approves.
+1. Project profile: `project.name`, `design.system` (tokens file), `design.tool`, `design.viewports`,
+   `project.owner` (who approves). Surfaces (web, desktop, mobile): `stack.notes`, else ask once.
 2. Existing UI: screenshots of every main screen, the current CSS/theme files, the design tool library.
 3. For maintenance: the change that touches tokens or components.
 
@@ -107,7 +107,7 @@ stay.
 | Guard | Tool | Where it runs |
 |---|---|---|
 | Tokens locked with their contrast ratios | unit test over the tokens file + `contrast.py` | gate |
-| No raw values added outside the tokens | `"$SKILLS_DIR/frontend-craft/scripts/token-drift.sh" --base <target> --tokens <path>` | gate, pre-PR |
+| No raw values added outside the tokens | `"$SKILLS_DIR/frontend-craft/scripts/token-drift.sh" --base <target> --tokens <path>` (before the commit too: `git add -N` each new file first; never raise `--max` to pass) | gate, pre-PR |
 | Render follows the scale | `"$SKILLS_DIR/frontend-craft/scripts/audit-render.mjs" --url <page> --rules rules.json` per main screen, theme and width | gate for UI changes |
 | Fidelity of new screens | `design-first` `fidelity.mjs` | per change |
 | Known pitfalls | "Pitfalls" section in the system doc, one line per drift already seen, each with its guard | review |

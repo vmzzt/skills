@@ -21,16 +21,24 @@ Prints counts per action (create, update, replace, delete, forget), drift found 
                  encryption, audit or access logging, or TLS turned off or removed; a retention, backup
                  or key deletion window made shorter; HTTPS listener moved to HTTP; a new disk or store
                  created with encryption off; with --repo and --base, `prevent_destroy = true` removed
-                 or set to false, in a .tf or a .tf.json file (a .tf.json that is not JSON is a flag too)
+                 or set to false, in a .tf, .tofu, .tf.json or .tofu.json file (one that is not JSON is a
+                 flag too), or a changed value of the variable or local its expression names
   override       with --repo and --base, an override file (override.tf, *_override.tf, and their
-                 .tf.json forms) added, changed or deleted: Terraform merges it over the module
+                 .tofu and .json forms) added, changed or deleted: Terraform merges it over the module;
+                 or a .tofu file added or deleted beside a .tf of the same name: OpenTofu loads only the .tofu
+  perimeter      a DNS record or zone, route, load balancer, forwarding rule, function URL, endpoint, WAF,
+                 peering, internet or application gateway or CDN created, or updated in more than its tags;
+                 a listener, a NAT, VPN, transit or API gateway and a security group with no open rule are
+                 read by hand
 Values are never printed: only resource addresses, attribute paths and the matched literal.
 
 Without --repo and --base the summary prints `not covered: prevent_destroy` and exits 1. When the
-.tf files did not change, it prints `note: ... no .tf file changed`. A file deleted in the diff keeps
-its own path (a block moved to another file of the module is no flag; a block deleted with its file is).
+.tf files did not change, it prints `note: ... no .tf file changed`. A prevent_destroy that is an
+expression (OpenTofu) is a note: its variable is read in the files of the change, never in a -var of the
+pipeline. A file deleted in the diff keeps its own path (a block moved to another file of the module is no flag; a block deleted with its file is).
 
-Exit 0: no flag (open-egress alone is information) and every check ran. Exit 1: at least one other
+Exit 0: no flag (open-egress alone is information) and every check ran; not a pass: a new store, a listener
+or a public setting this list does not name is read by hand. Exit 1: at least one other
 flag (the plan is R3 and needs the owner OK before apply), the plan has errors, or a check is not
 covered. Exit 2: usage error (missing file, not a plan JSON: no `format_version` 1.x, no
 `terraform_version` or `configuration`, no `resource_changes` nor `planned_values`, a change without
@@ -39,7 +47,7 @@ create with no after value, with nothing unknown until apply: the entry does not
 
 Usage: plan_summary.py PLAN.json [--json] [--repo WT --base REV]
   --repo, --base  the worktree of the change and the base it is compared with: the script runs
-             `git diff --text --no-textconv <base> -- '*.tf'` itself (plus the untracked .tf files; no
+             `git diff --text --no-textconv <base> -- '*.tf' '*.tofu'` itself (plus the untracked ones; no
              .gitattributes hides a hunk) and reads both sides of each changed .tf.json, since the plan JSON
              does not carry the lifecycle block; a removed prevent_destroy is read there, per file and
              resource address (an addition elsewhere never offsets a removal). A diff file is never
@@ -51,6 +59,7 @@ import os
 import re
 import subprocess
 import sys
+from collections import Counter
 
 
 class Once(argparse.Action):
@@ -79,6 +88,12 @@ ANY_ADDR = {"0.0.0.0/0", "::/0"}
 SOURCE_KEY = re.compile(r"^source", re.I)
 INFO = {"open-egress"}
 IAM_TYPES = re.compile(r"iam|role|policy|binding|permission|service_account|identity|grant", re.I)
+# an alarm or a scaling rule is named "policy" and grants nothing
+NOT_IAM = re.compile(r"(alert|scaling)_?policy$", re.I)
+PERIMETER = re.compile(r"(^|_)(route|route_table\w*|route53_(record|zone)|dns\w*|lb|alb|elb|forwarding_rule|function_url|"
+                       r"vpc_endpoint|private_endpoint|waf\w*|web_acl|vpc_peering\w*|internet_gateway|"
+                       r"application_gateway|frontdoor\w*|cloudfront_distribution|public_ip)$", re.I)
+LABELS = {"tags", "tags_all", "labels", "effective_labels", "terraform_labels", "description"}
 STORE_TYPES = re.compile(r"db|database|sql|bucket|storage|table|disk|volume|snapshot|kms|key_vault|"
                          r"crypto_key|backup|redis|cache|elasticsearch|opensearch|cosmos|dynamo|spanner|bigtable", re.I)
 POLICY_KEYS = re.compile(r"policy|assume_role|statement", re.I)
@@ -203,11 +218,73 @@ def safety_net(before, after, create):
 
 
 ACTIONS = {"no-op", "create", "read", "update", "delete", "forget"}
-PREVENT = re.compile(r"^([+-])\s*prevent_destroy\s*=\s*(true|false)\b")
+# the line of its own or a one-line `lifecycle { prevent_destroy = ... }`; group 2 is the value as written
+PREVENT = re.compile(r"^([+ -])\s*(?:lifecycle\s*\{\s*)?prevent_destroy\s*=\s*(.+)$")
 RESOURCE = re.compile(r'^\s*resource\s+"([^"]+)"\s+"([^"]+)"')
 
 
-OVERRIDE = re.compile(r"(^|_)override\.tf(\.json)?$")
+OVERRIDE = re.compile(r"(^|_)override\.(tf|tofu)(\.json)?$")
+HCL, JSON_CONF = ("*.tf", "*.tofu"), ("*.tf.json", "*.tofu.json")
+REFERENCE = re.compile(r"\b(?:var|local)\.([A-Za-z_][\w-]*)")
+
+
+def prevent_value(raw):
+    """"true", "false" or the expression, from the text after `prevent_destroy =` or a JSON value."""
+    if not isinstance(raw, str):
+        return "true" if raw is True else "false"
+    text = re.sub(r"\s*(#|//).*$", "", raw).strip()
+    if text.count("}") > text.count("{"):   # the closing brace of a one-line lifecycle block
+        text = text[:text.rindex("}")].strip()
+    text = re.sub(r"\s+", " ", re.sub(r"^\$\{(.*)\}$", r"\1", re.sub(r'^"([^"]*)"$', r"\1", text))).strip()
+    return text or "false"
+
+
+def value_facts(name, path, text):
+    """What a file says about the value of the variable or local `name`: its `variable` block and every
+    assignment `name = ...` (module argument, local, tfvars), or the values under that key in JSON."""
+    if not text:
+        return []
+    if path.endswith(".json"):
+        def under(v):
+            if isinstance(v, dict):
+                for k, x in v.items():
+                    if k == name:
+                        yield json.dumps(x, sort_keys=True)
+                    yield from under(x)
+            elif isinstance(v, list):
+                for x in v:
+                    yield from under(x)
+        try:
+            return sorted(under(json.loads(text)))
+        except ValueError:
+            return [text]
+    n = re.escape(name)
+    starts = re.finditer(rf'variable\s+"{n}"\s*\{{|(?<![\w.-]){n}"?\s*[=:](?![=>])', text)
+    return sorted(squash_lines(whole_value(text, m.start())) for m in starts)
+
+
+# text whose brackets count for nothing: a heredoc, a quoted string, a comment
+INERT = re.compile(r'<<-?\s*(\w+)[^\n]*\n.*?^\s*\1\b|"(?:\\.|[^"\\\n])*"|/\*.*?\*/|(?:#|//)[^\n]*', re.M | re.S)
+
+
+def whole_value(text, start):
+    """The text from `start` to the end of the line where every bracket opened since `start` is closed: a
+    block with nested blocks, or a value written over several lines (map, list, parentheses)."""
+    depth, i = 0, start
+    while i < len(text):
+        skip = INERT.match(text, i)
+        if skip and skip.end() > i:
+            i = skip.end()
+            continue
+        depth += (text[i] in "{[(") - (text[i] in "}])")
+        if text[i] == "\n" and depth <= 0:
+            break
+        i += 1
+    return text[start:i]
+
+
+def squash_lines(text):
+    return re.sub(r"\s+", " ", text).strip()
 
 
 def json_prevent(data):
@@ -227,13 +304,14 @@ def json_prevent(data):
 
 
 def tf_diff_of(repo, base):
-    """The unified diff of the .tf files between `base` and the worktree, untracked .tf files included,
+    """The unified diff of the .tf and .tofu files between `base` and the worktree, untracked .tf files included,
     read here from git (never from a file someone gives), plus the same lines written from the
     prevent_destroy values of each changed .tf.json file, a list of (path, detail) for a .tf.json that
-    is not JSON, and every changed Terraform path. A git failure is exit 2."""
+    is not JSON, every changed Terraform path, the .tofu files that start or stop shadowing a .tf, and the
+    expressions of prevent_destroy: (flags, notes). A git failure is exit 2."""
     def git(*args, ok=(0,)):
         try:
-            r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+            r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, errors="replace")
         except OSError as e:
             die(f"git not runnable: {e.strerror}")
         if r.returncode not in ok:
@@ -242,50 +320,96 @@ def tf_diff_of(repo, base):
     git("rev-parse", "-q", "--verify", f"{base}^{{commit}}")
     # --text --no-textconv: a .gitattributes of the branch (`*.tf -diff`, a textconv driver) never turns
     # the hunk into "Binary files differ" or into converted text; the bytes are read as they are
-    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--text", "--no-textconv", base, "--", "*.tf")
-    for f in git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf").split("\0"):
+    out = git("diff", "--no-renames", "--no-color", "--no-ext-diff", "--text", "--no-textconv", base, "--", *HCL)
+    for f in git("ls-files", "--others", "--exclude-standard", "-z", "--", *HCL).split("\0"):
         if f:
             out += git("diff", "--no-index", "--no-color", "--no-ext-diff", "--text", "--no-textconv", "--",
                        "/dev/null", f, ok=(0, 1))
     # Terraform reads *.tf.json too: its prevent_destroy values become diff lines of the same form, so a
     # block moved between a .tf and a .tf.json of one module is no flag and a removal is
-    names = git("diff", "--no-renames", "--name-only", "-z", base, "--", "*.tf", "*.tf.json").split("\0")
-    names += git("ls-files", "--others", "--exclude-standard", "-z", "--", "*.tf", "*.tf.json").split("\0")
-    changed = sorted({n for n in names if n})
-    broken = []
-    for f in (n for n in changed if n.endswith(".tf.json")):
+    def touched(*globs):
+        found = git("diff", "--no-renames", "--name-only", "-z", base, "--", *globs).split("\0")
+        found += git("ls-files", "--others", "--exclude-standard", "-z", "--", *globs).split("\0")
+        return sorted({n for n in found if n})
+
+    def both_sides(f):
+        """(text in the base, text in the worktree); None where the file does not exist."""
         in_base = subprocess.run(["git", "-C", repo, "cat-file", "-e", f"{base}:{f}"], capture_output=True).returncode == 0
         here = os.path.join(repo, f)
+        return (git("show", f"{base}:{f}") if in_base else None,
+                open(here, encoding="utf-8", errors="replace").read() if os.path.isfile(here) else None)
+    changed = touched(*HCL, *JSON_CONF)
+    shadows = []
+    for f in changed:
+        twin = re.sub(r"\.tofu(\.json)?$", r".tf\1", f)
+        if twin != f and os.path.isfile(os.path.join(repo, twin)) and None in both_sides(f):
+            shadows.append((f, twin))
+    broken = []
+    for f in (n for n in changed if n.endswith(".json")):
         sides = []
-        for text in (git("show", f"{base}:{f}") if in_base else None,
-                     open(here, encoding="utf-8", errors="replace").read() if os.path.isfile(here) else None):
+        for text in both_sides(f):
             try:
                 sides.append(json_prevent(json.loads(text)) if text is not None else [])
             except ValueError:
-                broken.append((f, "not JSON; Terraform reads every .tf.json, so read the lifecycle by hand"))
+                broken.append((f, "not JSON; Terraform and OpenTofu read it, so read the lifecycle by hand"))
                 sides = None
                 break
         if sides is None:
             continue
         old, new = sides
         lines = [f"--- a/{f}", f"+++ b/{f}"]
-        old_false = {a for a, v in old if v is False}
-        for a, v in old:
-            if v is True:
-                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "-  prevent_destroy = true"]
-        for a, v in new:
-            if v is True:
-                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = true"]
-            elif a not in old_false:
-                lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', "+  prevent_destroy = false"]
+        old_false = {a for a, v in old if prevent_value(v) == "false"}
+        for sign, side in (("-", old), ("+", new)):
+            for a, v in side:
+                v = prevent_value(v)
+                if v != "false" or (sign == "+" and a not in old_false):
+                    lines += [f' resource "{a.split(".")[0]}" "{a.split(".", 1)[1]}" {{', f"{sign}  prevent_destroy = {v}"]
         if len(lines) > 2:
             out += "\n".join(lines) + "\n"
-    return out, broken, changed
+    # an expression (OpenTofu) follows a variable or a local: a changed value drops the protection with no
+    # changed prevent_destroy line, so every changed file is read for the names the expressions use
+    def expressions(f, text):
+        if f.endswith(".json"):
+            try:
+                found = [prevent_value(v) for _, v in json_prevent(json.loads(text))]
+            except ValueError:
+                return []
+        else:
+            found, at = [], 0
+            for line in text.splitlines(keepends=True):
+                m = PREVENT.match(" " + line.rstrip())
+                if m and prevent_value(m.group(2)) in ("true", "false"):
+                    found.append(prevent_value(m.group(2)))
+                elif m:
+                    found.append(whole_value(text, at + line.index("prevent_destroy")).strip())
+                at += len(line)
+        return [v for v in found if v not in ("true", "false")]
+    exprs, names = set(), set()    # files with an expression now; names the expressions of the base follow
+    long, current = [], set()      # an expression over several lines shows only its first line to the diff
+    for f in changed:
+        found = expressions(f, both_sides(f)[0] or "")
+        names.update(REFERENCE.findall(" ".join(found)))
+        long += [(f, v) for v in found if "\n" in v]
+    for f in git("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", *HCL, *JSON_CONF).split("\0"):
+        if f and os.path.isfile(os.path.join(repo, f)):
+            found = expressions(f, open(os.path.join(repo, f), encoding="utf-8", errors="replace").read())
+            exprs.update([f] if found else [])
+            current.update(map(squash_lines, found))
+            names.update(REFERENCE.findall(" ".join(found)) if f not in changed else [])
+    moved = [(f, "a prevent_destroy written over several lines changed or was removed; read the result")
+             for f, v in long if squash_lines(v) not in current]
+    for f in touched(*HCL, *JSON_CONF, "*.tfvars", "*.tfvars.json") if names else []:
+        was, now = both_sides(f)
+        moved += [(f, f"the value of {name} changes, and a prevent_destroy depends on it; read the result")
+                  for name in sorted(names) if value_facts(name, f, was or "") != value_facts(name, f, now or "")]
+    notes = [f"prevent_destroy is an expression in {f}; only its variables in the files of this change were read, "
+             "never a -var, an environment variable or a value behind another local" for f in sorted(exprs)]
+    return out, broken + moved, changed, shadows, notes
 
 
 def tf_diff_flags(text):
-    """prevent_destroy = true removed (and not added back in the SAME resource) or set to false in a .tf
-    diff. Lines are keyed by module folder and resource address, so a block moved between files of one
+    """prevent_destroy = true or an expression removed (and not added back, equal or true, in the SAME
+    resource) or set to false in a .tf diff. Lines are keyed by module folder and resource address, so a block moved between files of one
     module is no flag, while an addition in another resource never offsets a removal. A line whose
     resource the diff does not show is keyed by its file and hunk (fail closed)."""
     removed, added, shown = {}, {}, {}
@@ -312,20 +436,24 @@ def tf_diff_flags(text):
             block = f"{m.group(1)}.{m.group(2)}"
             continue
         m = PREVENT.match(line)
-        if not m:
+        if not m or m.group(1) == " ":
             continue
         block = block or f"hunk {n}"
         key = (where, block) if block.startswith("hunk ") else (os.path.dirname(where), block)
         shown.setdefault(key, f"{where} ({block})")
-        if m.group(1) == "-" and m.group(2) == "true":
-            removed[key] = removed.get(key, 0) + 1
-        elif m.group(1) == "+" and m.group(2) == "true":
-            added[key] = added.get(key, 0) + 1
+        value = prevent_value(m.group(2))
+        if value != "false":
+            (removed if m.group(1) == "-" else added).setdefault(key, Counter())[value] += 1
         elif m.group(1) == "+":
             out.append((shown[key], "prevent_destroy = false"))
-    for key, count in removed.items():
-        if count > added.get(key, 0):
-            out.append((shown[key], f"prevent_destroy = true removed ({count - added.get(key, 0)} block(s))"))
+    for key, gone in removed.items():
+        back = added.get(key, Counter())
+        stronger = (back - gone)["true"]     # an expression replaced by the literal true
+        for value, count in (gone - back).items():
+            kept = min(count, stronger)
+            stronger -= kept
+            if count > kept:
+                out.append((shown[key], f"prevent_destroy = {value} removed ({count - kept} block(s))"))
     return out
 
 
@@ -377,6 +505,14 @@ def check_plan(plan, name):
                         "show what is created (incomplete or edited)")
 
 
+def more_than_labels(change):
+    """True when an update changes something other than tags, labels or a description."""
+    before, after, unknown = (change.get(k) or {} for k in ("before", "after", "after_unknown"))
+    keys = {k for k in {*before, *after} if before.get(k) != after.get(k)}
+    keys |= {k for k, v in unknown.items() if any(leaf is True for _, _, leaf in walk(v))} if isinstance(unknown, dict) else set()
+    return bool(keys - LABELS)
+
+
 def flags_for(rc):
     addr, rtype = rc.get("address", "?"), rc.get("type", "")
     actions = rc.get("change", {}).get("actions", [])
@@ -414,8 +550,10 @@ def flags_for(rc):
             found.append(("public", f"{path} = false"))
         if key == "acl" and low in ("public-read", "public-read-write"):
             found.append(("public", f"{path} = {leaf}"))
-    if IAM_TYPES.search(rtype) and set(actions) & {"create", "update", "delete"}:
+    if IAM_TYPES.search(rtype) and not NOT_IAM.search(rtype) and set(actions) & {"create", "update", "delete"}:
         found.append(("iam-change", "/".join(actions)))
+    if PERIMETER.search(rtype) and ("create" in actions or more_than_labels(rc["change"])):
+        found.append(("perimeter", "/".join(actions)))
     return found
 
 
@@ -459,15 +597,18 @@ def main():
     r = summarize(plan)
     r["not_covered"] = [] if a.repo else ["prevent_destroy: no --repo and --base, the plan JSON has no lifecycle block"]
     if a.repo:
-        diff, broken, changed = tf_diff_of(a.repo, a.base)
+        diff, broken, changed, shadows, notes = tf_diff_of(a.repo, a.base)
         for where, why in tf_diff_flags(diff) + broken:
             r["flags"].append({"flag": "safety-net", "address": where, "detail": why})
         for f in changed:
             if OVERRIDE.search(os.path.basename(f)):
                 r["flags"].append({"flag": "override", "address": f, "detail": "override file added, changed or "
                                    "deleted: Terraform merges it over the module (lifecycle included); review the merge"})
-        r["notes"] = [] if changed else [
-            f"no .tf file changed (.tf.json included) against {a.base} (check the base if the plan changes resources)"]
+        for f, twin in shadows:
+            r["flags"].append({"flag": "override", "address": f, "detail": f"added or deleted beside {twin}: OpenTofu "
+                               f"loads only the .tofu of the two (lifecycle included); compare them"})
+        r["notes"] = notes if changed else notes + [
+            f"no .tf file changed (.tofu and .json forms included) against {a.base} (check the base if the plan changes resources)"]
     if a.json:
         json.dump(r, sys.stdout, indent=2)
         print()

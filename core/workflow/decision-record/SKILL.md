@@ -33,6 +33,8 @@ profile: ask once and propose adding it.
 
 ## Step 1. Gather before writing
 
+- Search `INDEX.md` and the records for the subject first. A question about a past decision is answered from
+  its record, with the link and no new file.
 - Where the decision already appears: contract docs, repo docs, code comments, review threads, session
   notes. Cite each source (file:line or URL).
 - Who decided and when, from the record itself, never from memory.
@@ -54,7 +56,8 @@ reopen).
 
 ## Step 3. Link
 
-1. `INDEX.md` line created by the script; check it reads: number, title, status, date, repos.
+1. `INDEX.md` line created by the script; check it reads: number, title, status, date, repos. The
+   script leaves Repos blank: fill it in the file and in the index.
 2. One line in `records.rules_index` under the right theme, pointing to the record.
 3. With `--supersedes NNN`: the new record links the old one (`origin: supersedes ADR-NNN`); the old
    record stays in force. Only when the new record is accepted, run
@@ -62,7 +65,9 @@ reopen).
    status becomes `accepted` and the old one `superseded by ADR-<new>`, in the files and `INDEX.md`; read the result.
    Exit 1 when the old record is no longer in force (another successor was accepted first): write a
    new proposal that supersedes the record in force, or reject this one.
-4. A decision listed inside a contract table: add "see ADR-NNN" next to it.
+4. Two files with one number (parallel branches): the script refuses the number. Keep the one merged first;
+   give the other the next number in the file name, `adr:`, the heading and `INDEX.md`.
+5. A decision listed inside a contract table: add "see ADR-NNN" next to it.
 
 ## Rules
 
@@ -70,7 +75,8 @@ reopen).
   who and when in `decided_by` and `date`. Meeting notes that record the agreement (file:line) close it:
   accept with the people and the date of those notes. A proposal never retires the record in force.
 - After `--accept`, the new record says `supersedes ADR-NNN` and the old one `superseded by ADR-<new>`;
-  read both files and `INDEX.md` to check the two links.
+  read both files and `INDEX.md` to check the two links. The script keeps the creation date: write
+  `decided_by` and `date` in the file, and the same date in `INDEX.md`.
 - No secret, token, real customer data or personal data in the record; examples are synthetic.
 - No em dash. Code vocabulary, not invented synonyms.
 - Accepted records are not edited to change the decision; a new record supersedes them.

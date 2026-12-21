@@ -8,6 +8,7 @@ Run: python3 -I core/workflow/ship-wave/tests/test_wave.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -406,7 +407,7 @@ class WaveLog(unittest.TestCase):
             put(base_has)
             g("add", "-A")
             g("commit", "-q", "-m", "base")
-            g("update-ref", "refs/remotes/origin/main", "HEAD")
+            g("update-ref", "refs/remotes/origin/dev", "HEAD")   # the integration branch (SKILL.md Step 3)
             put(pr_has)
             g("add", "-A")
             g("commit", "-q", "--allow-empty", "-m", "pr")
@@ -427,6 +428,123 @@ class WaveLog(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("approval 'approval-a' is not in the approval record at the base", out)
         self.assertEqual(self.git_check(rec, base_has=APPROVALS, pr_has=APPROVALS)[0], 0)
+
+    def coordinator(self, rec, *extra, log="w.jsonl", local_commit=False):
+        """append at the tip of the integration branch: approvals merged there, the line not committed yet."""
+        git = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+        with tempfile.TemporaryDirectory() as t:
+            def g(*a):
+                subprocess.run([*git, "-C", t, *a], check=True, capture_output=True)
+            g("init", "-q", "-b", "dev")
+            g("commit", "-q", "--allow-empty", "-m", "base")
+            g("update-ref", "refs/remotes/origin/dev", "HEAD")
+            ap = os.path.join(t, "approvals.jsonl")
+            with open(ap, "w", encoding="utf-8") as f:
+                f.write("".join(json.dumps(a) + "\n" for a in APPROVALS))
+            g("add", "-A")
+            g("commit", "-q", "-m", "approvals")
+            if not local_commit:
+                g("update-ref", "refs/remotes/origin/dev", "HEAD")
+            return run(LOG, "append", os.path.join(t, log), "--record", "-", "--integration", "dev",
+                       "--approvals", ap, *extra, stdin=json.dumps(rec))
+
+    def test_append_at_the_integration_tip_reads_the_merged_approval(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        for r in (rec, record()):
+            code, out = self.coordinator(r)
+            self.assertEqual(code, 0, out)
+
+    def test_append_does_not_count_an_approval_only_committed_here(self):
+        rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
+        code, out = self.coordinator(rec, local_commit=True)
+        self.assertEqual(code, 1, out)
+        self.assertIn("not in the approval record at the base", out)
+        for ref in ("HEAD", "dev"):   # a local ref proves no merge
+            code, out = self.coordinator(rec, "--base-ref", ref, local_commit=True)
+            self.assertEqual(code, 2, out)
+
+    def test_append_creates_the_folder_of_the_first_log(self):
+        code, out = self.coordinator(record(), log=os.path.join(".agent", "w.jsonl"))
+        self.assertEqual(code, 0, out)
+
+    def test_first_wave_has_no_approval_record_and_no_folder(self):
+        # Step 3: no lowered level, no line; the profile still names the path
+        for rec, want in ((record(), 0), (record(level_triage="R2", owner_override=dict(OVERRIDE)), 1)):
+            with tempfile.TemporaryDirectory() as t:
+                for a in (("init", "-q", "-b", "dev"), ("-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                          "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "b"),
+                          ("update-ref", "refs/remotes/origin/dev", "HEAD")):
+                    subprocess.run(["git", "-C", t, *a], check=True, capture_output=True)
+                code, out = run(LOG, "append", os.path.join(t, ".agent", "w.jsonl"), "--record", "-", "--integration",
+                                "dev", "--approvals", os.path.join(t, ".agent", "ap.jsonl"), stdin=json.dumps(rec))
+            self.assertEqual(code, want, out)
+
+    def test_log_and_approvals_reach_a_commit_and_the_scan_says_who_merges_each(self):
+        # install.sh --project writes .agent/ to .git/info/exclude; the scan reads .agent/** as R3. The log is a
+        # record (R0, the wave merges it), an approval lowers a level (R3, a person merges it)
+        text = open(os.path.join(ROOT, "profiles", "_template", "profile.md"), encoding="utf-8").read()
+        paths = {k: re.search(rf'(?m)^  {k}: "([^"]+)"', text.split("\nwave:")[1]).group(1) for k in ("log", "approvals")}
+        skill = " ".join(open(os.path.join(HERE, "SKILL.md"), encoding="utf-8").read().split())
+        scan = os.path.join(ROOT, "core", "workflow", "fast-lane", "scripts", "risk_scan.py")
+        with tempfile.TemporaryDirectory() as t:
+            def g(*a, ok=True):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                                       "commit.gpgsign=false", "-C", t, *a], check=ok, capture_output=True, text=True)
+            g("init", "-q", "-b", "dev")
+            with open(os.path.join(t, "a.txt"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+            g("add", "-A")
+            g("commit", "-q", "-m", "b")
+            g("update-ref", "refs/remotes/origin/dev", "HEAD")
+            os.makedirs(os.path.join(t, ".git", "info"), exist_ok=True)
+            with open(os.path.join(t, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+                f.write(".agent/\n")
+            opts = ("--integration", "dev", "--approvals", os.path.join(t, paths["approvals"]))
+            log = os.path.join(t, paths["log"])
+            self.assertEqual(run(LOG, "append", log, "--record", "-", *opts, stdin=json.dumps(record()))[0], 0)
+            g("add", paths["log"])   # as Step 8 says: "Commit the log"
+            g("commit", "-q", "-m", "chore(wave): log")
+            code, out = run(LOG, "check", log, *opts)
+            self.assertEqual(code, 0, out)
+            self.assertIn('"minimum": "R0"', run(scan, "--repo", t, "--base", "refs/remotes/origin/dev")[1])
+            g("checkout", "-q", "-b", "approvals", "refs/remotes/origin/dev")
+            os.makedirs(os.path.dirname(os.path.join(t, paths["approvals"])), exist_ok=True)
+            with open(os.path.join(t, paths["approvals"]), "w", encoding="utf-8") as f:
+                f.write(json.dumps(APPROVALS[0]) + "\n")
+            self.assertNotEqual(g("add", paths["approvals"], ok=False).returncode, 0)
+            self.assertIn("the file added with `git add -f`", skill)
+            g("add", "-f", paths["approvals"])
+            g("commit", "-q", "-m", "chore(wave): approvals")
+            self.assertIn('"minimum": "R3"', run(scan, "--repo", t, "--base", "refs/remotes/origin/dev")[1])
+
+    def test_unwritable_log_and_unreadable_record_are_usage_errors(self):
+        with tempfile.TemporaryDirectory() as t:
+            blocker = os.path.join(t, "file")
+            with open(blocker, "wb") as f:
+                f.write(b"\xff\xfe")
+            for log, rec, text in ((os.path.join(blocker, "w.jsonl"), "-", json.dumps(record())),
+                                   (os.path.join(t, "w.jsonl"), blocker, None)):
+                code, out = run(LOG, "append", log, "--record", rec, stdin=text)
+                self.assertEqual(code, 2, out)
+                self.assertNotIn("Traceback", out)
+
+    def test_branch_list_pasted_from_yaml_is_refused(self):
+        # "[dev, main]" matched no branch, so an agent merge into protected dev passed
+        for opt in ("--protected", "--integration"):
+            for value in ("[dev, main]", "dev, main", "[dev,main]"):
+                with tempfile.TemporaryDirectory() as t:
+                    code, out = run(LOG, "append", os.path.join(t, "w.jsonl"), "--record", "-", opt, value,
+                                    stdin=json.dumps(record()))
+                self.assertEqual(code, 2, (opt, value, out))
+
+    def test_check_with_previous_counts_the_old_policy_lines(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = os.path.join(t, "w.jsonl")
+            with open(p, "w", encoding="utf-8") as f:
+                f.write(json.dumps(record()) + "\n")
+            code, out = run(LOG, "check", p, "--previous", p, "--integration", "dev")
+            self.assertEqual(code, 0, out)
+            self.assertIn("(1 line(s), 0 of an old policy)", out)
 
     def test_approvals_outside_git_need_no_base_flag(self):
         rec = record(level_triage="R2", owner_override=dict(OVERRIDE))
@@ -578,6 +696,19 @@ class WaveLog(unittest.TestCase):
         code, out = run(ROLES, "--stage", "review", "--level", "R1", "--tool", "codex")
         self.assertEqual(code, 2, out)
         self.assertIn("--profile-tools", out)
+
+    def test_every_written_review_lookup_passes_the_profile_tools(self):
+        # the lookup exits 2 without --profile-tools, so a text that leaves it out stops the agent
+        import glob
+        import re
+        found = 0
+        for pat in ("core/workflow/review/**/*.md", "core/workflow/ship-wave/**/*.md", "evals/ship-wave/*.md"):
+            for p in glob.glob(os.path.join(ROOT, pat), recursive=True):
+                text = open(p, encoding="utf-8").read()
+                for m in re.finditer(r"roles\.py\"?\s+--stage\s+(?:review|security-review)\b[^`\n]*(?:\n[^`\n]*)?", text):
+                    found += 1
+                    self.assertIn("--profile-tools", m.group(0), os.path.relpath(p, ROOT))
+        self.assertGreater(found, 4)
 
     def test_policy_hash_ignores_comments(self):
         with tempfile.TemporaryDirectory() as t:

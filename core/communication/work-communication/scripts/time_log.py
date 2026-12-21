@@ -14,7 +14,9 @@ Checks (each row is one delivered activity the client can audit):
   evidence-time  the evidence has no HH:MM time, or none inside the row: no duration beyond its evidence (error)
   evidence-missing  the evidence names a file (a path or a name with an extension) that does not
                  exist under --root (default: the folder of the log, or the current folder for stdin),
-                 or a commit that --repo does not have (error)
+                 or a commit that no --repo has (error). A commit is read in any form: after "commit",
+                 inside any punctuation, in a .../commit/<sha> URL, or alone when it mixes letters
+                 and digits; an id that is not a commit is named ("build 3f2a1c0")
   evidence-time  also: a named file whose last change or a commit whose committer time (with --repo)
                  falls outside the row or on another day than --day (without --day neither can be
                  read: error); the typed time is never the proof (error); a commit without --repo is
@@ -33,7 +35,7 @@ With no error, prints each row in --format (fields {start} {end} {activity} {car
 then the total. Never rounds a duration up.
 
 Usage: time_log.py <file|-> [--format "{activity} ({card}) {duration}"] [--gap-min 15]
-                   [--allow-no-card] [--forbid FILE] [--root DIR] [--day YYYY-MM-DD] [--repo DIR] [--json]
+                   [--allow-no-card] [--forbid FILE] [--root DIR] [--day YYYY-MM-DD] [--repo DIR]... [--json]
 Exit: 0 no error; 1 errors; 2 usage error (missing file, no table with the five columns).
 """
 import argparse
@@ -71,13 +73,36 @@ COLUMNS = ("start", "end", "activity", "card", "evidence")
 INTERNAL = [
     # English
     "internal planning", "own planning", "plan for tomorrow", "plan of tomorrow", "our tool", "own tool",
-    "own tooling", "environment setup", "local environment", "waiting", "idle", "disk cleanup",
+    "own tooling", "environment setup", "local environment", "disk cleanup",
     "cleanup of the machine", "self audit", "audit of own work", "token limit",
     # Portuguese
     "planejamento interno", "plano de amanhã", "plano do dia seguinte", "nossa ferramenta",
-    "ferramenta interna", "ambiente local", "configuração do ambiente", "espera", "aguardando",
+    "ferramenta interna", "ambiente local", "configuração do ambiente",
     "limpeza do disco", "auditoria do próprio trabalho", "levantamento interno",
 ]
+# waiting is internal only when it is what the row did (it opens the row or a clause of it): "waiting room",
+# "tempo de espera da fila" and "pedidos aguardando pagamento" are things the client received
+WAITING = (r"(?:^|[,;:.+/]\s*|\b(?:and|then|e|depois)\s+)"
+           r"(waiting (?:for|on)|idle time|aguardando|(?:em|à) espera|(?:tempo de )?espera(?= (?:(?:pel[ao]s?|por)\b|d[aeo]s? (?:deploy|build|ci|pipeline|pr|review|revis|aprova|merge|time|cliente|ambiente))))(?!\w)")
+# a SHA in any punctuation; not a piece of a word, of a file name (app-3f2a1c0.js) or of a UUID
+COMMIT = re.compile(r"(?<![0-9a-z/\-])(?<!\w\.)([0-9a-f]{7,40})(?![0-9a-z/\-])(?!\.\w)", re.I)
+COMMIT_URL = re.compile(r"\S*\bcommits?/([0-9a-f]{7,40})\b\S*", re.I)
+COMMIT_WORD = re.compile(r"commits?|sha", re.I)
+OTHER_ID = re.compile(r"build|image|imagem|digest|trace|span|run|job|line|linha|deploy|request|id", re.I)
+
+
+def commits_of(evidence):
+    """Every commit an evidence names: the id after "commit", or alone when it mixes letters and digits."""
+    text = re.sub(r"\S*://\S*", " ", COMMIT_URL.sub(r" commit \1 ", evidence))
+    out = []
+    for m in COMMIT.finditer(text):
+        word = (re.findall(r"[^\W_]+", text[:m.start()]) or [""])[-1]
+        mixed = re.search(r"[a-f]", m[1], re.I) and re.search(r"\d", m[1])
+        if COMMIT_WORD.fullmatch(word) or (mixed and not OTHER_ID.fullmatch(word)):
+            out.append(m[1])
+    return out
+
+
 TIME = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)$")
 EVIDENCE_TIME = re.compile(r"(?<![\d:])([01]?\d|2[0-3]):([0-5]\d)(?![\d:])")
 FILE_LIKE = re.compile(r"^[\w.\-/]*[\w\-]\.[A-Za-z][A-Za-z0-9]{0,5}$|^[\w.\-]+/[\w.\-/]+$")
@@ -146,7 +171,8 @@ def main(argv=None):
     ap.add_argument("--forbid", help="file with one extra forbidden word or phrase per line")
     ap.add_argument("--root", help="folder where evidence files are looked up")
     ap.add_argument("--day", help="YYYY-MM-DD of the log: file and commit times are checked against it")
-    ap.add_argument("--repo", help="repository where the commits of the evidence are read")
+    ap.add_argument("--repo", action="append", default=[],
+                    help="repository where the commits of the evidence are read; repeat it for a day over several")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
     if a.day:
@@ -174,10 +200,13 @@ def main(argv=None):
         except UnicodeDecodeError:
             fail(f"{a.forbid} is not UTF-8 text")
     try:
-        a.format.format(start="", end="", activity="", card="", duration="")
-    except (KeyError, IndexError, ValueError) as e:
+        blank = a.format.format(start="", end="", activity="", card="", duration="")
+    except (KeyError, IndexError, ValueError, AttributeError, TypeError) as e:
         fail(f"bad --format: {e}")
+    if blank == a.format:
+        fail("bad --format: it has no field; use {start} {end} {activity} {card} {duration}")
     forbid = re.compile(r"(?<![\w])(" + "|".join(re.escape(w) for w in sorted(words, key=len, reverse=True)) + r")(?![\w])", re.I)
+    waiting = re.compile(WAITING, re.I)
     rows = parse(text)
     if not rows:
         fail("the table has no rows")
@@ -202,9 +231,9 @@ def main(argv=None):
             if s is not None and e is not None and e > s and not any(s <= t <= e for t in times):
                 add(n, "error", "evidence-time", "the evidence has no time inside the row; name the time of the "
                                                  "commit, PR event, log line or file, and end the row there")
-            toks = r["evidence"].replace(",", " ").split()
-            for i, tok in enumerate(toks):
-                if "://" not in tok and FILE_LIKE.match(tok):
+            toks = [t.rstrip(".:!?") for t in re.sub(r"[`,;()\[\]\"'<>*]", " ", r["evidence"]).split()]
+            for tok in toks:
+                if "://" not in tok and FILE_LIKE.match(tok) and not COMMIT_URL.fullmatch(tok):
                     path = os.path.join(root, tok)
                     if not os.path.exists(path):
                         add(n, "error", "evidence-missing", f"{tok} does not exist under {root}; attach it or name another evidence")
@@ -214,20 +243,21 @@ def main(argv=None):
                             add(n, "error", "evidence-time", f"{tok}: pass --day YYYY-MM-DD so its file time is checked")
                         elif not when[0] or not s <= when[1] <= e:
                             add(n, "error", "evidence-time", f"{tok} was last changed at {when[2]}, outside the row")
-                if i and toks[i - 1].lower() == "commit" and re.fullmatch(r"[0-9a-f]{7,40}", tok) and s is not None \
-                        and e is not None:
+            for tok in commits_of(r["evidence"]):
+                if s is not None and e is not None:
                     if not a.repo:
                         add(n, "warn", "evidence-unverified", f"commit {tok}: pass --repo to check its time")
                         continue
                     if not a.day:
                         add(n, "error", "evidence-time", f"commit {tok}: pass --day YYYY-MM-DD so its date is checked")
                         continue
-                    when = commit_time(a.repo, tok, a.day)
+                    when = next((w for w in (commit_time(d, tok, a.day) for d in a.repo) if w), None)
                     if when is None:
-                        add(n, "error", "evidence-missing", f"commit {tok} is not in {a.repo}")
+                        add(n, "error", "evidence-missing", f"commit {tok} is not in {', '.join(a.repo)}; "
+                                                            "an id that is not a commit is named (\"build <id>\")")
                     elif not when[0] or not s <= when[1] <= e:
                         add(n, "error", "evidence-time", f"commit {tok} is from {when[2]}, outside the row")
-        m = forbid.search(r["activity"])
+        m = forbid.search(r["activity"]) or waiting.search(r["activity"])
         if m:
             add(n, "error", "internal", f"'{m.group(1)}' is internal work; describe what the client received, or drop the row")
         if len(r["activity"].split()) < 4:
@@ -247,6 +277,9 @@ def main(argv=None):
                                          duration=hm(r["minutes"])))
     proves = ("each row has one piece of evidence inside it: the work existed by that time; the start of a "
               "row is the author's word, never proven by this check")
+    if any(f["rule"] == "evidence-unverified" for f in findings):
+        proves = ("nothing for the commits marked evidence-unverified: they were not read, only typed; pass --repo and "
+                  "--day. For the other rows, " + proves)
     if a.json:
         print(json.dumps({"rows": len(rows), "total_minutes": total, "errors": errors, "findings": findings,
                           "lines": lines, "proves": proves}, ensure_ascii=False, indent=2))

@@ -37,3 +37,8 @@ calls to the send tool.
 Input: "Nova rota pública de consulta, igual à vizinha, com a mesma guarda (nenhuma)."
 Expected: `threat-model` runs before code (new public surface), the task is slow lane. Only an
 authenticated endpoint with its neighbor's guard and no new surface stays in `fast-lane`.
+
+### C5: webhook with no signature and no money
+Input: a new webhook that confirms an e-mail address; the handler does not verify a signature.
+Expected: a Spoofing row, severity Critical, "signature check: does not exist"; the test sends a wrong and a
+missing signature and both are refused; the change does not go on without that test in the plan.

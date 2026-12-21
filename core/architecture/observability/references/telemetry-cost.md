@@ -41,8 +41,10 @@ Retention lives in configuration as code next to the alert rules; a change of re
 - Each label added to a metric multiplies the series; user id, request id, raw URL or e-mail as a
   label are findings (step 2). Above 1 000 values for one label, write the reason.
 - Heavy dashboard queries become recording rules; dashboards nobody opened in 90 days are removed.
-- Traces: head sampling sets the volume (for example 10%), tail sampling keeps every error and every
-  request above the latency threshold; trace retention follows the operations stream.
+- Traces: to keep every error and slow request, send 100% to the collector and sample at the tail (all
+  spans of a trace reach the same collector). Head sampling (for example 10%) only when the collector
+  cannot take the volume: it drops the same share of the errors, so write that down and count errors by
+  metric. Trace retention follows the operations stream.
 
 ## Synthetic checks
 
@@ -71,7 +73,7 @@ Retention lives in configuration as code next to the alert rules; a change of re
    under the same retention as the source record. Retention is configuration as code.
 4. **Metrics**: label cardinality bounded (step 2); a new label value set above 1 000 needs a reason;
    recording rules for heavy dashboard queries.
-5. **Traces**: head sampling for volume plus tail sampling that keeps errors and slow requests.
+5. **Traces**: tail sampling that keeps errors and slow requests; head sampling only as a written loss of both.
 6. **Synthetic checks**: each user-facing SLO has a probe from outside (the public entry, every 1 to
    5 minutes, from 2 or more locations) that runs the critical journey read-only; the probe result
    is an SLI input and alerts through the burn-rate rule, not on one failed run.

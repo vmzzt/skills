@@ -63,7 +63,9 @@ the same law agree, and the same law in two states is two problems. Each row sho
 | divergent | one evaluator at severity 3 or more, or severities 2 or more points apart | question to the owner, with each evaluator's reason and alternative |
 | minor | one evaluator, severity 2 or less | approval notes, no action required |
 
-Exit 1 means the prototype must change or the owner must answer. The owner's answer to each
+Exit 1 means the prototype must change or the owner must answer. An edit after the review changes the digest
+and the script refuses the old evaluations (exit 2): each evaluator reviews only the changed rows on the new
+file and reissues its JSON with the new sha256, keeping its other issues. The owner's answer to each
 divergent question is written in the approval record; "keep as is" is a valid answer.
 
 ## Limits
@@ -80,24 +82,3 @@ divergent question is written in the approval record; "keep as is" is a valid an
 - W3C, Web Content Accessibility Guidelines (WCAG) 2.2, Recommendation, 2023.
 - Jon Yablonski, *Laws of UX* (book and site); the full list with sources in `references/ux-laws.md`.
 - Paul M. Fitts, 1954; William E. Hick, 1952 (the original studies behind the two laws).
-
-## Usability panel (before any screen code)
-
-Three evaluators review the picked prototype independently, in parallel. Method, prompt and output
-format: `references/usability-panel.md`.
-
-1. Evaluators: role `mechanical` or `standard`, read-only, no subagents. Use a different model for
-   each when the role table of the tool (`../_roles.yaml`) or a second tool offers one; otherwise the
-   same model with a different set of heuristics each (A: Nielsen ten, B: WCAG 2.2, C: laws of UX and
-   platform conventions).
-2. Each receives only: the prototype file and its sha256, the screenshots per state, the scenarios,
-   the heuristic list. Never another evaluator's output, never the author's opinion.
-3. Each returns JSON: per issue the screen, element, state, heuristic, the law of UX it violates (or
-   `none`), severity 0 to 4, what the user will fail to do, why, and the alternative.
-4. Consolidate: `"$SKILLS_DIR/design-first/scripts/panel.py" --prototype <file> e1.json e2.json e3.json --out panel.md`.
-   An edit after the review changes the sha256 and the script refuses the old evaluations (exit 2):
-   each evaluator re-reviews only the changed rows on the new file and reissues its JSON with the
-   new sha256, keeping its other issues.
-5. Act on the verdict: every agreed issue of severity 3 or 4 is fixed in the prototype (new sha256,
-   panel rerun only for those rows); every divergent group becomes a question to the owner with each
-   evaluator's reason; minor issues go to the approval notes.

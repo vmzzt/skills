@@ -88,5 +88,45 @@ class PipVersions(unittest.TestCase):
         self.assertIn("a", [m["name"] for m in data.get("manual", [])], data)
 
 
+def npm_plan(data, *args):
+    p = os.path.join(TMP, "npm.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump(data, f)
+    r = subprocess.run([sys.executable, "-I", PLAN, "--npm", p, "--json", *args], capture_output=True, text=True)
+    return r.returncode, (json.loads(r.stdout) if r.stdout.strip() else None), r.stderr
+
+
+class NpmOutdated(unittest.TestCase):
+    """`npm outdated --json`: an object per package, or a list with one entry per workspace that uses it."""
+
+    def test_each_workspace_version_is_planned(self):
+        code, data, err = npm_plan({"ms": [
+            {"current": "1.0.0", "wanted": "1.0.0", "latest": "2.1.3", "dependent": "api"},
+            {"current": "2.0.0", "wanted": "2.0.0", "latest": "2.1.3", "dependent": "web"},
+            {"current": "2.0.0", "wanted": "2.0.0", "latest": "2.1.3", "dependent": "jobs"}]})
+        self.assertEqual(code, 0, err)
+        self.assertEqual([(b["kind"], p["current"]) for b in data["batches"] for p in b["packages"]],
+                         [("minor", "2.0.0"), ("major", "1.0.0")])
+        self.assertEqual([p["note"] for b in data["batches"] for p in b["packages"]], ["used by jobs, web", "used by api"])
+
+    def test_malformed_entry_is_a_usage_error(self):
+        for bad in ({"a": "b"}, {"a": []}, {"a": ["b"]}, {"a": None}, {"error": {"code": "ENOTFOUND"}}):
+            code, _, err = npm_plan(bad)
+            self.assertEqual(code, 2, bad)
+            self.assertNotIn("Traceback", err)
+
+    def test_package_not_installed_is_never_planned_as_current(self):
+        code, data, err = npm_plan({"a": {"wanted": "1.2.3", "latest": "1.2.9"},
+                                    "b": {"current": "1.0.0", "wanted": "1.0.1", "latest": "1.0.1"}})
+        self.assertEqual(code, 0, err)
+        self.assertEqual(list(planned(data)), ["b"])
+        self.assertIn("not installed", data["manual"][0]["note"])
+
+    def test_nothing_installed_is_an_error_never_nothing_to_upgrade(self):
+        code, _, err = npm_plan({"a": {"wanted": "1.2.3", "latest": "1.2.9"}})
+        self.assertEqual(code, 2, err)
+        self.assertIn("install", err)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

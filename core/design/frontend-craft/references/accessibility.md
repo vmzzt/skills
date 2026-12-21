@@ -12,9 +12,9 @@ the screen reader pass catch the rest.
 
 | Check | Criterion | How |
 |---|---|---|
-| Text contrast 4.5:1 (3:1 for large text, 24 px or 19 px bold) | 1.4.3 | `"$SKILLS_DIR/frontend-craft/scripts/contrast.py" tokens.json`, and `scripts/audit-render.mjs` on the rendered page |
+| Text contrast 4.5:1 (3:1 for large text, 24 px or 19 px bold) | 1.4.3 | `"$SKILLS_DIR/frontend-craft/scripts/contrast.py" tokens.json`, and `scripts/audit-render.mjs` on the rendered page; text it lists as not measured (over an image or gradient) by eye |
 | Contrast 3:1 for borders of inputs, icons that carry meaning, focus ring | 1.4.11 | `contrast.py` with the pairs listed as tokens |
-| Interactive target at least 24 by 24 CSS px (the design target is 44) | 2.5.8 | `audit-render.mjs` with `minTarget` in `rules.json` |
+| Interactive target at least 24 by 24 CSS px (the design target is 44); a link inside a sentence is exempt | 2.5.8 | `audit-render.mjs` with `minTarget` in `rules.json` |
 | No horizontal scroll at 320 px width, content intact at 400 percent zoom | 1.4.10 | `audit-render.mjs --width 320` reports overflow |
 | Every image has `alt` (empty for decoration), every input a label, page has `lang` and a title | 1.1.1, 3.3.2, 3.1.1, 2.4.2 | the project lint (`jsx-a11y`, `vuejs-accessibility`) and `axe-core` in the e2e |
 | Focus outline not removed without a replacement; no `href="#"` fake links | 2.4.7, 2.4.4 | axe-core and eslint-plugin-jsx-a11y (`references/tools.md`); grep `outline: none` and `href="#"` |
@@ -69,6 +69,7 @@ silent, or the order of reading differs from the visual order.
 ## How the result enters the audit
 
 The Accessibility dimension of the audit (0 to 4, `SKILL.md` step 6) is scored from this list:
-4 means every applicable row passes with evidence; 2 means the mechanical rows pass and the keyboard
-walk was done with findings open; 0 means a row of section 1 or 2 fails on the main flow. A failing
+4 means every applicable row passes with evidence; 3 means sections 1 and 2 pass and a row of section 3, 4 or 5
+is open; 2 means section 1 passes and a row of section 2 is open outside the main flow; 1 means a row of
+section 1 fails only outside the main flow; 0 means a row of section 1 or 2 fails on the main flow. A failing
 row is a finding with the criterion number, the element and a screenshot or a key sequence.

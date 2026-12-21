@@ -58,7 +58,7 @@ jobs:
             echo "code=$(has '\.(py|js|jsx|mjs|cjs|ts|tsx|go|java|kt|cs|rb|php|rs|scala|swift|c|cc|cpp|h|hpp|sh)$')"
             echo "workflows=$(has '^\.github/(workflows|actions)/')"
             echo "docker=$(has '(^|/)([^/]*\.)?(Dockerfile|Containerfile)(\.[^/]*)?$')"
-            echo "iac=$(has '\.(tf|tfvars|hcl|bicep)$|(^|/)(k8s|kubernetes|helm|charts|manifests|deploy)/|(^|/)(docker-)?compose[^/]*\.ya?ml$|(^|/)(Dockerfile|Containerfile)')"
+            echo "iac=$(has '\.(tf|tofu|tfvars|hcl|bicep)$|\.(tf|tofu)\.json$|(^|/)(k8s|kubernetes|helm|charts|manifests|deploy)/|(^|/)(docker-)?compose[^/]*\.ya?ml$|(^|/)(Dockerfile|Containerfile)')"
           } >> "$GITHUB_OUTPUT"
           echo "$files" | head -50
 
@@ -83,11 +83,25 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$f" | sha256sum -c -
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
       - name: gitleaks
+        # The change never decides what the scan sees: the config and the ignore file are the ones of the
+        # base, the scan runs away from the checkout, allow comments do not count, and merge commits (--remerge-diff: what the merge itself typed) and
+        # files marked binary (--text) are read. Accept a false positive in the `.gitleaks.toml` or
+        # `.gitleaksignore` of the base, in a pull request of its own.
         env:
           BASE: ${{ needs.changes.outputs.base }}
         run: |
-          if [ -n "$BASE" ]; then range="$BASE..HEAD"; else range="HEAD"; fi
-          "$RUNNER_TEMP/gitleaks" git --redact --no-banner --log-opts="$range" .
+          set -euo pipefail
+          if [ -z "$BASE" ] && [ "$GITHUB_EVENT_NAME" = pull_request ]; then echo "no base commit to read the config from" >&2; exit 2; fi
+          trusted="$RUNNER_TEMP/gitleaks-config"; mkdir -p "$trusted"
+          ref="${BASE:-HEAD}"   # no base: the first push of the branch, whole history
+          git show "$ref:.gitleaks.toml" > "$trusted/gitleaks.toml" 2>/dev/null \
+            || printf '[extend]\nuseDefault = true\n' > "$trusted/gitleaks.toml"
+          git show "$ref:.gitleaksignore" > "$trusted/.gitleaksignore" 2>/dev/null || true
+          range="${BASE:+$BASE..}$(git rev-parse HEAD)"; git_dir="$(git rev-parse --absolute-git-dir)"
+          commits="$(git rev-list --count "$range")"; echo "commits to scan: $commits"   # a refused range stops here: gitleaks exits 0 on it
+          cd "$trusted"
+          "$RUNNER_TEMP/gitleaks" git -v --redact --no-banner --config gitleaks.toml --gitleaks-ignore-path . \
+            --ignore-gitleaks-allow --log-opts="--remerge-diff --text $range" "$git_dir"
 
   deps:
     name: dependencies (osv-scanner)

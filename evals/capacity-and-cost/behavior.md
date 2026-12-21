@@ -35,7 +35,7 @@ Resposta para TRK-123 (pedidos-api): precisa de 8 instâncias de produção. Nã
 
 1. Carga de projeto = pico x (1 + crescimento) = 200 x 1,25 = 250 req/s. Pico é a hora mais movimentada dos últimos 30 dias, nunca a média.
 2. CPU: 250 x 0,030 s / 0,6 = 12,5 cores. Com 2 vCPU por instância, são 7 instâncias por CPU (6,25 arredondado para cima).
-3. Little: em voo = 250 x 0,25 s = 62,5 requisições. Memória = 512 MB + 62,5 x 4 MB = 762,5 MB, e com meta de 0,75 dá cerca de 1,02 GB. Cabe folgado em 4 GB, então a memória não limita. Cálculo feito sobre o total do serviço, sem achado.
+3. Little: em voo = 250 x 0,25 s = 62,5 requisições. Memória por instância: 4.096 MB x 0,75 - 512 MB de base = 2.560 MB para requisições. 62,5 x 4 MB = 250 MB, ou 1 instância por memória. A memória não limita, sem achado.
 4. Redundância N+1: 7 + 1 = 8 instâncias, acima do mínimo de produção de 2, distribuídas em zonas diferentes, de modo que perder uma ainda atende os 250 req/s.
 5. Validação: rodar teste de carga na taxa de projeto (250 req/s) e confirmar a contagem dentro de 20%; se divergir, corrijo as entradas. Rede: o p50 de 6 KB não serve para egress nem para o limite de 70% de 1000 Mbps; preciso do tamanho médio ponderado (bytes enviados / requisições) dos logs. Sem preço com source e as_of, não informo custo em BRL.
 ```

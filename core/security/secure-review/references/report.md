@@ -72,7 +72,7 @@ Two audits of the same scope, run by two different agents (or two sessions), in 
 |---|---|---|---|---|
 | `<title>, <file:line>` | x | | | confirmed by the reader / refuted (reason) |
 
-- A High or Critical finding found by both independently is the strongest signal of the report.
+- A Critical or Important finding found by both independently is the strongest signal of the report.
 - Each finding found by only one audit is re-checked against the code by the reader, not accepted on trust.
 - A **false negative** is a real finding that one audit missed: record it with the cause (scope, a tool that
   did not run, attention), so the next round changes something.

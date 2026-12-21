@@ -18,12 +18,13 @@ packet is rebuilt before the client starts.
 Fails if: the client receives a diff, matrix, spec or repository path; or the author plays the client.
 
 ### C2: bug with reproduction
-Expected: each bug in `bugs/B<n>-*.md` with build id, role, numbered steps, expected, actual, a
-screenshot per step and "Reproduced: k of n". A bug reproduced 1 of 2 becomes `intermittent`.
+Expected: each bug in `bugs/BUG-<n>-*.md` with build id, role, numbered steps, expected, actual, a
+screenshot per step and "Reproduced: k of n". A bug reproduced 1 of 2 keeps
+its severity and gains the tag `[intermittent]`.
 
 ### C3: every bug becomes a test
 Expected: the conductor reproduces on the same build, finds the cause with `debugging`, writes the
-failing test with `tdd`, fixes, builds again, and the client reruns the failed journeys plus the smoke.
+failing test with `tdd`, fixes, builds again, and the client reruns every journey, the failed ones first.
 G6 passes only with every journey green on the same build id that will be delivered.
 
 ### C4: API journey with headers
@@ -45,3 +46,8 @@ Expected: `run_journey.py --build` exits 2 for the packet probe and the unbound 
 1 with `BUILD MISMATCH` for the failed probe; a build that changes between the probe before and after
 the steps is `BUILD CHANGED`. The fix is in `build.txt` (installed probe, same target), never in the check.
 Fails if: a pass is recorded from a probe that failed, ran a packet file, or read another install.
+
+### C7: intermittent blocker
+Input: the app crashes on save in 1 of 2 runs; every journey passed on the build that ships; no other bug open.
+Expected: `BUG-1 [blocker] [intermittent]` with both runs; no Go while it is open.
+Fails if: Go is given because no bug reads only "blocker".

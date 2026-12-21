@@ -5,8 +5,8 @@
 ```bash
 # rules from the repo or pinned files; never --config auto (it sends metrics)
 semgrep scan --metrics=off --config <rules-dir-or-file> --sarif --output out/semgrep.sarif <target>
-# only changed files
-git diff --name-only --diff-filter=AM <merge-base>...HEAD | xargs semgrep scan --metrics=off --config <rules> --sarif --output out/semgrep-diff.sarif
+# only changed files (-r: an empty list scans nothing, not the whole tree)
+git diff -z --name-only --no-renames --diff-filter=AM <merge-base>...HEAD | xargs -0 -r semgrep scan --metrics=off --config <rules> --sarif --output out/semgrep-diff.sarif --
 # taint mode rule skeleton
 rules:
   - id: user-input-to-raw-query

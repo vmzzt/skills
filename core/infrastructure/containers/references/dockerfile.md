@@ -2,14 +2,14 @@
 
 ```dockerfile
 # syntax=docker/dockerfile:1
-FROM node:22-slim@sha256:<digest> AS build
+FROM node:24-trixie-slim@sha256:<digest> AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/tmp/npm-cache npm ci --cache /tmp/npm-cache
 COPY . .
 RUN npm run build && npm prune --omit=dev
 
-FROM gcr.io/distroless/nodejs22-debian12:nonroot@sha256:<digest>
+FROM gcr.io/distroless/nodejs24-debian13:nonroot@sha256:<digest>
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
@@ -18,6 +18,9 @@ EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s CMD ["/nodejs/bin/node", "dist/health.js"]
 CMD ["dist/main.js"]
 ```
+
+Both stages use the same Debian release: a native module built on a newer glibc does not load on an older
+one. Read the current image list of the base before copying this tag: a retired tag still pulls, without fixes.
 
 Build-time secret (a private registry token), never in an `ARG`:
 
@@ -42,22 +45,22 @@ coverage
 
 ## How each rule is checked
 
-| Rule | Finding name (read by hand when hadolint, Trivy config or Checkov miss it) | Also |
+| Rule | Checked by | Also |
 |---|---|---|
-| Base pinned by digest | `base-unpinned` | update bot proposes digest bumps |
-| Multi-stage | `no-multi-stage` (warn) | image size compared before and after |
-| Non-root | `root-user` | `docker run --rm <image> id -u` prints a non-zero uid |
-| No secret in the image | `secret-in-image` (also a secret-like `ARG` used by `RUN`), `secret-arg` (warn) | `docker history --no-trunc <image>` and `trivy image --scanners secret` show nothing; secrets enter with `RUN --mount=type=secret` |
-| Remote download verified | `remote-add`, `pipe-install` (heredoc bodies included) | checksum step in the build log |
-| Healthcheck | `no-healthcheck` (warn) | probes on Kubernetes |
+| Base pinned by digest | hadolint (missing or `latest` tag); the digest by hand | update bot proposes digest bumps |
+| Multi-stage | by hand | image size compared before and after |
+| Non-root | Trivy config, Checkov | `docker run --rm <image> id -u` prints a non-zero uid |
+| No secret in the image | Trivy config (secret-like `ENV` and `ARG` names), gitleaks | `docker history --no-trunc <image>` and `trivy image --scanners secret` show nothing; secrets enter with `RUN --mount=type=secret` |
+| Remote download verified | `ADD`: Checkov; `curl \| sh`: by hand, heredoc bodies too | checksum step in the build log |
+| Healthcheck | Checkov; Trivy config (LOW, below the gate) | probes on Kubernetes |
 
 ## Pin a digest
 
 ```bash
-docker buildx imagetools inspect node:22-slim --format '{{json .Manifest.Digest}}'
+docker buildx imagetools inspect node:24-trixie-slim --format '{{json .Manifest.Digest}}'
 ```
 
-Write `node:22-slim@sha256:<that digest>`. Rebuild on every digest bump; never let the tag float.
+Write `node:24-trixie-slim@sha256:<that digest>`. Rebuild on every digest bump; never let the tag float.
 
 ## Dockerfile
 

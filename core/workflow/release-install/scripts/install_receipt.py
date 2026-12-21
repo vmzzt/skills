@@ -20,8 +20,8 @@ verify: exit 0 when the hash read on the target equals the receipt; 1 otherwise.
 check:  exit 0 when the output names this artifact: its build field ("build_id" or "build" of a JSON
         object, one "build:" line, or a token of a one-line output) is the build id, or its canonical
         version EQUALS the receipt version (a leading "v" allowed) AND --sha256 (hash of the installed
-        artifact, read on the target after the install) equals the artifact or a payload file of the
-        receipt. Any field that contradicts the receipt (another canonical version, another hash) fails,
+        file, read on the target after the install) equals a payload file of the receipt, or the
+        artifact when the receipt has no payload (the hash of a package never proves an install). Any field that contradicts the receipt (another canonical version, another hash) fails,
         whatever else the output holds. The canonical version is the
         "version" key of a JSON object, else the one "version: X" (or "version=X") line, else the one
         version-shaped token of a one-line output; two candidates are ambiguous and fail. A version
@@ -302,8 +302,12 @@ def main(argv=None):
     if got is not None and got not in (r["version"], "v" + r["version"], r["build_id"]):
         print(f"INSTALLED VERSION DIFFERS: expected {r['version']}, target says {got}")
         return 1
-    known = {r["sha256"]: r["artifact"] if isinstance(r.get("artifact"), str) else "artifact"}
-    known.update({v: k for k, v in payload.items()})
+    known = {v: k for k, v in payload.items()} or {
+        r["sha256"]: r["artifact"] if isinstance(r.get("artifact"), str) else "artifact"}
+    if payload and sha == r["sha256"] and sha not in known:
+        print(f"PACKAGE HASH: {sha[:12]} is the package of {r['build_id']}, which says nothing about what was "
+              f"installed; read the hash of the installed file ({', '.join(sorted(payload))}) on the target")
+        return 1
     if sha and sha not in known:
         print(f"INSTALLED ARTIFACT DIFFERS: the installed hash {sha[:12]} is neither the artifact "
               f"{r['sha256'][:12]} of {r['build_id']} nor a payload file of its receipt")

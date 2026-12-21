@@ -1,8 +1,8 @@
 # Dependency review (moved)
 
 The dependency gate is the skill `supply-chain`: vulnerabilities with osv-scanner, malice signals,
-install in an isolated container, SBOM, license, pinning and lockfile, Scorecard, and the verdict of
-the `supply-chain` verdict (osv-scanner plus the checks of `supply-chain/references/tools.md`). The whole-tree audit and the audit command per ecosystem are in
+install in an isolated container, SBOM, license, pinning and lockfile, Scorecard, and the
+`supply-chain` verdict (osv-scanner plus the checks of `supply-chain/references/tools.md`). The whole-tree audit and the audit command per ecosystem are in
 `supply-chain/references/tree-audit.md`.
 
 What `secure-review` still checks by reading the diff (step 3):

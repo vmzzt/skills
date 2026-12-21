@@ -8,7 +8,7 @@ test "migration N preserves and transforms data from version N-1":
     before = snapshot_counts(db)
     migrate(db, to = N)
     run_backfill(db)                             # ONE run, as the deploy runs it
-    assert pending_rows(db) == 0                 # the first run alone finishes the work
+    assert divergent_rows(db) == 0               # the first run alone finishes the work
     assert snapshot_counts(db) == before         # no row lost or duplicated
     assert transformed values match expectations for each edge case
     first = snapshot_rows(db)
@@ -37,11 +37,9 @@ A migration that passes on an empty database proves nothing. The test:
    max lengths, duplicates the new constraint would reject, legacy enum values, timezone edges).
 3. Run migration N, then the backfill ONCE, with the same commands the deploy runs; record both exit
    codes in the test output.
-4. Assert after that first run: zero pending rows, row counts preserved, values transformed
+4. Assert after that first run: zero divergent rows, row counts preserved, values transformed
    correctly, constraints hold, old code's queries still work (expand phase), new code's queries
    work. Then run the backfill again and assert the state is identical to the state after the first
    run (a backfill that needs a second run to finish fails here).
 5. Run the down migration (when it exists) and assert the N-1 state again.
 6. Run it on a recent production-shaped copy (masked) with timing; record duration and locks.
-
-Template: `references/migration-test.md`.

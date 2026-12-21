@@ -13,8 +13,7 @@ Spec: spec.md | Finish line: finish-line.md
 | A | T1, T2, T3 | conductor | B |
 | B | T4 | subagent standard | A |
 
-Critical path: T1 -> T2 -> T3 = 4.0 h | Waits on others: owner OK on spec (done 07/12 16:40)
-Lands at: 08/12 12:00, owner time zone
+Critical path: T1 -> T2 -> T3 = 4.0 agent hours (size, never a duration) | Waits on others: owner OK on spec (done)
 
 ## Tasks
 

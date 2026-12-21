@@ -36,8 +36,9 @@ Steps 2 and 3 run on it in the review. Full example: `example.yaml` (its prices 
 | `observed` | `instances`, `cpu_utilization_p95`, `memory_utilization_p95` | no | rightsizing |
 | `commitment` | `price`, `coverage_percent`, `term` | no | committed price for a share of the minimum instances |
 
-Exit codes: 0 fits; 1 a finding (`memory`, `network`, `iops`, `budget`, `price-age`, `commitment`);
-2 usage error (missing field, a price key that does not exist, a price without source or as_of).
+No script reads this file: do the math in the review and show each formula with its numbers. Report findings
+by name: `memory`, `network`, `iops`, `budget`, `price-age`, `commitment`. A missing required field, a price
+key that does not exist, or a price without `source` or `as_of` stops the calculation.
 
 ## Load model: every number with its source
 

@@ -7,11 +7,12 @@ reason of the rule, then the fix is restored and the test goes green again.
 
 ```bash
 <test command> ; echo "with fix: exit $?"                         # must be 0
+P="$(git rev-parse --git-path fix.patch)"                          # one per worktree; a fixed /tmp name is shared by every agent
 git add -N <new fix files>                                         # an untracked fix file enters the diff
-git diff HEAD -- src/orders/charge.ts > /tmp/fix.patch             # fix files only (staged too), never the test
-git apply --stat /tmp/fix.patch                                    # lists every fix file, else stop
-if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
-if git apply /tmp/fix.patch; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
+git diff HEAD -- src/orders/charge.ts > "$P"             # fix files only (staged too), never the test
+git apply --stat "$P"                                    # lists every fix file, else stop
+if git apply -R "$P"; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply "$P"; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 The red run must fail by an assertion whose message is the rule ("charged twice"); a test file in
@@ -45,7 +46,8 @@ remove the part from the fix.
 ## Fix already committed
 
 Use a throwaway worktree on the fix commit and reverse only the fix files there; never rewrite shared
-history. `git revert` takes no paths: reverse the diff of the fix commit for those paths instead.
+history. `git revert` takes no paths: reverse the diff of the fix commit for those paths instead. A
+fresh worktree has no installed dependencies: install them from the lockfile there first.
 
 ```bash
 git worktree add --detach ../proof <fix-commit>
@@ -61,25 +63,25 @@ Only an assertion failure is a red for the right reason: `AssertionError` (Pytho
 chai and vitest), pytest `E   assert`, `Failed: DID NOT RAISE`, jest and vitest `expect(...)` with
 `Expected` and `Received`, Go `x_test.go:N:` lines (t.Errorf, testify), xUnit `Assert.X() Failure`,
 NUnit `But was:`, JUnit `AssertionFailedError`, Rust `assertion failed`, PHPUnit `Failed asserting`.
-Anything else is `red for another reason` and exits 1: any other exception (`AttributeError`,
+Anything else is `red for another reason` and proves nothing: any other exception (`AttributeError`,
 `NameError`, `TypeError`, `KeyError`, `ReferenceError`, `NullPointerException`, a Go `panic`), a build
 or collection error (`SyntaxError`, `ImportError`, "Cannot find module", "error TS", `undefined:`,
 `[build failed]`, fixture not found, "no tests ran"), pytest exit 2, 4 or 5, shell exit 126 or 127, or
 no assertion line at all.
 
-`--expect` is matched against the failure message only: the assertion lines and the lines under them
-up to a blank line, with test names and file paths removed. A regex that matches only the test name
-(`negative` for `test_rejects_negative_amount`) or a path does not count. Refused before any run
-(exit 2): a generic word (`Error`, `FAIL`, `assert`, `AssertionError`, `Expected`, `failed`) or a regex
-that also matches the green run.
+Before the red run, write the words of the rule you expect in the failure message ("charged twice").
+Read the red output and find them in the assertion lines, not in the test name or a path (`negative`
+in `test_rejects_negative_amount` does not count). A generic word (`Error`, `FAIL`, `assert`,
+`AssertionError`, `Expected`, `failed`) or a text that is also in the green run is no match. Paste the
+matched line next to the exit code.
 
-When the bug IS a crash (the buggy code raises `KeyError` and the test expects the right value), name
-it: `--expect-exception KeyError --expect "'currency'"`. Any other exception still fails.
+When the bug IS a crash (the buggy code raises `KeyError` and the test expects the right value), say so
+in the table: `red by KeyError 'currency' (the bug is the crash)`. Any other exception still fails.
 
 A test that imports a name the fix creates goes red by `ImportError` or `AttributeError`: import only
 what exists before the fix. A home-made runner that catches the assertion must print its type
-(`FAIL <name>: AssertionError: <message>`), or the script sees no assertion. A fix that adds a new
-file: list it in `--file` too; it is removed for the red run and restored after.
+(`FAIL <name>: AssertionError: <message>`), or the red run shows no assertion line. A fix that adds a
+new file: `git add -N` puts it in the patch, so the reverse apply removes it for the red run.
 
 ## What goes in the change description
 
@@ -95,16 +97,20 @@ Flaky check: 10/10 green ("$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10)
 ## A new lint or CI check
 
 The same proof, for a check instead of a test: the check must fail on a real past mistake and pass
-on the fix. Find the commit that had the mistake (`git log -S'<construct>' -- <path>`), then run the
-check on a throwaway worktree of that commit and of the commit that fixed it:
+on the fix. Find the commit that had the mistake (`git log -S'<construct>' -- <path>`). The check is
+new, so neither old commit has it: run the check of this checkout, by absolute path, on a throwaway
+worktree of that commit and of the commit that fixed it:
 
 ```bash
-git worktree add ../proof-bad <commit that had the mistake>
-<check command> ; echo "on the mistake: exit $?"                  # run inside ../proof-bad; must be non-zero
-git worktree add ../proof-good <commit that fixed it>
-<check command> ; echo "on the fix: exit $?"                      # run inside ../proof-good; must be 0
+CHECK="$(pwd)/<rule, config or script of the new check>"
+git worktree add --detach ../proof-bad <commit that had the mistake>
+(cd ../proof-bad && <check command that reads "$CHECK">); echo "on the mistake: exit $?"   # must be non-zero, with the message of the check
+git worktree add --detach ../proof-good <commit that fixed it>
+(cd ../proof-good && <check command that reads "$CHECK">); echo "on the fix: exit $?"      # must be 0
 ```
 
+A script that finds the tree from its own path reads this checkout, not the worktree: pass it the root.
+
 The failing run must print the message of the check, naming the replacement. A check that passes on
-the mistake, or fails for another reason (crash, missing tool), proves nothing. Remove both worktrees
+the mistake, or fails for another reason (crash, missing tool, exit 126 or 127), proves nothing. Remove both worktrees
 after. Paste both lines. Method of the ladder: `correction-ladder.md`.

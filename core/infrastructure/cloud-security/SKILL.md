@@ -24,8 +24,10 @@ network and the way back, and reads every finding. This skill decides what the c
 
 ## Step 0. Inputs
 
-1. Project profile: provider and accounts or projects per environment, who approves perimeter,
-   identity and data changes (`human_ok`), the vault, the audit log destination, backup policy.
+1. Project profile: `cloud.provider`, `cloud.accounts`, `cloud.secret_store`, `human_ok` (perimeter,
+   identity and data changes are R3 and always need the owner OK). Audit log destination: the code. Trusted external
+   accounts, backup retention and recovery times are policy: House rules of the profile, else ask once
+   (the code shows what is, never what is allowed).
 2. The adapter of the provider: `../_adapters/cloud/<provider>.md`.
 3. Current state from the provider (read it; the code may have drifted): the policies, the firewall
    rules, the endpoints in question.
@@ -72,7 +74,7 @@ use of an old key (`references/controls.md`).
 ## Step 4. Network perimeter
 
 Workloads and stores in private subnets without public IP; firewall rules name source, port and
-protocol, inbound `0.0.0.0/0` only on the public entry, administration ports never from the
+protocol, inbound `0.0.0.0/0` or `::/0` only on the public entry, administration ports never from the
 internet; managed services through private endpoints; every service call authenticated even inside
 the network; lab environments only behind an authenticated tunnel (`references/controls.md`).
 

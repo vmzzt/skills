@@ -44,7 +44,7 @@ No CI e local: `docker build --secret id=npmrc,src="$NPMRC_FILE" -t pedidos-api:
 
 3. Multi-stage: estágio build com `npm ci` e `npm run build`, depois `npm prune --omit=dev`; o estágio final copia só `dist` e `node_modules` de produção. Isso deve reduzir bem os 1,1 GB.
 
-4. Estágio final com `USER 65532` numérico (ou `gcr.io/distroless/nodejs22-debian12:nonroot@sha256:<digest>`), porta 3000 acima de 1024.
+4. Estágio final com `USER 65532` numérico (ou `gcr.io/distroless/nodejs22-debian13:nonroot@sha256:<digest>`), porta 3000 acima de 1024.
 
 Como o token já passou por ARG, trate-o como vazado e rotacione. Depois rode hadolint, trivy config e trivy image no digest final.
 ```

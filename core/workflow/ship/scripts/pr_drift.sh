@@ -10,9 +10,10 @@ usage() { sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; }
 [ $# -lt 2 ] && { usage >&2; exit 2; }
 repo=$1; base=$2; shift 2; head=HEAD; max=20
 while [ $# -gt 0 ]; do
+  case $1 in --head|--max-behind) [ -n "${2:-}" ] || { echo "$1 needs a value" >&2; exit 2; } ;; esac
   case $1 in
-    --head) head=${2:?}; shift 2 ;;
-    --max-behind) max=${2:?}; shift 2 ;;
+    --head) head=$2; shift 2 ;;
+    --max-behind) max=$2; shift 2 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done

@@ -6,7 +6,7 @@ checked by a mature linter. Every data migration is slow lane.
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
 | PostgreSQL migration lint | Squawk | v2.75.0 |
-| Other engines (MySQL, SQL Server) | no equivalent mature linter: review with `references/orm-sql.md` and a rehearsal on a copy of production data | |
+| Other engines (MySQL, SQL Server) | no equivalent mature linter: review with `references/locks.md` and a rehearsal on a copy of production data | |
 
 ## Install
 

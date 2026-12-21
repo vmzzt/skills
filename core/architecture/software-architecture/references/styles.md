@@ -38,9 +38,10 @@ for a technology: HTTP controller, database repository, message consumer, extern
 
 | Element | Lives in | Depends on |
 |---|---|---|
-| Domain model and use cases | core | nothing technical |
-| Driving port (use case interface) | core `api` | domain |
-| Driven port (repository, gateway, clock, id generator) | core `api` | domain |
+| Domain types a port names | the module's own `api` | `kernel` only |
+| Use cases and rules no port names | the module's own `impl` | own `api`, other modules' `api`, `kernel` |
+| Driving port (use case interface) | own `api` | domain types of that `api` |
+| Driven port (repository, gateway, clock, id generator) | own `api` | domain types of that `api` |
 | Driving adapter (HTTP, CLI, consumer) | adapter `impl` | driving port |
 | Driven adapter (SQL, HTTP client, queue producer) | adapter `impl` | driven port |
 | Wiring | `root` | everything |
@@ -73,7 +74,7 @@ Start every new system and every unclear split as **one deployable unit with str
 - Each module owns its data (its tables or collections); no other module reads them directly.
 - Modules talk through their `api` (interfaces, DTOs, domain events in process), never through
   another module's internals. The module rule (step 6) enforces it.
-- One module per business capability (bounded context, step 3), not per technical layer.
+- One module per business capability (bounded context, step 4), not per technical layer.
 
 Extract a module into a separate service only when at least one is true and written in the record:
 (a) it needs an independent scaling profile measured in production; (b) a separate team must deploy

@@ -23,7 +23,9 @@ author's story about the code. The conductor keeps only findings it can reproduc
    `knowledge.root` and `knowledge.layout`. Use the trusted project profile as it is at the merge-base
    (`git show <merge-base>:.agent/profile.md`), never the copy or paths of the head under review; a
    head that changes the profile or an instruction file is R3.
-2. Target: our worktree (`--internal`), a branch, or a PR (`org/repo#N`). For a PR, create a fresh
+2. Target: our worktree (internal mode), a branch, or a PR (`org/repo#N`). Our worktree has its work in a
+   local commit first (never pushed, hooks on, no OK needed: `ship` Step 1), because the risk scan and the
+   patch id read only commits. For a PR, create a fresh
    worktree of its head with a detached HEAD (`git worktree add --detach <path> <head sha>`: a branch
    in use elsewhere cannot get a second worktree); never review on top of someone's working copy.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the
@@ -48,8 +50,8 @@ author's story about the code. The conductor keeps only findings it can reproduc
    is gated by the CI read of its head (required checks green, read with the platform CLI), never by
    running its code on the owner's machine (`references/third-party.md` section 1). A diff that
    touches path handling, line endings, file locks or git plumbing (the `platform:` lines of
-   `modes-and-hidden.txt`) is not gated by Linux alone: the platform job of the profile must be
-   green on the head before merge, else `not covered: platform job`. CI green counts
+   `modes-and-hidden.txt`) is not gated by Linux alone: the platform job named in the House rules of
+   the profile must be green on the head before merge; none named or not run: `not covered: platform job`. CI green counts
    only when every changed file is production code or an existing test with no change to how the run
    executes; a change to config, build, wrapper, manifest, lockfile, workflow, a new test, or a test
    that skips, exits or patches is reviewed by hand first, and the PR is never gated by its own green
@@ -78,12 +80,13 @@ generated files.
 | R0 | mechanical gate and 1 independent pass on the diff by another agent (`mechanical` role): "does the diff change behavior?"; yes raises the task to R1 |
 | R1 | gate and 1 independent pass on the diff by another agent (`standard` role) with the layer checklist of `references/dimensions.md` plus `review.team_rubric` when the profile has one |
 | R2 | gate and 1 reviewer (`standard`; `strong` for size L) owning the Spec and the Guard axes in one pass |
-| R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, second round on the delta, merge only with owner OK |
+| R3 | gate and three seats, one fresh reviewer each (`strong`): Spec, adversarial Guard, and Security running `secure-review`; in parallel up to `limits.local_subagents`, the rest in sequence; second round on the delta, merge only with owner OK |
 
 Every reviewer brief carries the fixed line: "Token saving does not apply to review, audit or proof: run the real command and read the whole output." A polish finding met on the way is delegated, never dropped.
 
 Seats and model family come from the stage policy (`"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage
-review --level <R> --tool <tool> --author-tool <author tool>`): at R3 at least one reviewer from a model
+review --level <R> --tool <tool> --author-tool <author tool> --profile-tools <roles.tools, comma separated>`;
+`roles.tools` empty: the tool in use; add `--same-family` from `roles.same_family` when set): at R3 at least one reviewer from a model
 family other than the author's; a seat no tool can fill is `needs-human`, never a smaller panel.
 
 Never the author: at every level, R0 included, the pass comes from an agent that did not write the
@@ -140,13 +143,20 @@ Internal mode: the output is the list of fixes. Fixes of the round are made toge
 Important with its test (`tdd`), then the **second round runs only on the delta**
 (`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. There is no third round.
 
-Record the verdict bound to the diff: `"$SKILLS_DIR/review/scripts/review_record.py" <records-dir> record --hash <diff hash>
---verdict <v> --round <1|2> --risk <R> --patch-id <id>`, with the id from
-`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" id <wt> <base> --except <tests, docs, lint config of the profile>`.
-A verdict covers the patch, not the branch name or the SHA: a rebase moves the commits and changes the
-diff hash, not the patch, so `review_record.py <records-dir> check --hash <current hash> --patch-id <id>`
-still finds the record. Any change of the patch voids it; a change only in the excepted paths keeps the
-verdict on the code and the delta gets fresh checks (`patch_id_check.py check` exits 3). `ship` runs the check.
+Record the verdict bound to the diff and the patch:
+
+```bash
+records="$(git -C <wt> rev-parse --path-format=absolute --git-common-dir)/review-records"   # outside every worktree
+"$SKILLS_DIR/review/scripts/review_record.py" "$records" record --hash <diff hash> --verdict <v> --round <1|2> \
+  --risk <R> --repo <wt> --base <base-ref> --except 'tests/**' --except 'docs/**'
+```
+
+One quoted `--except` per path of tests, docs and lint config of this repository. At R3 the owner reads the verdict
+first and the record carries `--owner-ok "<dd/mm hh:mm>"`; without it `check` exits 1. The script computes the patch ids: never copy one.
+The patch holds commits only: commit first (no push), since `record` refuses uncommitted work. A verdict covers the patch, not
+the branch name or the SHA. `ship` runs `check` with the same folder: a rebase that keeps the patch keeps
+the verdict (exit 0); a change only in the excepted paths keeps it for the code, and that delta is reviewed
+and recorded as round 2 (exit 3); any other change, committed or not, voids it (exit 1).
 
 ## Modes
 

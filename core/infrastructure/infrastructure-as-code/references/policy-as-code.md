@@ -9,7 +9,10 @@
 5. `plan_summary.py plan.json --repo <wt> --base <base>`: the human gate (exit 1 means owner OK before apply,
    or a check not covered).
 
-Each step exits 0 or the pipeline stops. A scanner that was not run is not coverage.
+Steps 1 to 4 exit 0 or the pipeline stops. Step 5: exit 2 stops it; exit 1 with `FLAG` lines sends the plan to
+the protected environment, where the owner approves that `sha256`; never hide it with `|| true`. A line
+`not covered` or `ERROR` is fixed first, never approved. Exit 0 is not a pass (`SKILL.md` Step 1). A scanner
+that was not run is not coverage.
 
 ## Writing a house rule in Rego
 

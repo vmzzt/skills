@@ -21,9 +21,8 @@ mkdir -p .github/workflows && cp "$SKILLS_REPO/templates/ci/security.yml" .githu
 
 ## Fast lane
 
-Run the area gate and the pre-commit hooks; the CI runs the rest. If any trigger of the slow lane
-appears (new dependency, auth, payment, personal data, migration, infra, external API version,
-vulnerability fix, ambiguous requirement, large change), stop and switch lanes.
+Run the area gate and the pre-commit hooks; the CI runs the rest. If any trigger of
+`fast-lane` Step 2 appears, stop and switch lanes.
 
 ## Slow lane
 

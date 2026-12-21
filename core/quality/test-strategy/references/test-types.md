@@ -147,6 +147,8 @@ Listed in the plan, owned elsewhere: `threat-model` (tests that are born from th
 `api-security-testing` (authorization per role, black-box probe, DAST baseline), `secure-review`
 (static analysis and secrets), `supply-chain` (dependency gate).
 
+## Required when and criterion (SKILL step 4)
+
 | Type | Required when | Pass criterion |
 |---|---|---|
 | Contract (consumer-driven) | a provider changes a route, event or schema used by another repository | every consumer pact verified against the provider build; "can I deploy" green (`api-contract` step 4) |
@@ -163,6 +165,8 @@ Listed in the plan, owned elsewhere: `threat-model` (tests that are born from th
 | Mobile | a native or hybrid app changes | the device and OS matrix of the profile, offline and permission states, the MASVS checks that apply |
 | Security | a route, auth, upload, external input | `api-security-testing` and `threat-model` tests; this plan only lists them |
 
+## Stages (SKILL step 8)
+
 | Stage | Types | Budget |
 |---|---|---|
 | Local, while coding | unit and integration of the touched area | seconds to 2 minutes |
@@ -171,7 +175,7 @@ Listed in the plan, owned elsewhere: `threat-model` (tests that are born from th
 | Staging before release | soak, spike, chaos experiments, migration rehearsal, exploratory charters | per plan |
 | Scheduled | DR drill, restore test, soak of the release candidate | quarterly or per profile |
 
-E2E stability rules (each one is checked in review):
+## E2E stability rules (each one is checked in review)
 
 1. Selectors by role, label or a test id; never by CSS position or generated class.
 2. No fixed sleep; wait for a condition (element state, network idle of one request, an event).

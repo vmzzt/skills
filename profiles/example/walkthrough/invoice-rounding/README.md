@@ -23,7 +23,7 @@ What to notice:
 - The expected amounts are literals from the spec, not a second copy of the formula. The property test
   computes the expected value with exact fractions, rounded once at the end (`core/quality/tdd/references/money.md`).
 - R3 here means proof, not ceremony: a pure calculation adds no entry, permission or integration, so
-  there is no threat model, but the changed file is mutated and two reviewers read it.
+  there is no threat model, but the changed file is mutated and the three review seats read it.
 - The review record is tied to the hash of the code state: change one byte after the review and
   `review_record.py check` stops saying "valid".
 
