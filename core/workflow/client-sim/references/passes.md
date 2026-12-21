@@ -1,4 +1,4 @@
-# Exploratory passes and bug report example
+# Exploratory passes
 
 Detail moved from `SKILL.md`; the step that cites this file says when to read it.
 
@@ -11,15 +11,3 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | Input | limits, special characters, paste, double submit, keyboard only |
 | Platform | the viewport, OS or device the users actually have |
 | Language | every language the product ships |
-
-```
-BUG-3 [blocker|major|minor] <one line of what the user sees>
-Build: <id>  Environment: <url or device>  Role: <role>
-Steps:
-  1. ...
-  2. ...
-Expected: ...
-Actual: ...
-Evidence: evidence/<build>/<journey>/<step>.png, console excerpt
-Reproduced: 2 of 2 runs
-```

@@ -45,9 +45,7 @@ mean risk levels, never reviewer names.)
     a property test or a written reason (`tdd` step 9); R3 diffs bring the mutation table of the
     changed files (`tdd` step 8).
 12. **Recurring defects**: grep the diff for each "Review signal" of
-    `implement/references/recurring-defects.md` (check then act, partial failure residue, validation
-    against the documented contract, UI state, ordering and pagination, platform assumptions, stale
-    proof, duplicate helper, count instead of existence). A signal without the row's test is a finding
+    `implement/references/recurring-defects.md` (every row of the table). A signal without the row's test is a finding
     (Important; Critical when it moves money, permission or personal data); the row's test is the
     reproduction scenario.
 

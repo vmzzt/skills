@@ -24,7 +24,7 @@ read back, update path, MASVS checks before the store, staged rollout.
 
 ## Step 0. Load the profile
 
-Read `targets` (per target: name, kind, access by env var names, install, version, uninstall and
+Read `targets` (per target: name, kind, build command, access by env var names, install, version and
 rollback commands, baseline of tools and versions, shared or not), `environments.distribution`,
 `human_ok` and `records.deliveries`. A target not in the profile is not used: ask the owner to add it.
 
@@ -32,7 +32,8 @@ rollback commands, baseline of tools and versions, shared or not), `environments
 
 1. Worktree at the exact commit, clean tree (`git status --porcelain` empty), base fetched with the
    exit code read. Never build from a working copy with local changes.
-2. Run the build command of the profile once. The artifact name carries the version and the short
+2. Run the `build` command of the target once. None there: the release build the adapter names
+   (`../_adapters/<language>/README.md`); none there either: ask once and propose the key. The artifact name carries the version and the short
    commit.
 3. Record the receipt: `"$SKILLS_DIR/release-install/scripts/install_receipt.py" build --artifact <file> --commit <sha> --version <v> --out <receipt>`.
    The receipt holds the sha256 of the artifact and the build id carries its first 12 hex
@@ -70,13 +71,14 @@ that launches the installer must be running again after it.
 
 ## Step 5. Read back
 
-Read the installed version on the target and the hash of the installed artifact (the file the product
-runs or keeps from this install), then
+Read the installed version on the target and the hash of the file the product runs after the install.
+With a payload in the receipt that is a payload file, never the package of Step 3: its hash proves the
+copy and says nothing about what was installed (`check` refuses it). Then
 `"$SKILLS_DIR/release-install/scripts/install_receipt.py" check --receipt <receipt.json> --installed "<output of the version command>" --sha256 <hash read on the target>`.
 Exit 0 only when the build field of the output (`build_id` of a JSON object, one `build:` line, or a
 one-line output) is the build id, or its one canonical version (`version` of a JSON object, one
-`version:` line, or the one version on a one-line output) equals the receipt AND the hash equals the
-artifact or a `--payload` file of the receipt. A field that contradicts the receipt fails. A version alone never names the artifact: two builds of one commit share it.
+`version:` line, or the one version on a one-line output) equals the receipt AND the hash equals a
+`--payload` file of the receipt (the artifact when it has none). A field that contradicts the receipt fails. A version alone never names the artifact: two builds of one commit share it.
 Services and ports of the pre-flight table answer.
 
 ## Step 6. Prove on the target
@@ -97,7 +99,7 @@ build id does not count.
 
 At most 5 lines to the owner plus a table `step | result | evidence`: build id, hash verified,
 install exit code, version read back, finish-line result, way back, cleanup. Receipt and log paths go
-to `records.deliveries`.
+to `records.deliveries` (empty: the default file of `deliver-task` Step 5).
 
 ## Never
 

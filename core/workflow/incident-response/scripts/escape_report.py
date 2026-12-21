@@ -11,10 +11,11 @@ Inputs:
   --since, --until YYYY-MM-DD   window of merges counted (default: everything in the log)
   --min-prs N      fewer merged PRs than N in a cell: "too few to decide" (default 10)
   --threshold X    escape rate the owner accepts (default 0.05)
-  --min-escapes N  fewer escapes than N in a cell never decide anything (default 2)
+  --min-escapes N  fewer escaped PRs than N in a cell never decide anything (default 2)
 
-Decision per cell: the 95 percent Wilson interval of escapes / merged PRs. Only when its LOWER bound is
-above the threshold, and the cell has at least --min-escapes escapes and --min-prs PRs, the report
+An escape is a merged PR with one or more bugs: two bugs of the same PR count once.
+Decision per cell: the 95 percent Wilson interval of escaped PRs / merged PRs. Only when its LOWER bound is
+above the threshold, and the cell has at least --min-escapes escaped PRs and --min-prs PRs, the report
 RECOMMENDS human review at that level. One escape among 10 PRs is noise, not evidence. The report
 never changes a policy: the owner applies a recommendation with a reviewed change to the stage policy
 (human-merge of that level, or a human review seat) or a house rule of the profile.
@@ -23,7 +24,9 @@ A line with result "reopened" and a merge_sha counts as merged: the PR reached t
 it caused is its escape. A PR with several lines counts once, at its earliest date (a later reopen
 never moves the merge after the bug).
 
-An escape is joined to its PR by "pr" or, when "pr" is null, by "origin_sha" against merge_sha. An
+An escape is joined to its PR by "pr" or, when "pr" is null, by "origin_sha" against merge_sha (an
+abbreviated sha of 7 or more characters joins when only one PR matches). An escape whose PR merged
+outside the window is listed apart: it belongs to the report of the window of its merge. An
 escape whose PR is not in the log is listed apart (level and review type unknown), never dropped; one
 with no origin is "origin unknown". A PR merged after the bug was seen is refused (impossible order).
 
@@ -41,7 +44,7 @@ import sys
 
 LEVELS = ["R0", "R1", "R2", "R3"]
 REVIEW_TYPES = ["agent", "both", "human"]
-TRACED = {"bisect", "blame", "revert", "unknown"}
+TRACED = ("bisect", "blame", "revert", "unknown")
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 
 
@@ -90,6 +93,15 @@ def wilson(k, n, z=1.96):
     return max(0.0, mid - half), min(1.0, mid + half)
 
 
+def by_origin(by_sha, sha):
+    """The PR whose merge commit is sha; an abbreviated sha joins only when one PR matches."""
+    if not sha or sha in by_sha:
+        return by_sha.get(sha)
+    hits = {pr for full, pr in by_sha.items()
+            if min(len(full), len(sha)) >= 7 and (full.startswith(sha) or sha.startswith(full))}
+    return hits.pop() if len(hits) == 1 else None
+
+
 def decide(n, escapes, min_prs, min_escapes, threshold, review):
     if n < min_prs:
         return "too few PRs to decide"
@@ -122,6 +134,12 @@ def main(argv=None):
             print(f"escape_report.py: file not found: {p}", file=sys.stderr)
             return 2
 
+    def in_window(date):
+        return (not a.since or date >= a.since) and (not a.until or date <= a.until)
+
+    def texts(rec, *keys):  # the keys that name or join a PR are text or null
+        return all(rec.get(k) is None or isinstance(rec[k], str) for k in keys)
+
     bad = []
     merged = {}  # pr -> (level, review type, date, merge_sha)
     for path in a.log:
@@ -132,11 +150,10 @@ def main(argv=None):
             reached = rec.get("result") == "merged" or (rec.get("result") == "reopened" and rec.get("merge_sha"))
             if not reached or not rec.get("pr"):
                 continue
-            date = str(rec.get("date", ""))
-            if (a.since and date < a.since) or (a.until and date > a.until):
-                continue
-            level, review = rec.get("level_final"), (rec.get("review") or {}).get("type")
-            if level not in LEVELS or review not in REVIEW_TYPES or not DATE.fullmatch(date):
+            date, review = str(rec.get("date", "")), rec.get("review")
+            level, review = rec.get("level_final"), review.get("type") if isinstance(review, dict) else None
+            valid = level in LEVELS and review in REVIEW_TYPES
+            if not DATE.fullmatch(date) or not texts(rec, "pr", "merge_sha") or (in_window(date) and not valid):
                 bad.append(f"{path}:{n}: merged line needs date, level_final R0..R3 and review.type agent|human|both")
                 continue
             prev = merged.get(rec["pr"])
@@ -145,21 +162,23 @@ def main(argv=None):
     by_sha = {v[3]: pr for pr, v in merged.items() if v[3]}
 
     counts = {}
-    for level, review, _, _ in merged.values():
-        counts.setdefault((level, review), [0, 0])[0] += 1
-    not_in_log, unknown = [], []
+    for level, review, date, _ in merged.values():
+        if in_window(date):
+            counts.setdefault((level, review), [0, set()])[0] += 1
+    not_in_log, outside, unknown = [], [], []
     for n, esc in jsonl(a.escapes):
         where = f"{a.escapes}:{n}"
         if isinstance(esc, Exception) or not isinstance(esc, dict):
             bad.append(f"{where}: not a JSON object")
             continue
-        if not DATE.fullmatch(str(esc.get("date", ""))) or not esc.get("bug"):
-            bad.append(f"{where}: needs date YYYY-MM-DD and bug")
+        if not DATE.fullmatch(str(esc.get("date", ""))) or not esc.get("bug") \
+                or not texts(esc, "pr", "origin_sha"):
+            bad.append(f"{where}: needs date YYYY-MM-DD and bug, with pr and origin_sha as text or null")
             continue
         if esc.get("traced_by") not in TRACED:
             bad.append(f"{where}: traced_by must be one of {sorted(TRACED)}")
             continue
-        pr = esc.get("pr") or by_sha.get(esc.get("origin_sha"))
+        pr = esc.get("pr") or by_origin(by_sha, esc.get("origin_sha"))
         if not pr and not esc.get("origin_sha"):
             unknown.append(esc["bug"])
             continue
@@ -173,7 +192,10 @@ def main(argv=None):
         if mdate > esc["date"]:
             bad.append(f"{where}: {pr} merged {mdate}, after the bug was seen {esc['date']}")
             continue
-        counts[(level, review)][1] += 1
+        if not in_window(mdate):
+            outside.append(f"{esc['bug']} -> {pr} (merged {mdate})")
+            continue
+        counts[(level, review)][1].add(pr)
 
     if bad:
         for b in bad:
@@ -183,20 +205,23 @@ def main(argv=None):
     window = f"{a.since or 'start'} to {a.until or 'end'}"
     print(f"# Defect escape report ({window})\n")
     print(f"Threshold {a.threshold:.0%} escapes per merged PR. A cell is decided only with {a.min_prs} PRs and "
-          f"{a.min_escapes} escapes or more, on the 95% Wilson interval. A decision is a recommendation to the owner; "
+          f"{a.min_escapes} escaped PRs or more, on the 95% Wilson interval. A decision is a recommendation to the owner; "
           "the owner applies it with a reviewed change to the stage policy or a house rule.\n")
-    print("| Level | Review | Merged PRs | Escapes | Rate | 95% interval | Decision |")
+    print("| Level | Review | Merged PRs | Escaped PRs | Rate | 95% interval | Decision |")
     print("|---|---|---|---|---|---|---|")
     for level in LEVELS:
         for review in REVIEW_TYPES:
             if (level, review) not in counts:
                 continue
-            n, e = counts[(level, review)]
+            n, e = counts[(level, review)][0], len(counts[(level, review)][1])
             low, high = wilson(e, n)
             print(f"| {level} | {review} | {n} | {e} | {e / n:.1%} | {low:.1%} to {high:.1%} | "
                   f"{decide(n, e, a.min_prs, a.min_escapes, a.threshold, review)} |")
     print(f"\nEscapes whose PR is not in the wave log (level and review unknown): {len(not_in_log)}")
     for line in not_in_log:
+        print(f"- {line}")
+    print(f"Escapes whose PR merged outside the window: {len(outside)}")
+    for line in outside:
         print(f"- {line}")
     print(f"Escapes with origin unknown: {len(unknown)}")
     for line in unknown:

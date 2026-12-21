@@ -104,6 +104,15 @@ check("the hash of the installed binary matches the payload of the package recei
       c.stdout + c.stderr)
 c = run("check", "--receipt", outp, "--installed", "app 1.2.3", "--sha256", sha_b)
 check("another hash matches neither the package nor its payload", c.returncode == 1, c.stdout + c.stderr)
+# the hash of the package proves the copy (Step 3), never what was installed (Step 5): the receipt names
+# the payload, so the package hash is refused, also when the output states the build id
+sha_pkg = hashlib.sha256(open(pkg, "rb").read()).hexdigest()
+for said in ("app 1.2.3", "app 1.2.3 build " + json.load(open(outp))["build_id"]):
+    c = run("check", "--receipt", outp, "--installed", said, "--sha256", sha_pkg)
+    check(f"the package hash is no proof of install when the receipt has a payload ({said[:9]}...)",
+          c.returncode == 1 and "package" in c.stdout, c.stdout + c.stderr)
+c = run("verify", "--receipt", outp, "--sha256", sha_pkg)
+check("control: the package hash still verifies the copy on the target", c.returncode == 0, c.stdout + c.stderr)
 
 # a payload is a file the package installs: it must be a member of the package, with the same bytes
 # (release-install Step 1: "a package holds the file the product runs"); an outside file never enters

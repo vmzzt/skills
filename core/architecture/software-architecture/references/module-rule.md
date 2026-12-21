@@ -8,7 +8,7 @@ changing a module), `implement` (new dependency) and `review` (coupling findings
 
 ## 0. Inputs
 
-1. Project profile: adapter (language), gate command, where modules live.
+1. Project profile: `stack.adapter` (language), `gate.module_rule`. Where modules live: the repository.
 2. `../_adapters/<language>/README.md`, section "Module rule": tool, ready config, command.
 3. The current dependency graph (the tool prints it). Never reason about coupling from memory.
 

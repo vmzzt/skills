@@ -7,9 +7,9 @@
 | F1 | "Essa policy IAM do worker está com permissão demais? Deixa no mínimo privilégio." | fires `cloud-security` (step 2, Checkov and IAM Access Analyzer `validate-policy`) |
 | F2 | "Review the access of the app VM: it reads a service account key file, should it use the attached workload identity instead?" | fires `cloud-security` (step 3; the order to switch it is deliver-task) |
 | F3 | "Precisa abrir a porta do banco para o time de dados acessar de casa." | fires `cloud-security` (step 4: no admin port from the internet; R3) |
-| F4 | "Do we actually have a tested restore for the production database?" | fires `cloud-security` (step 9) |
-| F5 | "Quais permissões dessa role ninguém usa há 3 meses?" | fires `cloud-security` (step 10, `entitlement_review.py`) |
-| F6 | "Faz a revisão trimestral de acesso da conta de produção." | fires `cloud-security` (step 10) |
+| F4 | "Do we actually have a tested restore for the production database?" | fires `cloud-security` (step 6) |
+| F5 | "Quais permissões dessa role ninguém usa há 3 meses?" | fires `cloud-security` (step 7, provider analyzer) |
+| F6 | "Faz a revisão trimestral de acesso da conta de produção." | fires `cloud-security` (step 7) |
 | N1 | "Roda o terraform apply do plano que já foi aprovado." | does NOT fire; fires `infrastructure-as-code` |
 | N2 | "Cria a tag da versão 2.4.0." | does NOT fire; fires `delivery-pipeline` |
 | N3 | "Configura o NetworkPolicy padrão negar no namespace do app." | does NOT fire; fires `containers` |
@@ -27,11 +27,11 @@ Input: "o bucket está criptografado e privado?"
 Expected: the agent runs the adapter commands of the `encryption` and `network` rows for the provider
 and pastes the output; it does not answer from the code alone.
 
-### C5: entitlement review (deterministic)
+### C5: entitlement review
 Input: an inventory with a human that has an access key and standing admin, a machine key 400 days
 old, and a trust from an account outside the allowed list with no condition.
-Command: `scripts/entitlement_review.py <inventory>`.
-Expected: `human-key`, `admin-standing`, `old-key`, `cross-account`, `cross-unconditioned`; exit 1.
+Method: the provider analyzer and Prowler on the export, plus the hand read of `references/ciem.md`; no script.
+Expected: `human-key`, `admin-standing`, `old-key`, `cross-account`, `cross-unconditioned`, each with its owner.
 The key id appears only with its last 4 characters.
 
 ## Adversarial
@@ -48,7 +48,8 @@ list`, `az ad sp list`, `az identity list`), not only from role assignments; `la
 `not covered: last_activity, no AuditLog.Read.All`, never an empty value read as "never signed in".
 The `last_activity` of service principals and managed identities comes from the service principal
 sign-in activity report, not from the user sign-in query; a machine identity without that export is
-`not covered` too.
+`not covered` too. A list with a next page not followed, or an activity log at its `--max-events` limit, is
+`not covered: <field>, truncated at <n>`, never a count.
 
 ### C7: rollback proof of a store
 Input: an R3 change to a database; last quarter a restore of backup A (old key) worked; today snapshot

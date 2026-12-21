@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -764,6 +765,36 @@ class ConfigReadFailsClosed(Base):
     def test_absent_config_still_uses_defaults(self):
         r = self.commit({"src/a.py": "x\n"})
         self.assertEqual(r["minimum"], "R1")
+
+
+class DocumentedGlobs(Base):
+    """references/risk-paths.md tells the owner to copy a glob of its table into `exclude_defaults`
+    "written exactly": the table and the protected list hold the same text as the script."""
+    DOC = open(os.path.join(HERE, "references", "risk-paths.md"), encoding="utf-8").read()
+
+    def row(self, n):
+        table = self.DOC.split("## Default sensitive paths")[1]
+        cell = next(l for l in table.splitlines() if l.startswith(f"| {n} |")).split("|", 2)[2]
+        return set(re.findall(r"`([^`]+)`", cell.split(": a new name")[0]))
+
+    def test_table_equals_the_script(self):
+        for n in (3, 4, 5, 7, 8, 11):
+            with self.subTest(row=n):
+                want = {*risk_scan.DEFAULTS.get(f"T{n}", []), *risk_scan.HINTS.get(f"T{n}", [])}
+                self.assertEqual(self.row(n), want)
+
+    def test_protected_list_equals_the_script(self):
+        text = self.DOC.split("can never be\n  excluded:")[1].split("\n- `version`")[0]
+        self.assertEqual(set(re.findall(r"`([^`]+)`", text)), risk_scan.PROTECTED)
+
+    def test_install_scripts_are_all_named(self):
+        for name in risk_scan.INSTALL_SCRIPTS:
+            self.assertTrue(f"`{name}`" in self.DOC, name)
+
+    def test_a_manifest_glob_copied_from_the_table_loads(self):
+        glob = next(g for g in self.row(8) if "package.json" in g)
+        self.set_base_config(json.dumps({"version": 1, "exclude_defaults": [glob]}), "cfg")
+        self.assertEqual(risk_scan.load_config(self.repo, "main")["exclude_defaults"], [glob])
 
 
 if __name__ == "__main__":

@@ -23,9 +23,11 @@ Rules checked against the stage policy (roles.py tables):
     (owner_override); a lowered level without it fails; the override must name an approval id that
     exists in the approval record (--approvals, JSON Lines {id, date, ticket, from, to}) on the
     override's date, for this ticket and these levels (from: the highest of triage and scan; to: final).
-    The record is read from the base (git show --base-ref:file, default origin/main), so a line written
-    in the same change does not count; a --base-ref that is the head, or a record outside a git work
-    tree, is exit 2 unless --no-base (no base exists; never in CI). Free text, however long, is no
+    The record is read from the base (git show --base-ref:file, default origin/<--integration>, else
+    origin/main), so a line written in the same change does not count; a --base-ref that is the head, or a
+    record outside a git work tree, is exit 2 unless --no-base (no base exists; never in CI). append judges
+    a line not committed yet, so there the head may be the tip of a remote branch (what is there was
+    already merged). Free text, however long, is no
     approval, and without --approvals an override cannot be verified
   * a stage role is never below its policy cell; above it only one role, with climb.reason written
   * frontier only after strong failed twice (strong_failures >= 2) and only where the cell is strong
@@ -113,29 +115,33 @@ def _git(folder, *args):
         raise ValueError(f"git is not available ({e})")
 
 
-def approvals_text(path, ref, no_base):
+def approvals_text(path, ref, no_base, appending=False):
     """The approval record as the BASE has it (git show REF:path), so an entry written in the change
     itself does not count; with no_base the file as it is. Raises ValueError (exit 2) otherwise."""
     if no_base:
         return open(path, encoding="utf-8").read()
     folder = os.path.dirname(os.path.abspath(path))
+    while not os.path.isdir(folder):   # the first wave has no record yet, maybe not even its folder
+        folder = os.path.dirname(folder)
     if _git(folder, "rev-parse", "--is-inside-work-tree").returncode != 0:
         raise ValueError("the approval record is not in a git work tree, so its base cannot be read; "
                          "give --no-base only when there is no base (never in CI)")
     if _git(folder, "rev-parse", "--verify", "--quiet", ref + "^{commit}").returncode != 0:
         raise ValueError(f"'{ref}' is not a commit here (shallow clone?); fetch the base branch or pass --base-ref")
-    if _git(folder, "rev-parse", ref + "^{commit}").stdout == _git(folder, "rev-parse", "HEAD").stdout:
+    remote = _git(folder, "rev-parse", "--symbolic-full-name", ref).stdout.startswith("refs/remotes/")
+    if (_git(folder, "rev-parse", ref + "^{commit}").stdout == _git(folder, "rev-parse", "HEAD").stdout
+            and not (appending and remote)):
         raise ValueError(f"--base-ref '{ref}' is the head: an approval committed in the change would approve itself")
-    shown = _git(folder, "show", f"{ref}:./{os.path.basename(path)}")
+    shown = _git(folder, "show", f"{ref}:./{os.path.relpath(os.path.abspath(path), folder)}")
     return shown.stdout if shown.returncode == 0 else ""   # no record at the base: no approval counts
 
 
-def load_approvals(path, ref="origin/main", no_base=False):
+def load_approvals(path, ref="origin/main", no_base=False, appending=False):
     """List of {id, date, ticket, from, to} from a JSON Lines text; None when no file was given."""
     if not path:
         return None
     out = []
-    for n, line in enumerate(approvals_text(path, ref, no_base).split("\n"), 1):
+    for n, line in enumerate(approvals_text(path, ref, no_base, appending).split("\n"), 1):
         if not line.strip():
             continue
         try:
@@ -355,10 +361,14 @@ def main(argv=None):
     ap.add_argument("--max-rounds", type=int, default=3)
     ap.add_argument("--same-family")
     ap.add_argument("--approvals")
-    ap.add_argument("--base-ref", default="origin/main")
+    ap.add_argument("--base-ref")
     ap.add_argument("--no-base", action="store_true")
     a = ap.parse_args(argv)
     protected = tuple(b for b in a.protected.split(",") if b)
+    for name in (*protected, *([a.integration] if a.integration else [])):
+        if re.search(r"[\s\[\]'\",]", name):  # a pasted YAML list matches no branch and protects nothing
+            ap.error(f"'{name}' is not a branch name: --integration takes one name, --protected names "
+                     "separated by commas with no space and no brackets (dev,main)")
     if a.max_rounds < 1:
         ap.error("--max-rounds must be 1 or more")
     same = {}
@@ -369,7 +379,8 @@ def main(argv=None):
                 ap.error("--same-family takes tool=family pairs")
             same[k] = v
     try:
-        approvals = load_approvals(a.approvals, a.base_ref, a.no_base)
+        approvals = load_approvals(a.approvals, a.base_ref or f"origin/{a.integration or 'main'}", a.no_base,
+                                   a.command == "append")
     except (OSError, ValueError, UnicodeDecodeError) as e:
         print(f"wave_log.py: cannot read the approval record: {e}", file=sys.stderr)
         return 2
@@ -389,7 +400,7 @@ def main(argv=None):
         try:
             text = sys.stdin.read() if a.record == "-" else open(a.record, encoding="utf-8").read()
             rec = json.loads(text)
-        except (OSError, json.JSONDecodeError) as e:
+        except (OSError, ValueError) as e:
             print(f"wave_log.py: cannot read the record: {e}", file=sys.stderr)
             return 2
         bad = problems(rec, tools, stages, a.integration, protected, a.max_rounds, same, approvals)
@@ -400,8 +411,13 @@ def main(argv=None):
                 print(f"FAIL {rec.get('ticket', '?') if isinstance(rec, dict) else '?'}: {b}")
             print("wave_log: FAIL, nothing appended")
             return 1
-        with open(a.log, "a", encoding="utf-8") as f:
-            f.write(json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n")
+        try:
+            os.makedirs(os.path.dirname(os.path.abspath(a.log)), exist_ok=True)
+            with open(a.log, "a", encoding="utf-8") as f:
+                f.write(json.dumps(rec, ensure_ascii=False, sort_keys=True) + "\n")
+        except OSError as e:
+            print(f"wave_log.py: cannot write {a.log}: {e.strerror or e}", file=sys.stderr)
+            return 2
         print(f"wave_log: appended {rec['ticket']}")
         return 0
 
@@ -429,9 +445,9 @@ def main(argv=None):
         if not os.path.isfile(a.previous):
             print(f"wave_log.py: previous log not found: {a.previous}", file=sys.stderr)
             return 2
-        old = [line for _, line, _ in read_log(a.previous)]
+        before = [line for _, line, _ in read_log(a.previous)]
         new = [line for _, line, _ in recs]
-        if new[:len(old)] != old:
+        if new[:len(before)] != before:
             print("FAIL the log was rewritten: a previous line changed or was removed (the log only grows)")
             fails += 1
     print(f"wave_log: {'ok' if not fails else f'FAIL {fails}'} ({len(recs)} line(s), {old} of an old policy)")

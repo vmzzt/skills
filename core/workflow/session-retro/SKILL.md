@@ -12,19 +12,22 @@ skill turns a log of friction into candidates, scores them, and picks the smalle
 repeat. "Create nothing" is a valid, often correct, result.
 
 Boundaries: a postmortem of one incident is `incident-response`; improving one existing skill after a
-failed run is `skill-improver`; the wave log with cost and rounds is `ship-wave`. This skill reads
+failed run is a change to the skills repository, by its `AGENTS.md` (skill, eval cases, gate); the wave log with cost and rounds is `ship-wave`. This skill reads
 friction that already happened; it never reads private conversation history.
 
 ## Step 0. Load the profile
 
 Read `records.friction` (default `.agent/friction.jsonl`) and the places where rules live (the profile,
-`AGENTS.md`, the installed skills folder). No log: say so and stop; do not rebuild one from memory.
+`AGENTS.md`, the installed skills folder). No log: say so and never rebuild one from memory. Write a
+temporary one only from the written sources of Step 1 that exist (wave log lines with `rounds` above 1 or a
+result other than `merged`, failed rounds of a loop ledger, review response tables), one line per incident with
+its `ref`. None exists: give the line format of Step 1 as what to record from now on, and stop.
 
 ## Step 1. Evidence: the friction log
 
 One JSON object per line: `{"date": "2026-12-14", "key": "formatter-touches-other-files", "area": "gate", "cost_min": 25, "ref": "<url or path>"}`.
 `key` is a short stable name the author picks when the friction happens; `cost_min` and `ref` are optional.
-Sources that may feed it: the loop ledger (`finish-line`), the wave log (`ship-wave`), review comments
+`ship` Step 8 writes the lines of each task. Other sources that may feed it: the loop ledger (`finish-line`), the wave log (`ship-wave`), review comments
 that repeat, and notes the agent writes when it is blocked. Never personal chat or session history of a
 person.
 
@@ -32,8 +35,8 @@ person.
 
 Run `"$SKILLS_DIR/session-retro/scripts/friction_candidates.py" <log> [--since YYYY-MM-DD] [--min 2] [--json]`.
 It groups by `key`, counts, sums the cost and prints the candidates with at least `--min` occurrences,
-worst first. Keys that look alike (`fmt-wide`, `formatter-wide`) are merged by hand before the run, with
-a note in the report. Exit 2 on a bad file or option.
+worst first. Keys that look alike (`fmt-wide`, `formatter-wide`) are merged on a copy, never in
+the log (it is the evidence), and the report lists each merge. Exit 2 on a bad file or option.
 
 ## Step 3. Inventory before proposing
 
@@ -63,7 +66,7 @@ says `nothing`.
 
 For every other friction pick the lightest form that works, in this order: nothing; a line in an
 existing rule; a script or hook (when the check is mechanical); a reference in a skill; a command; a new
-skill (only when no skill owns the trigger: `CONTRACT.md` section 1). Anything that changes a rule, a
+skill (only when no skill owns the trigger: `CONTRACT.md` section 4). Anything that changes a rule, a
 skill or a permission is a proposal for the owner, not an edit.
 
 ## Step 6. Report
@@ -88,5 +91,5 @@ that decides each kept sentence: `references/prose-audit.md`. Each rule gets an 
 
 ## Go
 
-Every proposal cites at least two log lines (date and `ref`), the existing coverage it checked, and the
+Every proposal cites at least two log lines (date and `ref`; no `ref`: date and line number), the existing coverage it checked, and the
 form it chose over the lighter ones. The report may well be "nothing".

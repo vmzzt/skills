@@ -18,7 +18,10 @@ metadata:
 ```yaml
 apiVersion: apps/v1
 kind: Deployment
-metadata: {name: web, namespace: shop}
+metadata:
+  name: web
+  namespace: shop
+  annotations: {checkov.io/skip1: "CKV_K8S_11=no CPU limit on purpose, it throttles; owner platform"}
 spec:
   replicas: 2
   strategy: {rollingUpdate: {maxUnavailable: 0, maxSurge: 1}}
@@ -30,6 +33,8 @@ spec:
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
+        runAsUser: 65532
+        fsGroup: 65532                # reads the mounted secret (mode 0440)
         seccompProfile: {type: RuntimeDefault}
       containers:
         - name: web
@@ -44,11 +49,12 @@ spec:
             limits: {memory: 256Mi}
           readinessProbe: {httpGet: {path: /ready, port: 8080}, periodSeconds: 5}
           livenessProbe: {httpGet: {path: /live, port: 8080}, periodSeconds: 10}
-          env:
-            - name: DB_PASSWORD
-              valueFrom: {secretKeyRef: {name: web-db, key: password}}
-          volumeMounts: [{name: tmp, mountPath: /tmp}]
-      volumes: [{name: tmp, emptyDir: {}}]
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+            - {name: db, mountPath: /run/secrets/db, readOnly: true}
+      volumes:
+        - {name: tmp, emptyDir: {}}
+        - {name: db, secret: {secretName: web-db, defaultMode: 0440}}
 ```
 
 The liveness probe checks only the process; a dependency that is down fails readiness, never
@@ -79,10 +85,38 @@ spec:
     - to: [{namespaceSelector: {matchLabels: {kubernetes.io/metadata.name: kube-system}},
             podSelector: {matchLabels: {k8s-app: kube-dns}}}]
       ports: [{port: 53, protocol: UDP}, {port: 53, protocol: TCP}]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: {name: db-allow, namespace: shop}
+spec:
+  podSelector: {matchLabels: {app: db}}
+  policyTypes: [Ingress]
+  ingress:
+    - from: [{podSelector: {matchLabels: {app: web}}}]
+      ports: [{port: 5432}]
 ```
 
-Proof of the deny: `kubectl -n shop run probe --rm -it --image=<allowed busybox digest> --restart=Never
--- nc -zv -w 3 db 5432` times out from a pod without the `app: web` label.
+A flow inside the namespace needs both sides: egress of the caller and ingress of the target.
+
+Proof of the deny, with a positive control. The probe pod itself meets `restricted`, and it uses the IP
+because a pod with no allow rule has no DNS either:
+
+```bash
+DB_IP=$(kubectl -n shop get pod -l app=db -o jsonpath='{.items[0].status.podIP}')
+probe() {  # probe <name> <label>
+  kubectl -n shop run "$1" --rm -i --restart=Never --image='<allowed busybox digest>' --labels="$2" \
+    --override-type=strategic --overrides='{"spec":{"automountServiceAccountToken":false,
+    "securityContext":{"runAsNonRoot":true,"runAsUser":65532,"seccompProfile":{"type":"RuntimeDefault"}},
+    "containers":[{"name":"'"$1"'","securityContext":{"allowPrivilegeEscalation":false,
+    "capabilities":{"drop":["ALL"]}}}]}}' -- nc -zv -w 3 "$DB_IP" 5432
+}
+probe deny-probe role=probe    # must time out
+probe allow-probe app=web      # must connect; without it the timeout proves nothing
+```
+
+A refusal by admission or a name that does not resolve proves nothing; never lower the namespace level to
+run the probe. The `app=web` probe matches the Service selector for some seconds: run it in staging.
 
 ## RBAC
 
@@ -97,14 +131,16 @@ rules:
     verbs: [get, watch]
 ```
 
-Check: `kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:web` lists only these.
+Check: `kubectl auth can-i --list -n shop --as=system:serviceaccount:shop:web` lists these plus the
+defaults of every authenticated identity (`selfsubject*` reviews and discovery URLs such as `/api`, `/healthz`,
+`/version`). Any other line is a finding; never edit the default bindings.
 
-Findings of the review (Checkov, Trivy config or a hand read), besides `*` (`rbac-wildcard`) and escalate, bind, impersonate
-(`rbac-escalation`), every grant that reaches a token or a node (`rbac-sensitive`): get, list or watch
+Findings of the review (Checkov, Trivy config or a hand read), besides `*` and escalate, bind, impersonate,
+every grant that reaches a token or a node: get, list or watch
 on `secrets`; create on `pods/exec`, `pods/attach`, `pods/portforward`, `serviceaccounts/token`;
 get or create on `nodes/proxy`; create, update or patch on pods and workload kinds; certificate
-signing requests; webhook configurations. Any kind with a pod template (a CRD such as a rollout
-controller's object) is linted like a Deployment; a field of an unexpected type is exit 2.
+signing requests; webhook configurations. A CRD with a pod template (a rollout controller's object) is not
+known to be covered by the scanners: read its pod template by hand and write `not covered: <kind>`.
 
 ## Exceptions
 
@@ -130,7 +166,7 @@ approved by the owner. Never lower the level of an application namespace to fit 
 2. Then allow, per workload, only the flows it needs: from the ingress controller to the web pods,
    from the web pods to the database port, and DNS egress to the cluster DNS.
 3. Prove it: a pod without a matching allow rule cannot reach the database (a test pod, a timed out
-   connection, output pasted). A NetworkPolicy without a CNI that enforces it is decoration: check
+   connection, output pasted) while an allowed one connects. A NetworkPolicy without a CNI that enforces it is decoration: check
    the cluster's network plugin first.
 
 ## RBAC

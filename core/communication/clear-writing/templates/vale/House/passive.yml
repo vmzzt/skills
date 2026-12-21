@@ -1,0 +1,9 @@
+# A pattern sees the common forms only. Keep one when the actor is unknown and does not matter.
+extends: existence
+message: "passive: '%s'; name who acts"
+level: warning
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(was|were|been|being|is|are) (\w+ly )?(\w{3,}ed|done|made|sent|built|written|found|broken|given|taken|shown|run)\b(?! to)'
+  - '\b(foi|foram|será|serão|sendo) (\p{L}{3,}(ad|id)[oa]s?|feit[oa]s?|abert[oa]s?|escrit[oa]s?)\b'

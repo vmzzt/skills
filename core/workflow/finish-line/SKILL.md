@@ -14,13 +14,16 @@ inside a ceiling.
 
 ## Step 0. Load the profile
 
-Read `finish_line` (default line, driver, `max_rounds`, `max_cost`, `owner_channel`) and
-`environments` (where the build runs, how it is distributed, test accounts by env var name).
+Read `finish_line.default`, `finish_line.driver`, `finish_line.max_rounds`, `finish_line.max_cost`,
+`finish_line.owner_channel`, `environments.local`, `environments.staging` (where the build runs),
+`environments.distribution` and `environments.test_accounts_env` (test accounts by env var name).
 
 ## Step 1. Write the finish line (G0)
 
-Create `finish-line.md` next to the matrix from `references/finish-line-template.md`. One finish line
-per functional requirement; the task finish line is the set of them. Each one has:
+Create `finish-line.md` next to the matrix (`<task>-finish-line.md` in a folder that other tasks share, as
+the default `.agent/matrix/`) from `references/finish-line-template.md`. Every
+functional requirement maps to at least one finish line (one may cover several); the task finish line is
+the set of them. Each one has:
 
 1. **Goal**: one sentence about an observable state outside the code, in the target environment.
    Bad: "tests pass", "endpoint implemented". Good: "on staging, a user of role X uploads a 10 MB file
@@ -48,7 +51,7 @@ owner cannot show is made visible by a verification affordance (`references/evid
 Run the script once before any code change. It must fail for the reason the task exists. If it passes
 already, the task is wrong or the script is: stop and find out which.
 
-Go when: script committed to the task folder, first run red for the right reason, positive control shown.
+Go when: script on the task branch at the path of its `Script:` line, first run red for the right reason, positive control shown.
 
 ## Step 2. The loop
 
@@ -58,27 +61,33 @@ with `"$SKILLS_DIR/finish-line/scripts/loop_ledger.py" <ledger.json>` (`init --m
 per round, then `status`). On a box other agents share, set the environment first: own worktree,
 `XDG_RUNTIME_DIR`, one build directory per worktree (`test-strategy/references/shared-environment.md`).
 
-The verdict of a round is not the builder's: the script exit code decides pass or fail, and an
-evaluator agent that did not write the code (role `standard`) reads the evidence of the round against
-the pass criterion and records `agree` or `disagree: <assertion>` in the ledger signature. A disagree
-turns the round into a fail. The builder never grades its own round.
+The verdict of a round is not the builder's. Before `record`, an evaluator agent that did not write the
+code (role `standard`) reads the evidence of the round against the pass criterion. Then ONE `record` per round:
 
-`status` decides; obey it:
+- script exit 0 and the evaluator agrees: `--result pass --note "evaluator: agree"`;
+- script exit 0 and the evaluator disagrees: `--result fail --signature "disagree: <assertion>"`, a script
+  bug (below): the script gains that assertion;
+- script exit not 0: `--result fail` with its first failing assertion.
+
+`record` and `status` print the decision and exit with its code; only 2 is an error (usage, bad ledger). A
+code from 10 to 40 means the round was recorded: never record it again. Obey the decision:
 
 | Decision | Meaning | Action |
 |---|---|---|
-| `CONTINUE` | below ceilings, progress being made | classify the failure (below), fix, next round |
-| `PASS` | passed on the build that will ship, with no earlier fail on the same build | go to Step 3 |
-| `FLAKY` | same build both passed and failed | not a pass; treat as a bug with `debugging` and `tdd` |
-| `STUCK` | the same failure signature 3 rounds in a row | stop; escalate the model role one step with a written reason, or ask the owner |
-| `CEILING` | max rounds or max cost reached | stop; report state, ledger and best evidence to the owner |
+| 0 `CONTINUE` | below ceilings, progress being made | classify the failure (below), fix, next round |
+| 10 `PASS` | passed on the build that will ship, with no earlier fail on the same build | go to Step 3 |
+| 40 `FLAKY` | same build both passed and failed | not a pass; treat as a bug with `debugging` and `tdd` |
+| 30 `STUCK` | the same failure signature 3 rounds in a row | stop; escalate the model role one step with a written reason, or ask the owner |
+| 20 `CEILING` | max rounds or max cost reached | stop; report state, ledger and best evidence to the owner |
 
 Classify each failure before touching anything:
 
 - **Product bug**: `debugging` for root cause, then `tdd` writes the failing test, then `implement` fixes.
   Every bug becomes a test; the finish-line script alone is not the regression guard.
 - **Script bug**: fix the script only with the diff shown and the reason written in the ledger.
-  Never weaken an assertion, widen a timeout to hide slowness, or skip a step to get a pass.
+  Never weaken an assertion, widen a timeout to hide slowness, or skip a step to get a pass. Then commit
+  the fix and build from that commit, for a new build id: a pass and a fail on one id read as `FLAKY`. So
+  the script lives in the repository, never outside git.
 - **Environment problem**: at most `limits.env_problem_cap_min` minutes, then stop and report.
 
 Rules of the loop:

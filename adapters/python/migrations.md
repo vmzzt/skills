@@ -16,7 +16,7 @@ alembic downgrade <new_revision>:<previous_revision> --sql > rollback.sql   # re
 - `op.execute("...")` with SQL built in Python appears literally in the offline output; a value read
   from the database at run time does not, so read the Python of a data migration by hand too.
 - `--sql` prints `BEGIN` and `COMMIT` around the file: an index built `CONCURRENTLY` needs
-  `with op.get_context().autocommit_block():` in the migration, or Squawk flags it (`require-concurrent-index-creation` in a transaction).
+  `with op.get_context().autocommit_block():` in the migration, or Squawk flags it (`ban-concurrent-index-creation-in-transaction`).
 
 ## Django
 

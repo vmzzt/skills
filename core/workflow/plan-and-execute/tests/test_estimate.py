@@ -289,6 +289,37 @@ class Estimate(unittest.TestCase):
         self.assertIn("not applied: the wave history is wall clock", wall)
         self.assertIn("P50 2026-03-07 02:00", wall)
 
+    def dates(self, profile, *args):
+        """Output of a forecast with a wave history and a profile that holds `profile`."""
+        p = os.path.join(self.d, "profile.md")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("```yaml\n" + profile + "\n```\n")
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "wave": "W"}])
+        rc, out, err = run(EST, it, "--history", history(self.d), "--wave-history", feature_waves(self.d),
+                           "--profile", p, *args)
+        self.assertEqual(rc, 0, err)
+        return out
+
+    # source of the three cases: SKILL.md Step 2.7 and the owner rule "dates only when the profile turns
+    # output.projected_dates on"
+    def test_no_date_line_when_the_profile_does_not_turn_it_on(self):
+        for prof in ('output:\n  projected_dates: false   # x\n  work_hours: "Mon-Fri 09:00-18:00"',
+                     'output:\n  work_hours: "Mon-Fri 09:00-18:00"',
+                     'output: {projected_dates: false, work_hours: "Mon-Fri 09:00-18:00"}'):
+            self.assertNotIn("Projected dates", self.dates(prof), prof)
+        off = self.dates("output:\n  projected_dates: false", "--start", "2026-03-06T16:00")
+        self.assertNotIn("Projected dates", off)
+        self.assertIn("output.projected_dates", off)  # says why the asked line is missing
+
+    def test_date_line_when_the_profile_turns_it_on_without_work_hours(self):
+        for prof in ("output:\n  projected_dates: true    # x", "output: {projected_dates: true}"):
+            self.assertIn("window all hours): P50 ", self.dates(prof), prof)
+
+    def test_profile_in_one_line_style_is_read(self):
+        out = self.dates('limits: {local_subagents: 4}\nestimates: {wait_per_owner_ok_h: 1.5, history: "a,b.csv"}')
+        self.assertIn("1.5 h per owner OK", out)
+        self.assertIn("4 agent(s)", out)
+
     def test_same_seed_same_output(self):
         h = history(self.d)
         it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"}])
@@ -449,6 +480,22 @@ class Record(unittest.TestCase):
         self.assertEqual(run(REC, *base, "--class", "bugfix", "--closed", "yesterday")[0], 2)
         self.assertEqual(run(REC, "--history", self.h, "--id", "X", "--class", "bugfix", "--risk", "R1",
                              "--transcripts", os.path.join(self.d, "none.jsonl"))[0], 2)
+
+    def test_a_file_that_is_not_utf8_or_a_bad_start_exits_2_without_traceback(self):
+        bad = os.path.join(self.d, "utf16.csv")
+        with open(bad, "wb") as f:
+            f.write("id,class,risk\nA,bugfix,R1\n".encode("utf-16"))
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "wave": "w1"}])
+        w = os.path.join(self.d, "w.csv")
+        write_csv(w, WAVE_COLS, [{"id": f"w{i}", "closed": "2026-01-01", "waves": "1", "items": "3", "agents": "1",
+                                  "clock_h": "9"} for i in range(3)])
+        none = ["--profile", os.path.join(self.d, "none.md")]
+        for args in ([EST, bad, *none], [EST, it, "--profile", bad],
+                     [EST, it, "--wave-history", w, "--start", "garbage", *none],
+                     [REC, "--history", bad, "--id", "X", "--class", "bugfix", "--risk", "R1", "--agent-h", "1"]):
+            code, out, err = run(*args)
+            self.assertEqual(code, 2, err[-300:])
+            self.assertNotIn("Traceback", err)
 
 
 if __name__ == "__main__":

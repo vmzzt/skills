@@ -1,0 +1,7 @@
+extends: existence
+message: "dash: '%s'; use a period, a comma or a colon"
+level: error
+nonword: true
+tokens:
+  - '[\u2013\u2014]'
+  - '(?<=\p{L}) - (?=\p{L})'

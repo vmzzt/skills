@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
-# Count raw design values (hex colors, rgb()/hsl(), px sizes) ADDED by a change outside the tokens files.
+# Count raw design values (hex colors, rgb(), hsl(), oklch() and the like, px sizes) ADDED by a change outside the tokens files.
 # A raw value that should be a token is design drift.
 #
 # Usage: token-drift.sh --base <ref> [--tokens <path>]... [--max 0] [--ext 'css|scss|ts|tsx|js|jsx|vue|svelte|html|xaml|cs|rs|py']
 #   --base   merge base or target branch (diff is base...HEAD plus working tree)
 #   --tokens repository-root-relative path (file or folder) where raw values are allowed; repeatable
 #   --max    allowed number of raw values (default 0)
-# Untracked files are not in the diff: stage new files (git add -N) before running.
+# Not counted: a 1 px border and the condition of @media, @container and @custom-media (var() does not work there).
+# Untracked files are not in the diff: exit 2 names them; run git add -N on them and measure again.
 # Exit 0 when count <= max, 1 otherwise, 2 on bad input.
 set -uo pipefail
 BASE=""; MAX=0; EXT='css|scss|less|ts|tsx|js|jsx|vue|svelte|html|xaml|razor|cshtml'; TOKENS=()
@@ -21,7 +22,7 @@ while [ $# -gt 0 ]; do
     --tokens) TOKENS+=("$2"); shift 2 ;;
     --max) MAX="$2"; shift 2 ;;
     --ext) EXT="$2"; shift 2 ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,11p' "$0"; exit 0 ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -50,7 +51,16 @@ fi
 EXCLUDES=()
 for t in "${TOKENS[@]+"${TOKENS[@]}"}"; do EXCLUDES+=(":(top,exclude,literal)$t"); done
 
-PATTERN='#[0-9a-fA-F]{3,8}\b|rgba?\([^)]*\)|hsla?\([^)]*\)|\b[0-9]+(\.[0-9]+)?px\b'
+others=$(git ls-files --others --exclude-standard -- . "${EXCLUDES[@]}") || { echo "token-drift: git ls-files failed" >&2; exit 2; }
+others=$(grep -E "\.($EXT)\"?$" <<<"$others")
+[ -z "$others" ] || { printf 'token-drift: new files are not measured yet; run git add -N on each and run again (ignore or remove what is not part of the change):\n%s\n' "$others" >&2; exit 2; }
+
+PATTERN='#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?|\bhwb)\([^)]*\)|\b(ok)?(lab|lch)\((from |var\(|[0-9.])[^)]*\)|\bcolor\([a-z][a-z0-9-]* [^)]*\)|\b[0-9]+(\.[0-9]+)?px\b'
+SIDE='(-?(top|right|bottom|left|block|inline)(-?(start|end))?)?(-?width)?'
+ALLOWED="s/@(media|container|custom-media)[^{;]*//g; s/(\bborder$SIDE[\"']?: *[\"'\`]?)1px\b/\1/Ig"
+# an all-digit #123 is a color in a stylesheet, in a "property: value;" or inside quotes, an issue number anywhere else
+DECLARATION='(^|[{;[:space:]])[a-z-]+: *[^;:]*#[0-9]{3,8}[^;:]*;'
+ISSUE="s/(^|[^\"'\`])#[0-9]+\b/\1/g"
 patch=$(git --no-replace-objects -c core.fsmonitor=false diff \
   --no-relative --no-renames --no-textconv --no-ext-diff --text --no-color --src-prefix=a/ --dst-prefix=b/ -U0 "$MB" -- . "${EXCLUDES[@]}") ||
   { echo "token-drift: git diff failed" >&2; exit 2; }
@@ -67,7 +77,10 @@ while IFS= read -r line; do
         continue
       fi
       [[ "${FILE%$'\t'}" =~ \.($EXT)\"?$ ]] || continue
-      hits=$(printf '%s\n' "${line#+}" | grep -oE "$PATTERN" | grep -vE '^#[0-9]+$' || true)
+      drop="$ISSUE"
+      [[ "${FILE%$'\t'}" =~ \.(css|scss|less)\"?$ || "${line#+}" =~ $DECLARATION ]] && drop='s#/\*[^*]*\*/##g; s#(^|[[:space:]])//.*##; s#^[[:space:]]*\*[^{;]*$##'
+      clean=$(printf '%s\n' "${line#+}" | sed -E "$ALLOWED; $drop") || { echo "token-drift: sed failed; nothing was measured" >&2; exit 2; }
+      hits=$(printf '%s\n' "$clean" | grep -oE "$PATTERN" || true)
       [ -n "$hits" ] || continue
       n=$(printf '%s\n' "$hits" | wc -l)
       COUNT=$((COUNT + n))

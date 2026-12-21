@@ -30,6 +30,8 @@ Repository checks (every text file except .git and ignored folders, the LICENSE 
     with the numbers of core/<family>/<skill>/SKILL.md, and every other "N skills" in them says N;
     tools/categories.json lists exactly the core skills, each once
   third party: every skill row of THIRD_PARTY.md is cited by a core skill and has an SPDX license id
+  profile fields: a skill, reference or script reads only `section.key` fields that
+    profiles/_template/profile.md offers, and the template offers only fields one of them reads
   public hygiene, with NO private list needed:
     H1 e-mail address outside example domains (example.com/org/net, *.example, *.test, *.invalid)
     H2 private IPv4 (10/8, 172.16/12, 192.168/16) or link-local address
@@ -746,6 +748,146 @@ def check_profile_tighten(rep):
             rep.add("WARN", prof, f"profile-tighten could not run: {r.stderr.strip()}")
 
 
+# ---- profile fields (CONTRACT.md section 2) ------------------------------------------------------
+# `section.key` that looks like a profile field and is a field of another file.
+NOT_PROFILE = {"review.seats": "cell of install/stages.yaml", "review.other_family": "cell of install/stages.yaml",
+               "limits.memory": "Kubernetes resource"}
+FILE_EXT = {"md", "json", "jsonl", "yaml", "yml", "py", "sh", "mjs", "cjs", "js", "ts", "csv", "txt", "html", "png",
+            "toml", "xml", "log", "patch"}
+FIELD = re.compile(r"(?<![\w./$-])([a-z][a-z_]*)((?:\.[A-Za-z][A-Za-z_]*)+)(?![\w(/-]|\.\w)")
+NEAR_PROFILE = (re.compile(r"\bprofile\b[^`.\n]{0,20}`([a-z_]+(?:\.[a-z_]+)+)`"),
+                re.compile(r"`([a-z_]+(?:\.[a-z_]+)+)`[^`.\n]{0,20}\bprofile\b"))
+SECTION_LIST = re.compile(r"`([a-z_]+)`: ")
+PROFILE_ITEM = re.compile(r"^\d+\. (?:Project profile\b|Profile[,:])")
+CODE_READ = (re.compile(r"""\bval\(p, (['"])(\w+)\1, (['"])(\w+)\3"""),
+             re.compile(r"""\bprofile_value\([\w.]+, (['"])(\w+)\.(\w+)\1"""))
+
+
+def md_items(lines):
+    """(first line number, text) of each paragraph or list item, prose only."""
+    start, buf = 0, []
+    for i, (line, state, _) in enumerate(fenced_lines(lines), 1):
+        new = re.match(r"\s*(?:[-*]|\d+\.) |\||#", line)
+        if buf and (state != "prose" or not line.strip() or new):
+            yield start, "\n".join(buf)
+            buf = []
+        if state == "prose" and line.strip():
+            start, buf = (start, buf) if buf else (i, [])
+            buf.append(line)
+    if buf:
+        yield start, "\n".join(buf)
+
+
+def profile_reads(root, sections):
+    """(path, line, field) of every profile field that core/, adapters/, START.md or a script reads, and
+    (path, line) of every "Project profile:" input that names none."""
+    reads, vague, files = [], [], [os.path.join(root, "START.md")]
+    for top in ("core", "adapters", "tools"):
+        for dirpath, dirnames, filenames in os.walk(os.path.join(root, top)):
+            dirnames[:] = [d for d in dirnames if d not in SKIP_DIRS and d != "tests"]
+            files += [os.path.join(dirpath, f) for f in sorted(filenames)]
+    for p in files:
+        if not os.path.isfile(p) or os.path.basename(p) in ("lint-skills.py", "test-profile-tighten.py"):
+            continue
+        if p.endswith(".py"):
+            for i, line in enumerate(open(p, encoding="utf-8"), 1):
+                for rx in CODE_READ:
+                    reads += [(p, i, ".".join(g for g in m.groups() if g not in "'\"")) for m in rx.finditer(line)]
+        if not p.endswith(".md"):
+            continue
+        lines = open(p, encoding="utf-8").read().splitlines()
+        for i, (line, state, _) in enumerate(fenced_lines(lines), 1):
+            if state == "code":
+                reads += [(p, i, m.group(0)) for m in FIELD.finditer(line) if m.group(1) in sections
+                          and (m.group(0).rsplit(".", 1)[-1] not in FILE_EXT
+                               or m.group(0).split(".")[1] in (sections.get(m.group(1)) or {}))]
+        for start, text in md_items(lines):
+            found = []
+            for s in SPAN.finditer(text):
+                found += [(s.start(1) + m.start(), m.group(0)) for m in FIELD.finditer(s.group(1))
+                          if m.group(1) in sections]
+                if s.group(1) in sections and not isinstance(sections[s.group(1)], dict):
+                    found.append((s.start(1), s.group(1)))
+            for rx in NEAR_PROFILE:
+                found += [(m.start(1), m.group(1)) for m in rx.finditer(text) if m.group(1).split(".")[0] not in sections]
+            for m in SECTION_LIST.finditer(text):
+                if isinstance(sections.get(m.group(1)), dict):
+                    tail = re.split(r"\.\s", text[m.end():] + " ", maxsplit=1)[0]
+                    found += [(m.end() + k.start(1), f"{m.group(1)}.{k.group(1)}")
+                              for k in re.finditer(r"`([a-z_]+)`", tail) if k.group(1) not in sections]
+            found = [(at, f) for at, f in found if f not in NOT_PROFILE
+                     and (f.rsplit(".", 1)[-1] not in FILE_EXT or f.split(".")[1] in (sections.get(f.split(".")[0]) or {}))]
+            reads += [(p, start + text.count("\n", 0, at), f) for at, f in found]
+            if PROFILE_ITEM.match(text) and not found:
+                vague.append((p, start))
+    return reads, vague
+
+
+def check_profile_fields(rep, root=None):
+    """CONTRACT section 2: every profile field a skill, reference or script reads exists in
+    profiles/_template/profile.md, every field of the template is read by one of them, a "Project
+    profile:" input names its fields, and no other profile of profiles/ holds a field outside the
+    template. A field is written `section.key`; a section named alone reads none of its keys."""
+    root = root or ROOT
+    folder = os.path.join(root, "profiles")
+    template = os.path.join(folder, "_template", "profile.md")
+    try:
+        import yaml
+    except ImportError:
+        rep.add("WARN", template, "profile fields: not checked, PyYAML is not installed")
+        return
+
+    def load(path):
+        m = re.search(r"```yaml\n(.*?)\n```", open(path, encoding="utf-8").read(), re.S)
+        data = yaml.safe_load(m.group(1)) if m else None
+        if not isinstance(data, dict):
+            raise ValueError("no ```yaml block with a mapping")
+        return data
+
+    def known(field):
+        node = offered
+        for part in field.split("."):
+            if node == {}:
+                return True  # a free map: the house names its keys
+            if not isinstance(node, dict) or part not in node:
+                return False
+            node = node[part]
+        return True
+
+    try:
+        offered = load(template)
+    except (OSError, ValueError, yaml.YAMLError) as e:
+        rep.add("ERROR", template, f"profile fields: cannot read the template: {' '.join(str(e).split())}")
+        return
+    reads, vague = profile_reads(root, offered)
+    for p, i, field in sorted(set(reads)):
+        if not known(field):
+            rep.add("ERROR", f"{p}:{i}", f"profile fields: reads {field}, which profiles/_template/profile.md does "
+                    "not offer (use a field it has, or write the default and \"ask once\")")
+    for p, i in vague:
+        rep.add("ERROR", f"{p}:{i}", "profile fields: this input names no field; write each one as `section.key`")
+    seen = {".".join(f.split(".")[:2]) for _, _, f in reads}
+    for section, keys in offered.items():
+        for f in ([f"{section}.{k}" for k in keys] if isinstance(keys, dict) else [section]):
+            if f not in seen:
+                rep.add("ERROR", template, f"profile fields: offers {f}, which no skill, reference or script reads "
+                        "(remove it, or name it where it is used)")
+    for name in sorted(os.listdir(folder)):
+        for base in ("profile.md", "minimal.md"):
+            p = os.path.join(folder, name, base)
+            if p == template or not os.path.isfile(p):
+                continue
+            try:
+                data = load(p)
+            except (ValueError, yaml.YAMLError) as e:
+                rep.add("ERROR", p, f"profile fields: cannot read it: {' '.join(str(e).split())}")
+                continue
+            for section, keys in data.items():
+                for f in ([f"{section}.{k}" for k in keys] if isinstance(keys, dict) else [section]):
+                    if not known(f):
+                        rep.add("ERROR", p, f"profile fields: {f} is not in profiles/_template/profile.md")
+
+
 def check_translations(rep):
     """README.pt-BR.md and CONTRACT.pt-BR.md mirror the English file: same headings, code blocks and table rows."""
     adoption = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "adoption", "*.md"))
@@ -874,6 +1016,7 @@ def ship_item_names(root=None):
 
 
 SHIP_NUM = re.compile(r"`?ship`? Step 1,? items? \d")
+SHIP_NUM_WRAPPED = re.compile(r"`ship`\s+Step\s+1,?\s+items?\s+\d")   # the citation broken over two lines
 SHIP_NAME = re.compile(r"`ship` Step 1 \"([^\"]+)\"")
 
 
@@ -888,11 +1031,13 @@ def check_ship_items(rep, root=None):
         if not p.endswith(".md") or os.path.basename(p) in ("CHANGELOG.md", "BEHAVIOR-LOG.md", "RESULTS.md", "BEHAVIOR.md"):
             continue
         in_ship = "/core/workflow/ship/" in p.replace(os.sep, "/")
-        lines = open(p, encoding="utf-8", errors="replace").read().split("\n")
+        text = open(p, encoding="utf-8", errors="replace").read()
+        lines = text.split("\n")
+        wrapped = {text.count("\n", 0, m.end()) + 1 for m in SHIP_NUM_WRAPPED.finditer(text) if "\n" in m.group(0)}
         for i, line in enumerate(lines, 1):
             # "item N" in the sentence that cites `ship` Step 1 (that line and the two after it)
             near = any("`ship` Step 1" in x for x in lines[max(0, i - 3):i])
-            if (SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
+            if (i in wrapped or SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
                     or (near and re.search(r"\bitems? \d", line))):
                 rep.add("ERROR", f"{p}:{i}", "ship items: cite `ship` Step 1 items by name (\"Finish line\"), not by number")
             cited = [m.group(1) for m in SHIP_NAME.finditer(line)]
@@ -944,6 +1089,7 @@ def main(argv=None):
         check_ids(rep)
         check_third_party(rep)
         check_profile_tighten(rep)
+        check_profile_fields(rep)
         check_templates(rep)
         check_translations(rep)
         check_links(rep)

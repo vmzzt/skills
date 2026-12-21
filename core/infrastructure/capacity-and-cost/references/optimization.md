@@ -16,8 +16,9 @@ action records the bill line before and after in the same unit.
 ## 2. Rightsizing
 
 - Read p95 CPU and memory per instance over at least 14 days, including the busiest day.
-- Suggested count = current x max(CPU p95 / CPU target, memory p95 / memory target), never below the
-  production minimum. Change one step at a time; watch the SLO for a week before the next step.
+- Suggested count = ceil(current x max(CPU p95 / CPU target, memory p95 / memory target)) + redundancy,
+  never below the production minimum nor below Step 2 at the design load (the observed load has no growth
+  in it, and the memory base does not shrink with the count). Change one step at a time; watch the SLO for a week before the next step.
 - Change the instance family only with a load test at the design rate on the new family.
 - Autoscaling with a minimum that covers the baseline and a maximum that the budget allows; scale on
   the saturation signal (CPU, queue age, concurrency), not on time alone.

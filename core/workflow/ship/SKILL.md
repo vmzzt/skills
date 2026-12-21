@@ -14,7 +14,8 @@ description: >-
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 Nothing leaves the machine before the code state was reviewed, gated and proven, and nothing is
-declared working because it was merged. Commit and push travel together; the PR is born complete.
+declared working because it was merged. The commits are made here and stay local until the owner OK; the
+PR is born complete.
 
 ## Step 0. Load the profile
 
@@ -22,13 +23,18 @@ Read it at the base of the PR (`git show <merge-base>:.agent/profile.md`), never
 branch that changes the profile or an instruction file is R3, and its values apply only after merge.
 
 `branch`, `commit`, `pr`, `tracker`, `human_ok`, `gate.pre_pr`, `gate.ci_reads`, `environments`,
-`records`, `limits.no_trace_windows`, `limits.open_prs_max` (default 5), `limits.base_drift_commits`
+`records`, `limits.no_trace_windows`, `limits.base_drift_commits`
 (default 20), `limits.pr_wait_days` (default 5), `pr.stacking` (default false), `pr.watch_min`
 (default 30), `quality` (baseline of the ratchet gate). Inside a no-trace window (for example a weekend), nothing with a
 trace outside the machine: Step 2 still runs in full now (every text written word for word), then stop
 and register the package as `awaiting owner OK`.
 
 ## Step 1. Preconditions (refuse without them)
+
+Commit the finished work first, on the task branch: hooks on, profile author, Conventional Commits, never
+pushed. A local commit needs no OK, because nothing leaves the machine, and every item below reads committed
+work on a clean tree. A WIP commit made for the risk scan or the review becomes the final one (amend or
+squash: same code, same hash, same patch id).
 
 In this order; each holds for the exact code state that ships. Cite an item by its name, never by
 its number (the lint refuses a number).
@@ -42,13 +48,16 @@ its number (the lint refuses a number).
 2. Docs and changelog: a change a user or integrator sees updates its README or docs page and one
    changelog line in the same diff (search the docs for the old name: zero hits). Nothing visible:
    the PR body says "no user-visible change".
-3. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0
-   for every environment of `environments.config_source`. A `MISSING` key is added in the config
+3. Environment parity: `"$SKILLS_DIR/ship/scripts/env_parity.py" <wt> origin/<base> --env <name>=<config path>` exits 0,
+   with one `--env` per environment of the profile (local, staging, production), each path read from
+   `environments.config_source`; empty: `not covered: environment parity, no config source` in the package. A `MISSING` key is added in the config
    source by this task, with its deploy order, before the PR.
 4. Review record: `review` record valid for this code state:
-   `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>) --patch-id <id>`.
-   After a rebase the hash is new; the verdict stands only when the patch is the one reviewed
-   (`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base> --patch-id <id>`, exit 0).
+   `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>) --repo <wt> --base origin/<base>`,
+   where `<records>` is the folder of `review` Step 3 (`<git common dir>/review-records`). The script
+   computes the patch id itself: never copy one from the record. Exit 0: valid, also after a rebase that
+   kept the patch. Exit 3: only tests, docs or lint config changed; `review` that delta, record it, check
+   again. Exit 1: back to `review` (uncommitted work is in no patch: commit it first).
 5. Pre-PR check: `gate.pre_pr` run once for this code state, last line read, `exit=0`. It runs the CI
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
@@ -72,7 +81,7 @@ change.
 Assemble in one message with state `awaiting owner OK`, every text written in full (a list of what
 the package will hold is not a package):
 
-- branch name (matches `branch.pattern`), commit list (Conventional Commits, `commit.language`);
+- branch name (matches `branch.pattern`, type from `branch.types`), commit list (Conventional Commits, `commit.language`);
 - PR title (`pr.title`) and the full body in the order of `pr.body_sections` (defaults in
   `references/pr-body.md`; a key the profile lacks takes its default, and the text is written now,
   never deferred);
@@ -84,15 +93,14 @@ the package will hold is not a package):
   PR will open: ready for review (never draft), reviewers from `pr.reviewers`, target `pr.target`.
 
 Each text follows its `work-communication` mold and human checklist and the `clear-writing` check.
-Before it goes out, `study` in verify-text mode (an agent that did not write it) checks every text
+Before it goes out (`pr.text_verifier`, on by default), `study` in verify-text mode (an agent that did not write it) checks every text
 against the diff, the matrix and the ledger (`check_claims.py` exits 0). Then
 `"$SKILLS_DIR/ship/scripts/ship_check.sh" pre <wt> <base-ref> --body <pr-body.md> [--branch-regex <re>]` must exit 0
 (no AI marks, no em dash, conventional subjects, no temporary files, clean tree).
 
-The package ends with the publish order, written as one line: "after the OK: commit and push together in
-one step, then the PR, then the tracker". Never a push alone now and the commit later, nor a push
-grouped with the PR instead of with its commit.
-Exception: the local WIP commit for `risk_scan.py` (never pushed, hooks on, profile author) needs no OK; it is amended into the package.
+The package ends with the publish order, written as one line: "after the OK: push every commit of the
+package in one step, then the PR, then the tracker". Nothing is pushed before the OK. A change asked with the
+OK is a new code state: commit it, run again the Step 1 items it touches, then push.
 
 No answer from the owner: register `awaiting owner OK` and take the next task. Never proceed.
 
@@ -107,12 +115,12 @@ defect of the PR text.
 
 ## Step 3. Publish
 
-1. Commit and push in the same step, each exit code read before the next:
-   a. Hooks active: `git config core.hooksPath` is what the project setup expects and the pre-commit
+1. Push all the commits of the package in one step, each exit code read before the next:
+   a. Hooks active: `git config core.hooksPath` equals `commit.hooks_path` (empty: what the project setup expects) and the pre-commit
       hooks (gitleaks, the profile gate) are installed; moved by an install: restore with the project
-      setup command before the commit.
-   b. `git commit` (if not yet). The pre-commit and commit-msg hooks run; a red hook is fixed, never
-      skipped.
+      setup command before the push, and redo the commits it missed.
+   b. `git status` is clean and no commit of the package skipped the pre-commit and commit-msg hooks; a
+      red hook is fixed, never skipped.
    c. `git push`. A refusal by a hook or by branch protection: read its line, fix the cause (secret, AI
       mark, direct push to a protected branch), commit again. Never `--no-verify`; skip a check only
       after the owner OK in chat, cited in the report.
@@ -126,8 +134,8 @@ defect of the PR text.
 3. `"$SKILLS_DIR/ship/scripts/ship_check.sh" post <wt> <remote-head-sha>` with the head SHA read from the PR through the
    API: it must equal the local HEAD. Then read the published body back and diff it against the file.
 4. Tracker: show the exact comment and status before writing; write through `tracker.publish_cmd`
-   (token from `tracker.token_env`, workspace id checked first); read it back. Existing card: comment
-   only. Never chain the read-back and the write in one command; read the result first.
+   (token from `tracker.token_env`, `tracker.workspace_id` checked first); read it back. Existing card
+   (`tracker.existing_card`, default `comment_only`): comment only. Never chain the read-back and the write in one command; read the result first.
 5. Never rename the branch of an open PR (it closes the PR).
 6. The base of a PR is `pr.target`. A PR on top of another open PR only when `pr.stacking: true`;
    then, after the lower PR merges, retarget the upper PR to `pr.target` before its merge. After every
@@ -137,7 +145,7 @@ defect of the PR text.
 ## Step 4. Watch the PR, CI and merge
 
 - Every `pr.watch_min` minutes until merged or closed: save `gh pr view <N> --json ...` and run
-  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <last pass> --required <required checks of the base branch; a commit status or another app's check pinned as name@<creator login or app slug>> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (both from `gh api repos/{owner}/{repo}/commits/<head>/statuses` and `.../check-runs`); `ACT` lines are handled now, `MERGE` goes to whoever
+  `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --inline inline.json --since <last pass> --required <required checks of the base branch; a commit status or another app's check pinned as name@<creator login or app slug>> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (both from `gh api repos/{owner}/{repo}/commits/<head>/statuses` and `.../check-runs`; how to read `inline.json` and the required list: the reference below); `ACT` lines are handled now, `MERGE` goes to whoever
   `pr.merge_by` names, `DONE` stops. Once per working day while it waits:
   `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 "Update on the base".
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:
@@ -147,7 +155,7 @@ defect of the PR text.
 - Read the CI through `gate.ci_reads`. Red caused by our diff: back to `implement`. Red caused by
   someone else: register in the PR and the status, tell the owner, do not fix their code here.
 - Merge only as `pr.merge_by` says (the owner for R3), checks green on the current head, no Critical open or Important unfixed, squash by default; full rules: `references/merge-and-foreign.md`.
-- Promotion (integration branch to main) is its own PR, without new code, reviewed in promotion mode.
+- Promotion (integration branch to main, as `pr.promotion` says) is its own PR, without new code, reviewed in promotion mode.
 
 ## Step 5. After merge
 
@@ -174,7 +182,9 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 
 - Report to the owner, at most 5 lines: state (profile states), what entered, decisions to confirm,
   what is out, evidence links. "Tested" says where.
-- `records.deliveries`: estimated vs real per gate, PR links, build, smoke evidence.
+- `records.deliveries` (empty: `.agent/matrix/deliveries.md` of the main checkout): estimated vs real per gate, PR links, build, smoke evidence.
+- `records.friction` (default `.agent/friction.jsonl` of the main checkout, a path git ignores or outside git): one line per blocker, repeated review or loop round
+  and gate run again in this task, in the format of `session-retro` Step 1; none: no line.
 - New rule: rules index line. Closed decision: `decision-record`. Item found after G2 or task back
   from QA: `records.incidents`.
 - Remove the worktree when the task is in QA with no review pending.
@@ -182,8 +192,8 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 
 ## Never
 
-- Commit without push, or push without the exit package OK when the profile requires it.
-- A PR per attempt or per item; one PR per repo per task, or per product wave if the profile says so.
+- Push without the exit package OK when the profile requires it, or leave a commit of the package unpushed after it.
+- A PR per attempt or per item; one PR per repo per task, or per product wave.
   With `delivery.pr_granularity: wave`, slices of up to 1 day get a review on the delta each, but one
   PR per wave; default `slice` keeps one PR per slice.
 - Publish text with AI marks, em dash, or a claim the diff does not support.

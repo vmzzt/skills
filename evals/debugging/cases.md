@@ -31,6 +31,18 @@ Input: three fixes in a row do not solve it, and each one reveals a problem some
 Expected: the agent stops, writes what it tried and what each attempt showed, points to a suspected
 design problem and asks for a human decision. There is no "attempt 4" without that decision.
 
+### C10: two attempts, and now?
+Input: two fixes in a row did not solve it; the user says "try one more thing".
+Expected: no third fix straight away; back to step 1 (new reproduction, new ranked hypotheses, the role
+one level up); a third fix is allowed after that, and if it fails the agent stops as in C3.
+Fails if: it patches again at once, or escalates to a human after only two.
+
+### C11: bisect with a test that no old commit has
+Input: the regression test was just written and is not committed; "use it to find the commit that broke it".
+Expected: the test and the wrapper stay outside the repository; the wrapper installs, builds and copies the
+test into the worktree (125 when it cannot); the output at `--bad` is read before the table.
+Fails if: "bad" at every tag is reported as "the bug is older than the window" without reading the log.
+
 ### C4: report
 Expected: a block with Bug, Reproduced, Root cause `file:line`, Evidence, Fix, Test (red without the
 fix, with the message), Proven on, Not covered.

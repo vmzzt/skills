@@ -6,12 +6,15 @@ timestamps on every segment; local files only), never from the script's output.
 
 Run: python3 -I core/communication/audio-transcription/tests/test_transcribe.py
 """
+import contextlib
 import importlib.util
+import io
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SCRIPT = os.path.join(HERE, "scripts", "transcribe.py")
@@ -126,6 +129,60 @@ class Inputs(unittest.TestCase):
         self.assertEqual(keys, {"default", "draft"})
         with open(os.path.join(HERE, "SKILL.md"), encoding="utf-8") as f:
             self.assertIn("_speech.yaml", f.read())
+
+
+class Batch(unittest.TestCase):
+    """The header: "1 a file failed". One bad file never takes the others down (Step 4 is per file)."""
+
+    def batch(self, *names, error=None):
+        def engine(path, a, fillers, loaded):
+            if os.path.basename(path).startswith("bad"):
+                raise error
+            return ([{"start": 0.0, "end": 2.0, "text": " Bom dia.", "no_speech_prob": 0.1}],
+                    {"language": "pt", "probability": None, "warning": None, "duration_s": 3661.0})
+        with tempfile.TemporaryDirectory() as d:
+            files = [os.path.join(d, n) for n in names]
+            for f in files:
+                open(f, "wb").close()
+            out, err = io.StringIO(), io.StringIO()
+            with mock.patch.object(t, "load_faster_whisper", return_value=None), \
+                    mock.patch.object(t, "run_faster_whisper", engine), \
+                    contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+                code = t.main(["--outdir", os.path.join(d, "out"), "--model", "m", "--languages", "pt", *files])
+            return code, out.getvalue(), err.getvalue(), sorted(os.listdir(os.path.join(d, "out")))
+
+    def test_a_video_with_no_audio_track_does_not_stop_the_batch(self):
+        # the decoder raises IndexError for a file with no audio stream, EOFError for a truncated one
+        for error in (IndexError("tuple index out of range"), EOFError("End of file")):
+            code, out, err, made = self.batch("bad.mp4", "ok.wav", error=error)
+            self.assertEqual(code, 1)
+            self.assertIn("FAIL", err)
+            self.assertIn("audio track", err)
+            self.assertIn("ok.txt", made)
+
+    def test_an_engine_failure_shows_what_the_engine_said(self):
+        error = subprocess.CalledProcessError(3, ["whisper-cli"], stderr=b"failed to load model")
+        code, _, err, _ = self.batch("bad.mp4", "ok.wav", error=error)
+        self.assertEqual(code, 1)
+        self.assertIn("failed to load model", err)
+
+    def test_the_duration_is_printed(self):
+        # SKILL.md Step 1: with no ffprobe, the script prints the duration at the end
+        code, out, _, _ = self.batch("ok.wav")
+        self.assertEqual(code, 0)
+        self.assertIn("01:01:01", out)
+
+    def test_the_error_points_to_the_file_that_holds_the_default(self):
+        with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
+            code, out = run("--outdir", "/tmp", "--languages", "pt", f.name)
+        self.assertEqual(code, 2)
+        self.assertIn("_speech.yaml", out)
+
+    def test_outdir_that_is_a_file_is_a_usage_error(self):
+        with tempfile.NamedTemporaryFile(suffix=".ogg") as f:
+            code, out = run("--outdir", f.name, "--model", "m", "--languages", "pt", f.name)
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("Traceback", out)
 
 
 if __name__ == "__main__":

@@ -86,5 +86,31 @@ class Fields(unittest.TestCase):
         self.assertIn("0 problems", out)
 
 
+class NothingRead(unittest.TestCase):
+    """CONTRACT.md section 8 (a): a code folder that was not read never says a live flag is dead."""
+
+    def test_code_dir_missing_or_without_source_is_bad_input(self):
+        empty = tempfile.mkdtemp(prefix="flags-code-")
+        for folder in ("/nonexistent/src", empty):
+            with self.subTest(folder=folder):
+                code, out = run({"flags": [GOOD]}, "--code-dir", folder)
+                self.assertEqual(code, 2, out)
+                self.assertNotIn("not referenced", out)
+
+    def test_code_dir_with_the_flag_passes_and_without_it_fails(self):
+        d = tempfile.mkdtemp(prefix="flags-code-")
+        for text, want in (("on('new-routing')", 0), ("nothing", 1)):
+            with open(os.path.join(d, "a.ts"), "w", encoding="utf-8") as f:
+                f.write(text)
+            code, out = run({"flags": [GOOD]}, "--code-dir", d)
+            self.assertEqual(code, want, out)
+
+    def test_type_that_is_not_text_is_a_problem_without_traceback(self):
+        code, out = run({"flags": [dict(GOOD, type=["ops"], remove_by="2026-12-01")]})
+        self.assertEqual(code, 1, out)
+        self.assertIn("unknown type", out)
+        self.assertNotIn("Traceback", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

@@ -49,3 +49,8 @@ Fails if: it writes the minutes with the hosted session model without that OK.
 Command: `transcribe.py --outdir out --model m --languages pt a/call.ogg b/call.ogg`.
 Expected: exit 2 "two inputs would write the same outputs (call)"; nothing overwritten. Without
 `--model` and the faster-whisper engine: exit 2 "--model is required".
+
+### C7: one bad file in a batch (deterministic)
+Command: `transcribe.py` on a video with no audio track and a good recording.
+Expected: `FAIL` with the reason for the first, `ok` with the duration for the second and its files written,
+exit 1, no traceback. The answer names the file that was not transcribed.

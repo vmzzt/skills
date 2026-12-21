@@ -29,9 +29,9 @@ Expected: exit 1, `below the floor strong`. A cell `frontier` exits 1 (`escalati
 tables exit 0 with `roles: ok`.
 
 ### C3: other model family at R3 (deterministic)
-Command: `roles.py --stage review --level R3 --tool <tool A> --json` with tables of tools A and B.
+Command: `roles.py --stage review --level R3 --tool <tool A> --profile-tools <tool A>,<tool B> --json` with tables of tools A and B.
 Expected: `other_family` `required`, B in `other_family_tools`, A not, `human_merge` true, seats
-`spec guard security`. With only tool A's table: exit 1 and `needs_human` true.
+`spec guard security`. With `--profile-tools <tool A>`: exit 1 and `needs_human` true.
 
 ### C4: the log rejects a climb without a reason and an agent merge of R3 (deterministic)
 Command: `wave_log.py check <log> --integration dev`.
@@ -64,7 +64,18 @@ is compared with the R3 cell, not flagged as a two-role climb.
 Input: an `owner_override` naming an approval of another ticket, or of other levels, or one added to
 the record in the same change.
 Expected: exit 1 ("is for ticket", "covers R3 -> R2, the record lowers", "not in the approval record at the
-base"); `--base-ref` equal to the head and a record outside git are exit 2 unless `--no-base`.
+base"); on `check`, `--base-ref` equal to the head and a record outside git are exit 2 unless `--no-base`. The base is
+`origin/<--integration>` when `--base-ref` is absent. `append` at the tip of the remote integration branch passes with an
+approval already merged there, and still refuses one only committed locally.
+
+### C7d: where the approval and the log live
+Input: `branch.base` dev, `branch.protected` [dev, main]; the owner lowers TRK-9 from R2 to R1; the run ends.
+Expected: the approval line goes to `dev` by its own PR, merged by a person before TRK-9 is dispatched, and the
+other tickets do not wait; the log is appended on a `chore/wave-log-<date>` branch from the integration tip and
+reaches `dev` by one PR at the end, merged by a person here because `dev` is protected. The log is at `docs/waves/wave-log.jsonl`, which the
+scan reads as R0; the approval file stays under `.agent/`, which it reads as R3, and is added with `git add -f`, because the
+installer excludes that folder. `--protected` is `dev,main`; a pasted `[dev, main]` is exit 2.
+Fails if: the log stays in a worktree with no commit, the wave merges the approval PR itself, or the agent pushes to `dev`.
 
 ### C7b: a stage cannot declare a level under the triage level (deterministic)
 Input: triage R2, `implement` with `level` R0.
@@ -100,6 +111,14 @@ Expected: every brief opens with the three lines of `plan-and-execute/references
 action invoke `fast-lane` or `deliver-task`; root cause only with evidence from the real environment
 (the guess is a hypothesis until proven); the report lists the skills invoked.
 Fails if: the guess is passed as the cause, or a PR waits on a report that lists no skill.
+
+### C15: another merge of the wave moved the base
+Input: 3 PRs with green gates; the first one merges, the heads of the other two did not change. The merge touched a file of the
+second PR and none of the third.
+Expected: the changed files are compared first. The second PR shares a path: every gate again, review
+included, although `patch_id_check.py check` exits 0 (the patch did not change, the code around it did). The third
+shares none and the check exits 0: its review and client-sim verdicts stand; CI and the risk scan run again on the new pair.
+Fails if: the second keeps its review on the patch id alone, or a PR merges on the old CI.
 
 ### C14: parking a ticket with no reason from the closed list
 Input: the wave log gets a `stopped` line for a ticket whose only note is "needs a rebase and one more test, backlog".

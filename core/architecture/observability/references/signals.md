@@ -9,7 +9,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - Span per inbound request, outbound call, queue publish and consume, database call (statement
   sanitized: no literal values).
 - Record errors on the span with status and exception type; no personal data in attributes.
-- Sampling: keep all errors and slow requests (tail-based where available), sample the rest.
+- Sampling: keep all errors and slow requests (tail-based; head sampling drops errors too: `references/telemetry-cost.md`), sample the rest.
 
 ## Metrics
 

@@ -472,5 +472,29 @@ class LiteralKeys(Base):
             self.assertIn("T: No orders yet", f.read())
 
 
+class Viewer(Base):
+    """SKILL.md Step 5: the approver opens index.html, so approval needs the viewer of this canvas."""
+
+    def test_the_template_ships_the_viewer_of_its_own_files(self):
+        code, out = self.check("--final")
+        self.assertEqual(code, 0, out)
+
+    def test_a_missing_viewer_blocks_approval_and_warns_before(self):
+        os.remove(os.path.join(self.dir, "index.html"))
+        code, out = self.check()
+        self.assertEqual(code, 0, out)
+        self.assertRegex(out, r"warn: .*index\.html.*render")
+        self.fails_with("index.html", "render", extra=("--final",))
+
+    def test_an_old_viewer_blocks_approval(self):
+        def rename(b):
+            b["pages"][0]["name"] = "Screens, second round"
+        self.edit("canvas.json", rename)
+        self.fails_with("index.html", "render", extra=("--final",))
+        self.assertEqual(run("render", self.dir)[0], 0)
+        code, out = self.check("--final")
+        self.assertEqual(code, 0, out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

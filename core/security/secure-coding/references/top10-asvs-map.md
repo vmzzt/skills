@@ -15,7 +15,7 @@ Money (trait `money`) always brings `concurrency`, `csrf`, `resource` and `sessi
 authz and errors-logs: double spend and replay are the money bugs that a status-code test never sees.
 
 ASVS says the organization picks the level by its risk; this table is that decision for a single
-change. A profile may raise the floor (for example, level 2 for every change of a regulated product).
+change. A house rule of the profile may raise the floor, never lower it (for example, level 2 for every change of a regulated product).
 ASVS levels are cumulative. A requirement id (`8.2.2`) is chapter, section, requirement; cite it with
 the version (`v5.0.0-8.2.2`) in reports that leave the team.
 

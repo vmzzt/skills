@@ -18,7 +18,7 @@ without evidence is not reported.
 
 | # | Category | Look for |
 |---|---|---|
-| 1 | Arithmetic and data precision | money in minor units, rounding rule written and tested (`../../../quality/tdd/references/money.md`), overflow and bounds handled, units explicit |
+| 1 | Arithmetic and data precision | money in minor units, rounding rule written and tested (`tdd/references/money.md`), overflow and bounds handled, units explicit |
 | 2 | Auditing and observability | audit events for privileged actions, structured logs without personal data, alerts tied to SLOs, incident runbook (`observability`) |
 | 3 | Authentication and access control | permission checked on the server per route, tenant scope, role separation, tests that prove denial, key and secret rotation path |
 | 4 | Complexity management | module rule enforced (`software-architecture` step 6), function size, duplication, cyclic dependencies, dead code |

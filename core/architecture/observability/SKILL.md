@@ -22,11 +22,12 @@ defines SLIs, SLOs and alert policy.
 
 ## Step 0. Inputs
 
-1. Project profile: logging library, metrics and tracing backend (OpenTelemetry preferred), where
-   dashboards and alert rules live as code, on-call channel, data classification rules.
+1. Project profile: `stack.adapter`, `stack.notes`. Logging library, metrics and tracing backend
+   (OpenTelemetry preferred), folder of dashboards and alert rules: read the repository. On-call channel
+   and data classification: House rules of the profile, else ask once.
 2. The failure table of the change (from `distributed-systems` or `implement` clean code rule CC-11).
    For each row, name the metric or the log line that fires; a row with no name blocks the change.
-3. Existing SLOs for the service (`records` or the alert rules folder).
+3. Existing SLOs for the service (the alert rules folder).
 
 ## Step 1. Logs
 
@@ -96,8 +97,8 @@ section 5.
 
 Volume budget per service next to the SLO (a change above 10% states its estimate); INFO and above in
 production, success logs of hot paths sampled, no bodies; retention by purpose as code (audit in a
-write-protected archive, personal data as the source record); bounded label cardinality; head plus
-tail sampling; one synthetic check from outside per user-facing SLO feeding the burn-rate rule;
+write-protected archive, personal data as the source record); bounded label cardinality; tail
+sampling, head only as a written loss; one synthetic check from outside per user-facing SLO feeding the burn-rate rule;
 liveness without dependency checks, readiness with them, neither leaking versions or hosts. Steps:
 `references/telemetry-cost.md`.
 

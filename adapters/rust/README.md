@@ -91,7 +91,7 @@ Add to the same `metrics.py` call when the project has them:
 |---|---|---|
 | Coverage | `cargo llvm-cov --workspace --lcov --output-path target/lcov.info` (with `--branch` on a nightly toolchain for `branch_coverage_pct`) writes lcov | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
-| Warnings | `cargo clippy --message-format short 2>&1 | grep -cE ':[0-9]+:[0-9]+: warning'` | `--warnings <n>` |
+| Warnings | `cargo clippy --message-format short > .quality/clippy.log 2>&1 && grep -cE ':[0-9]+:[0-9]+: warning' .quality/clippy.log`; no number printed is `not measured` | `--warnings <n>` |
 
 Alternative complexity tool: clippy `cognitive_complexity` as a local guard; the gate still reads lizard.
 

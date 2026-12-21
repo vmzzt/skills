@@ -11,7 +11,8 @@ environment of --envs (required, given once: the gate never runs on a shorter li
 empty or not boolean; remove_by is before created; a flag is past remove_by (release and experiment:
 remove it; ops and permission: the owner renews the date or removes it); with --code-dir, a
 registered flag is not referenced in code (stale).
-Exit 2 on bad input (not JSON, no "flags" list, an entry that is not an object).
+Exit 2 on bad input (not JSON, no "flags" list, an entry that is not an object, a --code-dir that is not
+a folder or holds no source file: a flag is never called dead by a search that read nothing).
 """
 import argparse
 import datetime as dt
@@ -81,12 +82,13 @@ def main():
         print("bad input: \"flags\" must be a list of objects", file=sys.stderr)
         return 2
     corpus = None
-    if a.code_dir:
-        corpus = "\n".join(
-            f.read_text(encoding="utf-8", errors="ignore")
-            for f in pathlib.Path(a.code_dir).rglob("*")
-            if f.is_file() and f.suffix in CODE_EXT and "node_modules" not in f.parts
-        )
+    if a.code_dir is not None:
+        sources = [f for f in pathlib.Path(a.code_dir).rglob("*")
+                   if f.is_file() and f.suffix in CODE_EXT and "node_modules" not in f.parts]
+        if not sources:
+            print(f"bad input: no source file read in --code-dir {a.code_dir}", file=sys.stderr)
+            return 2
+        corpus = "\n".join(f.read_text(encoding="utf-8", errors="ignore") for f in sources)
     errors = 0
     for fl in flags:
         name = fl.get("name") if isinstance(fl.get("name"), str) and fl.get("name").strip() else "<no name>"
@@ -112,7 +114,7 @@ def main():
                 if absent:
                     print(f"{name}: no default for {', '.join(absent)}")
                     errors += 1
-        ftype = fl.get("type")
+        ftype = fl.get("type") if isinstance(fl.get("type"), str) else repr(fl.get("type"))
         if "type" in fl and ftype not in TYPES:
             print(f"{name}: unknown type {ftype}")
             errors += 1
