@@ -9,6 +9,37 @@
             "timeout": 5
           }
         ]
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill_reminder.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/entry_gate.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/skill_reminder.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 5
+          }
+        ]
       }
     ],
     "PreToolUse": [
@@ -18,6 +49,37 @@
           {
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/hooks/guard.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Skill|Write|Edit|NotebookEdit|Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/entry_gate.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/merge_gate.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks/exit_gate.py\"; [ -f \"$f\" ] || exit 0; exec python3 -I \"$f\"",
             "timeout": 5
           }
         ]

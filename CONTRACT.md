@@ -15,7 +15,7 @@ Core: 46 skills in 7 families: workflow 18, quality 6, design 2, security 7, arc
 | `evals/<skill>/` | Trigger and behavior cases of each core skill | No (model names only in the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`) | Any |
 | `tools/` | Lint, trigger eval, catalog and AGENTS.md generators | No; only the public service an opt-in integration calls (`tools/jev.py`), never a client or person | English |
 | `install/` | Symlink install per tool and the role-to-model tables | No (model names only in `roles.*.yaml` and `speech.yaml`; lint H5 also allows the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`) | English |
-| `harness/` | One optional agent hook (`guard.py`) that blocks obvious slips; no profile constants | No | English |
+| `harness/` | Optional agent hooks: `guard.py` (obvious slips), prompt log, skill gates; no profile constants | No | English |
 | `templates/` | Project-level documents a team keeps in its own repository | No | English |
 
 A profile that describes a client's internal process lives outside any public repository, in a
