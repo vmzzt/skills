@@ -7,7 +7,7 @@ usually off by one minor unit, which is why it survives review and shows up in a
 ## Rules
 
 1. **Integer minor units plus a currency code.** Store and compute `12345` for 123.45, never a float
-   or a binary double. The number of decimals comes from the currency (0, 2 or 3), not from a constant.
+   or a binary double. The number of decimals comes from the currency (0, 2, 3 or 4), not from a constant.
 2. **Name the rounding mode.** The spec says "half up", "half even", "floor" or "ceiling" for each
    rounded value, and the code calls that mode by name. A language default (`round()` in Python is half
    even, many others are half up) is a decision nobody made.

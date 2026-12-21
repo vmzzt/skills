@@ -18,8 +18,8 @@ kill them.
 
 The script lists commits that touch the given paths and look like bug fixes: the message scores
 on fault words (fix, bug, crash, overflow, off by one, race, leak, null, regression, wrong) and loses
-points on noise words (typo, docs, lint, format, refactor, rename, bump, `test:`, `ci:`); merges and
-large commits are dropped. Each row carries the score and the words that matched, so the list can be
+points on noise words (typo, lint, formatting, rename, bump, revert, wip) and on a non-fix commit type
+(docs, test, ci, build, chore, style, refactor, perf); merges and large commits are dropped. Each row carries the score and the words that matched, so the list can be
 audited. It is a candidate list, never a verdict: read each commit and keep only real fixes of a
 behavior (a confirmed bug, a fix in this function, not plumbing).
 
@@ -51,9 +51,11 @@ with no tools and no write access to the repository.
 ## 4. Validate each mutant in a throwaway worktree
 
 ```bash
-git worktree add --detach ../wt-mutant HEAD
-git -C ../wt-mutant apply --check m1.patch && git -C ../wt-mutant apply m1.patch
-(cd ../wt-mutant && <build command> && <area test command>); echo "m1: exit $?"
+M="$(pwd)/m1.patch"                              # absolute: git -C reads a relative path inside the worktree
+git worktree add --detach ../wt-mutant HEAD      # HEAD holds the change; install the dependencies there first
+if ! git -C ../wt-mutant apply "$M"; then echo "m1: not applicable: no run"
+elif ! (cd ../wt-mutant && <build command>); then echo "m1: does not build: no run"
+else (cd ../wt-mutant && <area test command>); echo "m1: tests exit $?"; fi   # 0 survived; non-zero by an assertion: killed
 git -C ../wt-mutant checkout -- . && git -C ../wt-mutant clean -fd   # reset before the next mutant
 git worktree remove ../wt-mutant                                        # at the end
 ```

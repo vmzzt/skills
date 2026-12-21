@@ -25,16 +25,3 @@ makes it fail. Record the pair in the report.
 
 `"$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10 -- <cmd>` must print `10/10 passed`. For a fix of a rare race, raise N (50
 or 100) and say so in the report.
-
-## Flaky tests
-
-1. Run the file N times (default 10): `"$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10 -- <test command>`. One failure in N is
-   flaky.
-2. Find the cause (catalog in `references/flaky.md`): fixed `sleep`, shared module state, clock or
-   random without control, leaked child process, two suites of the same repo at once, a binary or build
-   directory shared with another worktree.
-3. Fix the cause. Never retry in the runner, never `skip`, never raise a timeout without a cause.
-4. Proof: N out of N green, with the command and the count in the report.
-5. Many flaky tests across the suite, or a test that must wait for its cause: quarantine with an
-   owner and an expiry date by `test-strategy` step 6 (`flaky_report.py check`). This step owns the
-   cause of one test; the quarantine list belongs to `test-strategy`.

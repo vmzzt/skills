@@ -50,14 +50,13 @@ Read the whole error: the first error in time order is the cause, later lines ar
 WARN with the bad value is a clue for step 4. Read what changed since the last good state (commits,
 lockfile, config, infrastructure). Unknown breaking change: bisect between tags in a throwaway
 worktree with `"$SKILLS_DIR/debugging/scripts/bisect-tags.sh" --test "<repro command>" --pattern 'v*'`, confirm the first bad commit by reverting it
-alone. Installed dependencies match the lockfile. Method: `references/bisect.md`.
+alone. A new test is in no old commit: `references/bisect.md` step 1 says how to carry it. Installed dependencies match the lockfile.
 
 ## Step 3. Multi-component systems: instrument each boundary
 
 When the flow crosses components, log what enters and leaves each boundary and which config value it
 sees (a secret as SET or UNSET, never its value), run once, and investigate only the component where
-it breaks; remove the instrumentation before delivery or keep it as structured logging
-(`references/root-cause.md`).
+it breaks; remove the instrumentation before delivery or keep it as structured logging.
 
 ## Step 4. Trace back to the source
 
@@ -106,8 +105,10 @@ to the module rule of `software-architecture`).
 ## Step 9. Red flags: stop and go back to step 1
 
 A fix proposed before the `Root cause` line of the report, an edit before a written hypothesis,
-several changes before a test run, "probably X" without evidence, a third attempt after two failed
-ones, or "fixed" measured on another symptom: stop and go back to step 1 (`references/red-flags.md`).
+several changes before a test run, "probably X" without evidence, a third fix tried straight after two
+failed ones, or "fixed" measured on another symptom: stop and go back to step 1
+(`references/red-flags.md`). After two failed fixes the third needs a new pass from step 1 (new
+reproduction, new ranked hypotheses, the role one level up); if it fails too, step 8 stops the work.
 
 ## Step 10. Report
 
