@@ -99,6 +99,11 @@ class BrokenControlsFile(unittest.TestCase):
         cases = {"no levels": {**good, "levels": None}, "no traits": {**good, "traits": None},
                  "only themes": {"themes": {}}, "not an object": [], "themes is a list": {**good, "themes": ["x"]},
                  "theme without test": {**good, "themes": {"x": {"title": "t"}}},
+                 "asvs is a number": {**good, "themes": {"x": {**self.THEME, "asvs": {"1": 5}}}},
+                 "asvs is a string": {**good, "themes": {"x": {**self.THEME, "asvs": {"1": "2.2.1"}}}},
+                 "cwe holds a number": {**good, "themes": {"x": {**self.THEME, "cwe": [79]}}},
+                 "level too high": {**good, "levels": {"R1": 999999999999}},
+                 "level below zero": {**good, "levels": {"R1": -1}},
                  "trait names an unknown theme": {**good, "traits": {"a": ["y"]}}}
         for name, data in cases.items():
             for args in (["--risk", "R1", "--themes", "x"], ["--list"]):

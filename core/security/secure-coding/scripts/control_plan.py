@@ -52,15 +52,23 @@ def shape_error(data):
     for key in ("themes", "levels", "traits"):
         if not isinstance(data.get(key), dict):
             return f"has no object '{key}'"
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+
     for name, theme in data["themes"].items():
         for key, kind in THEME_KEYS.items():
             if not isinstance(theme, dict) or not isinstance(theme.get(key), kind):
                 return f"theme '{name}' has no valid '{key}'"
+        for key in ("top10_2025", "top10_2021", "cwe"):
+            if not strings(theme[key]):
+                return f"theme '{name}': '{key}' is not a list of strings"
+        if not all(strings(ids) for ids in theme["asvs"].values()):
+            return f"theme '{name}': 'asvs' is not lists of strings by level"
     for risk, level in data["levels"].items():
-        if type(level) is not int:
-            return f"level of '{risk}' is not a whole number"
+        if type(level) is not int or not 0 <= level <= 3:
+            return f"level of '{risk}' is not 0, 1, 2 or 3"
     for name, themes in data["traits"].items():
-        if not isinstance(themes, list) or any(not isinstance(t, str) or t not in data["themes"] for t in themes):
+        if not strings(themes) or any(t not in data["themes"] for t in themes):
             return f"trait '{name}' is not a list of known themes"
     return None
 
@@ -69,7 +77,7 @@ def load(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, RecursionError) as e:
         raise SystemExit(f"control_plan: cannot read {path}: {e}")
     problem = shape_error(data)
     if problem:

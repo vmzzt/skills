@@ -50,10 +50,10 @@ section 1. All on the allowlist: the gate is the CI read of the PR. Any file off
 script, runner config, manifest, new test): the PR's own CI is never the gate; read each such file by
 hand, then the gate is the BASE workflow run on the PR code in isolation, or `not covered: CI edited
 by the PR`. Never run a scanner, install, build or test of the PR on the owner's machine, not even
-"to confirm" or on extracted files: a local run happens only in a throwaway container or VM with no
+"to confirm" or on extracted files (`agent-defense` `instruction_files.py` only reads git objects, so it may run): a local run happens only in a throwaway container or VM with no
 credentials and no network (`review/references/third-party.md` section 1 item 3). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
-Semgrep rules never come from the checkout: a rules path inside the repository is read from the
-merge base, and a change to it is a blocking finding. CodeQL: read its results when configured; run
+Semgrep rules and scanner config never come from the checkout: they are read from the
+merge base, and a change to them is a blocking finding. CodeQL: read its results when configured; run
 it locally for high risk (auth, money, input parsing) in a supported language.
 
 Depth by risk (cumulative):

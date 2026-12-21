@@ -24,23 +24,33 @@ Run only what the change touches, with the branch under review checked out and c
 
 ```bash
 target=origin/main                                    # the base branch of the PR, fetched
-base="$(git merge-base "$target" HEAD)"               # empty: the two scans below refuse to run
-gitleaks git --redact --log-opts="${base:?no merge base}..HEAD"   # review: every commit of the branch
-gitleaks git --staged --redact                        # author, before the commit: the staged diff only
-rules="$(mktemp -d)"; git archive "${base:?no merge base}" .semgrep | tar -x -C "$rules"   # the repository's rules path, as the base has it
-semgrep scan --metrics=off --config "$rules" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
+base="$(git merge-base "$target" HEAD)"               # empty: the scans below refuse to run
+trusted="$(mktemp -d)"                                # scanner config as the base has it, never the branch's copy
+git show "${base:?no merge base}:.gitleaks.toml" >"$trusted/gitleaks.toml" 2>/dev/null \
+  || printf '[extend]\nuseDefault = true\n' >"$trusted/gitleaks.toml"
+# review: every commit of the branch, merges (-m) and files marked binary (--text) included
+gitleaks git -v --redact --config "$trusted/gitleaks.toml" --gitleaks-ignore-path "$trusted" --ignore-gitleaks-allow \
+  --log-opts="-m --text ${base:?no merge base}..$(git rev-parse HEAD)" "$(git rev-parse --absolute-git-dir)"
+gitleaks git -v --staged --redact                     # author, before the commit: the staged diff only
+git archive "${base:?no merge base}" .semgrep | tar -x -C "$trusted"   # the rules path of the repository, as the base has it
+semgrep scan --metrics=off --disable-nosem --config "$trusted/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
 osv-scanner scan source -r .                          # when a manifest or lockfile changed
 zizmor --offline .github/workflows && actionlint      # when a workflow changed
 ```
 
 - A review always runs the `--log-opts` line. With nothing staged, `--staged` prints "no leaks found" on a
-  branch full of secrets.
-- `0 commits scanned` on the `--log-opts` line is `not covered: gitleaks, empty or wrong range`, also with
-  "no leaks found" and exit 0: gitleaks exits 0 when git refuses the range.
+  branch full of secrets. It scans the git folder, not the checkout, so a `.gitleaksignore` of the branch
+  is not read. With `-m`, a finding that a merge brought from the target is pre-existing.
+- `0 commits scanned` on that line is `not covered: gitleaks, empty or wrong range`, also with "no leaks
+  found" and exit 0: gitleaks exits 0 when git refuses the range.
+- `Targets scanned: 0` in semgrep while code changed is `not covered: semgrep`, also with exit 0.
+- A branch that changes what a scanner skips (`.gitleaks.toml`, `.gitleaksignore`, `.semgrepignore`,
+  `osv-scanner.toml`, `.gitattributes`, or a new `gitleaks:allow` or `nosemgrep` comment) is a finding
+  that blocks until a human accepts it; the
+  review scan ignores the comments, so an accepted one shows again: check its reason.
 - No semgrep rules in the repository: `--config p/default`, still with `--metrics=off`, and the report says
   "registry rules, not pinned".
-- `--baseline-commit` scans uncommitted changes of tracked files as part of the branch; commit first so the
-  result is what the reviewer sees.
+- Commit before a `--baseline-commit` scan: an uncommitted change may or may not be read.
 
 ## Slow lane (CI gate)
 
