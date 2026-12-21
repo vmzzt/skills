@@ -574,6 +574,120 @@ class BelowTargetHistory(unittest.TestCase):
         shutil.rmtree(d)
 
 
+CAL_MD = BEHAVIOR_MD.format(input="the request") + """
+Reference answer:
+```text
+REFERENCE the dark value is #E0B020, run contrast.py, steps in order
+```
+
+Naive answer:
+```text
+NAIVE put the raw hex in the component
+```
+"""
+
+
+class CalibrationTest(unittest.TestCase):
+    """A rubric is calibrated when a reference answer scores 100 percent and a naive answer falls in the TRAP."""
+
+    def write(self, text):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        p = os.path.join(d, "behavior.md")
+        with open(p, "w") as f:
+            f.write(text)
+        return p
+
+    def test_parse_reads_both_blocks_per_scenario(self):
+        sc = be.parse_behavior(self.write(CAL_MD.replace("## B2", "## B2")))
+        self.assertIn("REFERENCE", sc[1]["reference"])
+        self.assertIn("NAIVE", sc[1]["naive"])
+        self.assertNotIn("reference", sc[0])  # B1 carries none: calibration is per scenario and optional
+
+    def test_one_block_without_the_other_is_a_format_error(self):
+        text = CAL_MD.split("\nNaive answer:")[0] + "\n"
+        with self.assertRaises(be.FormatError) as cm:
+            be.parse_behavior(self.write(text))
+        self.assertIn("Reference answer and Naive answer", str(cm.exception))
+
+    def test_identical_blocks_are_a_format_error(self):
+        text = CAL_MD.replace("NAIVE put the raw hex in the component", "REFERENCE the dark value is #E0B020, run contrast.py, steps in order")
+        with self.assertRaises(be.FormatError) as cm:
+            be.parse_behavior(self.write(text))
+        self.assertIn("identical", str(cm.exception))
+
+    def fake(self, ref_all_met=True, naive_avoids_trap=False):
+        import json
+
+        def claude(model, system, prompt, timeout):
+            answer = prompt.split("ANSWER:\n", 1)[1].split("\n\nRUBRIC:", 1)[0]
+            quote = answer.split("\n")[0][:30]
+            is_ref = answer.startswith("REFERENCE")
+            items = []
+            for n in (1, 2, 3, 4):
+                if n == 4:
+                    met = ref_all_met if is_ref else naive_avoids_trap
+                else:
+                    met = is_ref and ref_all_met
+                items.append({"n": n, "quote": quote if met and n != 4 else "",
+                              "reason": "met: ok" if met else "not met: no", "met": met})
+            return json.dumps({"items": items}), None
+        return claude
+
+    MODELS = {"standard": "s", "judge": "claude", "mechanical": "m", "threshold": 0.5, "escalate": None}
+
+    def calibrate(self, **kw):
+        orig = be.claude
+        be.claude = self.fake(**kw)
+        try:
+            sc = be.parse_behavior(self.write(CAL_MD))[1]
+            return be.calibrate_one("demo", "workflow", "/x", sc, self.MODELS, 5)
+        finally:
+            be.claude = orig
+
+    def test_calibrated_rubric_passes(self):
+        r = self.calibrate()
+        self.assertTrue(r["ok"], r["problems"])
+
+    def test_reference_that_misses_an_item_fails(self):
+        r = self.calibrate(ref_all_met=False)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("reference" in x for x in r["problems"]))
+
+    def test_naive_that_avoids_the_trap_fails(self):
+        r = self.calibrate(naive_avoids_trap=True)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("naive" in x and "TRAP" in x for x in r["problems"]))
+
+    def test_check_counts_calibrated_scenarios_without_a_model_call(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        os.makedirs(os.path.join(d, "core", "workflow", "demo"))
+        with open(os.path.join(d, "core", "workflow", "demo", "SKILL.md"), "w") as f:
+            f.write("---\nname: demo\ndescription: d\n---\nx\n")
+        os.makedirs(os.path.join(d, "evals", "demo"))
+        with open(os.path.join(d, "evals", "demo", "behavior.md"), "w") as f:
+            f.write(CAL_MD)
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            rc = be.main(["--root", d, "--check"])
+        self.assertEqual(rc, 0)
+        self.assertIn("1 calibrated", out.getvalue())
+
+
+class RunIsolation(unittest.TestCase):
+    def test_model_call_cannot_discover_a_repository_above_its_cwd(self):
+        import subprocess
+        seen = {}
+        orig = be.subprocess.run
+        be.subprocess.run = lambda *a, **k: seen.update(k) or subprocess.CompletedProcess(a, 0, "x", "")
+        try:
+            be.claude("m", "s", "p", 5)
+        finally:
+            be.subprocess.run = orig
+        self.assertEqual(seen["env"]["GIT_CEILING_DIRECTORIES"], tempfile.gettempdir())
+
+
 if __name__ == "__main__":
     if sys.argv[1:] in (["-h"], ["--help"]):
         print(__doc__.strip())

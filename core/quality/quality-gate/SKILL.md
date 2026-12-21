@@ -106,6 +106,7 @@ an agent can read and fix the rows without rerunning).
 - [ ] `ratchet.py check` with `--base-baseline` printed `ratchet: ok`.
 - [ ] No exclusion, limit or threshold changed in the diff (grep the tool configs in the diff).
 - [ ] Hot path touched: `bench_budget.py` printed `bench: ok` on this head; no budget or `noise_pct` loosened.
+- [ ] Sudden growth checked (`references/rows.md`): a module that grew past the threshold has its reuse review in the report, or one line saying why not.
 - [ ] Baseline tightened when a metric improved; loosening only in its own change with a record.
 - [ ] Gate introduction: its own change, `--introducing` passed, no target value in the baseline.
 

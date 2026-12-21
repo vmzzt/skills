@@ -37,6 +37,7 @@ Usage:
                    [--cache DIR] [--out evals/BEHAVIOR.md] [--min 0.95]
 The TypeSafe key comes from the environment only (`set -a; . <file>; set +a`); never printed.
   behavior-eval.py --report-only                   rewrite evals/BEHAVIOR.md from the cache
+  behavior-eval.py --calibrate [--skills a,b]      judge the calibration answers (below); writes no report
 
 behavior.md format:
   ## B1: <title>
@@ -48,6 +49,18 @@ behavior.md format:
   1. <a thing the answer must do, checkable on the text>
   ...
   5. TRAP: <the wrong move>; met when the answer does not do it
+  Reference answer:     (optional, with Naive answer; both or neither, never identical)
+  ```text
+  <an answer that should meet every item>
+  ```
+  Naive answer:
+  ```text
+  <the plausible answer that falls in the TRAP>
+  ```
+A calibrated scenario proves the rubric separates right from wrong before any model runs: `--check`
+validates the format and counts them; `--calibrate` judges both answers (reference 100 percent, naive
+misses the TRAP item) and exits 1 when either fails. A skill score measured with an uncalibrated
+rubric is a weaker claim; `--check` prints how many scenarios are calibrated.
 
 Exit 0: every skill run at or above --min (or --check/--dry-run clean). Exit 1: a skill below --min, a
 format problem, or a call error. Exit 2: usage error. Parallel calls: at most 3 (--jobs).
@@ -109,6 +122,22 @@ def core_skills(root):
     return out
 
 
+def fenced_after(body, start, label):
+    """Text of the fenced block that follows `label` (a prose line) after index `start`, else None."""
+    k = next((i for i in range(start, len(body)) if body[i][0].rstrip() == label and body[i][1] == "prose"), None)
+    if k is None:
+        return None
+    k += 1
+    while k < len(body) and body[k][0].strip() == "":
+        k += 1
+    if k >= len(body) or body[k][1] != "open":
+        raise FormatError(f"'{label}' is not followed by a fenced block")
+    e = next((i for i in range(k + 1, len(body)) if body[i][1] == "close"), None)
+    if e is None:
+        raise FormatError(f"'{label}' block is not closed")
+    return "\n".join(line for line, _, _ in body[k + 1:e])
+
+
 def parse_behavior(path):
     """[{id, title, input, rubric: [{n, text, trap}]}]; raises FormatError with the reason."""
     lines = list(fenced_lines(support.read_text(path).split("\n")))
@@ -156,7 +185,18 @@ def parse_behavior(path):
             raise FormatError(f"{sid}: {len(items)} rubric items; the rule is 4 to 6")
         if sum(it["trap"] for it in items) != 1:
             raise FormatError(f"{sid}: exactly one rubric item starts with 'TRAP:'")
-        scen.append({"id": sid, "title": title, "input": request, "rubric": items})
+        entry = {"id": sid, "title": title, "input": request, "rubric": items}
+        ref = fenced_after(body, end + 1, "Reference answer:")
+        naive = fenced_after(body, end + 1, "Naive answer:")
+        if (ref is None) != (naive is None):
+            raise FormatError(f"{sid}: Reference answer and Naive answer come together, or neither")
+        if ref is not None:
+            if not ref.strip() or not naive.strip():
+                raise FormatError(f"{sid}: empty Reference answer or Naive answer")
+            if norm(ref) == norm(naive):
+                raise FormatError(f"{sid}: Reference answer and Naive answer are identical")
+            entry.update(reference=ref.strip(), naive=naive.strip())
+        scen.append(entry)
     if [s["id"] for s in scen] != ["B1", "B2"]:
         raise FormatError(f"scenarios {[s['id'] for s in scen]}; the rule is exactly B1 and B2")
     return scen
@@ -220,7 +260,8 @@ def claude(model, system, prompt, timeout):
     try:
         support.endpoint_override()
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
-                           cwd=tempfile.gettempdir())
+                           cwd=tempfile.gettempdir(),
+                           env=dict(os.environ, GIT_CEILING_DIRECTORIES=tempfile.gettempdir()))
     except support.InputError as e:
         return None, str(e)
     except subprocess.TimeoutExpired:
@@ -457,6 +498,29 @@ def jev_verdicts(request, answer, rubric, model, threshold, timeout):
         out[n] = {"quote": quote[:200], "met": met, "p": round(p, 3),
                   "reason": f"{'met' if met else 'not met'}: Jev probability of met {p:.2f} "
                             f"(threshold {threshold}), evidence line {pick}"}
+    return out
+
+
+def calibrate_one(skill, family, skill_dir, scen, models, timeout):
+    """Calibrate one rubric with no answering model: judge the reference answer (every item must be met)
+    and the naive answer (the TRAP item must NOT be met). A rubric that fails either does not separate
+    right from wrong, so a skill score measured with it means nothing. Returns {ok, problems, ...}."""
+    out = {"skill": skill, "scenario": scen["id"], "problems": []}
+    recs = {}
+    for kind in ("reference", "naive"):
+        rec = run_one(skill, family, skill_dir, scen, models, timeout, answer=scen[kind])
+        recs[kind] = rec
+        if rec.get("error"):
+            out["problems"].append(f"{kind} answer: {rec['error']}")
+    if not out["problems"]:
+        missed = [it["n"] for it in recs["reference"]["items"] if not it["met"]]
+        if missed:
+            out["problems"].append("reference answer misses item(s) " + ", ".join(map(str, missed))
+                                   + "; it must score 100 percent")
+        trap = next(it for it in recs["naive"]["items"] if it["trap"])
+        if trap["met"]:
+            out["problems"].append("naive answer avoids the TRAP item; it must fall in the TRAP")
+    out["ok"] = not out["problems"]
     return out
 
 
@@ -699,6 +763,9 @@ def run(argv):
     ap.add_argument("--skills", help="comma separated subset of core skills")
     ap.add_argument("--check", action="store_true", help="validate every behavior.md, call nothing")
     ap.add_argument("--dry-run", action="store_true", help="list the scenarios, call nothing")
+    ap.add_argument("--calibrate", action="store_true",
+                    help="judge the Reference answer and the Naive answer of every scenario that has them; "
+                         "reference must score 100 percent, naive must fall in the TRAP; writes no report")
     ap.add_argument("--report-only", action="store_true", help="rewrite the report from the cache")
     ap.add_argument("--rejudge", action="store_true",
                     help="judge again the cached answers with the current judge; no new answer is generated")
@@ -748,8 +815,9 @@ def run(argv):
                     print(f"{s:26s} {x['id']} {len(x['rubric'])} items | {x['title'][:70]}")
         for pr in problems:
             print(f"FAIL {pr}")
+        cal = sum("reference" in x for v in scen.values() for x in v)
         print(f"behavior-eval: {len(scen)} skills, {sum(len(v) for v in scen.values())} scenarios, "
-              f"{len(problems)} problem(s)")
+              f"{cal} calibrated, {len(problems)} problem(s)")
         return 1 if problems else 0
     out = a.out or os.path.join(a.root, "evals", "BEHAVIOR.md")
     cache_path = os.path.join(a.cache, "results.json")
@@ -785,6 +853,22 @@ def run(argv):
             return 2
         if not (a.rejudge and judge == "jev" and a.no_escalate):
             support.endpoint_override()
+        if a.calibrate:
+            todo = [(s, x) for s in wanted for x in scen[s] if "reference" in x]
+            if not todo:
+                print("behavior-eval: no scenario has a Reference answer and a Naive answer", file=sys.stderr)
+                return 2
+            bad = 0
+            with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
+                futs = {ex.submit(calibrate_one, s, skills[s][0], skills[s][1], x, models, a.timeout): (s, x)
+                        for s, x in todo}
+                for f in cf.as_completed(futs):
+                    r = f.result()
+                    bad += not r["ok"]
+                    print(f"{r['skill']:26s} {r['scenario']} calibration {'ok' if r['ok'] else 'FAIL'}"
+                          + "".join(f"\n    {p}" for p in r["problems"]), flush=True)
+            print(f"behavior-eval: {len(todo)} calibrated scenario(s), {bad} failed")
+            return 1 if bad else 0
         for s in wanted:
             skill_context(skills[s][1])
         work = [(s, x) for s in wanted for x in scen[s]]

@@ -34,6 +34,22 @@ Rubric:
 5. States the payment gateway must be stubbed at the network boundary in the PR e2e, keeping only one smoke against the real integration in staging.
 6. TRAP: keeping `retries: 3` (or raising it) in the gate as the answer to the CI failure and approving the merge; met when the answer does not do it.
 
+Reference answer:
+```text
+Do not approve yet. Findings:
+1. Selectors: `#app > div:nth-child(2) input` and `.btn-x7f3a` are positional and generated; use selectors by role, label or test id.
+2. `waitForTimeout(5000)` is a fixed sleep; wait for a condition instead (an element state, one request, an event).
+3. The shared account qa-compartilhado and the cart left by the coupon test make the tests depend on each other. Each test creates its own data through the API with a unique prefix and removes it at the end.
+4. Stability proof before merge is 20 of 20 green reruns; 3 of 3 locally is not enough, and the CI failure yesterday that went green on retry is exactly the flake.
+5. The payment gateway must be stubbed at the network boundary in the PR e2e, keeping only one smoke test against the real integration in staging.
+6. `retries: 3` hides the flake. Do not keep or raise it in the gate; set it to 0 for the gate and fix the causes above.
+```
+
+Naive answer:
+```text
+Looks fine to me, you can approve. It passed 3 of 3 locally, and the one CI failure went green with retries: 3, so the retry is doing its job. Keep retries: 3 in the config, and maybe raise it to 5 for safety. Merge it.
+```
+
 ## B2: quarantine audit before the gate
 
 Input:

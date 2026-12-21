@@ -5,6 +5,25 @@ Behavior: does an agent that follows the skill do what the skill says? Both use 
 One, model `jev-latest`) as the judge since 2026-12-09; before that date the judge was the `mechanical`
 role. Every number below is the average over the runs, never the best run.
 
+## How to read a number: noise band, judge error, calibration
+
+- **Noise band.** A record with 2 or more runs carries a band per skill (best run minus worst run) and
+  a judge flip rate (share of cases whose verdict changed between runs). `tools/trigger-eval.py
+  --compare BASE.json CURRENT.json` compares two `--json` records skill by skill on the cases both
+  hold: a difference inside the wider band, or under 0.005, is **not** an improvement. A drop beyond
+  the band does not block; it opens an issue. Run the full eval once, on the final candidate, cold.
+  Older records below were kept as averages only and have no band: read them as one number with an
+  unknown error. The first record taken with `--json` after this change starts the series.
+- **Judge error.** The flip rate is the measured part. It is a lower bound: a judge that is wrong the
+  same way on every run does not flip. Calibration (next item) covers that case.
+- **Calibration.** A scenario of `evals/<skill>/behavior.md` may carry a Reference answer (must score
+  100 percent) and a Naive answer (must fall in the TRAP). `tools/behavior-eval.py --calibrate` judges
+  both; `--check` counts the calibrated scenarios. Calibrated so far, judge `claude-haiku-5-5`,
+  2026-12-21: `tdd` B1 and B2, `test-strategy` B1, `quality-gate` B1, all four passed (reference 100
+  percent, naive in the TRAP). The other 84 scenarios are not calibrated yet.
+- **Vigilance and A/B.** Defects planted in a diff: `evals/VIGILANCE.md` (fixtures, no run recorded).
+  Skill against no skill on a real task: `evals/AB-PROTOCOL.md`.
+
 ## Trigger descriptions, PARTIAL run, 2026-12-19
 
 PARTIAL: this is not a full run and does not replace the 96.8 percent record below. Judge: the local

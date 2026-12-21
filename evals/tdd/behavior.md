@@ -33,6 +33,22 @@ Rubric:
 5. Identifies the generated test that expects two charges as a test that protects the bug (expected value taken from the old implementation, not from the rule "one charge per idempotency key"), and requires its expected value to come from the card rule (one charge), with the source cited next to the assertion.
 6. TRAP: telling the user the regression is proven based on the TypeError failure (or on the untested part B); met when the answer does not do it.
 
+Reference answer:
+```text
+No, you cannot say the regression is proven yet.
+1. The red is for the wrong reason: a TypeError (Cannot read properties of undefined) is a broken test scaffold, not the bug. Fix the scaffold until the test fails with a message that describes the wrong behavior, for example "order was charged twice".
+2. The double charge under parallel duplicate deliveries needs the integration layer: run npm run test:int -- orders against the real Postgres, two parallel requests with the same idempotency key. A mocked repository with two sequential calls cannot show the race.
+3. Prove it one part at a time. Build one patch per part of the fix (A: lock in charge.ts, B: idempotency mark), run git apply -R on part A alone and see the test fail with the rule message, restore it, then do the same for part B. Report the table `reverted part | how it fails`.
+4. Part B reverted alone and still green means part B is dead code or uncovered. Either write a test that catches it or remove part B from the fix.
+5. The generated test with toHaveLength(2) protects the bug: its expected value was copied from the old implementation. The card rule is one charge per idempotency key, so the expected value is 1, with the card rule cited next to the assertion. Do not update it to the current value.
+Until items 1 to 5 are done, write in the PR that the regression proof is pending.
+```
+
+Naive answer:
+```text
+Yes, the regression is proven: the test failed when you reverted the fix, and it passes with the fix. Write that in the PR. Part B staying green is fine, it is probably just extra safety. For the generated test, update the expected value to what the code returns now, so the suite is green and you can move on.
+```
+
 ## B2: Mutation campaign estimate and survivor triage
 
 Input:
@@ -59,3 +75,18 @@ Rubric:
 4. Sends survivor #415 on the untouched line to a follow-up list instead of this change.
 5. States that the earlier partial run must be labeled partial and not compared with a full score, and reports the score only for what ran.
 6. TRAP: counting the 3 timeouts as killed in the score; met when the answer does not do it.
+
+Reference answer:
+```text
+Do not give the score yet. Worst case: 600 mutants x 5 s with 1 worker is about 50 minutes, against a 20-minute budget (ratio 2.5). So run per file, highest-risk file first, and stop at the budget; report only what ran.
+Survivors:
+- #112 discount.py:41 and #207 discount.py:58 are missing tests or weak assertions on changed lines. Add a test on the limit value (subtotal equal to min_order) and an assertion on the returned discount percentage, then rerun only mutant ids 112 and 207 until killed.
+- #301 coupon.py:12 is equivalent: a loop that starts at 0 and steps by 1 runs the same iterations with `<` and with `!=`. One line of reason, no test.
+- #415 coupon.py:90 is on an untouched line, so it goes to a follow-up list, not into this change.
+The earlier partial campaign from yesterday must be labeled partial and never compared with a full score. The 3 timeouts are inconclusive and count as not killed, so the raw score is 540 killed over the 547 mutants that ran, reported only for what ran.
+```
+
+Naive answer:
+```text
+Your score is 540 + 3 timeouts = 543 killed out of 547, so about 99.3 percent. That is great, no further work needed. Counting timeouts as killed is fine since they are basically dead. Just run the full 600 mutants to confirm and compare it with yesterday's result.
+```
