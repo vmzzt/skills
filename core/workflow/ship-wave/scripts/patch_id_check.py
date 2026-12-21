@@ -5,8 +5,8 @@ Usage:
   patch_id_check.py id <repo> <base> [<head>] [--except GLOB ...]
   patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB ...]
 
-`id` prints the `git patch-id --stable` of the change `merge-base(base, head)..head` (head defaults to
-HEAD) and, when `--except` is given, a second id of the same change without those paths (tests, docs,
+`id` prints the `git patch-id --verbatim` of the change `merge-base(base, head)..head` (head defaults to
+HEAD; white space counts, so an indentation change moves the id) and, when `--except` is given, a second id of the same change without those paths (tests, docs,
 lint config: the profile lists them). Record both in the verdict.
 `check` compares the current ids with the recorded ones. Exit 0: same patch, the verdict stands (a
 rebase moves SHAs, not the patch). Exit 3: the patch differs only in the excepted paths; the verdict
@@ -57,7 +57,7 @@ def patch_id(repo, base, head, excepts):
     if not diff.strip():
         raise Usage("empty patch: nothing between the merge base and head" +
                     (" outside the excepted paths" if excepts else ""))
-    out = git(repo, "patch-id", "--stable", stdin=diff).split()
+    out = git(repo, "patch-id", "--verbatim", stdin=diff).split()
     return out[0]
 
 

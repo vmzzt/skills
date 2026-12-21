@@ -8,10 +8,14 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
   - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
     variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
-  - a test or gate command chained with git push or gh pr merge by && or ; (run the gate in its own
-    step, read its exit code, then push or merge in a separate action)
-  - a write to .git/hooks, .git/config, config.worktree or .gitmodules, by Write, Edit,
-    NotebookEdit or a shell command (redirect, tee, cp, mv, sed -i, chmod ...); objects and refs stay writable
+  - a test or gate command (also behind npx, uv run, poetry run, pnpm exec ...) chained with git push
+    or gh pr merge by &&, ;, or a new line (run the gate in its own step, read its exit code, then push
+    or merge in a separate action). Separators inside quotes (a commit message with ;) do not count, and
+    only the git subcommand push is a push (git stash push is not)
+  - a write to .git/hooks, .git/config or config.worktree, by Write, Edit, NotebookEdit or a shell
+    command (redirect, tee, cp or install to it as the destination, mv, sed -i, chmod ...); a read such as
+    cp .git/config /tmp/x passes, and so does .gitmodules (a tracked file that git does not run)
+  - git config (or git -c) that sets core.hooksPath, core.fsmonitor or a *.sshCommand key: they run code
   - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
     not an object): it fails closed, so a malformed event never passes unchecked
 Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
@@ -36,11 +40,13 @@ READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "grep", "rg",
 DANGER_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", "/home", "/root"}
 
 
-GIT_GUARDED = re.compile(r"(^|/)(\.git/(.*/)?(hooks/.*|config|config\.worktree)|\.gitmodules)$")
+GIT_GUARDED = re.compile(r"(^|/)\.git/(.*/)?(hooks/.*|config|config\.worktree)$")
+RISKY_CONFIG = re.compile(r"^(core\.(hookspath|fsmonitor|sshcommand)|[^=\s]*\.sshcommand)$", re.I)
+DEST_ONLY = {"cp", "install", "rsync", "scp", "ln"}  # a read of the source is not a write
 WRITERS = {"tee", "cp", "mv", "install", "ln", "touch", "chmod", "chown", "dd", "truncate", "rsync",
            "rm", "unlink", "patch", "ex", "vi", "vim", "nano"}
 REDIRECT_GIT = re.compile(
-    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks/[^\s;&|'\"]+|config|config\.worktree)|\.gitmodules)(?=$|[\s;&|'\"])")
+    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks/[^\s;&|'\"]+|config|config\.worktree))(?=$|[\s;&|'\"])")
 GATE_HEAD = re.compile(
     r"^(pytest|py\.test|tox|nox|jest|vitest|mocha|phpunit|rspec|tsc|eslint|ruff|mypy|"
     r"verify\.sh|(\./)?gate(\.sh)?)$")
@@ -56,22 +62,97 @@ def secret_path(arg):
     return bool(SECRET_FILE.search(arg))
 
 
-def segments(command):
-    for part in re.split(r"\|\||&&|[;|&\n]|\$\(|`|\)", command):
+def split_statements(command):
+    """Split a command line into statements (separated by && ; or a new line, outside quotes); each
+    statement is a list of pipe segments, each segment a list of words. Sub-shells and backticks open
+    a new segment. A quote that never closes falls back to a plain word split."""
+    statements, pipes, buf = [], [], []
+    quote = ""
+    i, n = 0, len(command)
+
+    def flush_segment():
+        text = "".join(buf)
+        buf.clear()
         try:
-            words = shlex.split(part, comments=True)
+            words = shlex.split(text, comments=True)
         except ValueError:
-            words = part.split()
+            words = text.split()
         while words and re.fullmatch(r"\w+=.*", words[0]):  # FOO=bar cmd
             words = words[1:]
         while words and words[0] in ("sudo", "command", "exec", "nohup", "time", "xargs"):
             words = words[1:]
         if words:
-            yield words
+            pipes.append(words)
+
+    def flush_statement():
+        nonlocal pipes
+        if pipes:
+            statements.append(pipes)
+        pipes = []
+
+    while i < n:
+        c = command[i]
+        if quote:
+            buf.append(c)
+            if c == "\\" and quote == '"' and i + 1 < n:
+                buf.append(command[i + 1])
+                i += 1
+            elif c == quote:
+                quote = ""
+        elif c == "\\" and i + 1 < n:
+            buf.append(c + command[i + 1])
+            i += 1
+        elif c in "'\"":
+            quote = c
+            buf.append(c)
+        elif command.startswith("&&", i) or c in ";\n":
+            flush_segment()
+            flush_statement()
+            i += 0 if c in ";\n" else 1
+        elif command.startswith("||", i):
+            flush_segment()
+            flush_statement()
+            i += 1
+        elif c in "|&" or c in "`)" or command.startswith("$(", i):
+            flush_segment()
+            if command.startswith("$(", i):
+                i += 1
+        else:
+            buf.append(c)
+        i += 1
+    flush_segment()
+    flush_statement()
+    return statements
+
+
+def segments(command):
+    for statement in split_statements(command):
+        yield from statement
+
+
+RUNNERS = {"npx", "bunx", "pnpx"}
+RUN_SUB = {"uv": {"run"}, "poetry": {"run"}, "pipenv": {"run"}, "pdm": {"run"}, "hatch": {"run"},
+           "pnpm": {"exec", "dlx"}, "npm": {"exec"}, "yarn": {"exec", "dlx"}, "bun": {"x"}}
+
+
+def unwrap(words):
+    """Drop a runner prefix (npx, uv run, poetry run, pnpm exec ...) and its flags."""
+    name = os.path.basename(words[0])
+    rest = words[1:]
+    if name in RUNNERS or (name in RUN_SUB and rest and rest[0] in RUN_SUB[name]):
+        if name not in RUNNERS:
+            rest = rest[1:]
+        while rest and rest[0].startswith("-"):
+            rest = rest[1:]
+        return rest or None
+    return None
 
 
 def is_gate(words):
     """True when the words run a test, lint or gate command (the head, after env and wrappers)."""
+    inner = unwrap(words)
+    if inner and is_gate(inner):
+        return True
     name = os.path.basename(words[0])
     if GATE_HEAD.match(name) or (name in ("bash", "sh", "zsh", "python3", "python") and any(
             os.path.basename(a) in ("verify.sh", "gate.sh") or a in ("pytest", "unittest") for a in words[1:4])):
@@ -84,22 +165,28 @@ def is_gate(words):
     return False
 
 
+def git_sub(words):
+    """(subcommand, args after it) of a git command, skipping the global options; ('', []) otherwise."""
+    if os.path.basename(words[0]) != "git":
+        return "", []
+    i = 1
+    while i < len(words) and words[i].startswith("-"):
+        i += 2 if words[i] in ("-C", "-c", "--git-dir", "--work-tree", "--namespace") else 1
+    return (words[i], words[i + 1:]) if i < len(words) else ("", [])
+
+
 def is_publish(words):
     name = os.path.basename(words[0])
-    args = words[1:]
-    if name == "git" and "push" in args:
-        return True
-    return name == "gh" and "pr" in args and "merge" in args
+    if name == "git":
+        return git_sub(words)[0] == "push"
+    return name == "gh" and "pr" in words[1:] and "merge" in words[1:]
 
 
 def chained_gate(command):
-    """A gate joined to a push or merge by && or ; (the push must be its own action)."""
-    parts = re.split(r"&&|;", command)
-    for left, right in zip(parts, parts[1:]):
-        right_segs = list(segments(right.split("|")[0].split("\n")[0]))
-        if not right_segs or not is_publish(right_segs[0]):
-            continue
-        if any(is_gate(w) for w in segments(left.rsplit("\n", 1)[-1])):
+    """A gate joined to a push or merge by &&, ; or a new line (the push must be its own action)."""
+    statements = split_statements(command)
+    for left, right in zip(statements, statements[1:]):
+        if is_publish(right[0]) and any(is_gate(w) for w in left):
             return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
     return ""
 
@@ -113,6 +200,13 @@ def git_write(command, words):
     """A shell command that writes to a guarded git path."""
     name = os.path.basename(words[0])
     args = words[1:]
+    if name in DEST_ONLY:
+        operands = [a for a in args if not a.startswith("-")]
+        target = [a.split("=", 1)[1] for a in args if a.startswith("--target-directory=")]
+        if "-t" in args and args.index("-t") + 1 < len(args):
+            target.append(args[args.index("-t") + 1])
+        dest = target or operands[-1:]
+        return any(git_guarded(a) for a in dest)
     if not any(git_guarded(a) for a in args):
         return False
     if name in WRITERS:
@@ -140,8 +234,17 @@ def check_words(w, cwd):
         force = "f" in flags or "--force" in args
         if "--no-preserve-root" in args or (recursive and force and any(a.rstrip() in DANGER_RM for a in args)):
             return "rm -rf on the root or the home folder"
-    if name == "git" and "push" in args:
-        rest = args[args.index("push") + 1:]
+    sub, sub_args = git_sub(w)
+    if name == "git":
+        for i, a in enumerate(w[1:-1]):
+            if a == "-c" and RISKY_CONFIG.match(w[i + 2].split("=", 1)[0]):
+                return "git -c sets a config key that runs code (hooksPath, fsmonitor, sshCommand)"
+        if sub == "config" and not any(a.startswith(("--get", "--list", "-l", "--unset", "--show", "--name-only")) for a in sub_args):
+            positional = [a for a in sub_args if not a.startswith("-")]
+            if len(positional) >= 2 and RISKY_CONFIG.match(positional[0]):
+                return "git config sets a key that runs code (hooksPath, fsmonitor, sshCommand)"
+    if sub == "push":
+        rest = sub_args
         force = any(a in ("-f", "--force") or a.startswith("--force-with-lease") or
                     (a.startswith("-") and not a.startswith("--") and "f" in a) for a in rest)
         refs = [a for a in rest if not a.startswith("-")]

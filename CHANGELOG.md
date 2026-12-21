@@ -14,8 +14,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   `evals/PROSE-AUDIT.md` (classification only, the blinded experiment is not run yet).
 - `client-sim` feature map (`references/feature-map.md`) and `scripts/check_feature_map.py`: standing checklist,
   proof per feature, maintenance run. `check_packet.py` accepts `features.txt`.
+- `tdd/references/class-rule.md` and `review` 9b: a bug class gets a static rule (or a scan test) with a positive
+  and a negative fixture, or a written reason none fits; a stale comment is a review finding (#95).
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
+
+### Fixed (post-wave review, issues 103 to 107)
+
+- `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
+- `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
+- `harness/guard.py`: separators inside quotes, `git stash push`, reads of `.git/config` and `.gitmodules` pass;
+  `npx`, `uv run`, `poetry run` gates, new-line chains and `git config core.hooksPath` are blocked (#105).
+- `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
+- `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 
 ### Added (measured eval rounds)
 

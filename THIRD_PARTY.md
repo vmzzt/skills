@@ -55,6 +55,16 @@ with its license notice in the same folder.
 | `akitaonrails/FrankClaw` | AGPL-3.0 | ideas only (desktop security controls); no code, no text | `secure-coding/references/desktop-local.md`, `adapters/*/security.md` |
 | Posts on akitaonrails.com: 2026/09/15 (benchmark v4), 2026/11/06 (security for local GUI apps), 2026/12/15 (orchestrating with a local model), 2026/12/20 (rewrite from Rails to Rust) | all rights reserved by the author; ideas only | silent-sabotage vigilance, local-app security, delegation limits, rewrite and port | `evals/VIGILANCE.md`, `secure-coding`, `plan-and-execute`, `software-architecture/references/styles.md` |
 
+## pstack (ideas adapted in our own words)
+
+Method of Lauren Tan, from the open source `pstack` (Cursor): the skills `correct`, `no-comments`, `no-prose`,
+`create-verification-skill` and the `shipping` playbook. The repository URL and a pinned commit were not
+checked when this entry was written: pin them in the next change that reads the source again.
+
+| Source | License | What we took | Where it lives |
+|---|---|---|---|
+| `pstack` (Lauren Tan) | MIT (Lauren Tan) | ideas only, nothing copied: correction ladder and rule-enforcer table, constraint comments encoded or deleted, audit of agent instruction prose, a standing feature map for the simulated client, verdicts bound to the patch | `tdd/references/correction-ladder.md`, `review` 9c, `session-retro` step 7 and `references/prose-audit.md`, `client-sim/references/feature-map.md`, `ship-wave/scripts/patch_id_check.py` |
+
 Rules for this section:
 
 - A copyleft source (GPL, AGPL) is never copied or vendored; only an idea written in our words, or an external tool the reader installs.
