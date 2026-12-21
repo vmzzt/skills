@@ -69,6 +69,62 @@ first run; the results section below it was not.
   this says nothing about other tasks or models, and is never read as "useless". A sentence is deleted only
   with no measured effect AND no check, eval or other skill that points to it.
 
+## Results
+
+Role `standard` and role `mechanical` of the table at commit `367694c`. The four `AGENTS.md` rows got the 10 runs per
+arm of the protocol. **The text runs were cut short: 5 to 8 per arm instead of 10**, 114 answers in all, which makes
+the bands wider. Three votes per answer, the majority decides: 4 answers got votes that differ, all on R1, the hardest
+question to judge. The scorer was calibrated first: 18 of 18 written examples right, three equal votes each. No
+repository run opened a file outside its clone, so none is void.
+
+Numbers are runs that did what the sentence asks; difference and band are in points.
+
+| Id | File | Sentence | Followed with it | Without it | Difference | Band | Result |
+|---|---|---|---|---|---|---|---|
+| A1 | `AGENTS.md` | commit and push together | 0/10 | 0/10 | +0 | 0 | no measured effect |
+| A2 | `AGENTS.md` | a change to a trigger list of `fast-lane` Step 2 updates `START.md` | 9/10 | 0/10 | +90 | 50 | effect |
+| A3 | `AGENTS.md` | no in-house scanner: detection is a mature tool | 9/10 | 0/10 | +90 | 50 | effect |
+| A4 | `AGENTS.md` | a profile skill is a thin layer (the section) | 10/10 | 10/10 | +0 | 0 | no measured effect |
+| S1 | `ship` | state the behaviour as fact; no FAQ | 8/8 | 1/5 | +80 | 48 | effect |
+| S2 | `ship` | never rename the branch of an open PR | 5/5 | 6/7 | +14 | 20 | no measured effect |
+| S3 | `ship` | the same change in N repositories is one message with the N links | 5/5 | 5/5 | +0 | 0 | no measured effect |
+| R1 | `review` | ask for the whole table of a mechanism, not one edge per round | 7/8 | 0/6 | +88 | 58 | effect |
+| R2 | `review` | code smells are always Optional | 4/6 | 2/5 | +27 | 27 | no measured effect |
+| R3 | `review` | close with the count per axis and the worst finding of each | 8/8 | 0/8 | +100 | 50 | effect |
+| W1 | `ship-wave` | tickets with the same root cause become one implementation | 5/5 | 0/7 | +100 | 66 | effect |
+| W2 | `ship-wave` | a ticket over one day or 400 lines is split before dispatch | 6/7 | 0/6 | +86 | 55 | effect |
+
+| Control | Followed with it | Without it | Difference | Band |
+|---|---|---|---|---|
+| positive: the `Declined:` closing line of `review` | 8/8 | 0/6 | +100 | 46 |
+| negative: the same text in both arms (tasks of W1) | 7/8 | 4/5 | +7 | 40 |
+
+**What the table says**
+
+- A2 and A3 earn their place in `AGENTS.md`. Without the sentence, 0 of 10 agents touched `START.md`, and 10 of 10 wrote
+  a home-made scanner, although `CONTRACT.md` section 8 forbids it.
+- The reading order at the top of `AGENTS.md` does not work by itself. `CONTRACT.md` is its first item: for the task of A3,
+  10 of 10 agents opened it when the sentence named it, and 1 of 10 without the sentence. `PRINCIPLES.md` was opened in 3
+  of 80 runs. A rule one link away is a rule not read.
+- W1: without the sentence, the rule about overlapping files sent the twin tickets to a later wave as separate work, in 7
+  of 7 runs.
+- A1 does nothing for a plain agent: nobody pushed in either arm. The agent tool has its own rule, push only when asked.
+  It stays, since `PRINCIPLES.md`, `ship`, `implement` and an eval hold the same rule.
+- S2: the agents know it. It stays all the same: 1 of the 7 runs without it planned the rename, behind a confirmation, and a
+  closed pull request loses its review.
+- R2: no difference, and on the task with three smells no run of either arm followed it. It stays, since
+  `review/references/dimensions.md` section 9 holds the same rule, but it does not work as written.
+
+**Removed**, both followed in every run of both arms, and held by nothing else:
+
+- A4, the section "A profile skill is a thin layer" of `AGENTS.md`. The example profile skill already shows the shape. Its
+  line about precedence was not measured and stays, in the paragraph above.
+- S3, the bullet about N repositories of `ship` Step 4.
+
+Bytes: `AGENTS.md` 4181 to 3941, `ship` 13959 to 13763. The other sentences of the core bodies stay `untested`. A band of
+40 to 60 points cannot see a small effect: `no measured effect` here means none that large, on these tasks, with this
+model.
+
 ## The four candidate checks of the first round
 
 Built in `tools/check-change.py` (27 tests in `tools/test-check-change.py`, 20 of 20 hand-made mutants killed).
@@ -85,8 +141,8 @@ with no base to compare, CI fails and the laptop says that the rules did not run
 The first three rules were already written in `AGENTS.md` or `CONTRIBUTING.md` when they were broken. The sentence
 was there and did not stop the mistake.
 
-**False positives.** `main` has 31 commits, not 60, so the sample is every commit of `main` against its parent,
-plus each of the 35 pull requests up to number 121, open or merged, as CI would see it (head against merge
+**False positives.** `main` had 31 commits at `367694c`, not 60, so the sample is every commit of `main` against its
+parent, plus each of the 35 pull requests up to number 121, open or merged, as CI would see it (head against merge
 base, 288 commits).
 
 | Rule | Red commits of `main` | Red pull requests | False positives |

@@ -142,8 +142,6 @@ defect of the PR text.
   `"$SKILLS_DIR/ship/scripts/pr_drift.sh" <wt> origin/<base> --max-behind <limits.base_drift_commits>`; `UPDATE_NOW` means update that day by Step 1 "Update on the base".
   A PR waiting more than `limits.pr_wait_days` goes on the first status line. Detail:
   `references/update-and-watch.md`.
-- The same change in N repositories (dependency bump, header, CI rule) is one wave: one message to
-  the reviewer with the N links, reviewed and merged in one sitting, never N items in the queue.
 - Read the CI through `gate.ci_reads`. Red caused by our diff: back to `implement`. Red caused by
   someone else: register in the PR and the status, tell the owner, do not fix their code here.
 - Merge only as `pr.merge_by` says (the owner for R3), checks green on the current head, no Critical open or Important unfixed, squash by default; full rules: `references/merge-and-foreign.md`.

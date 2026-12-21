@@ -26,6 +26,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   proof per feature, maintenance run. `check_packet.py` accepts `features.txt`.
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
+- `tools/check-change.py`, last step of `verify.sh` and of CI: a changed core description needs its eval record, a
+  `fast-lane` trigger its word in `START.md`, a commit subject its type, a commit message no AI mark; each rule is red on
+  a real past commit. Blind experiment on 12 sentences in `evals/PROSE-AUDIT.md`: 7 have a measured effect, 2 removed.
 
 ### Added (measured eval rounds)
 

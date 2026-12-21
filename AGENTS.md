@@ -24,13 +24,8 @@ Core: 46 skills in 7 families: workflow 18, quality 6, design 2, security 7, arc
 | `install/`, `tools/`, `templates/`, `evals/` | install, tools, documents, cases | No (model names only in `install/roles.*.yaml` and the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`; the public service of the opt-in outside judge only in `tools/jev.py` and the files that document it) |
 
 A real client profile never enters this repository. It lives in a private folder and is linked by
-`install/install.sh --profile-skills DIR` or `--project REPO --profile DIR`.
-
-## A profile skill is a thin layer
-
-It calls the core skill by name and states only what the house changes (command, path, limit, rule).
-Method (how to write a scenario, prove a regression, review) lives in the core and is never repeated.
-Precedence: the house source rule, then the profile skill, then the core.
+`install/install.sh --profile-skills DIR` or `--project REPO --profile DIR`. Precedence: the house source
+rule, then the profile skill, then the core.
 
 ## Before delivering a change
 
