@@ -103,9 +103,10 @@ Numbers are runs that did what the sentence asks; difference and band are in poi
 
 - A2 and A3 earn their place in `AGENTS.md`. Without the sentence, 0 of 10 agents touched `START.md`, and 10 of 10 wrote
   a home-made scanner, although `CONTRACT.md` section 8 forbids it.
-- The reading order at the top of `AGENTS.md` does not work by itself. `CONTRACT.md` is its first item: for the task of A3,
-  10 of 10 agents opened it when the sentence named it, and 1 of 10 without the sentence. `PRINCIPLES.md` was opened in 3
-  of 80 runs. A rule one link away is a rule not read.
+- The reading order at the top of `AGENTS.md` is not followed by itself. Agents opened `CONTRACT.md`, its first item,
+  when the task led there (A4, 20 of 20 runs) or when the sentence named it (A3, 10 of 10). Without the sentence of A3
+  it was 1 of 10, and in A1 and A2 1 of 40. `PRINCIPLES.md` was opened in 3 of 80 runs. A rule that lives only there
+  can stay unread.
 - W1: without the sentence, the rule about overlapping files sent the twin tickets to a later wave as separate work, in 7
   of 7 runs.
 - A1 does nothing for a plain agent: nobody pushed in either arm. The agent tool has its own rule, push only when asked.
@@ -136,7 +137,7 @@ with no base to compare, CI fails and the laptop says that the rules did not run
 | `record` | a core `description` appears, changes or goes away and no trigger eval record moves | `1b8b1ad` (2 descriptions), `f523562` (PR 89) and `22ce0d2` (PR 90), a new skill each, none measured | `ed2c821` (PR 14), 6 descriptions and their record |
 | `start-link` | a trigger of `fast-lane` Step 2 has no word of its own in the slow-lane rows of `START.md` | `277ab45` to `5d0d979`: trigger 11 (public route, webhook, job, integration) was missing in `START.md` for 5 days | `bf7392d` (PR 4), which added it |
 | `marks` | a commit message carries an AI mark (`ai_marks.sh`) | `ee22a97` (PR 7) and `e2eff0d`, which PRs 8, 11, 12, 13 and 14 carried along: a session trailer | `324b05a`, the squash of PR 7 |
-| `subject` | a commit subject is not a Conventional Commit of a known type | `d06aa68`, `e0ade49`, `a50fef9` (PR 6), three merges titled `merge: ...` by hand. Weak evidence: no other subject of the history broke the rule | the merges that git titled |
+| `subject` | a commit subject is not a Conventional Commit of a known type | `d06aa68`, `e0ade49`, `a50fef9` (PR 6), three merges titled `merge: ...` by hand, and the same again in `a2cc29a` (PR 109), made after the sweep below. Weak evidence: no other subject of the history broke the rule | the merges that git titled |
 
 The first three rules were already written in `AGENTS.md` or `CONTRIBUTING.md` when they were broken. The sentence
 was there and did not stop the mistake.
