@@ -52,7 +52,10 @@ def load_floor():
     return module
 
 
-FLOOR = load_floor()
+try:
+    FLOOR, FLOOR_ERROR = load_floor(), ""
+except Exception as e:  # a missing or broken floor must block, never crash into a pass
+    FLOOR, FLOOR_ERROR = None, type(e).__name__
 
 GATE_HEAD = re.compile(
     r"^(pytest|py\.test|tox|nox|jest|vitest|mocha|phpunit|rspec|tsc|eslint|ruff|mypy|"
@@ -361,7 +364,8 @@ def scan_statements(command, depth, meta=None, base=0, exact=True):
                 meta.wrapped.append(shlex.join(words))
             if is_holder(words):
                 cur["holder"] = True
-                meta.text_spans.extend(seg_spans)
+                if os.path.basename(words[0]) not in ("cat", "tee"):  # a quoted path of cat or tee is a path
+                    meta.text_spans.extend(seg_spans)
             if not words or os.path.basename(words[0]) not in ("echo", "printf", "cat", "tee"):
                 meta.safe_spans.extend(seg_safe)
         seg_spans.clear()
@@ -717,6 +721,16 @@ def except_credential_helper(command):
     return HELPER.sub(" ", command)
 
 
+# inside the helper, only what hands the name and the password to git: no substitution, no separator
+HELPER_PRINT = re.compile(r"\b(?:echo|printf)\s+(?:\\?[\"'])?(?:username|password)=(?:(?!\$\(|\\?[;|&`<>()\n]).)*")
+
+
+def helper_bodies(command):
+    """The text of each credential helper without the echo or printf that hands the name and the password to
+    git. The floor judges it, so a helper that does anything else is not lifted."""
+    return [HELPER_PRINT.sub(" : ", m.group(0)) for m in HELPER.finditer(command)]
+
+
 def except_text_holders(command):
     """Exception 2: text handed to a program that only stores it. The text is blanked out, the floor judges
     the rest. Nothing is blanked when any piece of the line may hand text to a shell, or the line did not parse."""
@@ -764,7 +778,8 @@ def verdict(event):
             return why
         if floor_why:
             rest = except_encoded_token(except_text_holders(except_credential_helper(command)))
-            if rest != command and not ask_floor(event, rest):
+            if rest != command and not ask_floor(event, rest) and not any(
+                    ask_floor(event, body) for body in helper_bodies(command)):
                 return ""
     return floor_why
 
@@ -775,6 +790,10 @@ def main():
         return 0
     if sys.argv[1:]:
         print("usage: guard.py   (reads the hook JSON on stdin)", file=sys.stderr)
+        return 2
+    if FLOOR is None:
+        print(f"blocked by harness/guard.py: guard_floor.py could not be loaded ({FLOOR_ERROR}); it must sit next to guard.py.",
+              file=sys.stderr)
         return 2
     try:
         event = json.load(sys.stdin)
