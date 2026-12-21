@@ -76,12 +76,14 @@ class TestPlan(unittest.TestCase):
     def test_dependency_manifest_is_never_docs(self):
         # SKILL step 3: a dependency change needs the dependency gate, not "commands in the docs run"
         for path in ("requirements.txt", "requirements-dev.txt", "requirements/base.txt", "dev-requirements.txt",
+                     "requirements_test.txt",
                      "CMakeLists.txt"):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), ["dependency"])
 
     def test_spec_of_an_api_is_contract_wherever_it_lives(self):
-        for path in ("openapi/spec/orders.yaml", "spec/openapi.yaml", "docs/openapi.yaml", "docs/api/swagger.json"):
+        for path in ("openapi/spec/orders.yaml", "spec/openapi.yaml", "openapi_spec.yaml", "docs/openapi_spec.json", "docs/openapi.yaml", "docs/api/swagger.json",
+                     "config/initializers/swagger.rb"):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), ["contract"])
 
@@ -93,8 +95,10 @@ class TestPlan(unittest.TestCase):
     def test_test_folders_and_files_of_each_stack_are_tests(self):
         for path in ("tests/test_a.py", "src/test/java/OrderTest.java", "src/Orders.Tests/ChargeTests.cs",
                      "integration-tests/pay.ts", "e2e_tests/pay.py", "app/src/androidTest/PayTest.kt",
-                     "src/__tests__/a.ts", "pkg/b_test.go", "spec/models/user_spec.rb", "spec/factories/user.rb",
-                     "src/a.spec.ts", "tests/fixtures/openapi.json"):
+                     "src/__tests__/a.ts", "pkg/b_test.go", "pkg/b_test.ts", "spec/models/user_spec.rb", "spec/factories/user.rb",
+                     "src/a.spec.ts", "tests/fixtures/openapi.json",
+                     "MyAppTests/LoginFlow.swift", "MyAppUITests/LoginFlow.swift", "src/integrationTest/java/OrderIT.java",
+                     "shared/src/commonTest/kotlin/PayCase.kt", "OrdersTests/Charge.cs", "spec/FooSpec.php"):
             with self.subTest(path=path):
                 self.assertEqual(self.areas(path), ["tests"])
 

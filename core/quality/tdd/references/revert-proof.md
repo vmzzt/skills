@@ -7,11 +7,12 @@ reason of the rule, then the fix is restored and the test goes green again.
 
 ```bash
 <test command> ; echo "with fix: exit $?"                         # must be 0
+P="$(git rev-parse --git-path fix.patch)"                          # one per worktree; a fixed /tmp name is shared by every agent
 git add -N <new fix files>                                         # an untracked fix file enters the diff
-git diff HEAD -- src/orders/charge.ts > /tmp/fix.patch             # fix files only (staged too), never the test
-git apply --stat /tmp/fix.patch                                    # lists every fix file, else stop
-if git apply -R /tmp/fix.patch; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
-if git apply /tmp/fix.patch; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
+git diff HEAD -- src/orders/charge.ts > "$P"             # fix files only (staged too), never the test
+git apply --stat "$P"                                    # lists every fix file, else stop
+if git apply -R "$P"; then <test command>; echo "without fix: exit $?"; else echo "REVERT FAILED: no red run"; fi   # must be non-zero
+if git apply "$P"; then <test command>; echo "with fix again: exit $?"; else echo "RE-APPLY FAILED"; fi   # must be 0
 ```
 
 The red run must fail by an assertion whose message is the rule ("charged twice"); a test file in

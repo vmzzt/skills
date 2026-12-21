@@ -115,9 +115,10 @@ Applies to bugs, CI errors, merge conflicts and review findings. No permission n
    of the rule. Save the output line.
 4. **Fix at the source.** Run the test: green.
 5. **Prove the regression**: revert only the fix, run the test and see red, restore and see green.
-   Patch from `git status`: `git add -N <new fix files>`, then `git diff HEAD -- <fix files> > /tmp/fix.patch`
-   (new, staged and unstaged); `git apply --stat /tmp/fix.patch` lists every fix file, else stop. Then
-   `git apply -R /tmp/fix.patch`, run, `git apply /tmp/fix.patch`, run;
+   Patch from `git status`, at `P="$(git rev-parse --git-path fix.patch)"` (one per worktree, never a fixed
+   `/tmp` name: another agent overwrites it): `git add -N <new fix files>`, then `git diff HEAD -- <fix files> > "$P"`
+   (new, staged and unstaged); `git apply --stat "$P"` lists every fix file, else stop. Then
+   `git apply -R "$P"`, run, `git apply "$P"`, run;
    paste both lines (commands: `references/tools.md`). Only an assertion failure with the message of
    the rule counts; any other exception (`AttributeError`, `TypeError`, `ImportError`) or a build
    error is `red for another reason` and proves nothing, unless the bug is that crash. The patch holds
