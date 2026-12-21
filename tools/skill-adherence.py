@@ -9,10 +9,12 @@ Usage:
   skill-adherence.py --tasks TASKS.json [--escapes FILE] [--format md|json]
   skill-adherence.py --list DIR [--since ISO] [--until ISO]
 
-  LANE      fast, slow, wave, study, review, audit (chain_for below)
+  LANE      fast, slow, wave, round (fixing the review comments of our open PR), study, review, audit
+            (chain_for below)
   --risk      R0 to R3, required for slow: the gate table of deliver-task Step 2 picks the chain
   --tickets   number of tickets, required for wave: above 3 the wave owes post-wave-audit
-  --bug       the task fixes a bug: a fast-lane task owes the red run (fast-lane Step 4 item 3)
+  --bug       the task fixes a bug: a fast-lane task owes the red run (fast-lane Step 4 item 3), a review
+              round owes tdd and the red run (review-round.md step 2)
   --screen, --build  slow modifiers: a screen owes design-first (G3); a shipped build at R2 or R3
               owes client-sim (G6)
   --ship-by-hand  the ship slot is filled when the author opened the PR (gh pr create): for an agent
@@ -57,7 +59,7 @@ SIMPLE_LANES = {
     "audit": {"skills": ["secure-review|vulnerability-management|cloud-security|threat-model|post-wave-audit"],
               "gates": []},
 }
-LANE_NAMES = ["fast", "slow", "wave", *SIMPLE_LANES]
+LANE_NAMES = ["fast", "slow", "wave", "round", *SIMPLE_LANES]
 RISKS = ["R0", "R1", "R2", "R3"]
 
 
@@ -96,19 +98,22 @@ def chain_for(task: dict) -> tuple[list, list]:
             raise UsageError("the wave lane needs the number of tickets (--tickets or \"tickets\")")
         # ship-wave Step 5 (review seats on every PR), Step 6 (post-wave-audit above 3 tickets)
         return ["ship-wave", "review"] + (["post-wave-audit"] if tickets > 3 else []), ["review", "verify", "proof"]
+    if lane == "round":
+        # deliver-task/references/review-round.md: no new intake; step 2 (a fix that is a bug is written
+        # red with tdd), step 4 (one review on the delta, one run of the gate command)
+        bug = bool(task.get("bug"))
+        return ["deliver-task"] + ["tdd"] * bug + ["review"], ["red"] * bug + ["review", "verify"]
     raise UsageError(f"unknown lane {lane!r}; one of: {', '.join(LANE_NAMES)}")
 
 
-# The entry skill of each lane (plan-and-execute/references/subagent-brief.md: fast-lane for a small task,
-# deliver-task for anything else); harness/exit_hook.py reads the lane back from the entry invoked.
-ENTRY_SKILL = {"slow": "deliver-task", "fast": "fast-lane", "wave": "ship-wave", "study": "study",
+# The entry skill of each lane (plan-and-execute/references/subagent-brief.md).
+ENTRY_SKILL = {"slow": "deliver-task", "fast": "fast-lane", "wave": "ship-wave", "round": "deliver-task", "study": "study",
                "review": "review", "audit": "secure-review"}
 
 
-def author_chain(task: dict) -> tuple[list, list]:
-    """The part of the chain the author owes: every slot but the review seats, which another agent fills."""
-    skills, gates = chain_for(task)
-    return [s for s in skills if s not in REVIEW_SLOTS], [g for g in gates if g != "review"]
+def author_chain(task: dict) -> list:
+    """The skills the author owes: every slot but the review seats, which another agent fills."""
+    return [s for s in chain_for(task)[0] if s not in REVIEW_SLOTS]
 
 
 # Third-party or older names that fulfill a core skill.
@@ -129,13 +134,7 @@ FAIL_OUT = re.compile(
     r"(\b[1-9]\d*\s+(?:failed|failing|failures?|errors?)\b|\bFAILED\b|^FAIL\b|verify: FAILED|"
     r"AssertionError|Traceback \(most recent call last\))", re.M)
 PR_OPEN_CMD = re.compile(r"gh\s+pr\s+create\b")
-PR_URL = re.compile(r"/pull/(\d+)")
-# a file write that is work on the task: not the agent's memory, a temp or scratch folder
-WRITE_TOOLS = {"Edit", "Write", "NotebookEdit", "MultiEdit"}
-NOT_WORK = re.compile(r"(/memory/|(^|/)tmp/|/scratchpad/)")
-GIT_COMMIT = re.compile(r"\bgit\b[^\n;|&]*\bcommit\b")
-# the risk the conductor or the agent declared ("Risk: R3", "slow, risk R2", "risco R1")
-RISK = re.compile(r"\b(?:risk|risco)\b[^\n]{0,24}?\b(R[0-3])\b", re.I)
+PR_URL = re.compile(r"/pull/\d+")
 # a skill name as the core writes it; anything else (free text an agent put in the field) never prints
 SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,63}$")
 INVALID = "<invalid>"
@@ -177,8 +176,7 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
         raise UsageError(f"transcript not found: {path}")
     facts = {"skills": [], "agents_review": 0, "runs": [], "proof": False, "calls": {}, "bad": 0,
              "first": None, "last": None, "claim_text": None, "lines": 0, "brief": None, "pr_opened": False,
-             "ids": None, "sha": None, "writes": 0, "risk": None, "risk_brief": None,
-             "prs_opened": set()}
+             "ids": None, "sha": None}
     with open(path, "rb") as fh:
         facts["sha"] = hashlib.sha256(fh.read()).hexdigest()
     pending = {}  # tool_use id of a test run -> its index in runs
@@ -211,8 +209,6 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
                 brief = text_of(content)
                 if brief.strip() and "tool_result" not in json.dumps(content)[:200]:
                     facts["brief"] = sum(1 for rx in BRIEF_LINES if rx.search(brief))
-                    risks = RISK.findall(brief)
-                    facts["risk_brief"] = risks[-1].upper() if risks else None
             # a slash command is typed by the user in the main session; a subagent's user entry is the
             # parent's brief (isSidechain) and a meta entry is the harness, neither was typed
             if o.get("type") == "user" and o.get("isSidechain") is False and not o.get("isMeta") and not (
@@ -233,26 +229,17 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
                             pass
                         if m:
                             facts["claim_text"] = m.group(1)
-                        risks = RISK.findall(c.get("text", ""))
-                        if risks:
-                            facts["risk"] = risks[-1].upper()
                     if c.get("type") != "tool_use":
                         continue
                     name, inp = c.get("name"), c.get("input") or {}
                     if name == "Skill" and isinstance(inp.get("skill"), str):
                         facts["skills"].append((ts, canon(inp["skill"].strip())))
-                    elif name in WRITE_TOOLS:
-                        target = str(inp.get("file_path") or inp.get("notebook_path") or "")
-                        if not NOT_WORK.search(target):
-                            facts["writes"] += 1
                     elif name in ("Agent", "Task"):
                         desc = f"{inp.get('description', '')} {inp.get('subagent_type', '')}"
                         if REVIEW_DESC.search(desc):
                             facts["agents_review"] += 1
                     elif name == "Bash":
                         cmd = str(inp.get("command", ""))
-                        if GIT_COMMIT.search(cmd):
-                            facts["writes"] += 1
                         if PROOF_CMD.search(cmd):
                             facts["proof"] = True
                         if PR_OPEN_CMD.search(cmd):
@@ -264,10 +251,8 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
                 for c in content:
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending_pr:
                         # the PR is open only when the command succeeded and answered with its URL
-                        urls = PR_URL.findall(text_of(c.get("content")))
-                        if not c.get("is_error") and urls:
+                        if not c.get("is_error") and PR_URL.search(text_of(c.get("content"))):
                             facts["pr_opened"] = True
-                            facts["prs_opened"] |= {int(n) for n in urls}
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending:
                         idx = pending.pop(c["tool_use_id"])
                         failed = bool(c.get("is_error")) or bool(FAIL_OUT.search(text_of(c.get("content"))))
