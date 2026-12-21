@@ -129,7 +129,9 @@ Applies to bugs, CI errors, merge conflicts and review findings. No permission n
    a static rule that blocks the construct at write time (semgrep rule, lint rule or banned import
    or API) with a positive and a negative fixture, wired where the gate already runs. A class the
    syntax tree cannot see gets one test that scans the whole class instead. Method:
-   `references/class-rule.md`.
+   `references/class-rule.md`. A class that happened twice goes up the ladder
+   architecture, types, check, test, docs last, with a rule and what enforces it table:
+   `references/correction-ladder.md`.
 7. **Report one line per bug:** cause | fix | test | proof that it fails without the fix; and per
    class `class | rule | fixture` (or `class | scan test | reason no rule fits`).
 

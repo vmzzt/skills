@@ -1,12 +1,13 @@
 # Journey file format (run_journey.py)
 
-JSON, one journey per file. Values like `${ENV:NAME}` are read from the environment at run time and
+JSON, one journey per file. `features` (optional) lists the feature-map entries the journey covers (`feature-map.md`). Values like `${ENV:NAME}` are read from the environment at run time and
 masked as `***` in the report. Never write a secret value in a journey.
 
 ```json
 {
   "name": "editor uploads a file",
   "role": "editor",
+  "features": ["export"],
   "base_url": "${ENV:SIM_BASE_URL}",
   "steps": [
     {"do": "goto", "url": "/login", "expect": "Sign in"},

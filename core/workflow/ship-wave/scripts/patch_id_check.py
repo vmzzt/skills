@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Bind a verdict (review, client-sim) to the patch, not to a SHA.
+
+Usage:
+  patch_id_check.py id <repo> <base> [<head>] [--except GLOB ...]
+  patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB ...]
+
+`id` prints the `git patch-id --stable` of the change `merge-base(base, head)..head` (head defaults to
+HEAD) and, when `--except` is given, a second id of the same change without those paths (tests, docs,
+lint config: the profile lists them). Record both in the verdict.
+`check` compares the current ids with the recorded ones. Exit 0: same patch, the verdict stands (a
+rebase moves SHAs, not the patch). Exit 3: the patch differs only in the excepted paths; the verdict
+stands for the code, the delta needs fresh checks. Exit 1: the patch changed, the verdict is stale.
+Exit 2: usage error (bad repo or ref, empty patch).
+"""
+import argparse
+import subprocess
+import sys
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
+
+
+class Usage(Exception):
+    pass
+
+
+def git(repo, *args, stdin=None):
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, input=stdin)
+    if r.returncode != 0:
+        raise Usage(f"git {args[0]} failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else 'unknown error'}")
+    return r.stdout
+
+
+def patch_id(repo, base, head, excepts):
+    mb = git(repo, "merge-base", base, head).strip()
+    spec = ["--", "."] + [f":(exclude,glob){g}" for g in excepts]
+    diff = git(repo, "diff", "--no-ext-diff", "--binary", mb, head, *spec)
+    if not diff.strip():
+        raise Usage("empty patch: nothing between the merge base and head" +
+                    (" outside the excepted paths" if excepts else ""))
+    out = git(repo, "patch-id", "--stable", stdin=diff).split()
+    return out[0]
+
+
+def main(argv=None):
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    for name in ("id", "check"):
+        s = sub.add_parser(name)
+        s.add_argument("repo")
+        s.add_argument("base")
+        s.add_argument("head", nargs="?", default="HEAD")
+        s.add_argument("--except", dest="excepts", action="append", default=[])
+        if name == "check":
+            s.add_argument("--patch-id", required=True)
+            s.add_argument("--code-id")
+    try:
+        a = p.parse_args(argv)
+    except SystemExit as e:
+        return 2 if e.code else 0
+    try:
+        full = patch_id(a.repo, a.base, a.head, [])
+        code = patch_id(a.repo, a.base, a.head, a.excepts) if a.excepts else full
+    except (Usage, OSError) as e:
+        print(f"patch_id_check: {e}", file=sys.stderr)
+        return 2
+    if a.cmd == "id":
+        print(full, code)
+        return 0
+    if full == a.patch_id:
+        print(f"same patch ({full[:12]}): the verdict stands")
+        return 0
+    if a.code_id and a.excepts and code == a.code_id:
+        print(f"patch differs only in excepted paths ({', '.join(a.excepts)}): the verdict stands for the code; "
+              "fresh checks on the delta")
+        return 3
+    print(f"stale verdict: recorded patch {a.patch_id[:12]}, current {full[:12]}; the change needs fresh checks")
+    return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

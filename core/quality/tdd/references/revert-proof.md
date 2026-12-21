@@ -91,3 +91,20 @@ How it was tested
 | idempotency key mark | "replay created a second payment" |
 Flaky check: 10/10 green ("$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10)
 ```
+
+## A new lint or CI check
+
+The same proof, for a check instead of a test: the check must fail on a real past mistake and pass
+on the fix. Find the commit that had the mistake (`git log -S'<construct>' -- <path>`), then run the
+check on a throwaway worktree of that commit and of the commit that fixed it:
+
+```bash
+git worktree add ../proof-bad <commit that had the mistake>
+<check command> ; echo "on the mistake: exit $?"                  # run inside ../proof-bad; must be non-zero
+git worktree add ../proof-good <commit that fixed it>
+<check command> ; echo "on the fix: exit $?"                      # run inside ../proof-good; must be 0
+```
+
+The failing run must print the message of the check, naming the replacement. A check that passes on
+the mistake, or fails for another reason (crash, missing tool), proves nothing. Remove both worktrees
+after. Paste both lines. Method of the ladder: `correction-ladder.md`.

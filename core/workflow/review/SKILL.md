@@ -93,7 +93,7 @@ dimensions it owns from `references/dimensions.md`. Never send your summary, you
 "I think it is fine".
 
 Every level checks stale text: a comment, docstring or doc that describes changed lines and was not
-updated (`references/dimensions.md` 9b).
+updated (`references/dimensions.md` 9b), and a constraint comment left as prose (9c: encode or delete).
 
 Axes: the **Spec reviewer** checks behavior and tests against the request, the **Guard reviewer**
 checks security and conventions (on R3 it tries to make the attack work), the conductor does the
@@ -141,8 +141,12 @@ Important with its test (`tdd`), then the **second round runs only on the delta*
 (`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. There is no third round.
 
 Record the verdict bound to the diff: `"$SKILLS_DIR/review/scripts/review_record.py" <records-dir> record --hash <diff hash>
---verdict <v> --round <1|2> --risk <R>`. Any code change after it invalidates the record; `ship`
-checks it with `review_record.py <records-dir> check --hash <current hash>`.
+--verdict <v> --round <1|2> --risk <R> --patch-id <id>`, with the id from
+`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" id <wt> <base> --except <tests, docs, lint config of the profile>`.
+A verdict covers the patch, not the branch name or the SHA: a rebase moves the commits and changes the
+diff hash, not the patch, so `review_record.py <records-dir> check --hash <current hash> --patch-id <id>`
+still finds the record. Any change of the patch voids it; a change only in the excepted paths keeps the
+verdict on the code and the delta gets fresh checks (`patch_id_check.py check` exits 3). `ship` runs the check.
 
 ## Modes
 

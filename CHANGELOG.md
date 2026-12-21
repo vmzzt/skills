@@ -14,6 +14,19 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   is a review seat. First run: 3.7 percent mean adherence on the 16 tasks that owed a chain; the review
   gate skipped in 15 of 16.
 
+### Added (enforce, do not describe)
+
+- `tdd/references/correction-ladder.md`: a mistake that happened twice goes up architecture, types, a check whose
+  message names the fix, a test, docs last; a rule and what enforces it table; a new check is proven on a real past
+  mistake (`revert-proof.md`). Used by `debugging` step 7 and `session-retro` step 5.
+- `review` 9c: a constraint comment is encoded or deleted; `implement` DoD and CC-14 follow.
+- `session-retro` step 7 and `references/prose-audit.md`: audit of agent instruction prose; first round in
+  `evals/PROSE-AUDIT.md` (classification only, the blinded experiment is not run yet).
+- `client-sim` feature map (`references/feature-map.md`) and `scripts/check_feature_map.py`: standing checklist,
+  proof per feature, maintenance run. `check_packet.py` accepts `features.txt`.
+- `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
+  rebase with the same diff keeps it and any diff change voids it.
+
 ### Added (measured eval rounds)
 
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
