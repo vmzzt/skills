@@ -712,23 +712,39 @@ def new_rule(event, command):
     return ""
 
 
-HELPER = re.compile(r"""-c\s+(['"])credential[^'"]*?\.helper=!.*?\1|\b\w+=(['"])credential[^'"]*?\.helper=!.*?\2""", re.S)
+_HELPER_BODY = r"(?P<body>(?:\\.|(?!(?P=q)).)*)(?P=q)"
+# `-c 'credential.helper=!...'` and `-c credential.helper='!...'` (also with a host in the key, in single or
+# double quotes, with \" inside), as an option or as a variable that is passed later
+HELPERS = [re.compile(p + _HELPER_BODY, re.S) for p in (
+    r"""-c\s+(?P<q>['"])credential[^'"]*?\.helper=!""",
+    r"""-c\s+credential[^\s'"=]*\.helper=(?P<q>['"])!""",
+    r"""\b\w+=(?P<q>['"])credential[^'"]*?\.helper=!""",
+    r"""\b\w+=credential[^\s'"=]*\.helper=(?P<q>['"])!""")]
 
 
 def except_credential_helper(command):
     """Exception 1: the credential helper of git written with !. The helper is cut out of the command; the
-    floor judges what is left."""
-    return HELPER.sub(" ", command)
+    floor judges what is left, and helper_bodies makes the guard judge the helper itself."""
+    for pattern in HELPERS:
+        command = pattern.sub(" ", command)
+    return command
 
 
-# inside the helper, only what hands the name and the password to git: no substitution, no separator
-HELPER_PRINT = re.compile(r"\b(?:echo|printf)\s+(?:\\?[\"'])?(?:username|password)=(?:(?!\$\(|\\?[;|&`<>()\n]).)*")
+# inside the helper, only what hands the name and the password to git, when it starts a command: no substitution,
+# no separator, and not as an argument of another command
+HELPER_PRINT = re.compile(r"(^|[;{&|(!\n]|\bthen|\bdo|\belse)(\s*)(?:echo|printf)\s+(?:\\?[\"'])?(?:username|password)=(?:(?!\$\(|\\?[;|&`<>()\n]).)*")
 
 
 def helper_bodies(command):
     """The text of each credential helper without the echo or printf that hands the name and the password to
-    git. The floor judges it, so a helper that does anything else is not lifted."""
-    return [HELPER_PRINT.sub(" : ", m.group(0)) for m in HELPER.finditer(command)]
+    git. The guard judges it with the floor and the new rules, always, so a helper that does anything else
+    is not lifted."""
+    bodies = []
+    for pattern in HELPERS:
+        for m in pattern.finditer(command):
+            text = HELPER_PRINT.sub(r"\1 : ", m.group("body"))
+            bodies.append(re.sub(r"\b\w+\s*\(\)\s*\{|\}", ";", text))  # f(){ cmd; }: the judge sees cmd first
+    return bodies
 
 
 def except_text_holders(command):
@@ -773,13 +789,17 @@ def verdict(event):
     data = event.get("tool_input") or {}
     command = data.get("command") if event.get("tool_name") == "Bash" else None
     if isinstance(command, str) and command.strip():
+        for body in helper_bodies(command):  # a credential helper runs code: judged whatever the floor said
+            if body.strip():
+                why = ask_floor(event, body) or new_rule(event, body)
+                if why:
+                    return why
         why = new_rule(event, command)
         if why:
             return why
         if floor_why:
             rest = except_encoded_token(except_text_holders(except_credential_helper(command)))
-            if rest != command and not ask_floor(event, rest) and not any(
-                    ask_floor(event, body) for body in helper_bodies(command)):
+            if rest != command and not ask_floor(event, rest):
                 return ""
     return floor_why
 

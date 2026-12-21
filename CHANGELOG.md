@@ -99,6 +99,9 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   test for the case it lifts and one for the dangerous neighbour: the credential helper of git, text handed to a
   program that only stores it (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
   The guard answers exit 2 when it runs out of time (3 s) or crashes.
+- `harness/guard.py`, exception 1: the credential helper is read with the quote after the equals sign, with a host in
+  the key, in double quotes and as `f() {`; the body of every helper is judged always, and only an `echo` or `printf`
+  of `username=` or `password=` that starts a command is taken out of it.
 
 ### Added (measured eval rounds)
 

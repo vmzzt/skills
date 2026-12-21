@@ -26,7 +26,7 @@ Named exceptions. Each lifts one block of the floor, removes the excepted piece 
 
 | Exception | What it lifts |
 |---|---|
-| 1. Credential helper of git | `git -c credential.<url>.helper='!f(){ ... }; f' ...`: the helper prints a token to git on purpose |
+| 1. Credential helper of git | `git -c credential.<url>.helper='!f(){ ... }; f' ...`: the helper prints a token to git on purpose. Both quote forms (`-c 'credential.helper=!...'` and `-c credential.helper='!...'`), a host in the key, double quotes with `\"` inside and `f() {` are read. The body of every helper is judged by the floor and the new rules, always, after the `echo` or `printf` of `username=` and `password=` that starts a command is removed |
 | 2. Text for a text holder | The quoted arguments of `git commit` and of `gh pr` or `issue` `create`, `edit`, `comment`, `review`, `close`, and the body of a heredoc read by `cat`, `tee`, `git commit` or `gh`. Only when nothing on the line hands text to a shell (a shell, `eval`, `source`, `ssh`, `su`, `sudo -i` or `-s`, `docker` or `kubectl exec`, `xargs`), by pipe or by variable, and the line parses |
 | 3. Token encoded for a header | `$(printf ... "$T" \| base64)` that is not printed, the way git is given `http.extraheader` |
 

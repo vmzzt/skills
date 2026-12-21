@@ -26,7 +26,7 @@ Exceções com nome. Cada uma libera um bloqueio do piso: tira do comando o trec
 
 | Exceção | O que libera |
 |---|---|
-| 1. Helper de credencial do git | `git -c credential.<url>.helper='!f(){ ... }; f' ...` |
+| 1. Helper de credencial do git | `git -c credential.<url>.helper='!f(){ ... }; f' ...`. As duas formas de aspas, host na chave, aspas duplas com `\"` dentro e `f() {` são lidas. O corpo de todo helper é julgado sempre pelo piso e pelas regras novas, depois de tirar o `echo` ou `printf` de `username=` e `password=` que começa um comando |
 | 2. Texto para quem só guarda texto | Argumentos entre aspas de `git commit` e de `gh pr` ou `issue` `create`, `edit`, `comment`, `review`, `close`, e corpo de heredoc lido por `cat`, `tee`, `git commit` ou `gh`. Só quando nada na linha entrega texto a um shell (shell, `eval`, `source`, `ssh`, `su`, `sudo -i` ou `-s`, `docker` ou `kubectl exec`, `xargs`), nem por pipe nem por variável, e a linha é lida inteira |
 | 3. Token codificado para cabeçalho | `$(printf ... "$T" \| base64)` que não é impresso, como o git recebe `http.extraheader` |
 

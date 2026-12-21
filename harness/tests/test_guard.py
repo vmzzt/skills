@@ -20,7 +20,16 @@ def bash(cmd, cwd=FEATURE_REPO):
     return {"tool_name": "Bash", "tool_input": {"command": cmd}, "cwd": cwd}
 
 
+HOST = "github" + ".com"  # written in two parts: the lint reads a host of the form github.com.helper as a URL
+
 BLOCK = [
+    # follow-up on exception 1: the body of a credential helper is always judged, in both quote forms
+    ("helper body that reads .env", bash("git -c 'credential.helper=!f(){ cat .env; }; f' fetch")),
+    ("helper body that reads .env, quote after the equals sign", bash("git -c credential.helper='!f(){ cat .env; }; f' fetch")),
+    ("helper body cat with echo username= as an argument", bash("git -c 'credential.helper=!f(){ :; cat echo username= .env; }; f' fetch")),
+    ("helper body rm with echo username= as an argument", bash("git -c 'credential.helper=!f(){ :; rm -rf echo username=x /; }; f' fetch")),
+    ("helper with the quote after the equals sign, then rm", bash("git -c credential.helper='!f(){ echo username=u; echo password=$MY_TOKEN; }; f' push origin x && rm -rf /")),
+    ("helper with a host and a quote after the equals sign, body reads .env", bash("git -c credential.https://" + HOST + ".helper='!f(){ cat .env; }; f' fetch")),
     # round 6: a quoted path of cat or tee is a path, not text for a text holder
     ("cat of a quoted .env", bash('cat ".env"')),
     ("cat of a quoted private key", bash('cat "$HOME/.ssh/id_ed25519"')),
@@ -244,6 +253,12 @@ BLOCK = [
     ("sequence.editor with a path", bash("git config sequence.editor /tmp/evil")),
 ]
 PASS = [
+    # follow-up on exception 1: the forms used every day
+    ("helper, quote after the equals sign, f() with a space, then push", bash("git -c credential.helper= -c credential.helper='!f() { echo username=x-access-token; echo \"password=$GH_TOKEN\"; }; f' push -q origin HEAD:main")),
+    ("helper with a host, quote after the equals sign", bash("git -c credential.https://" + HOST + ".helper= -c credential.https://" + HOST + ".helper='!f(){ echo username=x; echo password=$GH_TOKEN; }; f' fetch")),
+    ("helper in double quotes with escaped quotes inside", bash("git -c \"credential.helper=!f() { echo username=x; echo \\\"password=$GH_TOKEN\\\"; }; f\" push origin feat/x")),
+    ("helper with the quote after the equals sign, in double quotes", bash("git -c credential.helper=\"!f(){ echo username=x; echo \\\"password=$GH_TOKEN\\\"; }; f\" fetch")),
+    ("helper kept in a variable, quote after the equals sign", bash("H='credential.helper=!f(){ echo password=$GH_TOKEN; }; f'; git -c \"$H\" fetch")),
     # round 6 controls: the helper and the text holders still pass
     ("credential helper with name and password, then push", bash("git -c 'credential.helper=!f(){ echo username=x; echo password=$GH_TOKEN; }; f' push origin feat/x")),
     ("commit message in quotes that cites a .env read", bash("git commit -m 'docs: cat .env is blocked'")),
