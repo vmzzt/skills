@@ -23,9 +23,11 @@ final lockfile). `secure-review` calls it when the diff touches a manifest or a 
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (`../_adapters/<language>/README.md` and `security.md`), license policy
-   (allow and deny lists), accepted-risk exceptions file, minimum Scorecard score, cool-down days,
-   whether hashes are required, where the SBOM is published.
+1. Project profile: `stack.adapter` (`../_adapters/<language>/README.md` and `security.md`),
+   `security.licenses` (empty: the lists of `references/sbom-license.md`), `security.scorecard_min`
+   (default 5), `security.cooldown_days` (default 7), `security.exceptions_file` (none: ask once when the
+   first exception is accepted). Hashes are always required; the SBOM goes next to the release artifact.
+   Say in the answer each default used.
 2. The packages: name, exact version, ecosystem, and why each is needed. A package without a reason
    in one sentence is not added.
 3. The merge base: the gate judges only what the change adds.

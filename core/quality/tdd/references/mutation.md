@@ -9,7 +9,7 @@ the `tdd` definition of done. Called by `tdd` and by `review` (asks for the muta
 
 ## 0. Inputs
 
-1. Project profile and `../_adapters/<language>/README.md`, section "Mutation": tool, config file,
+1. Project profile (`stack.adapter`, `gate.area_tests`) and `../_adapters/<language>/README.md`, section "Mutation": tool, config file,
    command scoped to files, report format.
 2. Changed files: `git diff --name-only <merge-base>...HEAD`, production code only (no tests, no
    generated code, no migrations, no fixtures).

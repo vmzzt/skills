@@ -289,6 +289,37 @@ class Estimate(unittest.TestCase):
         self.assertIn("not applied: the wave history is wall clock", wall)
         self.assertIn("P50 2026-03-07 02:00", wall)
 
+    def dates(self, profile, *args):
+        """Output of a forecast with a wave history and a profile that holds `profile`."""
+        p = os.path.join(self.d, "profile.md")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("```yaml\n" + profile + "\n```\n")
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "wave": "W"}])
+        rc, out, err = run(EST, it, "--history", history(self.d), "--wave-history", feature_waves(self.d),
+                           "--profile", p, *args)
+        self.assertEqual(rc, 0, err)
+        return out
+
+    # source of the three cases: SKILL.md Step 2.7 and the owner rule "dates only when the profile turns
+    # output.projected_dates on"
+    def test_no_date_line_when_the_profile_does_not_turn_it_on(self):
+        for prof in ('output:\n  projected_dates: false   # x\n  work_hours: "Mon-Fri 09:00-18:00"',
+                     'output:\n  work_hours: "Mon-Fri 09:00-18:00"',
+                     'output: {projected_dates: false, work_hours: "Mon-Fri 09:00-18:00"}'):
+            self.assertNotIn("Projected dates", self.dates(prof), prof)
+        off = self.dates("output:\n  projected_dates: false", "--start", "2026-03-06T16:00")
+        self.assertNotIn("Projected dates", off)
+        self.assertIn("output.projected_dates", off)  # says why the asked line is missing
+
+    def test_date_line_when_the_profile_turns_it_on_without_work_hours(self):
+        for prof in ("output:\n  projected_dates: true    # x", "output: {projected_dates: true}"):
+            self.assertIn("window all hours): P50 ", self.dates(prof), prof)
+
+    def test_profile_in_one_line_style_is_read(self):
+        out = self.dates('limits: {local_subagents: 4}\nestimates: {wait_per_owner_ok_h: 1.5, history: "a,b.csv"}')
+        self.assertIn("1.5 h per owner OK", out)
+        self.assertIn("4 agent(s)", out)
+
     def test_same_seed_same_output(self):
         h = history(self.d)
         it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1"}])

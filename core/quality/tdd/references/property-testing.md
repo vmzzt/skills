@@ -9,7 +9,7 @@ and `debugging` ("sometimes wrong output").
 
 ## 0. Inputs
 
-1. Project profile and `../_adapters/<language>/README.md`: the property library already in the
+1. Project profile (`stack.adapter`) and `../_adapters/<language>/README.md`: the property library already in the
    repo (for example Hypothesis, fast-check, proptest, jqwik, FsCheck) and its test command.
 2. No library in the repo: propose it as a follow-up task, never install it inside a feature change.
    Meanwhile, a table-driven test with the edge cases from step 3 is the fallback.

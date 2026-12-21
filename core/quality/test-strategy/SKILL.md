@@ -28,9 +28,10 @@ writes the listed tests; `strong` ranks risks, picks the shape and judges a pass
 
 ## Step 0. Inputs
 
-1. Project profile: stack and adapter (`../_adapters/<language>/README.md`: commands per test area),
-   pipeline stages, suite time budget, SLOs, environments, the quarantine file path
-   (default `.agent/test-quarantine.json`).
+1. Project profile: `stack.adapter` (`../_adapters/<language>/README.md`: commands per test area),
+   `environments.local`, `environments.staging`. The quarantine file is `.agent/test-quarantine.json`.
+   Suite time budget (defaults in `references/test-types.md`), SLOs, production scale and device matrix:
+   House rules of the profile, else ask once.
 2. Accepted scenarios (`spec-bdd`) and the impact map (`impact-map`): consumers, data, routes.
 3. Risk of the change (`deliver-task`: R0 to R3) and the diff (`git diff --name-only <base>...HEAD`).
 4. Existing suite: count and duration per layer from the last CI run (read the summary lines).
@@ -73,7 +74,7 @@ combination, never a sample:
 
 Pyramid for domain logic (many unit), trophy for glue (most integration), contract first between
 teams, plan and policy for infrastructure; the weight follows where the last 20 defects of the area
-would have been caught. Suite budget per stage from the profile (pull request at most 10 minutes); a
+would have been caught. Suite budget per stage: Step 0 item 1 (pull request at most 10 minutes); a
 test over budget moves to a later stage with a reason, never deleted (`references/test-types.md`).
 
 ## Step 3. The plan of a change (`scripts/test_plan.py`)
@@ -86,7 +87,7 @@ git show origin/main:.agent/test-rules.json > base-rules.json   # the rules of t
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
 repository, external client, auth, dependency, CI, infra, mobile, tests, docs) and prints the test
-types each area requires, with the owner skill. Rules of the profile (`--rules`) add areas and tests,
+types each area requires, with the owner skill. House rules (`--rules`) add areas and tests,
 never remove a default test type; the rules of the target branch (`--base-rules`, `none` when it has
 no rules file) keep their areas and tests whatever the change does to its own copy. `--strict` exits 1 when a source file matched no area: classify it by hand.
 
@@ -103,7 +104,7 @@ E2E stability rules (selectors by role or test id, no fixed sleep, own data per 
 ## Step 5. Test data
 
 Synthetic data from factories (`tdd` step 7); isolation per test (rollback, schema per worker or
-unique prefix); load volume generated at the production scale of the profile; a clean environment
+unique prefix); load volume generated at the production scale of Step 0; a clean environment
 after the run; every test process capped in memory and time. Detail: `references/test-data.md`. Running on a box other
 agents share (own worktree, `XDG_RUNTIME_DIR` for `systemd-run --user`, one build directory per
 worktree): checklist in `references/shared-environment.md`.

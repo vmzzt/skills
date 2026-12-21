@@ -22,8 +22,9 @@ Roles: `mechanical` runs the spec lint and the breaking diff; `standard` writes 
 
 ## Step 0. Inputs
 
-1. Project profile: where specs live (`openapi.yaml`, `asyncapi.yaml`), lint command, contract test
-   tool, list of known consumers (repos, apps, partners).
+1. Project profile: `stack.adapter`, `project.repos` (repos that may consume the contract). Where specs
+   live (`openapi.yaml`, `asyncapi.yaml`), spec lint command, contract test tool and consumers outside
+   those repos: the repository shows most; the rest are House rules of the profile, else ask once.
 2. `impact-map`: every consumer of the route or event (file:line in each consumer repo). A consumer
    you did not list is a consumer you will break.
 3. The current spec from the base branch (for the diff in step 4).

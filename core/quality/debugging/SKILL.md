@@ -18,8 +18,9 @@ Feeds `tdd` step 5 (every bug becomes a test). Used by `implement` and `review` 
 
 ## Step 0. Inputs
 
-1. Project profile (`.agent/profile.md`, else `## Profile` in the root `AGENTS.md` or equivalent): environments,
-   gate commands, logs location, who owns the environment.
+1. Project profile (`.agent/profile.md`, else `## Profile` in the root `AGENTS.md` or equivalent):
+   `environments.local`, `environments.staging`, `environments.config_source`, `gate.area_tests`. Logs
+   location and who owns the environment: House rules, else ask once and keep the answer in the notes.
 2. The report as it came: message, log, screenshot, steps. Keep it verbatim in the notes.
 
 Roles: `mechanical` collects logs, greps, runs the reproduction N times; `strong` forms hypotheses and

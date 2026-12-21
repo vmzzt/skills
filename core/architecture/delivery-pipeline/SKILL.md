@@ -23,9 +23,10 @@ Roles: `mechanical` reads run logs, checks flags and tags; `standard` edits work
 
 ## Step 0. Inputs
 
-1. Project profile: CI system, required checks, gate command (local mirror of CI), environments and
-   promotion path, release and tag convention, who owns CI, who must OK a production deploy or tag
-   (`human_ok`), notification routing.
+1. Project profile: `gate.pre_pr` (local mirror of CI), `gate.ci_reads`, `environments.staging`,
+   `environments.production`, `pr.promotion`, `commit.version_file_owner`, `human_ok` (production deploy,
+   tag). Required checks: read them from the platform. Tag prefix (default `v`), CI owner and notification
+   routing: House rules of the profile, else ask once.
 2. Current workflows and the last successful runs on the default branch (read them; do not assume).
 3. The flag registry (file in the repo, or the flag service export).
 

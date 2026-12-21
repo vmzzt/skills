@@ -61,7 +61,7 @@ when a changed file has no owner, two owners, or was changed by an agent that do
 
 ## Step 3. Worktrees
 
-1. Location: the folder the profile names; else an existing `.worktrees/`; else ask once.
+1. Location: the folder `branch.worktree_cmd` creates; else an existing `.worktrees/`; else ask once.
 2. A worktree inside the repo needs the folder ignored: `git check-ignore -q .worktrees` must succeed
    before `git worktree add`. Not ignored: add it to `.gitignore` in a separate commit first.
 3. Nesting guard: from the folder you will run in, `git rev-parse --git-dir` and `--git-common-dir`
@@ -147,7 +147,7 @@ instead of fixing it.
 2. Ownership: `owners.txt` next to the plan, one line per agent with its path globs. One writer per
    file, one writer per branch, one worktree per writing front, never `git stash`. After each round:
    `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` must pass.
-3. Worktrees: folder from the profile; `git check-ignore -q <folder>` succeeds before
+3. Worktrees: folder of Step 3 item 1; `git check-ignore -q <folder>` succeeds before
    `git worktree add`; clean install from the lockfile (`HUSKY=0 npm ci` in a project with husky, then
    `pre-commit install` or the hook setup of the project, so hooks run in the worktree); area tests
    once as baseline (red baseline: report and get a decision). Removal is its own command, after merge

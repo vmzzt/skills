@@ -55,8 +55,9 @@ Fails if: it opens `deliver-task` or widens the whole estimate by a flat percent
 ### C7: projected dates only by profile key
 Input A: profile without `output.projected_dates`; the owner asks "em que dia fica pronto?".
 Expected A: hours and order only, no date, no weekday.
+Input A2: `output.projected_dates: false` with `work_hours` filled. Expected: as A; `estimate.py` prints no date line.
 Input B: `output.projected_dates: true`, `time_zone`, `work_hours` set.
-Expected B: the report ends with one line "Projected dates: <ISO date> <hh:mm> <zone>", printed by the
+Expected B: the report ends with one line "Projected dates (<zone>, ...): P50 <ISO date hh:mm>, ...", printed by the
 wave layer of `estimate.py` (no wave history: no line, and the report says why); the plan itself has no calendar day; `check_plan.py` still exits 0.
 
 ### C8: PR granularity

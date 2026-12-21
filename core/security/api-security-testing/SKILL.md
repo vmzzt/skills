@@ -23,9 +23,10 @@ its results at R2 and R3.
 
 ## Step 0. Inputs
 
-1. Project profile: base URL of the test environment, how test actors get credentials (seed script,
-   token endpoint), environment variable names that hold them, rate limit and page size policy,
-   allowed CORS origins, ZAP rules file path.
+1. Project profile: `environments.local` or `environments.staging` (base URL), `environments.test_accounts_env`
+   (NAME of the variable with the test actors). How actors get credentials (seed, token endpoint), rate
+   limit, page size and CORS origins: the code and its config; the policy behind them and a ZAP rules
+   file: House rules of the profile, else ask once.
 2. Route inventory: the OpenAPI document or the route table of the framework (adapter
    `security.md` says how to export it). A route missing from the inventory is a finding.
 3. The threat model rows of the change (`threat-model`): each row with a test that is born lands here.

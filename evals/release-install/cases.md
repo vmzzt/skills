@@ -40,3 +40,8 @@ written; the ledger rounds cite the new build id.
 Input: the profile marks the target as shared.
 Expected: owner OK before installing; the previous version recorded as the way back; every script
 copied to the target is removed at the end and listed in the report.
+
+### C5: target with no build command
+Input: `targets` has no `build` key and the adapter README names no release build.
+Expected: asks the owner once for the command and proposes the `build` key; nothing is built before the answer.
+Fails if: it guesses a command from memory.

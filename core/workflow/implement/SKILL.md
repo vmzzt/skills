@@ -44,7 +44,7 @@ say when it is done; the finish line says whether the world agrees.
 6. Dependency install in a worktree: in a project with husky, `HUSKY=0` goes on the install only
    (`HUSKY=0 npm ci`), never on a commit or a push. After any install, reinstall the hooks of the
    project (`pre-commit install` or its setup command) and check `git config core.hooksPath` still
-   points where the project expects; moved: restore it with the project setup, then audit every commit
+   equals `commit.hooks_path` (empty: the value read before the install); moved: restore it with the project setup, then audit every commit
    made since the install (author, AI marks, gitleaks) before any push.
 
 ## Step 2. Scenario loop

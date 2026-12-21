@@ -15,6 +15,7 @@ Rules:
 - The brief comes first: `task-intake` writes it and `check_brief.py --stage approved` checks it.
 - "Source" quotes the sentence verbatim. Paraphrase hides missing scope.
 - A blocking open question without answer blocks the spec approval.
+- The approval line is `Spec approved by owner at:`, or the label of `records.matrix_approval_line`.
 - State per row uses the profile status states. A row is closed only with an evidence link.
 - Before the exit package: table "item of the request x PR x state". Any item not delivered goes to
   "Out of PR" and to the first line of the status as an external blocker or cut scope.

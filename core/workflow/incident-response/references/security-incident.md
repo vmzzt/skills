@@ -54,7 +54,7 @@ copy and never waits for it.
 
 ## 4. The notification clock
 
-The lead and the data protection officer named in the profile decide; the agent computes the dates,
+The lead and the data protection officer (`incident.data_officer`) decide; the agent computes the dates,
 drafts the texts and records the decision. The agent never sends a notice.
 
 | | LGPD (Brazil) | GDPR (EU) |
@@ -76,7 +76,7 @@ Compute both deadlines from `[aware]`:
 - `gdpr_deadline`: `[aware]` + 72 hours, calendar hours.
 - All times in the zone of the timeline.
 
-When the law of the profile is another one, write its deadline in the profile and in the first
+When `incident.notification_law` is another one, write its deadline in that field and in the first
 update by hand; the script knows only these two.
 
 ## 5. Notice drafts
@@ -84,7 +84,7 @@ update by hand; the script knows only these two.
 To the authority (the lead fills and sends through the authority's form):
 
 ```text
-Controller and contact of the data protection officer: <from the profile>
+Controller and contact of the data protection officer: <incident.data_officer>
 What happened: <one sentence, the mechanism without exploit detail>
 When: started <start>, detected <detected>, confirmed <aware>
 Data affected: <categories, e.g. name, e-mail, document number; sensitive data yes/no>
@@ -121,7 +121,7 @@ marker, a late notice, "unknown" personal data at close, or a notification line 
    repository does not un-leak a secret (`vulnerability-management`, rank 1).
 3. Start the clock. Write `[aware]` when the lead confirms a security incident or that personal data
    was affected, and fill the header: `Personal data affected`, `Credentials exposed`, `Notification
-   law` (the profile names the law and the data protection officer). Then run:
+   law` (`incident.notification_law`; empty: ask the lead which law applies, never assume `none`). Then run:
 
    Compute `lgpd_deadline` (end of the 3rd working day after `[aware]`: LGPD art. 48, Resolution
    CD/ANPD 15/2024) and `gdpr_deadline` (`[aware]` + 72 hours: GDPR art. 33). A row that ran a rollback before `[evidence]`

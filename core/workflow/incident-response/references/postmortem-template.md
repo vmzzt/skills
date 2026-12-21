@@ -16,7 +16,7 @@ Security incident: no
 (incident-response step 6); then also write these three lines with one value each:
 Personal data affected: yes | no | unknown
 Credentials exposed: yes | no | unknown
-Notification law: LGPD | GDPR | LGPD, GDPR | none (the profile says which applies) -->
+Notification law: LGPD | GDPR | LGPD, GDPR | none (`incident.notification_law`) -->
 
 ## Summary
 Two or three sentences: what users saw, for how long, what stopped it.

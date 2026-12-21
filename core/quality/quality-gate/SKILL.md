@@ -22,8 +22,8 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 
 ## Step 0. Inputs
 
-1. Profile, section `quality` (defaults in parentheses): `baseline` path (`.quality/baseline.json`),
-   `limits.ccn` (10 per function), `limits.module_lines` (300 non-blank lines per file), the metrics
+1. Profile (defaults in parentheses): `quality.baseline` (`.quality/baseline.json`), `quality.limits.ccn`
+   (10 per function), `quality.limits.module_lines` (300 non-blank lines per file), `quality.metrics`
    the project measures (all seven by default: `branch_coverage_pct`, `coverage_pct`, `max_ccn`,
    `functions_over_ccn`, `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when
    the linter counts). Branch coverage is the coverage metric the gate stands on: it tracks real bug

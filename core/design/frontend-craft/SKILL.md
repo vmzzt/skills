@@ -20,8 +20,8 @@ reproduced, not adapted: mock data in an approved prototype is a request to buil
 
 ## Step 0. Inputs
 
-1. Project profile, section "design system": tokens source, component library, themes, viewports,
-   who approves visual direction. A pinned brief (era, palette, fonts, references) beats any default
+1. Project profile: `design.system` (tokens and components), `design.themes`, `design.viewports` (default
+   1440 and 390 px), `project.owner` (approves the visual direction). A pinned brief (era, palette, fonts, references) beats any default
    in this skill.
 2. Approved prototype from `design-first` when G3 applied. Without it, a new screen goes to
    `design-first` first; this skill alone covers refinement of an existing screen and audits.

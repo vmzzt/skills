@@ -20,8 +20,8 @@ tests). Called by `deliver-task` for size M and L, and by itself for a roadmap.
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (test command by area), `limits.local_subagents`, `estimates`,
-   `records.matrix`, how the owner reads status.
+1. Project profile: `gate.area_tests`, `limits.local_subagents`, `estimates.history`,
+   `estimates.wave_history`, `records.matrix`, `status.language`.
 2. The approved spec (`spec-bdd`), the impact map (`impact-map`) and the finish line (`finish-line`).
    No approved spec where G2 applies: stop, that comes first.
 3. Underspecified request (goal, scope, done or constraint unclear and not answerable from the code,
@@ -86,9 +86,9 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    work with the plan; deviation above `estimates.deviation_stop` (default 30%): stop, give the owner
    the cause and re-estimate.
 7. Dates: by default none, only hours and the order. With `output.projected_dates: true`, add ONE
-   last line "Projected dates: P50 <ISO date hh:mm>, P80 ..., P90 ... <time zone>", the line the
-   script prints from the wave layer. Never a weekday name, never inside the plan or the task table,
-   never from agent hours.
+   last line "Projected dates (<time zone>, ...): P50 <ISO date hh:mm>, P80 ..., P90 ...", the line the
+   script prints from the wave layer when that key is true (no line printed: no date). Never a weekday
+   name, never inside the plan or the task table, never from agent hours.
 
 ## Step 3. Roadmap (several tasks or a version)
 
@@ -131,11 +131,12 @@ Method: `references/parallel-agents.md`. The rules that never bend:
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
    the diff and one command, an edit outside the task sent back; integrate in dependency order with
    one gate run and every background job stopped.
-6. Heavy jobs in the background (test suites, gates, builds) run as ONE sequential queue: a single
+6. At most `limits.background_jobs` (default 2) background jobs at once. Heavy ones (test suites,
+   gates, builds) run as ONE sequential queue: a single
    loop over the targets (`for t in a b; do run "$t"; done`), never one waiter per job polling for
    another job by process match (`pgrep -f` matches its own command line and waits forever). Every
    job gets a deadline (`timeout`) and a heartbeat: a watcher that reports when the log has not grown
-   for `limits.stall_min` (default 15 min) or the deadline passes. A stalled or expired job is a stop
+   for 15 min or the deadline passes. A stalled or expired job is a stop
    (Step 6), reported to the owner at once, never discovered when the owner asks for status.
 
 ## Step 6. Stop rules
@@ -148,7 +149,7 @@ Stop the batch at once, write the state and ask, when:
 - the same check fails twice after a fix;
 - a step needs an action the profile lists under `human_ok`;
 - the deviation passes `estimates.deviation_stop` (default 30%) of the task hours;
-- a background job stalls (no log growth for `limits.stall_min`) or passes its deadline (Step 5.6).
+- a background job stalls (no log growth for 15 min) or passes its deadline (Step 5.6).
 
 Queue discipline: the owner orders the queue. Every side lead becomes one line in the parking file
 and is worked only if it blocks the gate of the active item (relevance test: "does the gate pass

@@ -21,9 +21,9 @@ template auto-escape, the vetted library; write by hand only the glue.
 
 ## Step 0. Inputs
 
-1. Project profile: adapter (`../_adapters/<language>/security.md`: the checklist and the idioms of
-   the stack), house security rules, ASVS level override if the profile sets one, sensitive-data
-   classes, the log mask list.
+1. Project profile: `stack.adapter` (`../_adapters/<language>/security.md`: the checklist and the idioms
+   of the stack) and its House rules: ASVS level when raised (default `references/top10-asvs-map.md`),
+   sensitive-data classes, log mask list. A class or mask list not written there: read the code, then ask once.
 2. Risk (R0 to R3) and modifiers of the task (`deliver-task`), the threat model rows when one exists.
 3. The code around the change: how this repository already does auth, validation, errors, logging.
    Reuse the existing control; a second way to do the same control is a finding.

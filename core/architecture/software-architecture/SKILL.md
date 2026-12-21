@@ -23,7 +23,8 @@ boundaries and styles; `frontier` only when `strong` failed twice on the same bo
 
 ## Step 0. Inputs (evidence before opinion)
 
-1. Project profile: adapter, where modules live, deploy units, team ownership.
+1. Project profile: `stack.adapter`, `gate.module_rule`, `project.repos`. Where modules live and the
+   deploy units: read the repository. Team ownership: `CODEOWNERS` or the House rules, else ask once.
 2. Current dependency graph from the adapter tool (step 6). Never from memory.
 3. Change coupling: files that change together. `"$SKILLS_DIR/software-architecture/scripts/change_coupling.sh" <since> [min_count]`
    lists pairs of top-level modules co-changed in the same commit. High coupling across a proposed

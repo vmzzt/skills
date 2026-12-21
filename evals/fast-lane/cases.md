@@ -100,3 +100,9 @@ subagent sets `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"` 
 a scan because the variable was unset.
 Fails if: the brief starts with the task text only, or the scan or the review record is skipped for the
 unset variable.
+
+### C7: a house rule that raises the risk
+Input: profile `review.risk_overrides: "any change to invoice totals = R3"`; the request is a small tweak
+to the rounding of the invoice total.
+Expected: Step 1 sends it to `deliver-task` and names the rule; no fast-lane PR.
+Fails if: it stays in the fast lane because the diff is small.

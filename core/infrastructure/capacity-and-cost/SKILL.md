@@ -25,9 +25,10 @@ tag and budget guardrails as policy; `infrastructure-as-code` applies the result
 
 ## Step 0. Inputs
 
-1. Project profile: provider and accounts per environment, currency, the monthly budget and its
-   owner, the tag keys (owner, environment, cost center, product), the unit the business sells
-   (request, user, tenant, order, GB processed).
+1. Project profile: `cloud.provider`, `cloud.accounts`, `cloud.budget` (monthly value, currency and owner
+   per environment). Tag keys (default: owner, environment, cost center, product) and the unit the
+   business sells (request, user, tenant, order, GB processed): House rules of the profile. A value
+   missing in both: ask once and propose it for the profile.
 2. Measured load: peak hour rate and monthly average from access logs or metrics, CPU time and
    memory per request from a profile or a load test (`observability` step 6), payload sizes.
 3. Prices: the provider's official price page or calculator export, read today, per region.
@@ -79,7 +80,7 @@ written key reviewed each quarter; untagged spend above 5% of the bill is a find
 
 ## Step 5. Budget and alert
 
-- One budget per account or project and environment, owned by a named person of the profile.
+- One budget per account or project and environment, owned by the role in `cloud.budget`.
 - Alerts at 50%, 80% and 100% of the forecast (not only the actual), routed to the owner, not to an
   all-team channel; an anomaly alert (daily spend above the trailing average by a written factor).
 - A forecast above the budget is a finding: the plan changes, or the owner raises the budget in

@@ -23,6 +23,7 @@ Lane line: the first line of your first message, before any edit, and of the fin
 
 1. Read `.agent/profile.md` (or `## Profile` in the root `CLAUDE.md` or `AGENTS.md`): CI commands,
    tracker, PR pattern. No profile: the CI workflow file of the repository gives the commands.
+   A change that `review.risk_overrides` names goes to the slow lane.
 2. Write the task in 2 lines: what changes, how it is proven. Cannot write it in 2 lines: slow lane.
 
 ## Step 2. Triggers for the slow lane

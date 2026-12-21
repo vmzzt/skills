@@ -55,7 +55,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 
 ## Size
 
-| Size | Default (profile `sizes` may override) |
+| Size | Default (profile `sizes.S`, `sizes.M`, `sizes.L` override) |
 |---|---|
 | S | 1 repo, up to 2 h, no contract change |
 | M | 1 repo, up to 1 day |

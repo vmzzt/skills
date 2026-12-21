@@ -22,11 +22,12 @@ defines SLIs, SLOs and alert policy.
 
 ## Step 0. Inputs
 
-1. Project profile: logging library, metrics and tracing backend (OpenTelemetry preferred), where
-   dashboards and alert rules live as code, on-call channel, data classification rules.
+1. Project profile: `stack.adapter`, `stack.notes`. Logging library, metrics and tracing backend
+   (OpenTelemetry preferred), folder of dashboards and alert rules: read the repository. On-call channel
+   and data classification: House rules of the profile, else ask once.
 2. The failure table of the change (from `distributed-systems` or `implement` clean code rule CC-11).
    For each row, name the metric or the log line that fires; a row with no name blocks the change.
-3. Existing SLOs for the service (`records` or the alert rules folder).
+3. Existing SLOs for the service (the alert rules folder).
 
 ## Step 1. Logs
 

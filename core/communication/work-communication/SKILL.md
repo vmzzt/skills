@@ -35,7 +35,7 @@ Read these profile keys:
 - `tracker`: `card_format`, `comment_opens_with`, `card_states`.
 - `pr`: `title`, `body_sections`.
 - `status`: `states`, `forbidden_words`, `language`.
-- `time_log`: `format`, `block_min`, `forbidden`.
+- `time_log`: `tool`, `format`, `block_min`, `forbidden`.
 - `human_ok`, and the "Messages to the team" section. A missing value: ask once, use the default of
 `references/templates.md` meanwhile, and say which default you used.
 

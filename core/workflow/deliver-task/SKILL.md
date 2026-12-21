@@ -51,7 +51,7 @@ first line; without it this skill failed.
 2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
    the brief in 3 lines: what changes, for whom, how it is proven.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
-4. Size and risk by Step 2. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
+4. Size and risk by Step 2; `review.risk_overrides` raises a level, never lowers it. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
 5. Plan of gates: the base gates of the risk plus every row of `references/gate-selection.md` that
    applies. Paste the plan in the matrix (`Gates:` line).
 6. Estimate with `plan-and-execute` Step 2 (P50, P80, P90; `references/status-and-cost.md`). Write

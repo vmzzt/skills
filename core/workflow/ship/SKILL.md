@@ -72,7 +72,7 @@ change.
 Assemble in one message with state `awaiting owner OK`, every text written in full (a list of what
 the package will hold is not a package):
 
-- branch name (matches `branch.pattern`), commit list (Conventional Commits, `commit.language`);
+- branch name (matches `branch.pattern`, type from `branch.types`), commit list (Conventional Commits, `commit.language`);
 - PR title (`pr.title`) and the full body in the order of `pr.body_sections` (defaults in
   `references/pr-body.md`; a key the profile lacks takes its default, and the text is written now,
   never deferred);
@@ -84,7 +84,7 @@ the package will hold is not a package):
   PR will open: ready for review (never draft), reviewers from `pr.reviewers`, target `pr.target`.
 
 Each text follows its `work-communication` mold and human checklist and the `clear-writing` check.
-Before it goes out, `study` in verify-text mode (an agent that did not write it) checks every text
+Before it goes out (`pr.text_verifier`, on by default), `study` in verify-text mode (an agent that did not write it) checks every text
 against the diff, the matrix and the ledger (`check_claims.py` exits 0). Then
 `"$SKILLS_DIR/ship/scripts/ship_check.sh" pre <wt> <base-ref> --body <pr-body.md> [--branch-regex <re>]` must exit 0
 (no AI marks, no em dash, conventional subjects, no temporary files, clean tree).
@@ -108,7 +108,7 @@ defect of the PR text.
 ## Step 3. Publish
 
 1. Commit and push in the same step, each exit code read before the next:
-   a. Hooks active: `git config core.hooksPath` is what the project setup expects and the pre-commit
+   a. Hooks active: `git config core.hooksPath` equals `commit.hooks_path` (empty: what the project setup expects) and the pre-commit
       hooks (gitleaks, the profile gate) are installed; moved by an install: restore with the project
       setup command before the commit.
    b. `git commit` (if not yet). The pre-commit and commit-msg hooks run; a red hook is fixed, never
@@ -126,8 +126,8 @@ defect of the PR text.
 3. `"$SKILLS_DIR/ship/scripts/ship_check.sh" post <wt> <remote-head-sha>` with the head SHA read from the PR through the
    API: it must equal the local HEAD. Then read the published body back and diff it against the file.
 4. Tracker: show the exact comment and status before writing; write through `tracker.publish_cmd`
-   (token from `tracker.token_env`, workspace id checked first); read it back. Existing card: comment
-   only. Never chain the read-back and the write in one command; read the result first.
+   (token from `tracker.token_env`, `tracker.workspace_id` checked first); read it back. Existing card
+   (`tracker.existing_card`, default `comment_only`): comment only. Never chain the read-back and the write in one command; read the result first.
 5. Never rename the branch of an open PR (it closes the PR).
 6. The base of a PR is `pr.target`. A PR on top of another open PR only when `pr.stacking: true`;
    then, after the lower PR merges, retarget the upper PR to `pr.target` before its merge. After every
@@ -147,7 +147,7 @@ defect of the PR text.
 - Read the CI through `gate.ci_reads`. Red caused by our diff: back to `implement`. Red caused by
   someone else: register in the PR and the status, tell the owner, do not fix their code here.
 - Merge only as `pr.merge_by` says (the owner for R3), checks green on the current head, no Critical open or Important unfixed, squash by default; full rules: `references/merge-and-foreign.md`.
-- Promotion (integration branch to main) is its own PR, without new code, reviewed in promotion mode.
+- Promotion (integration branch to main, as `pr.promotion` says) is its own PR, without new code, reviewed in promotion mode.
 
 ## Step 5. After merge
 
@@ -183,7 +183,7 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 ## Never
 
 - Commit without push, or push without the exit package OK when the profile requires it.
-- A PR per attempt or per item; one PR per repo per task, or per product wave if the profile says so.
+- A PR per attempt or per item; one PR per repo per task, or per product wave.
   With `delivery.pr_granularity: wave`, slices of up to 1 day get a review on the delta each, but one
   PR per wave; default `slice` keeps one PR per slice.
 - Publish text with AI marks, em dash, or a claim the diff does not support.

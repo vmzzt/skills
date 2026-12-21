@@ -28,8 +28,8 @@ Boundaries:
 
 ## Step 0. Load the profile
 
-Read the `communication` section of the profile when present: `language` per channel, `terms` (file
-of fixed terms, one canonical word per concept), `max_sentence_words`. Absent: language of the
+Read `communication.language` (per channel), `communication.terms` (file of fixed terms, one canonical
+word per concept) and `communication.max_sentence_words` of the profile. Absent: language of the
 request, the project glossary as terms when one exists, defaults below.
 
 ## Step 1. Name the reader and the one point
