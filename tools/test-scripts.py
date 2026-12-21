@@ -112,7 +112,7 @@ case("check_spec one rule shared by two requirements",
 # plan-and-execute
 CP = [PY, script("workflow/plan-and-execute/scripts/check_plan.py")]
 case("check_plan walkthrough", CP + ["plan.md", "--spec", "spec.md"], 0, "OK", cwd=WALK)
-plan = open(os.path.join(WALK, "plan.md"), encoding="utf-8").read().replace("Lands at:", "Day 1: backend. Lands at:")
+plan = open(os.path.join(WALK, "plan.md"), encoding="utf-8").read().replace("Critical path:", "Day 1: backend. Critical path:")
 case("check_plan refuses calendar days", CP + [write("plan/plan.md", plan)], 1, "calendar")
 
 # client-sim: whole journey with --all
