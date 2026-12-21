@@ -4,6 +4,42 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (Akita batches, PRs 85 to 90, and the closing sweep)
+
+Ideas from the public work of Fabio Akita (repositories and posts, credited in `THIRD_PARTY.md`, section
+"Akita"), adapted in our own words by his permission to adapt his public content. Nothing is copied.
+
+- PRs 85 to 90: triage and debugging rules, release hygiene (85); dispatch conflicts, delegation limits and owner
+  queue (86); claims ledger, hostile-change scan, declined line (87); rubric calibration, judge noise band and A/B
+  protocol (88); post-wave audit skill, guard rules, security boundaries (89); session-retro skill, two-pass fact
+  check, install upgrade path (90).
+- Closing sweep: `recurring-defects` rows (new entry point, provenance without proof, half-ported routine, fix
+  for the printed case, third-party model from one case); `debugging` sibling sweep for any bug (`Siblings checked`);
+  `implement` formatter limited to touched files; `review` token saving never reaches proof;
+  `supply-chain/references/binary-triage.md` and a Block row for a binary with no provenance;
+  `secure-review/references/security-fix.md` and the double audit in `report.md`;
+  `vulnerability-management` alert inventory and dismiss rules;
+  `ship` never chains a gate with push or merge, and reuse of evidence needs identical input;
+  `ship-wave`: `open_reason` from a closed list of seven (a rebase, a test or "backlog" is refused by
+  `wave_log.py`), `cost_detail` with cache reads and writes apart, `Autonomous decisions`, `post-wave-audit`
+  called before the deploy; `task-intake` searches open and closed PRs and issues and runs the case on the base;
+  `delivery-pipeline/scripts/changelog_check.py` (duplicate section, edit in a released section, merge marker,
+  bump from the category) with V3, V5 (full platform matrix on the SHA) and V7 rules;
+  `fast-lane/scripts/risk_scan.py` `PLATFORM` hint; `finish-line` proof budget and verification affordance;
+  `run_gate.sh` and `loop_ledger.py` print `Active item` as the last line;
+  `test-strategy` differential type and exclusive lock for a one-slot resource; `study/references/verify-text.md`
+  trust-fatal claims; `agent-defense` memory and handoff as data; `impact-map/references/deep-context.md`
+  manual mirrors and dependency source; `data-evolution` upgrade path and local config file;
+  `software-architecture` rewrite and port; `adapters/csharp` and `adapters/rust` local desktop security;
+  `templates/security-boundaries.md`; `client-sim` and finish-line drivers isolation (`GIT_CEILING_DIRECTORIES`,
+  temporary `HOME`); `harness/prompt_log.py` (UserPromptSubmit hook) and the re-read rule in `START.md`;
+  `tools/profile-tighten.py` with a lint check, and CONTRACT section 2 (a project profile only tightens);
+  `tools/vigilance-score.py`; the always-loaded text budget and removal test in `CONTRIBUTING.md`.
+- `THIRD_PARTY.md`: `humanizer` (MIT) as an optional pinned helper and the Akita section (ai-jail GPL-3.0 only as
+  an external tool, FrankClaw AGPL-3.0 only ideas).
+- Left open on purpose, each with a comment on the issue: calibration of the remaining behavior scenarios, a measured
+  noise band of the trigger eval, and the model runner of the vigilance eval (they cost model calls).
+
 ### Fixed (frictions of the agent loop)
 
 - `$SKILLS_DIR`: every SKILL.md that uses it carries `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`,
