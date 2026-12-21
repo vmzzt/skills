@@ -71,9 +71,7 @@ report a failing test as a possible bug with input, actual and expected.
 
 ## Step 2. Pick the layer: the lowest one that proves the rule
 
-Rules per kind of change (pure transformation, external collaborator, concurrency and indexes, cross-repo contract, route with guard, multi-role route, invariant, auth gate, OS resource, hot path, UI): table in `references/layers.md`.
-
-Details and examples per layer: `references/layers.md`.
+Rules per kind of change (pure transformation, external collaborator, concurrency and indexes, cross-repo contract, route with guard, multi-role route, invariant, auth gate, OS resource, hot path, UI), details and examples per layer: `references/layers.md`.
 
 ## Step 3. Red, green, refactor
 
@@ -89,7 +87,7 @@ Details and examples per layer: `references/layers.md`.
    scenario in item 1). Before deleting it or changing its expected value, triage it against its
    source: source agrees, it is a bug (step 5); source disagrees, fix the expected value to the
    source; no source, ask the owner and put the test in the quarantine of `test-strategy` step 6
-   (owner, expiry), never a bare skip (`references/expected-values.md` section 4).
+   (cause `question:`, owner, expiry), never a bare skip (`references/expected-values.md` section 4).
 
 Test at the seam (public route, use case, port), listed in the plan. Anti-patterns that fail review
 (tautological, coupled to implementation, weakened to pass, vacuous property): `references/layers.md`.
@@ -117,9 +115,9 @@ Applies to bugs, CI errors, merge conflicts and review findings. No permission n
    of the rule. Save the output line.
 4. **Fix at the source.** Run the test: green.
 5. **Prove the regression**: revert only the fix, run the test and see red, restore and see green.
-   Patch from `git status`: `git add -N <new fix files>`, then `git diff HEAD -- <fix files> > fix.patch`
-   (new, staged and unstaged); `git apply --stat fix.patch` lists every fix file, else stop. Then
-   `git apply -R fix.patch`, run, `git apply fix.patch`, run;
+   Patch from `git status`: `git add -N <new fix files>`, then `git diff HEAD -- <fix files> > /tmp/fix.patch`
+   (new, staged and unstaged); `git apply --stat /tmp/fix.patch` lists every fix file, else stop. Then
+   `git apply -R /tmp/fix.patch`, run, `git apply /tmp/fix.patch`, run;
    paste both lines (commands: `references/tools.md`). Only an assertion failure with the message of
    the rule counts; any other exception (`AttributeError`, `TypeError`, `ImportError`) or a build
    error is `red for another reason` and proves nothing, unless the bug is that crash. The patch holds

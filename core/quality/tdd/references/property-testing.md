@@ -107,17 +107,3 @@ smaller form of it. Then fix, then green. Keep the counterexample as an explicit
 - [ ] Each failure classified with evidence; real bugs have a regression example.
 
 Catalog of generators and model-based recipes: `references/property-recipes.md`.
-
-## Property-based testing (method: `references/property-testing.md`)
-
-Only when the property library is already a dependency (else table-driven edge cases and a follow-up).
-
-1. Look in the diff for: encode/decode, normalize/sanitize, validator next to a normalizer, money and
-   rounding, sort and dedupe, custom collection, state machine, optimized function with a reference.
-2. Pick the strongest property that holds and ground it in a source (type, spec scenario, protocol):
-   round trip or an independently computed expected value > idempotence > invariant > shape > "does not throw" (vacuous alone).
-3. Generate the real domain by construction, not by filtering; read the discard rate; add explicit
-   edge examples and every past counterexample; synthetic data only; seed fixed or printed.
-4. A failure is a claim: reproduce the shrunk input as a plain example, check the contract covers the
-   input, then classify as test bug, ambiguous spec (owner decision) or real bug (`debugging`, step 5).
-   Generators and model-based recipes: `references/property-recipes.md`.

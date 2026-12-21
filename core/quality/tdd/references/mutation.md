@@ -36,6 +36,10 @@ Roles: `mechanical` runs the campaign and extracts survivors; `standard` writes 
 "$SKILLS_DIR/tdd/scripts/mutation_budget.py" --mutants <n> --test-seconds <s> --budget-min <m> [--workers <w>] [--files <k>]
 ```
 
+`<n>` comes from the tool before any mutant runs: `cargo mutants --list --file <file> | wc -l`, or the
+"Instrumented ... with <n> mutant(s)" line of `npx stryker run --dryRunOnly`. A tool with no such count:
+run it on the smallest changed file, scale by changed lines and write "estimated" in the report.
+
 It prints the worst-case time and the strategy:
 
 | Worst case vs budget | Strategy |
@@ -89,8 +93,8 @@ counts timeouts as detected and its "covered" score drops no coverage, so comput
 the counts of the report, never copy the tool's percentage. A project target written against an
 older formula is restated against the raw one before it is compared. Always say which one is reported and give its formula; prefer the raw one. In a
 published replication study of generated tests on real Java bugs, the raw score tracked real bug detection
-(correlation 0.863) far better than a normalized one (0.493); see
-`test-strategy/references/coverage.md` for the study and its limits. Never compare scores of
+far better than a normalized one; figures, study and limits:
+`test-strategy/references/coverage.md`. Never compare scores of
 different formulas.
 
 ## 6. Done
@@ -103,21 +107,3 @@ different formulas.
 
 Operator catalog and equivalence examples: `references/mutation-operators.md`. Realistic mutants
 built from the project's own past bugs: `references/historical-mutation.md`.
-
-## Mutation testing (method: `references/mutation.md`)
-
-Coverage says a line ran; mutation says a test fails when the line is wrong.
-
-1. Adapter has a mutation tool and the repo has it: scope to the changed production files (changed
-   lines when the tool allows), with a green, non-flaky baseline of the area tests.
-2. Estimate before running: `"$SKILLS_DIR/tdd/scripts/mutation_budget.py" --mutants <n> --test-seconds <s>
-   --budget-min <m> [--workers <w>]` prints worst case and strategy (full, per-file, two-phase,
-   sampled with recorded seed). Pick the strategy before starting the run.
-3. Triage every survivor on a changed line: missing test (write it, rerun that mutant until killed),
-   weak assertion, equivalent (one line why), dead code (remove), accepted risk (owner OK, tracker
-   item). Timeouts are inconclusive, never "killed". Survivors on untouched lines go to a follow-up.
-4. Repo without the tool: never install it inside the feature change; open a follow-up task. The
-   manual mutation of step 5 (revert the fix, see red) is always mandatory.
-5. Report with the summary line and the raw score (normalized only labeled, with its formula); a sampled
-   or partial score is labeled and never compared with a full one.
-   Operator catalog and equivalence examples: `references/mutation-operators.md`.

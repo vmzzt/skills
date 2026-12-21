@@ -64,7 +64,7 @@ combination, never a sample:
   repositories and the real policy; doubles only for side collaborators (audit, payment, mail).
   A mocked repository proves the call, not the write.
 - Every denied row checks that nothing was written; every allowed row checks the write in the
-  database. Run the matrix without the fix (revert only the guarded file, run, restore by copy): each
+  database. Run the matrix without the fix (`tdd` step 5 item 5, patch of the guarded files only): each
   row whose expected result the fix changes must fail; a row that already held on the base stays
   green and is labeled `control` in the table, never forced red.
 - The result goes in the PR body as the table `ship` asks for, so a reviewer's "does it still allow
@@ -80,9 +80,9 @@ test over budget moves to a later stage with a reason, never deleted (`reference
 ## Step 3. The plan of a change (`scripts/test_plan.py`)
 
 ```bash
-git diff --name-only origin/main...HEAD > changed.txt
-git show origin/main:.agent/test-rules.json > base-rules.json   # the rules of the target branch; none: use --base-rules none
-"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files changed.txt --risk R2 --base-rules base-rules.json [--rules .agent/test-rules.json] [--strict]
+git diff --name-only origin/main...HEAD > /tmp/changed.txt
+git show origin/main:.agent/test-rules.json > /tmp/base-rules.json   # the rules of the target branch; none: use --base-rules none
+"$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files /tmp/changed.txt --risk R2 --base-rules /tmp/base-rules.json [--rules .agent/test-rules.json] [--strict]
 ```
 
 The script maps each changed path to an area (migration, contract, route, UI, i18n, job or consumer,
@@ -113,12 +113,15 @@ worktree): checklist in `references/shared-environment.md`.
 
 Detect by rerunning the same commit at least 5 times with JUnit XML and
 `"$SKILLS_DIR/test-strategy/scripts/flaky_report.py" analyze --runs runs.json` (each run: the id its
-executor gave, the commit it ran, its report). A quarantine entry has test id, owner, tracker item, cause hypothesis,
+executor gave, the commit it ran, its report). The owner of the suite approves each entry in the
+pull request that adds it; an agent proposes it, never merges on it. An entry has test id, owner, tracker item, cause hypothesis,
 added date and expiry at most 14 days later; the test still runs in a non-blocking job, never
 deleted, skipped or retried in the gate. The gate runs `flaky_report.py check <quarantine.json>
---previous <the file of the target branch>` (`--first` only in the change that adds the file); an expired entry means fix the cause now or delete the
+--today <yyyy-mm-dd> --previous <the file of the target branch>` (`--first` only in the change that adds the
+file). No file here nor on the target branch: nothing to check, never create one for this. An expired entry means fix the cause now or delete the
 test with the owner OK, never a new expiry (a moved date fails as `renewed`). A test
-that fails every time is a defect. Steps: `references/quarantine.md`.
+that fails every time is a defect, except a red test waiting for the owner to decide its expected value
+(`tdd` step 3 item 5; cause `question:`). Steps: `references/quarantine.md`.
 
 ## Step 7. Coverage that means something (detail: `references/coverage.md`)
 
@@ -144,5 +147,5 @@ Local runs unit and integration of the area; PR runs static, unit, integration, 
 Fill the template of `references/output.md`, every line.
 
 Definition of done of this skill: every risk with score 6 or 9 has two test types with a criterion;
-the plan is in the spec; `flaky_report.py check` exits 0; what could not run is written as "not
+the plan is in the spec; `flaky_report.py check` exits 0 or there is no quarantine file; what could not run is written as "not
 covered", never as "ok". Sources: `references/sources.md`.

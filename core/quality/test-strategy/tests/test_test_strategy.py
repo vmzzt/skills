@@ -4,6 +4,7 @@ Run: python3 -I core/quality/test-strategy/tests/test_test_strategy.py
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -68,6 +69,43 @@ class TestPlan(unittest.TestCase):
         types = [t["type"] for t in data["plan"][0]["tests"]]
         self.assertIn("migration on data of the previous version", types)
         self.assertIn("rollback rehearsal on a copy", types)
+
+    def areas(self, path):
+        return [b["area"] for b in self.plan([path])[1]["plan"]]
+
+    def test_dependency_manifest_is_never_docs(self):
+        # SKILL step 3: a dependency change needs the dependency gate, not "commands in the docs run"
+        for path in ("requirements.txt", "requirements-dev.txt", "requirements/base.txt", "dev-requirements.txt",
+                     "CMakeLists.txt"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas(path), ["dependency"])
+
+    def test_spec_of_an_api_is_contract_wherever_it_lives(self):
+        for path in ("openapi/spec/orders.yaml", "spec/openapi.yaml", "docs/openapi.yaml", "docs/api/swagger.json"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas(path), ["contract"])
+
+    def test_name_that_only_ends_in_test_is_production_code(self):
+        for path in ("src/latest/price.py", "src/contest/rank.ts", "src/latest_prices.py"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas(path), ["domain-logic"])
+
+    def test_test_folders_and_files_of_each_stack_are_tests(self):
+        for path in ("tests/test_a.py", "src/test/java/OrderTest.java", "src/Orders.Tests/ChargeTests.cs",
+                     "integration-tests/pay.ts", "e2e_tests/pay.py", "app/src/androidTest/PayTest.kt",
+                     "src/__tests__/a.ts", "pkg/b_test.go", "spec/models/user_spec.rb", "spec/factories/user.rb",
+                     "src/a.spec.ts", "tests/fixtures/openapi.json"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas(path), ["tests"])
+
+    def test_prose_is_docs(self):
+        for path in ("README.md", "docs/setup.rst", "notes.txt", "docs/swagger-guide.md", "docs/requirements.md"):
+            with self.subTest(path=path):
+                self.assertEqual(self.areas(path), ["docs"])
+
+    def test_strict_fails_on_an_unclassified_shell_script(self):
+        code, _, err = run(PLAN, "--base-rules", "none", "--files", write("sh.txt", "ops/deploy.sh\n"), "--strict")
+        self.assertEqual(code, 1, err)
 
     def test_design_tokens_are_ui_not_auth(self):
         code, data, _ = self.plan(["src/styles/tokens.css"])
@@ -316,6 +354,29 @@ class Flaky(unittest.TestCase):
         code, _, err = run(FLAKY, "check", write("nj.json", "not json"), "--today", "2026-12-01", "--first")
         self.assertEqual(code, 2)
         self.assertNotIn("Traceback", err)
+
+
+class Texts(unittest.TestCase):
+    """SKILL.md and references/: the commands run as written and no reference is an orphan."""
+
+    def texts(self):
+        refs = os.path.join(HERE, "references")
+        return {f: open(p, encoding="utf-8").read() for f, p in
+                [("SKILL.md", os.path.join(HERE, "SKILL.md"))] + [(f, os.path.join(refs, f)) for f in sorted(os.listdir(refs))]}
+
+    def test_every_reference_is_cited_by_the_skill_or_another_reference(self):
+        t = self.texts()
+        orphans = [f for f in t if f != "SKILL.md" and not any(f in body for g, body in t.items() if g != f)]
+        self.assertEqual(orphans, [])
+
+    def test_every_check_command_of_the_gate_has_its_required_options(self):
+        n = 0
+        for f, body in self.texts().items():
+            for m in re.finditer(r"flaky_report\.py\"? check (<[^`]*)`", body):
+                n += 1
+                self.assertIn("--today", m.group(1), f)
+                self.assertIn("--previous", m.group(1), f)
+        self.assertGreaterEqual(n, 2)
 
 
 if __name__ == "__main__":
