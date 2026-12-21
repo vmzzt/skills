@@ -23,6 +23,8 @@ test shape. A hit from the grep list in a diff needs a fix, or a justification c
 
 ## Test shapes (pytest with httpx)
 
+Minimal shape; every element a check needs: `api-security-testing/references/elements.md`.
+
 ```python
 def test_bob_cannot_read_alice_invoice(client, alice, bob, alice_invoice):
     assert client.get(f"/invoices/{alice_invoice.id}", headers=alice.headers).status_code == 200
