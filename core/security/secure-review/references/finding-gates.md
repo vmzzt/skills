@@ -55,7 +55,7 @@ Process every gate even after one fails, then give the verdict.
 ## Batch triage
 
 1. Restate every claim first; obvious false positives collapse before any deep work.
-2. Route each one; finish standard ones before deep ones.
+2. Route each one; finish direct ones before deep ones.
 3. After all verdicts, look for chains: two findings that fail alone may combine into a real attack.
 4. Summary: counts of true and false positives; one line per item with the reason.
 

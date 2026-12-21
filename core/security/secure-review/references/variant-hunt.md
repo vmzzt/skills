@@ -3,7 +3,7 @@
 Method loaded on demand by `secure-review` (step 7).
 
 A bug found once is a pattern the codebase allowed. Fixing the instance and not the pattern leaves
-the siblings in production. Called by `debugging` and `tdd` step 6 (guard the class), `review` and
+the siblings in production. Called by `debugging` and `tdd` step 5 (guard the class), `review` and
 `secure-review` (a confirmed finding), and by `threat-model` when a control is missing by design.
 
 ## 0. Inputs
@@ -60,19 +60,21 @@ Tool rules (details in `references/static-analysis.md`):
 - CodeQL: check the database quality (files extracted vs files in the repo, extractor errors) before
   trusting results. Zero findings on a bad database is "not covered", not "clean".
 - Any third-party ruleset or tool is pinned by version and hash, run in a throwaway environment.
+- Optional helpers (installed apart, see `THIRD_PARTY.md` of the repository): the third-party skills
+  `semgrep` (ruleset catalog) and `codeql` (database build per platform, query templates).
 - Show the scan plan (rules, targets, mode) before a long or broad scan when the profile asks.
 
 ## 5. Only new findings count
 
-When a baseline exists (SARIF from the base branch or the last release):
+When the hunt runs on a branch:
 
 ```
-semgrep scan --config <rules> --baseline-commit <merge base> --sarif   # only results the branch adds
+semgrep scan --metrics=off --config <rules> --baseline-commit <merge base> --sarif   # only results the branch adds
 ```
 
-It normalizes paths, matches results by fingerprint when present and by rule, file and code snippet
-otherwise, and lists `new`, `fixed` and `unchanged`. Only `new` enters the triage of this change;
-`unchanged` goes to the follow-up list.
+The output holds only the results the branch adds, with no label on them; a finding that only moved
+lines is left out. Only these enter the triage of this change. The same command without
+`--baseline-commit` prints all of them; the ones it adds already existed and go to the follow-up list.
 
 ## 6. Verify every match
 
@@ -105,26 +107,3 @@ Rule wired in gate: <path> | test case: <path>
 - Report a match as a vulnerability without the gates; or a clean result from a tool that did not
   run well.
 - Send code or telemetry to an outside service without the owner's OK.
-
-## Steps (moved from SKILL.md)
-
-After one confirmed bug or vulnerability, find its siblings in the whole repository.
-
-1. Root cause in 3 lines (what makes it wrong, which conditions, what makes it reachable), then list
-   every manifestation: related functions, the null or empty case, the inverted branch, other entry
-   points (HTTP, queue, job, CLI, webhook).
-2. Exact match first: a pattern that returns only the known instance. Then generalize one element at
-   a time (names, literals, arguments, receiver); after each step read every new match and record
-   true and false positives. Stop when false positives pass about half; keep the best pattern.
-3. Tool by question: `rg` for exact text; semgrep pattern for shape (`--metrics=off`, pinned rules,
-   never `--config auto`); semgrep taint or CodeQL for data flow. CodeQL counts only on a database
-   whose extraction was checked; zero findings on a bad database is "not covered".
-   Optional helpers (installed apart, see `THIRD_PARTY.md` of the repository): the third-party skills
-   `semgrep` (ruleset catalog) and `codeql` (database build per platform, query templates).
-4. Baseline: semgrep `--baseline-commit <merge base>`; only new results
-   enters this change.
-5. Each match passes `references/finding-gates.md`; confirmed variants get `debugging`, a red test
-   and a fix, or a tracker item with the reproduction when the code is not owned by this change.
-6. Close the class: keep the final pattern as a rule in the repo, wired into the pre-PR check, with
-   the known instance as its test case.
-

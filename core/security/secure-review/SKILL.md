@@ -35,7 +35,7 @@ pre-commit and as required CI jobs; locally run only what the diff touches.
 
 | Diff touches | Scanner |
 |---|---|
-| any change | gitleaks on the staged diff and the branch history |
+| any change | gitleaks on every commit of the branch; the author also runs it on the staged diff |
 | code | semgrep with pinned rules and `--baseline-commit <merge base>` (`--metrics=off`, never `--config auto`) |
 | manifest or lockfile | osv-scanner; the `supply-chain` verdict on the final lockfile |
 | CI workflow file | zizmor and actionlint, plus the rules W1 to W11 of `references/ci-workflows.md` read by hand |
@@ -50,10 +50,10 @@ section 1. All on the allowlist: the gate is the CI read of the PR. Any file off
 script, runner config, manifest, new test): the PR's own CI is never the gate; read each such file by
 hand, then the gate is the BASE workflow run on the PR code in isolation, or `not covered: CI edited
 by the PR`. Never run a scanner, install, build or test of the PR on the owner's machine, not even
-"to confirm" or on extracted files: a local run happens only in a throwaway container or VM with no
+"to confirm" or on extracted files (`agent-defense` `instruction_files.py` only reads git objects, so it may run): a local run happens only in a throwaway container or VM with no
 credentials and no network (`review/references/third-party.md` section 1 item 3). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
-Semgrep rules never come from the checkout: a rules path inside the repository is read from the
-merge base, and a change to it is a blocking finding. CodeQL: read its results when configured; run
+Semgrep rules and the gitleaks config never come from the checkout: they are read from the
+merge base. A change to the config or ignore file of any scanner is a blocking finding. CodeQL: read its results when configured; run
 it locally for high risk (auth, money, input parsing) in a supported language.
 
 Depth by risk (cumulative):
@@ -62,7 +62,7 @@ Depth by risk (cumulative):
 |---|---|---|
 | R0 | gitleaks, reading the diff | this skill |
 | R1 | semgrep on changed files; the grep list of `../_adapters/<language>/security.md` on added lines | this skill |
-| R2 | `secure-coding/scripts/control_plan.py` at level 2: every listed test exists and failed first; a changed route: `api-security-testing` route tests | `secure-coding`, `api-security-testing` |
+| R2 | `secure-coding/scripts/control_plan.py` at level 2: every listed test exists and failed first, or its `not applicable` line holds in the code; a changed route: `api-security-testing` route tests | `secure-coding`, `api-security-testing` |
 | R3 | level 3 plan; ZAP baseline on the distributed build; CodeQL; mutation on security code; Step 8 evidence | `api-security-testing`, `tdd` |
 
 Triggers: login, token or session adds the `secure-coding` themes authn, session, secrets, crypto;
@@ -104,7 +104,7 @@ RAG or agent tool adds `references/llm-top10.md`.
 
 ## Step 4. Fail-open defaults, prompt injection, destructive actions
 
-Walk the three checklists of `references/checklists.md` on the diff: (A) a missing config crashes or
+Walk checklists A, B and C of `references/checklists.md` on the diff: (A) a missing config crashes or
 denies, never runs weak (fail-open reachable in production is Critical); (B) third-party content
 reaching an agent or model is data, outbound or destructive tools need human approval after reading
 it, and a test feeds embedded instructions to a stub model scripted to obey, asserts on the recorded

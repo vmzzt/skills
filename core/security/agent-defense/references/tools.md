@@ -1,14 +1,14 @@
 # Tools: agent-defense
 
 Instruction files (AGENTS.md, CLAUDE.md, SKILL.md, `.mcp.json`, agent config folders, editor tasks)
-steer the agent. They are reviewed like code that runs. Detection uses mature tools plus one grep for
-invisible characters; there is no in-house scanner.
+steer the agent. They are reviewed like code that runs. Detection uses mature tools; one helper lists the
+files and their invisible characters and gives no verdict.
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
 | Prompt injection, tool poisoning and secrets in skills and MCP servers | Snyk Agent Scan (formerly mcp-scan) | exact version and hashes in a reviewed lock file (below); never `@latest` |
-| Secrets in instruction files | gitleaks | v8.30.1 |
-| Invisible or bidirectional Unicode | `grep -P` (below) | |
+| Secrets in instruction files | gitleaks, run by `secure-review` | v8.30.1 |
+| Changed instruction files, invisible or bidirectional Unicode | `scripts/instruction_files.py` (lists, no verdict) | |
 | Who must approve a change to these files | `CODEOWNERS` | |
 
 ## Install
@@ -20,23 +20,23 @@ brew install gitleaks
 
 ## Fast lane (local)
 
+Runs inside the repository. It reads git objects only: no checkout, no scanner, nothing of the branch runs.
+
 ```bash
-# run as a script (bash), not pasted in a shell: a "not covered" line stops it before any verdict
-# the trusted default branch of the remote, never a fixed name (it may be trunk, develop, ...)
-base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" \
-  || base="origin/$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
-git rev-parse -q --verify "$base^{commit}" >/dev/null || { echo "not covered: no ref $base (git fetch origin)"; exit 2; }
-changed="$(git diff --name-only "$base"...)" || { echo "not covered: git diff against $base failed"; exit 2; }
-# the same files as the fast-lane risk scan (trigger T7): instructions, profile, agent and editor config
-printf '%s\n' "$changed" | grep -E '(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|SKILL\.md$|^skills/|(^|/)\.mcp\.json$|^\.(claude|cursor|gemini|codex|vscode|devcontainer|agents?)/|^\.agent-guard\.json$|^scripts/agent_guard/|(^|/)prompts/|^\.github/(copilot-instructions\.md|instructions/|prompts/|agents/)'
-echo "grep exit $?"   # 0 instruction files listed, 1 none, 2 error
-grep -nP '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]' <changed files>
-gitleaks dir <folder> --redact
+"$SKILLS_DIR/agent-defense/scripts/instruction_files.py"                 # the checked-out branch, its uncommitted and new files
+git fetch origin pull/12/head:refs/review/12                             # someone else's PR (number 12), not checked out
+"$SKILLS_DIR/agent-defense/scripts/instruction_files.py" refs/review/12
+"$SKILLS_DIR/agent-defense/scripts/instruction_files.py" --all           # a repository opened cold: every instruction file
 ```
 
-"No changed instruction file" needs all three: the base ref resolved, `git diff` exit 0 and grep exit
-1. Any `not covered` line (the script stops there, exit 2) or grep exit 2 is not covered, never
-"nothing to do"; fix the ref and run again. Any changed instruction file: slow lane.
+Exit 0: nothing to read; 1: an instruction file, a link out of the repository or a changed submodule; 2: `not covered`, never "nothing to do": fix the cause
+and run again. "No changed instruction file" needs the ref under review named and exit 0. The default branch
+comes from the remote (`--base` names another). Any file listed, a `deleted:` one included: slow lane.
+
+Read each `invisible:` line by hand: one U+FE0F or U+200D in a visible emoji is explained in the PR; any other
+hit, or a run of them, is a block. A `symlink:` is read together with the files it points to.
+
+Secrets in these files: the gitleaks line of `secure-review` Step 1, with its rule for third-party PRs.
 
 ## Slow lane (review gate)
 
@@ -57,9 +57,11 @@ confirm that this is allowed for the project before the first run; that consent 
 version and hash check. Put every instruction path in `CODEOWNERS` so a change
 needs a human owner.
 
+A third-party clone: never `--ci` or `--dangerously-run-mcp-servers`, and never accept its consent prompt. Both
+start the MCP servers the clone names; read its config files by hand instead.
+
 ## Reading the result
 
-- The grep prints file:line of each invisible character; any hit is removed or explained in the PR.
 - Agent Scan lists each issue with the server or skill and the kind (prompt injection, tool poisoning,
   toxic flow, secret). Each is fixed or the source is removed.
 
