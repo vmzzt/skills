@@ -28,8 +28,8 @@ def git(wt, *args):
 def write(wt, name, text):
     p = os.path.join(wt, name)
     os.makedirs(os.path.dirname(p), exist_ok=True)
-    with open(p, "w") as f:
-        f.write(text)
+    with open(p, "wb") as f:
+        f.write(text if isinstance(text, bytes) else text.encode("utf-8"))
 
 
 def commit(wt, msg):
@@ -120,6 +120,94 @@ class PatchId(unittest.TestCase):
         code, out = run("id", "--help")
         self.assertIn("[--except GLOB]...", " ".join(out.split()))
         code, out = run("id", self.wt, "main", "--except", "tests/**", "--except", "docs/**")
+        self.assertEqual(code, 0, out)
+
+    def test_crlf_only_change_voids_the_verdict(self):
+        # issue 103, same class: a reader that translates line ends hides the CR from git patch-id, and
+        # `grep -Fxf blocked.txt` stops matching once the list is CRLF
+        write(self.wt, "blocked.txt", b"evil-pkg\n")
+        commit(self.wt, "block list")
+        reviewed = run("id", self.wt, "main")[1].split()[0]
+        write(self.wt, "blocked.txt", b"evil-pkg\r\n")
+        commit(self.wt, "crlf")
+        code, out = run("check", self.wt, "main", "--patch-id", reviewed)
+        self.assertEqual(code, 1, out)
+        self.assertIn("stale", out)
+
+    def test_text_that_is_not_utf8_has_an_id(self):
+        write(self.wt, "latin1.txt", b"pre\xe7o\n")
+        commit(self.wt, "latin1")
+        code, out = run("id", self.wt, "main")
+        self.assertNotIn("Traceback", out)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(run("check", self.wt, "main", "--patch-id", out.split()[0])[0], 0)
+        write(self.wt, "latin1.txt", b"pre\xe8o\n")
+        commit(self.wt, "one byte")
+        self.assertEqual(run("check", self.wt, "main", "--patch-id", out.split()[0])[0], 1)
+
+    def test_submodule_bump_voids_the_verdict_whatever_gitmodules_ignores(self):
+        # the branch never decides what the id sees (same rule as diff_hash.sh)
+        write(self.wt, ".gitmodules", '[submodule "s"]\n\tpath = s\n\turl = ./s\n\tignore = all\n')
+        git(self.wt, "update-index", "--add", "--cacheinfo", f"160000,{self.base},s")
+        git(self.wt, "add", ".gitmodules")
+        git(self.wt, "commit", "-qm", "submodule")
+        os.mkdir(os.path.join(self.wt, "s"))
+        reviewed = run("id", self.wt, "main")[1].split()[0]
+        git(self.wt, "update-index", "--cacheinfo", f"160000,{self.v_sha},s")
+        git(self.wt, "commit", "-qm", "bump")
+        code, out = run("check", self.wt, "main", "--patch-id", reviewed)
+        self.assertEqual(code, 1, out)
+        self.assertIn("stale", out)
+
+    def test_textconv_does_not_hide_a_change(self):
+        git(self.wt, "config", "diff.up.textconv", "sed s/evil/safe/")
+        write(self.wt, ".gitattributes", "*.up diff=up\n")
+        write(self.wt, "a.up", "safe\n")
+        commit(self.wt, "safe")
+        reviewed = run("id", self.wt, "main")[1].split()[0]
+        write(self.wt, "a.up", "evil\n")
+        commit(self.wt, "evil")
+        code, out = run("check", self.wt, "main", "--patch-id", reviewed)
+        self.assertEqual(code, 1, out)
+        self.assertIn("stale", out)
+
+    def test_uncommitted_work_is_refused(self):
+        # the patch holds commits only: work that is not committed would ship with a verdict it never had
+        def edit():
+            write(self.wt, "app.py", "evil()\n")
+
+        def stage():
+            edit()
+            git(self.wt, "add", "app.py")
+
+        def new_file():
+            write(self.wt, "new.py", "evil()\n")
+
+        for change in (edit, stage, new_file):
+            with self.subTest(change.__name__):
+                change()
+                code, out = run("check", self.wt, "main", "--patch-id", self.pid)
+                self.assertEqual(code, 1, out)
+                self.assertIn("uncommitted", out)
+                self.assertIn("commit", out.replace("uncommitted", ""))  # says what to do
+                code, out = run("id", self.wt, "main")
+                self.assertEqual(code, 2, out)  # an id taken now would name less than what was reviewed
+                self.assertIn("uncommitted", out)
+                git(self.wt, "reset", "-q", "--hard")
+                git(self.wt, "clean", "-fdq")
+                self.assertEqual(run("check", self.wt, "main", "--patch-id", self.pid)[0], 0)
+
+    def test_ignored_file_does_not_void_the_verdict(self):
+        write(self.wt, ".git/info/exclude", "*.log\n")
+        write(self.wt, "run.log", "x\n")
+        code, out = run("check", self.wt, "main", "--patch-id", self.pid)
+        self.assertEqual(code, 0, out)
+
+    def test_another_commit_is_judged_without_the_tree(self):
+        # ship-wave judges <head_sha> of a pull request from a tree that sits on another commit
+        git(self.wt, "checkout", "-q", "main")
+        write(self.wt, "new.py", "x\n")
+        code, out = run("check", self.wt, "main", self.v_sha, "--patch-id", self.pid)
         self.assertEqual(code, 0, out)
 
     def test_empty_patch_is_a_usage_error(self):

@@ -16,7 +16,8 @@ OK. Merge-with-fixes means the code will change: the fixed delta gets round 2, r
 After a rebase the hash changes, the patch does not: `check --repo --base` computes the current patch id
 itself and finds the record by it. A `--patch-id` given there must equal the current one, so a stored id
 typed by hand never validates changed code (exit 1; exit 2 without `--repo` and `--base`). An uncommitted
-edit is in no patch: with one in the tree only the hash counts. `check` exits 3 when the patch differs from
+edit (edited, staged, or new and not ignored) is in no patch: with one in the tree only the hash finds a
+record. `--head` must be the commit checked out in `--repo` (exit 2). `check` exits 3 when the patch differs from
 the reviewed one only in its `--except` paths: the verdict stands for the code, review that delta and record it.
 `record --round 3` is refused (exit 3).
 """
@@ -52,37 +53,45 @@ FILE = "reviews.jsonl"
 
 
 def git(repo, *args, stdin=None):
-    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, input=stdin)
+    """stdout in bytes: text mode turns CRLF into LF before patch-id sees it, and fails outside UTF-8."""
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, input=stdin)
     if r.returncode != 0:
-        raise ValueError(f"git {args[0]} failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else 'unknown error'}")
+        err = r.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise ValueError(f"git {args[0]} failed: {err[-1] if err else 'unknown error'}")
     return r.stdout
 
 
 def current_patch_id(repo, base, head, excepts=()):
     """Same id as ship-wave patch_id_check.py (a skill must work alone, so the few lines are repeated)."""
-    mb = git(repo, "merge-base", base, head).strip()
-    diff = git(repo, "diff", "--no-ext-diff", "--binary", mb, head, "--", ".", *[f":(exclude,glob){g}" for g in excepts])
+    try:
+        same = git(repo, "rev-parse", "--verify", f"{head}^{{commit}}") == git(repo, "rev-parse", "--verify", "HEAD^{commit}")
+    except ValueError as e:
+        raise ValueError(f"--head {head}: {e}")
+    if not same:
+        raise ValueError(f"--head {head} is not the commit checked out in {repo}: check out the code that ships")
+    mb = git(repo, "merge-base", base, head).decode("ascii").strip()
+    # no textconv and no `ignore` of .gitmodules: the branch never decides what the id sees
+    diff = git(repo, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--binary", mb, head,
+               "--", ".", *[f":(exclude,glob){g}" for g in excepts])
     if not diff.strip():
         if excepts:
             return ""  # the whole patch is in the excepted paths: there is no code id to compare
         raise ValueError("empty patch: nothing between the merge base and head")
-    return git(repo, "patch-id", "--verbatim", stdin=diff).split()[0]
+    return git(repo, "patch-id", "--verbatim", stdin=diff).split()[0].decode("ascii")
 
 
-def dirty(repo, head):
-    """Uncommitted work that the patch of the checked-out head does not hold."""
-    if git(repo, "rev-parse", head + "^{commit}") != git(repo, "rev-parse", "HEAD^{commit}"):
-        return False  # another commit is judged, not this tree
-    return bool(git(repo, "status", "--porcelain", "--untracked-files=normal").strip())
+def uncommitted(repo):
+    """True when the tree holds work (edited, staged, or new and not ignored) that no patch has."""
+    return bool(git(repo, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"))
 
 
 def changes_the_hash(repo, folder):
     """True when a records file in `folder` would be part of the code state of the reviewed worktree."""
     def under(path, top):
         return os.path.commonpath([path, top]) == top
-    top = os.path.realpath(git(repo, "rev-parse", "--show-toplevel").strip())
+    top = os.path.realpath(os.fsdecode(git(repo, "rev-parse", "--show-toplevel").rstrip(b"\n")))
     path = os.path.realpath(os.path.join(folder, FILE))
-    common = os.path.realpath(os.path.join(repo, git(repo, "rev-parse", "--git-common-dir").strip()))
+    common = os.path.realpath(os.path.join(repo, os.fsdecode(git(repo, "rev-parse", "--git-common-dir").rstrip(b"\n"))))
     if not under(path, top) or under(path, common):
         return False
     r = subprocess.run(["git", "-C", repo, "check-ignore", "-q", path], capture_output=True)
@@ -139,7 +148,7 @@ def main(argv=None):
                 if changes_the_hash(a.repo, a.dir):
                     raise ValueError(f"{a.dir} is inside the reviewed worktree and not ignored: the record would change "
                                      "the diff hash; use a folder outside it, such as <git common dir>/review-records")
-                if dirty(a.repo, a.head):
+                if uncommitted(a.repo):
                     raise ValueError("uncommitted work in the tree: commit it locally (no push) and review that state")
                 a.patch_id = current_patch_id(a.repo, a.base, a.head)
                 code_id = current_patch_id(a.repo, a.base, a.head, a.excepts) if a.excepts else ""
@@ -180,7 +189,7 @@ def main(argv=None):
     if a.repo:
         try:
             current = current_patch_id(a.repo, a.base, a.head)
-            unread = dirty(a.repo, a.head)
+            unread = uncommitted(a.repo)
             if not unread:
                 delta = [x for x in records if x.get("code_id") and x.get("excepts")
                          and current_patch_id(a.repo, a.base, a.head, x["excepts"]) == x["code_id"]]
@@ -193,8 +202,10 @@ def main(argv=None):
     mine = [x for x in records if x["hash"] == a.hash]
     only_delta = False
     if not mine and unread:
-        print("uncommitted work in the tree: it is in no reviewed patch, only the hash counts")
-    elif not mine and current:
+        print(f"NO review for current diff {a.hash[:12]}: uncommitted work in the tree is in no reviewed patch; "
+              "commit it (or ignore or remove it), then check again")
+        return 1
+    if not mine and current:
         mine = [x for x in records if x.get("patch_id") == current]
         if mine:
             print(f"hash {a.hash[:12]} is new but the patch {current[:12]} is the one reviewed (rebase)")

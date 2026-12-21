@@ -33,6 +33,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
 - `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
+- Both scripts read `git diff` in bytes: a CRLF-only change moves the patch id, and text outside UTF-8 no longer
+  stops the tool. A textconv filter or `ignore = all` in `.gitmodules` no longer hides a change from the id (#103).
+- Both scripts refuse uncommitted work: a verdict by patch covers commits only. `review_record.py check --head`
+  must be the commit checked out in `--repo` (#104).
 - `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
 - `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 
