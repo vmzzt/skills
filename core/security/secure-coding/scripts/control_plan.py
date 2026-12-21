@@ -10,7 +10,8 @@ Usage:
   control_plan.py --risk R2 [--themes authz,input] [--traits auth,public-api,pii,upload,url-fetch,
                   parser,html,query,tokens,money,cookie-session,oauth,llm] [--controls controls.json] [--json]
   control_plan.py --list
-Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait, or an option given twice).
+Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait, an option given twice, or a controls
+file that is missing or incomplete).
 """
 import argparse
 import json
@@ -41,14 +42,38 @@ class OnceParser(argparse.ArgumentParser):
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+THEME_KEYS = {"title": str, "asvs": dict, "top10_2025": list, "top10_2021": list, "cwe": list, "test": str}
+
+
+def shape_error(data):
+    """What a controls file lacks for this script to read it, or None."""
+    if not isinstance(data, dict):
+        return "is not a JSON object"
+    for key in ("themes", "levels", "traits"):
+        if not isinstance(data.get(key), dict):
+            return f"has no object '{key}'"
+    for name, theme in data["themes"].items():
+        for key, kind in THEME_KEYS.items():
+            if not isinstance(theme, dict) or not isinstance(theme.get(key), kind):
+                return f"theme '{name}' has no valid '{key}'"
+    for risk, level in data["levels"].items():
+        if type(level) is not int:
+            return f"level of '{risk}' is not a whole number"
+    for name, themes in data["traits"].items():
+        if not isinstance(themes, list) or any(not isinstance(t, str) or t not in data["themes"] for t in themes):
+            return f"trait '{name}' is not a list of known themes"
+    return None
+
+
 def load(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
     except (OSError, ValueError) as e:
         raise SystemExit(f"control_plan: cannot read {path}: {e}")
-    if not isinstance(data, dict) or "themes" not in data:
-        raise SystemExit(f"control_plan: {path} has no 'themes'")
+    problem = shape_error(data)
+    if problem:
+        raise SystemExit(f"control_plan: {path}: {problem}")
     return data
 
 

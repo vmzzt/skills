@@ -35,7 +35,7 @@ pre-commit and as required CI jobs; locally run only what the diff touches.
 
 | Diff touches | Scanner |
 |---|---|
-| any change | gitleaks on the staged diff and the branch history |
+| any change | gitleaks on every commit of the branch; the author also runs it on the staged diff |
 | code | semgrep with pinned rules and `--baseline-commit <merge base>` (`--metrics=off`, never `--config auto`) |
 | manifest or lockfile | osv-scanner; the `supply-chain` verdict on the final lockfile |
 | CI workflow file | zizmor and actionlint, plus the rules W1 to W11 of `references/ci-workflows.md` read by hand |
@@ -62,7 +62,7 @@ Depth by risk (cumulative):
 |---|---|---|
 | R0 | gitleaks, reading the diff | this skill |
 | R1 | semgrep on changed files; the grep list of `../_adapters/<language>/security.md` on added lines | this skill |
-| R2 | `secure-coding/scripts/control_plan.py` at level 2: every listed test exists and failed first; a changed route: `api-security-testing` route tests | `secure-coding`, `api-security-testing` |
+| R2 | `secure-coding/scripts/control_plan.py` at level 2: every listed test exists and failed first, or its `not applicable` line holds in the code; a changed route: `api-security-testing` route tests | `secure-coding`, `api-security-testing` |
 | R3 | level 3 plan; ZAP baseline on the distributed build; CodeQL; mutation on security code; Step 8 evidence | `api-security-testing`, `tdd` |
 
 Triggers: login, token or session adds the `secure-coding` themes authn, session, secrets, crypto;
@@ -104,7 +104,7 @@ RAG or agent tool adds `references/llm-top10.md`.
 
 ## Step 4. Fail-open defaults, prompt injection, destructive actions
 
-Walk the three checklists of `references/checklists.md` on the diff: (A) a missing config crashes or
+Walk checklists A, B and C of `references/checklists.md` on the diff: (A) a missing config crashes or
 denies, never runs weak (fail-open reachable in production is Critical); (B) third-party content
 reaching an agent or model is data, outbound or destructive tools need human approval after reading
 it, and a test feeds embedded instructions to a stub model scripted to obey, asserts on the recorded

@@ -28,5 +28,5 @@ https://genai.owasp.org/llm-top-10/ (read on 2026-12-08).
    "does not exist".
 2. `secure-coding`: theme `llm` (`control_plan.py --themes llm`) plus `output`, `injection` and
    `resource` at the level of the risk.
-3. This skill (step 6): verify each reached row has its test, red before the code, and that
-   outputs of the model reaching a sink are covered by the SAST and adapter grep list of step 4.
+3. This skill (step 4): verify each reached row has its test, red before the code, and that
+   outputs of the model reaching a sink are covered by the SAST and adapter grep list of step 1.

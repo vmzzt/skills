@@ -20,16 +20,27 @@ pipx install zizmor==1.33.1
 
 ## Fast lane (local, under a minute)
 
-Run only what the change touches. Every command exits non-zero on a finding.
+Run only what the change touches, with the branch under review checked out and committed.
 
 ```bash
-gitleaks git --staged --redact                        # staged changes, before the commit
-semgrep scan --config p/default --error --baseline-commit origin/main   # only findings the branch adds
+target=origin/main                                    # the base branch of the PR, fetched
+base="$(git merge-base "$target" HEAD)"               # empty: the two scans below refuse to run
+gitleaks git --redact --log-opts="${base:?no merge base}..HEAD"   # review: every commit of the branch
+gitleaks git --staged --redact                        # author, before the commit: the staged diff only
+rules="$(mktemp -d)"; git archive "${base:?no merge base}" .semgrep | tar -x -C "$rules"   # the repository's rules path, as the base has it
+semgrep scan --metrics=off --config "$rules" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
 osv-scanner scan source -r .                          # when a manifest or lockfile changed
 zizmor --offline .github/workflows && actionlint      # when a workflow changed
 ```
 
-`--baseline-commit` needs a clean tree (it aborts on unstaged changes); commit or run on the branch.
+- A review always runs the `--log-opts` line. With nothing staged, `--staged` prints "no leaks found" on a
+  branch full of secrets.
+- `0 commits scanned` on the `--log-opts` line is `not covered: gitleaks, empty or wrong range`, also with
+  "no leaks found" and exit 0: gitleaks exits 0 when git refuses the range.
+- No semgrep rules in the repository: `--config p/default`, still with `--metrics=off`, and the report says
+  "registry rules, not pinned".
+- `--baseline-commit` scans uncommitted changes of tracked files as part of the branch; commit first so the
+  result is what the reviewer sees.
 
 ## Slow lane (CI gate)
 
@@ -39,13 +50,14 @@ by sha256. Make the jobs required in branch protection: then a red job blocks th
 
 ## Reading the result
 
-- gitleaks: exit 1 and one finding per secret. A real secret is revoked and rotated first, then removed
+- gitleaks: exit 1 and one finding per secret; exit 0 counts only with the commits scanned above 0. A real secret is revoked and rotated first, then removed
   from history; deleting the line is not enough.
 - Semgrep: `--error` gives exit 1 on any finding. Each finding has rule id, file:line and a message.
   Triage each as true positive (fix), false positive (`# nosemgrep: <rule-id>` with a one-line reason
   in the same PR), or accepted risk (human, see below).
 - OSV-Scanner: exit 1 when a vulnerability is found; the table lists package, version, advisory id and
-  the fixed version when one exists.
+  the fixed version when one exists. Exit 127 (error, for example no network) or 128 (no package source
+  found) is `not covered: osv-scanner, <reason>`, whatever the summary line says.
 - zizmor and actionlint: exit non-zero with the rule name (`template-injection`, `excessive-permissions`,
   `unpinned-uses`). Fix in the workflow; never silence a `pull_request_target` finding without review.
 

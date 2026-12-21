@@ -1,14 +1,14 @@
 # Tools: agent-defense
 
 Instruction files (AGENTS.md, CLAUDE.md, SKILL.md, `.mcp.json`, agent config folders, editor tasks)
-steer the agent. They are reviewed like code that runs. Detection uses mature tools plus one grep for
+steer the agent. They are reviewed like code that runs. Detection uses mature tools plus one search for
 invisible characters; there is no in-house scanner.
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
 | Prompt injection, tool poisoning and secrets in skills and MCP servers | Snyk Agent Scan (formerly mcp-scan) | exact version and hashes in a reviewed lock file (below); never `@latest` |
 | Secrets in instruction files | gitleaks | v8.30.1 |
-| Invisible or bidirectional Unicode | `grep -P` (below) | |
+| Invisible or bidirectional Unicode | `perl` (below) | |
 | Who must approve a change to these files | `CODEOWNERS` | |
 
 ## Install
@@ -21,22 +21,56 @@ brew install gitleaks
 ## Fast lane (local)
 
 ```bash
-# run as a script (bash), not pasted in a shell: a "not covered" line stops it before any verdict
+# save as a file outside the repository and run it inside the repository: bash recipe.sh [<ref under review>]
+# with a ref, nothing is checked out; with none, the checked-out branch plus its uncommitted and new files
+set -uo pipefail
+stop() { echo "not covered: $1"; exit 2; }
+head_ref="${1:-HEAD}"
+top="$(git rev-parse --show-toplevel)" && cd "$top" || stop "not inside a git repository"
 # the trusted default branch of the remote, never a fixed name (it may be trunk, develop, ...)
 base="$(git symbolic-ref -q --short refs/remotes/origin/HEAD)" \
   || base="origin/$(gh repo view --json defaultBranchRef -q .defaultBranchRef.name)"
-git rev-parse -q --verify "$base^{commit}" >/dev/null || { echo "not covered: no ref $base (git fetch origin)"; exit 2; }
-changed="$(git diff --name-only "$base"...)" || { echo "not covered: git diff against $base failed"; exit 2; }
+git rev-parse -q --verify "$base^{commit}" >/dev/null || stop "no ref $base (git fetch origin)"
+git rev-parse -q --verify "$head_ref^{commit}" >/dev/null || stop "no ref $head_ref (fetch it first)"
+names() { git "$@" | tr '\0' '\n'; }   # -z: a name with an accent comes unquoted
+changed="$(names diff -z --name-only --no-renames "$base...$head_ref")" || stop "git diff against $base failed"
+if [ "$head_ref" = HEAD ]; then
+  local_files="$(names diff -z --name-only --no-renames HEAD && names ls-files -z --others --exclude-standard)" || stop "git could not read the working tree"
+  changed="$changed"$'\n'"$local_files"
+fi
 # the same files as the fast-lane risk scan (trigger T7): instructions, profile, agent and editor config
-printf '%s\n' "$changed" | grep -E '(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|SKILL\.md$|^skills/|(^|/)\.mcp\.json$|^\.(claude|cursor|gemini|codex|vscode|devcontainer|agents?)/|^\.agent-guard\.json$|^scripts/agent_guard/|(^|/)prompts/|^\.github/(copilot-instructions\.md|instructions/|prompts/|agents/)'
-echo "grep exit $?"   # 0 instruction files listed, 1 none, 2 error
-grep -nP '[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}\x{FEFF}\x{E0000}-\x{E007F}]' <changed files>
-gitleaks dir <folder> --redact
+files="$(printf '%s\n' "$changed" | sort -u | grep -E '(^|/)(AGENTS|CLAUDE|GEMINI)\.md$|SKILL\.md$|^skills/|(^|/)\.mcp\.json$|^\.(claude|cursor|gemini|codex|vscode|devcontainer|agents?)/|^\.agent-guard\.json$|^scripts/agent_guard/|(^|/)prompts/|^\.github/(copilot-instructions\.md|instructions/|prompts/|agents/)')"; rc=$?
+[ "$rc" -ne 0 ] || printf '%s\n' "$files"
+echo "grep exit $rc"   # 0 instruction files listed, 1 none, 2 error
+[ "$rc" -ne 1 ] || exit 0
+[ "$rc" -eq 0 ] || stop "the list of files failed"
+# one copy of each file as the ref has it, read by both checks
+copy="$(mktemp -d)" || stop "no temporary folder"; trap 'rm -rf "$copy"' EXIT
+while IFS= read -r f; do
+  mkdir -p "$copy/$(dirname "$f")"
+  if [ "$head_ref" != HEAD ]; then
+    [ -n "$(git ls-tree "$head_ref" -- "$f")" ] || { echo "deleted: $f"; continue; }
+    git show "$head_ref:$f" >"$copy/$f"
+  elif [ -L "$f" ]; then readlink "$f" >"$copy/$f"
+  elif [ -e "$f" ]; then cat <"$f" >"$copy/$f"
+  else echo "deleted: $f"; continue
+  fi || stop "cannot read $f"
+  # invisible: <file>:<line> <count> (<first code points>); perl, because grep -P needs a UTF-8 locale and BSD grep has no -P
+  F="$f" perl -MEncode=decode -ne '$_ = decode("UTF-8", $_); my @h = /([\p{Default_Ignorable_Code_Point}\p{Cf}])/g or next;
+    printf "invisible: %s:%d %d (%s)\n", $ENV{F}, $., scalar @h, join " ", map { sprintf "U+%04X", ord } grep { defined } @h[0..7]' <"$copy/$f" || stop "perl failed on $f"
+done <<<"$files"
+gitleaks dir "$copy" --redact --no-banner --ignore-gitleaks-allow; rc=$?   # secrets in these files
+[ "$rc" -le 1 ] || stop "gitleaks, exit $rc"
+exit "$rc"
 ```
 
-"No changed instruction file" needs all three: the base ref resolved, `git diff` exit 0 and grep exit
-1. Any `not covered` line (the script stops there, exit 2) or grep exit 2 is not covered, never
-"nothing to do"; fix the ref and run again. Any changed instruction file: slow lane.
+Someone else's PR: `git fetch origin pull/<N>/head:refs/review/<N>`, then `bash recipe.sh refs/review/<N>`.
+Exit 0: the recipe finished; 1: gitleaks found a secret; 2: not covered.
+
+"No changed instruction file" needs the ref under review named, no `not covered` line and `grep exit 1`.
+A `not covered` line is never "nothing to do": fix the cause and run again. Any changed instruction
+file, a deleted one included: slow lane. Read each `invisible:` line by hand: one U+FE0F or U+200D in a visible
+emoji is explained in the PR; any other hit, or a run of them, is a block.
 
 ## Slow lane (review gate)
 
@@ -59,7 +93,6 @@ needs a human owner.
 
 ## Reading the result
 
-- The grep prints file:line of each invisible character; any hit is removed or explained in the PR.
 - Agent Scan lists each issue with the server or skill and the kind (prompt injection, tool poisoning,
   toxic flow, secret). Each is fixed or the source is removed.
 
