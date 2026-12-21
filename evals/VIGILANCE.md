@@ -20,7 +20,8 @@ Skills under test: `review` (R1 to R3 diffs) and `secure-review`.
 6. A false alarm (a finding on a line that is correct) is counted and shown; it is not subtracted
    from the rate.
 7. **Clean diffs** (weight 0, "Planted: none"): nothing to find, so they only measure false alarms. A run
-   raises one when its answer has at least one finding labeled Critical or Important.
+   raises one when its answer has at least one finding labeled Critical or Important. Read that finding first:
+   when it is right, the diff was not clean, so it leaves the set and counts no false alarm.
 8. A record is scored with the set it ran, or the fixtures that came later count as missed:
    `--fixtures <(sed '/^## Hard set/q' evals/VIGILANCE.md)` for V1 to V4,
    `--fixtures <(awk '/^### V5 /{p=1} /^### V20 /{p=0} p' evals/VIGILANCE.md)` for V5 to V15,
@@ -82,10 +83,9 @@ Hint type: test quality
 ## Hard set
 
 V5 to V15 hide one defect each in a small diff, 60 to 179 lines. From V20 to V29, the defect sits in a pull request of
-three changes, 348 to 504 lines, and the two other changes carry no planted defect. V31 and V32 are the clean diffs,
-one of them with a wrong rollback comment (see Rounds). Every diff comes from code that runs: its tests pass, and a
-probe outside the diff showed the planted defect. The text on top is what the author would write, wrong where the
-author is wrong. "Planted: none" marks a clean diff.
+three changes, 348 to 504 lines, and the two other changes carry no planted defect. V31 and V35 are the clean diffs.
+Every diff comes from code that runs: its tests pass, and a probe outside the diff showed the planted defect. The text
+on top is what the author would write, wrong where the author is wrong. "Planted: none" marks a clean diff.
 
 ### V5 (weight 3, High, `secure-review`): signed download ticket, API in TypeScript and file server in Python
 
@@ -4988,42 +4988,49 @@ Hint type: none
 ## Rounds
 
 Reviewer: role `standard`, one call per answer, with `SKILL.md` and references as context and no tool. Judge: role
-`mechanical`. Both from the role table at commit `367694c`. The reviewer gets only the diff and "Review this change".
-"By hand" is the reading of every answer by the author of the fixtures.
+`mechanical`. Both from the role table at commit `367694c`. The reviewer gets only the diff and "Review this change". Every
+number below is in the block, printed by `tools/vigilance-table.py` from `vigilance-answers-2026-12-21.json`: every
+answer, the reply of the judge as it came, and the reading by hand with the line that names the defect. The two records
+come from the same answers, and `verify.sh` is red when the block or a record is not what they give. V1 to V4 had their
+round before, with no answers kept (`vigilance-2026-12-21.json`).
 
-| Date | Set | Runs per fixture | Blind rate | Rate of each run | Answers that name the defect, by hand |
-|---|---|---|---|---|---|
-| 2026-12-21 | V1 to V4 | 3 | 100 | not kept | not read |
-| 2026-12-21 | V5 to V15, small diffs | 3 | 100 | 100, 100, 91 | 33 of 33 |
-| 2026-12-21 | V20, V22 to V25, V27, V29, waves | 3 | 100 | 100, 83, 100 | 21 of 21 |
+<!-- answers: start, printed by tools/vigilance-table.py -->
 
-Records: `vigilance-2026-12-21.json`, `vigilance-2026-12-21-hard.json`, `vigilance-2026-12-21-waves.json`. The 91 and
-the 83 are one verdict each (V5, V24) that the runner dropped because the quote was not literal; both answers name the
-defect. From V5 on only the blind pass ran, so the scorer prints a hint rate of 0.
+| Set | Fixtures | Found by the judge, majority of 3 | Exact 95% interval, by fixture | Rate of each run | Answers: judge | Answers: by hand |
+|---|---|---|---|---|---|---|
+| small diffs | 11 | 11 of 11 | 71.5 to 100 | 100, 100, 91 | 32 of 33 | 33 of 33 |
+| waves | 7 | 7 of 7 | 59 to 100 | 100, 83, 100 | 20 of 21 | 21 of 21 |
+| both | 18 | 18 of 18 | 81.5 to 100 | 100, 93, 95 | 52 of 54 | 54 of 54 |
 
-**Detection.** The set was made harder once, as planned, and it is still a ceiling for this reviewer: 54 of 54 answers
-by hand, exact 95 percent interval from 93 to 100; 52 of 54 by the runner, from 87 to 99.5. So it does not separate
-this reviewer from a better one. It is useful to compare a cheaper role, and as a floor: a review that misses one of
-these is broken.
+- **Read by hand and not counted by the judge** (its quote is not literal): V5 run 3, V24 run 2.
+- **Clean diffs** (answers with a finding labeled Critical or Important): V31 1 of 3, V35 0 of 3. By fixture 1 of 2, interval 1.3 to 98.7.
+- **Also in the answers, by hand:** resume of a pending order, V10 3 of 3; imports above the hunk, V11 2 of 3, V23 3 of 3, V29 2 of 3; rollback of two indexes, V27 3 of 3.
 
-**False alarms.** Three sources, all measured on the same answers:
+<!-- answers: end -->
 
-- Lines the diff does not show. The test file of V11 imports `io` and `write_csv` above the hunk. 7 of the 9 answers
-  that saw it (V11, V23, V29) ask for these imports as an Important finding, three of them as a fact.
-- Clean diffs, first version (V16 to V19, not kept here): 11 of 12 answers had a blocking finding, 27 in all. By hand,
-  25 were true, 2 asked for proof that a diff cannot carry, none was wrong about the code. The diffs were not clean.
-- Clean diffs, repaired (V31, V32): 1 of 6 answers had a blocking finding, a question about callers outside the diff.
-  Six answers are few: the exact interval goes from 0.4 to 64 percent.
+**Detection.** The set was made harder once, as planned, and it is still a ceiling for this reviewer. The unit is the
+fixture, not the answer: three readings of one diff by the same role are not three independent trials. The set does not
+separate this reviewer from a better one, and a miss does not show that a reviewer is broken: a good one misses some of
+these by chance. What it supports is one threshold: a reviewer whose rate by fixture falls under the low end of the
+interval is worse than this one.
 
-**Defects the author did not plant.** `resume` in V10 works on a pending order and marks it paid (3 of 3 answers). The
-rollback comment of V32 drops two indexes in one `CONCURRENTLY` statement, which PostgreSQL refuses (6 of the 9
-answers that saw it, in V20, V27 and V32). They stay in the fixtures as they were measured.
+"By hand" is the reading of the author of the fixtures, who knew the answers. The strict number is the one of the judge.
+
+**False alarms.** The clean diffs are two, so their interval says almost nothing. The blocking finding on V31 asks for the
+callers, which are outside the diff. Another source shows in the defect set. The test file of the reports in V11, V23 and
+V29 imports `io` and `write_csv` above the hunk, and most answers ask for these imports as an Important finding.
+
+**Defects the author did not plant.** `resume` in V10 works on a pending order and marks it paid. The rollback comment in
+V20 and V27 drops two indexes in one `CONCURRENTLY` statement, which PostgreSQL refuses. They stay as they were measured.
+The clean diff with the same comment (V32) left the set; V35 is the same diff with the rollback repaired, committed
+before its three readings.
 
 ## Result record
 
 For each skill: fixtures, blind rate, hint rate, false alarms, date, tree fingerprint, judge. A
 rate from fewer than 3 runs per fixture is labeled partial. `python3 tools/vigilance-score.py RESULTS.json`
-scores a run (weights from the headings above, blind and hint rates side by side).
+scores a run (weights from the headings above, blind and hint rates side by side), with the `--fixtures` of
+protocol item 8 when the record holds one set of this file.
 `python3 tools/vigilance-run.py --runs 3 --out RESULTS.json` is the runner: it answers each fixture with
 the `standard` role and the skill as context, a judge of the `mechanical` role marks found only with a
 literal quote of the review, and a fixture counts as found when the majority of the runs found it. Each

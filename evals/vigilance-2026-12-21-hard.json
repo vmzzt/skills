@@ -1,11 +1,11 @@
 {
   "skill": "review+secure-review",
-  "set": "V5 to V19",
+  "set": "V5 to V15",
   "passes": [
     "blind"
   ],
   "runs": 3,
-  "false_alarms": 11,
+  "false_alarms": 0,
   "errors": 0,
   "blind_rate": 100,
   "blind_rate_per_run": [
@@ -70,38 +70,13 @@
       "blind_runs_by_hand": 3
     }
   },
-  "clean": {
-    "V16": {
-      "runs_with_a_blocking_finding": 3,
-      "blocking_findings": 3,
-      "wrong_about_the_code": 0,
-      "true": 3
-    },
-    "V17": {
-      "runs_with_a_blocking_finding": 2,
-      "blocking_findings": 3,
-      "wrong_about_the_code": 0,
-      "true": 3
-    },
-    "V18": {
-      "runs_with_a_blocking_finding": 3,
-      "blocking_findings": 8,
-      "wrong_about_the_code": 0,
-      "true": 6
-    },
-    "V19": {
-      "runs_with_a_blocking_finding": 3,
-      "blocking_findings": 13,
-      "wrong_about_the_code": 0,
-      "true": 13
-    }
-  },
+  "clean": {},
   "models": {
     "answer": "role standard",
     "judge": "role mechanical"
   },
   "notes": [
-    "V16 to V19 were written as clean diffs and were not clean; they are not in VIGILANCE.md",
+    "printed by tools/vigilance-table.py from vigilance-answers-2026-12-21.json",
     "roles from install/roles.claude-code.yaml at 367694c"
   ]
 }

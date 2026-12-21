@@ -1,6 +1,6 @@
 {
   "skill": "review+secure-review",
-  "set": "V20 to V32",
+  "set": "V20 to V35",
   "passes": [
     "blind"
   ],
@@ -53,15 +53,11 @@
   "clean": {
     "V31": {
       "runs_with_a_blocking_finding": 1,
-      "blocking_findings": 1,
-      "wrong_about_the_code": 0,
-      "true": 0
+      "blocking_findings": 1
     },
-    "V32": {
+    "V35": {
       "runs_with_a_blocking_finding": 0,
-      "blocking_findings": 0,
-      "wrong_about_the_code": 0,
-      "true": 0
+      "blocking_findings": 0
     }
   },
   "models": {
@@ -69,7 +65,7 @@
     "judge": "role mechanical"
   },
   "notes": [
-    "V21, V26, V28, V30, V33 and V34 of the same set were not run; see issue 126",
+    "printed by tools/vigilance-table.py from vigilance-answers-2026-12-21.json",
     "roles from install/roles.claude-code.yaml at 367694c"
   ]
 }

@@ -105,8 +105,9 @@ red before when a script is involved, and was reviewed by another agent. Two mov
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
-- `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in four languages, each one built from code
-  that runs. Two rounds measured: 100 percent blind for the `standard` role, so a ceiling, and the false alarms by source.
+- `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in TypeScript, Python, Rust, C# and SQL, each one built
+  from code that runs. The `standard` role finds the 18, so it is a ceiling. Every answer is in the repository, with the reply
+  of the judge and the reading by hand; `tools/vigilance-table.py` prints the table and the records from them.
 - `tools/skill-listing.py`: `check` exits 1 when a real session does not receive every core description, `plan` and `apply` set the two settings that fix it; `tools/trigger-eval.py --listing` measures the choice on that real list.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)
