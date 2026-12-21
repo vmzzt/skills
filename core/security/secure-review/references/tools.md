@@ -60,7 +60,8 @@ zizmor --offline .github/workflows && actionlint      # when a workflow changed
 
 Copy `templates/ci/security.yml` of this repository into `.github/workflows/`. Each job runs only when
 its paths change, with a read-only token, every action pinned by commit SHA and every binary checked
-by sha256. Make the jobs required in branch protection: then a red job blocks the merge.
+by sha256. The `secrets` job takes the gitleaks config from the base, like the line above. Make the jobs
+required in branch protection: then a red job blocks the merge.
 
 ## Reading the result
 
