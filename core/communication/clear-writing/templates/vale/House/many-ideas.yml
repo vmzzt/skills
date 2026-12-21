@@ -1,0 +1,7 @@
+extends: occurrence
+message: "many-ideas: more than 2 joiners; one idea per sentence"
+level: warning
+scope: sentence
+ignorecase: true
+max: 2
+token: '\b(and|but|because|e|mas|porque)\b'

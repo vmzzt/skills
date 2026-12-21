@@ -1,9 +1,9 @@
 # Bug report (template)
 
-File: `bugs/B<n>-<slug>.md`
+File: `bugs/BUG-<n>-<slug>.md`
 
 ```markdown
-B<n> [blocker | major | minor | intermittent] <what the user sees, one line>
+BUG-<n> [blocker | major | minor] <[intermittent], when not every run shows it> <what the user sees, one line>
 
 Build: <id>   Environment: <url | device | OS>   Role: <role>   Journey: <file or "exploratory: pass name">
 
@@ -25,7 +25,9 @@ Severity:
 | blocker | journey cannot finish, data lost or wrong, security or privacy exposure, crash |
 | major | journey finishes with a workaround the user would not find, wrong state shown, design clearly broken |
 | minor | cosmetic, copy, small layout drift with no effect on the task |
-| intermittent | reproduced in fewer than all runs; always attach every run |
+
+`[intermittent]` is a tag beside the severity, never in its place: reproduced in fewer than all runs;
+attach every run.
 
 Conductor fields, added after triage:
 

@@ -146,9 +146,12 @@ def main():
     rows, cols = [], list(COLUMNS)
     if os.path.isfile(a.history):
         with open(a.history, newline="", encoding="utf-8") as f:
-            r = csv.DictReader(f)
-            cols = list(r.fieldnames or COLUMNS)
-            rows = list(r)
+            try:
+                r = csv.DictReader(f)
+                cols = list(r.fieldnames or COLUMNS)
+                rows = list(r)
+            except (UnicodeDecodeError, csv.Error) as e:
+                die(f"{a.history} is not a UTF-8 CSV: {e}")
         missing = [c for c in COLUMNS if c not in cols]
         cols += missing
     if any(x.get("id") == a.id for x in rows):

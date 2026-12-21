@@ -25,9 +25,10 @@ tag and budget guardrails as policy; `infrastructure-as-code` applies the result
 
 ## Step 0. Inputs
 
-1. Project profile: provider and accounts per environment, currency, the monthly budget and its
-   owner, the tag keys (owner, environment, cost center, product), the unit the business sells
-   (request, user, tenant, order, GB processed).
+1. Project profile: `cloud.provider`, `cloud.accounts`, `cloud.budget` (monthly value, currency and owner
+   per environment). Tag keys (default: owner, environment, cost center, product) and the unit the
+   business sells (request, user, tenant, order, GB processed): House rules of the profile. A value
+   missing in both: ask once and propose it for the profile.
 2. Measured load: peak hour rate and monthly average from access logs or metrics, CPU time and
    memory per request from a profile or a load test (`observability` step 6), payload sizes.
 3. Prices: the provider's official price page or calculator export, read today, per region.
@@ -46,8 +47,9 @@ Design load = peak x (1 + growth).
 
 - CPU cores = design rate x CPU seconds per request / target CPU utilization (default 0.6, leaves
   room for spikes and garbage collection).
-- In-flight requests = design rate x latency (Little's law); memory = base + in-flight x memory per
-  request, at a target memory utilization (default 0.75).
+- In-flight requests = design rate x latency (Little's law). Instances by memory = in-flight x memory per
+  request / (instance memory x target memory utilization - base per instance), target default 0.75; the
+  base repeats on every instance. A divisor of zero or less: the instance type is too small.
 - Instances = max(by CPU, by memory, minimum) + redundancy (default N+1: lose one, still serve the
   design load). Production minimum 2, spread across zones.
 - Network per instance under 70% of the instance bandwidth; IOPS needed under 80% of provisioned.
@@ -79,7 +81,7 @@ written key reviewed each quarter; untagged spend above 5% of the bill is a find
 
 ## Step 5. Budget and alert
 
-- One budget per account or project and environment, owned by a named person of the profile.
+- One budget per account or project and environment, owned by the role in `cloud.budget`.
 - Alerts at 50%, 80% and 100% of the forecast (not only the actual), routed to the owner, not to an
   all-team channel; an anomaly alert (daily spend above the trailing average by a written factor).
 - A forecast above the budget is a finding: the plan changes, or the owner raises the budget in

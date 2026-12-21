@@ -42,6 +42,10 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    node $S/shot.mjs --url http://localhost:3000/stock/alerts --name after --build "$(git rev-parse --short HEAD)" --build-url /version --out shots \
      --steps steps.json --storage-state auth.json --width 1440 --height 900 --themes light,dark
    ```
+   The app has no version page: after each build write the commit into a static file the app serves
+   (`git rev-parse --short HEAD > <build output or static folder>/version.txt`) and pass
+   `--build-url /version.txt`. Write it as part of the build, never by hand later: a file newer than the
+   running build names the wrong one. Never commit that file.
    One capture name per state: `before-empty`, `after-empty`, `before-error`, `after-error`.
 4. Prove the pairs and get the table for the PR:
    ```bash
@@ -87,7 +91,8 @@ caption.
 
 ## Step 3. Write the body
 
-Order of `pr.body_sections` (the profile wins). The parts specific to a screen change:
+Order of `pr.body_sections` (the profile wins), every section kept ("None" when empty). The parts specific to
+a screen change; the two examples below are excerpts of them:
 
 ```text
 <type(scope): the effect on screen>
@@ -176,15 +181,3 @@ Proof in <environment> on <date>, boards attached:
 - The body has: measured before and after, the test that fails without the fix, the error found (or
   "none"), what does not change, rollback.
 - Vale with the house style shows no error on the body text.
-
-1. Run the base build and the PR build with the same data and user. Write `steps.json` once.
-2. Capture both, both themes, same viewport:
-   `node "$SKILLS_DIR/work-communication/scripts/shot.mjs" --url <url> --name before --build <base commit> --build-url <version route of the app> --out shots --steps steps.json --themes light,dark`
-   (then `--name after --build <PR commit>` on the PR build, restarted). A manifest captured without
-   `--build`, or whose build the app did not report, fails `check_shots.py`: capture both sides again.
-3. Prove the pairs: `python3 "$SKILLS_DIR/work-communication/scripts/check_shots.py" shots --pair before:after`. Exit 0 prints the
-   table for the body; exit 1 names an untracked, edited, cropped or mismatched image.
-4. Build each numbered board: `node "$SKILLS_DIR/work-communication/scripts/board.mjs" --dir shots --title "1. <screen>: <proof>"
-   --left before-light.png --left-label BEFORE --right after-light.png --right-label AFTER --out shots/board-1.png`.
-5. Each caption has the number or the exact text on screen; a security board says the block is the
-   expected behavior.

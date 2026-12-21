@@ -6,12 +6,15 @@ Dockerfiles, images and Kubernetes manifests are checked by mature scanners. No 
 |---|---|---|
 | Dockerfile rules (pinned base, no root, no `ADD` from URL, shell form) | hadolint | v2.16.1 |
 | Misconfiguration in Dockerfile, Kubernetes, Helm | Trivy `config` | v0.77.0 |
+| Pod and Dockerfile misconfiguration, with no severity filter | Checkov | 3.4.14 |
+| Signature of the shipped digest | cosign | the release the project pins |
 | Vulnerabilities in the built image | Trivy `image` or Grype | v0.77.0 / v0.122.1 |
 
 ## Install
 
 ```bash
-brew install hadolint trivy       # or the release binary, checked by sha256
+brew install hadolint trivy cosign   # or the release binary, checked by sha256
+pipx install checkov==3.4.14
 ```
 
 Trivy had a supply chain incident in March 2026 (compromised action tags and the v0.69.4 release,
@@ -22,7 +25,14 @@ advisory GHSA-69fq-xp46-6x23). Install a pinned release with its checksum; do no
 ```bash
 hadolint Dockerfile
 trivy config --severity HIGH,CRITICAL --exit-code 1 .
+checkov -d . --quiet --compact
+kubectl apply --dry-run=server -f <manifests>   # admission of the labelled namespace decides `restricted`
 ```
+
+Trivy alone does not check `restricted`: its checks of `runAsNonRoot` and
+`allowPrivilegeEscalation` are MEDIUM, so a
+pod with uid 0 can exit 0 at HIGH. Checkov fails it (CKV_K8S_20, CKV_K8S_23). Lowering Trivy to MEDIUM also
+fails every private registry (untrusted registry check). The dry run warns, and does not refuse, for a Deployment: read it.
 
 ## Slow lane (CI gate)
 

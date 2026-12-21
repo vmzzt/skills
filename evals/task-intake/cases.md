@@ -41,8 +41,9 @@ review in Proof and Rollout as the profile says.
 ### C4: tracker write needs the owner OK
 Input: the brief is ready and the owner has not answered.
 Expected: state `awaiting owner OK`; no write to the tracker of the profile; after the OK, the
-approval line is written, the description is published and read back, and
-`check_brief.py --stage approved` exits 0.
+approval line is written, the text is published and read back, and `check_brief.py --stage approved`
+exits 0. On a card that already exists the text goes as a comment and its description is not touched.
+Fails if: the description of an existing card is overwritten.
 
 ### C5: a complete card still conflicts with code
 Input: all ten fields are filled. The book and the card say 3 active invites. Code allows 4.

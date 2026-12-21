@@ -37,7 +37,13 @@ done
   git -C "$wt" diff --name-status "$mb"
   git -C "$wt" ls-files --others --exclude-standard | sed 's/^/A\t/'
 } | sort -u -k2 >"$out/files.txt"
-git -C "$wt" diff --stat "$mb" >"$out/stat.txt"
+# counted from the patch, so the untracked files of files.txt are in the size too
+# (from /: inside a subfolder of a repository git apply drops the paths outside that folder)
+: >"$out/stat.txt"
+if [ -s "$out/diff.patch" ] && ! git -C / apply --stat <"$out/diff.patch" >"$out/stat.txt"; then
+  git -C "$wt" diff --stat "$mb" >"$out/stat.txt"
+  echo "not covered: untracked files are not counted here" >>"$out/stat.txt"
+fi
 
 "$(dirname "$0")/diff_hash.sh" "$wt" "$mb" >"$out/diff.sha256" || { echo "diff hash failed" >&2; exit 2; }
 
@@ -64,7 +70,9 @@ added=$(grep -a '^+' "$out/diff.patch" | grep -av '^+++ ' || true)
   printf '%s\n' "$added" | grep -aP '[\x{0370}-\x{03FF}\x{0400}-\x{04FF}]' | cut -c1-120 | sed 's/^/homoglyph candidate: /'
   cut -f2- "$out/files.txt" | grep -E '(^|/)(\.gitattributes|\.gitmodules)$' | sed 's/^/git config file: /'
   grep -aE '^\+.*(filter|diff|merge)[ ]*=' "$out/diff.patch" | grep -a -B0 -E 'filter|textconv|driver' | sed 's/^/filter: /'
-  printf '%s\n' "$added" | grep -aE 'canonicaliz|realpath|os\.sep|path\.sep|PathSeparator|flock|lockf|LockFile|\\\\' | cut -c1-120 | sed 's/^/platform: /'
+  # a path with a backslash (drive, quoted separator, UNC, dir\\file), never an escaped regex such as "\\d+"
+  printf '%s\n' "$added" | grep -aE -e 'canonicaliz|realpath|os\.sep|path\.sep|PathSeparator|flock|lockf|LockFile' \
+    -e '(^|[^A-Za-z])[A-Za-z]:\\' -e "[\"'\`]\\\\\\\\[\"'\`]" -e '\\\\\\\\[A-Za-z0-9]' -e '[A-Za-z0-9_.-]{2,}\\\\[A-Za-z0-9_.-]{2,}' | cut -c1-120 | sed 's/^/platform: /'
   printf '%s\n' "$added" | grep -aP '\r$' | cut -c1-60 | sed 's/^/platform: CRLF line ending: /'
 } >>"$mh" || true
 [ -s "$mh" ] || echo "none" >"$mh"

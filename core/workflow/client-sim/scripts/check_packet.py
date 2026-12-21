@@ -8,7 +8,7 @@ host name), build_id (the release-install receipt id of that version), version (
 reports) and exactly one of probe_cmd or probe_url (how run_journey.py --build reads it); optional
 artifact (absolute path of the file the target runs) and sha256 (its hash in the receipt), together.
 --receipt is the release-install receipt of the build: build_id and version must be the receipt's, and
-sha256 the receipt's artifact or one of its payload files. A target that is an absolute path must
+sha256 one of the receipt's payload files, or its artifact when the receipt has no payload. A target that is an absolute path must
 exist (the packet is checked where the journeys run).
 
 Usage: check_packet.py <packet-dir> --receipt <receipt.json>
@@ -80,11 +80,13 @@ def read_build(path, receipt):
     if bool(fields.get("artifact")) != bool(fields.get("sha256")):
         problems.append("build.txt artifact and sha256 go together")
     elif fields.get("sha256"):
-        known = {receipt.get("sha256")} | set((receipt.get("payload") or {}).values())
+        payload = set((receipt.get("payload") or {}).values())
+        known = payload or {receipt.get("sha256")}
         if not fields["artifact"].startswith("/"):
             problems.append("build.txt artifact is not an absolute path on the target")
         if fields["sha256"] not in known:
-            problems.append("build.txt sha256 is neither the artifact nor a payload file of the receipt")
+            problems.append("build.txt sha256 is not " + ("a payload file of the receipt (the package hash does not "
+                            "name the installed file)" if payload else "the artifact of the receipt"))
     return problems
 
 

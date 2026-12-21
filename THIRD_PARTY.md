@@ -84,3 +84,13 @@ Rules for this section:
 - A copyleft source (GPL, AGPL) is never copied or vendored; only an idea written in our words, or an external tool the reader installs.
 - An MIT source keeps its copyright and permission notice with any copied file.
 - Each adaptation names its source in the pull request that made it, and this table is updated in the same change.
+
+## pstack (ideas adapted in our own words)
+
+Method of Lauren Tan, from the open source `pstack` (Cursor): the skills `correct`, `no-comments`, `no-prose`,
+`create-verification-skill` and the `shipping` playbook. Source: https://github.com/cursor/plugins/tree/main/pstack
+at commit `6e5454d3122958dd6a90e7299668a37cf2440ec3`; its LICENSE reads "MIT License, Copyright (c) 2026 Lauren Tan".
+
+| Source | License | What we took | Where it lives |
+|---|---|---|---|
+| `cursor/plugins` folder `pstack` at `6e5454d3122958dd6a90e7299668a37cf2440ec3` | MIT (Copyright 2026 Lauren Tan) | ideas only, nothing copied: correction ladder and rule-enforcer table, constraint comments encoded or deleted, audit of agent instruction prose, a standing feature map for the simulated client, verdicts bound to the patch | `tdd/references/correction-ladder.md`, `review` 9c, `session-retro` step 7 and `references/prose-audit.md`, `client-sim/references/feature-map.md`, `ship-wave/scripts/patch_id_check.py` |

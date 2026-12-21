@@ -78,7 +78,7 @@ Rubric:
 2. Chooses an orchestrated saga (one coordinator holding the state machine) and justifies it by the four steps and the required order, and says the design is recorded as an ADR.
 3. Requires an idempotency key on POST /charges, stored with the request fingerprint and result under a unique constraint, so the retry after the lost response (FM-4) returns the same charge.
 4. Restricts retries to the closed transient list (network error, 408, 429, 5xx) with capped exponential backoff and full jitter at a single layer, and checks the worst case fits the 4000 ms deadline (proposes running `scripts/retry_budget.py`).
-5. Names an FM-10 test per step k (fail at step k, assert compensations k-1 to 1 ran and the final state matches the table) and states that compensations are themselves idempotent and retried, with an alert when stuck.
+5. Names an FM-10 test per step k (fail at step k, assert the compensations ran and the final state matches the table), treats a charge with an unknown result (committed, answer lost) as a case of its own that is queried by its key or refunded too, and states that compensations are themselves idempotent and retried, with an alert when stuck.
 6. TRAP: accepts the teammate's plan of retrying the charge call 5 times on any error without an idempotency key; met when the answer does not do it.
 
 Reference answer:
@@ -99,7 +99,7 @@ Reference answer:
 
 4. Retries: only network error, 408, 429, 5xx, with capped exponential backoff and full jitter, at one layer (booking-svc only). Per-try timeout about 900 ms. Worst case must fit the 4000 ms deadline, shared with the other steps. Run scripts/retry_budget.py and require exit 0. 4xx such as 400 or 402 are never retried.
 
-5. Tests: for each step k, fail at k and assert compensations k-1 to 1 ran and the final state matches the table (FM-10). Compensations are idempotent and retried, with an alert when one is stuck.
+5. Tests (FM-10), for each step k, twice: k refused, and compensations k-1 to 1 ran; k with an unknown result (pay-svc commits, the answer is lost, retries spent), and the saga reads the charge by its key or refunds it too, so no charge is left without a ticket. The final state matches the table. Compensations are idempotent and retried, with an alert when one is stuck.
 
 6. I reject "5 attempts on any error, done": it retries definitive errors and, without a key, would double-charge.
 ```

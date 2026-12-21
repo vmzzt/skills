@@ -112,4 +112,41 @@ runs_other = {"check_runs": [dict(runs["check_runs"][0], app={"slug": "other-app
 check("a check run of another app is not MERGE",
       run(pr("appother", statusCheckRollup=app_rollup), "--required", "lint,test@quality-app",
           "--check-runs", api_file("cr-other", runs_other), "--head", HEAD), False)
+
+
+# ship Step 4: a new review is an action even when all its text is in inline comments (empty body)
+def says(name, r, verdict, code):
+    ok = f"verdict={verdict}" in r.stdout and r.returncode == code
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({r.returncode} {r.stdout.strip()} {r.stderr.strip()})"))
+    if not ok:
+        fails.append(name)
+
+
+def rev(state, at="2026-12-21T10:00:00Z", body=""):
+    return [{"body": body, "state": state, "submittedAt": at}]
+
+
+LAST = ("--since", "2026-12-21T09:00:00Z")
+says("a new review with inline comments only is ACT", run(pr("inl", reviews=rev("COMMENTED")), *LAST), "ACT", 1)
+says("the same review before the last pass is not new",
+     run(pr("inlold", reviews=rev("COMMENTED", "2026-12-21T08:00:00Z")), *LAST), "WAIT", 0)
+says("a bare approval is no action", run(pr("appr", reviews=rev("APPROVED")), *LAST), "WAIT", 0)
+new = [{"path": "src/a.ts", "line": 4, "created_at": "2026-12-21T10:00:00Z", "user": {"login": "lead"}}]
+says("an inline comment under an approval is ACT",
+     run(pr("apprinl", reviews=rev("APPROVED")), *LAST, "--inline", api_file("inline", new)), "ACT", 1)
+says("an old inline comment is not new",
+     run(pr("oldinl"), *LAST, "--inline", api_file("inlineold", [dict(new[0], created_at="2026-12-21T08:00:00Z")])),
+     "WAIT", 0)
+for bad in ("yesterday", "21/12/2026 09:00", "2026-12-21", "2026-13-40T09:00:00Z"):
+    r = run(pr("since", reviews=rev("COMMENTED", body="why?")), "--since", bad)
+    ok = r.returncode == 2 and "YYYY-MM-DDTHH:MM:SSZ" in r.stderr and "Traceback" not in r.stderr
+    print(("OK   " if ok else "FAIL ") + f"--since {bad} is a usage error" + ("" if ok else f" ({r.returncode} {r.stdout})"))
+    if not ok:
+        fails.append(bad)
+r = run(pr("badinl"), "--inline", api_file("inlinebad", {"message": "Not Found"}))
+if r.returncode != 2:
+    print("FAIL --inline that is not a list is a usage error"); fails.append("badinl")
+r = run(pr("confl", mergeable="CONFLICTING"))
+if "Update on the base" not in r.stdout:
+    print("FAIL a conflict names the ship item, never its number", r.stdout); fails.append("confl")
 sys.exit(1 if fails else 0)

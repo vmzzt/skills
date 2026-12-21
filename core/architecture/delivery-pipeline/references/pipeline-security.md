@@ -12,7 +12,9 @@ the cloud and proves what it built.
 1. **OIDC instead of a stored cloud secret**: the deploy job requests `id-token: write` (only that
    job) and exchanges the run token for short-lived cloud credentials. The cloud trust pins issuer,
    audience and subject to this repository and the protected environment
-   (`repo:<org>/<repo>:environment:production`), never a wildcard (`cloud-security` step 3,
+   (copy the exact `sub` the repository issues: a GitHub repository created, renamed or transferred since
+   mid 2026 embeds ids, `repo:<org>@<org-id>/<repo>@<repo-id>:environment:production`; an older one keeps
+   `repo:<org>/<repo>:environment:production` until it opts in), never a wildcard (`cloud-security` step 3,
    finding `oidc-unscoped`). A long-lived cloud key in the CI secret store is removed
    once federation works.
 2. **One deploy identity per environment**, with only the permissions the deploy needs; the

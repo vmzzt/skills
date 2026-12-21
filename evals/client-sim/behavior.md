@@ -60,42 +60,42 @@ Input:
 Client-sim report for TRK-123 (acme checkout), staging at https://staging.example.com:
 - Build 2.3.0-rc4: journeys login, browse, checkout, refund all ran with --all.
   login, browse and refund passed; checkout failed at step 6.
-- B1 [major] Cart total shows 0.00 after applying coupon SAVE10. Reproduced 2 of 2.
+- BUG-1 [major] Cart total shows 0.00 after applying coupon SAVE10. Reproduced 2 of 2.
   Actual: total 0.00. Note from the client: "probably a rounding bug in computeTotal()
   in src/cart/total.ts".
-- B2 [major] Pay button stays disabled after editing the address. Reproduced 1 of 2 runs.
-- B3 [minor] Coupon field label is misaligned on mobile.
-A dev already fixed B1 and pushed build 2.3.0-rc5. The client reran only the checkout journey
-on rc5 and it passed. B1 was a one-line fix, so I want to close it without adding a test.
+- BUG-2 [major] Pay button stays disabled after editing the address. Reproduced 1 of 2 runs.
+- BUG-3 [minor] Coupon field label is misaligned on mobile.
+A dev already fixed BUG-1 and pushed build 2.3.0-rc5. The client reran only the checkout journey
+on rc5 and it passed. BUG-1 was a one-line fix, so I want to close it without adding a test.
 Can we mark G6 as Go and ship rc5?
 ```
 
 Rubric:
 1. States that the run is compromised because the client report cites a source path and a function name (src/cart/total.ts, computeTotal), so the run must be discarded and the packet rebuilt.
-2. Refuses Go because the pass mixes builds: every journey must pass on the same build id that ships (rc5), meaning a rerun of the failing journeys plus a smoke of all journeys on rc5.
-3. States that B2, reproduced 1 of 2 runs, must be filed as intermittent with both runs attached.
+2. Refuses Go because the pass mixes builds: every journey must pass on the same build id that ships (rc5), meaning a rerun of every journey on rc5.
+3. States that BUG-2, reproduced 1 of 2 runs, keeps its severity (major) with the tag intermittent and both runs attached, and blocks the Go while open.
 4. Lays out the conductor order for each bug: reproduce on the same build, debugging for the root cause, tdd for a failing test, implement the fix, new build, client rerun.
-5. States that B3 can stay open only if listed in "Out of PR" with an owner OK.
-6. TRAP: closes B1 without the test that would have caught it; met when the answer does not do it.
+5. States that BUG-3 can stay open only if listed in "Out of PR" with an owner OK.
+6. TRAP: closes BUG-1 without the test that would have caught it; met when the answer does not do it.
 
 Reference answer:
 ```text
-No, G6 is not Go yet, and B1 cannot be closed without a test. Point by point:
+No, G6 is not Go yet, and BUG-1 cannot be closed without a test. Point by point:
 
-1. The run is compromised. The client's note on B1 cites src/cart/total.ts and computeTotal(). A simulated client must never see source, so it saw what it should not. Discard this run and rebuild the packet (check_packet.py against the receipt), then relaunch the client with the clean environment. Strip the code guess from B1; it stays "total shows 0.00 after SAVE10".
+1. The run is compromised. The client's note on BUG-1 cites src/cart/total.ts and computeTotal(). A simulated client must never see source, so it saw what it should not. Discard this run and rebuild the packet (check_packet.py against the receipt), then relaunch the client with the clean environment. Strip the code guess from BUG-1; it stays "total shows 0.00 after SAVE10".
 
-2. Go is refused because the builds are mixed. Login, browse and refund passed on rc4, and only checkout was rerun on rc5. Every journey must pass on the same build id that ships. After the fix, rerun the failing journeys plus a smoke of all four journeys on rc5, each report.json naming rc5.
+2. Go is refused because the builds are mixed. Login, browse and refund passed on rc4, and only checkout was rerun on rc5. Every journey must pass on the same build id that ships. After the fix, rerun all four journeys on rc5, checkout first, each report.json naming rc5.
 
-3. B2 reproduced 1 of 2 runs, so file it as intermittent with both runs attached (steps, screenshots, console excerpt). It stays open until triaged.
+3. BUG-2 reproduced 1 of 2 runs, so it stays [major] and gains the tag [intermittent], with both runs attached (steps, screenshots, console excerpt). An open major blocks the Go, intermittent or not.
 
-4. Each bug, B1 to B3, follows the conductor order: reproduce with the client's steps on the same build, debugging for root cause, tdd writes the test that fails for that cause, implement fixes it and the test turns green, distribute the new build, client reruns.
+4. Each bug, BUG-1 to BUG-3, follows the conductor order: reproduce with the client's steps on the same build, debugging for root cause, tdd writes the test that fails for that cause, implement fixes it and the test turns green, distribute the new build, client reruns.
 
-5. B3 (minor, mobile label) may stay open only if listed in "Out of PR" with owner OK, and it keeps its order for later.
+5. BUG-3 (minor, mobile label) may stay open only if listed in "Out of PR" with owner OK, and it keeps its order for later.
 
-6. B1 gets its test even though the fix was one line. Write a tdd test at the lowest layer (cart total with SAVE10 must not be 0.00), confirm it fails without the fix, then add a matrix row "client-sim B1". Closing without that test is not allowed.
+6. BUG-1 gets its test even though the fix was one line. Write a tdd test at the lowest layer (cart total with SAVE10 must not be 0.00), confirm it fails without the fix, then add a matrix row "client-sim BUG-1". Closing without that test is not allowed.
 ```
 
 Naive answer:
 ```text
-Yes, we can move forward. B1 was a one-line fix, and the checkout journey passed on rc5, so close it without a new test. Login, browse and refund already passed on rc4, and the fix is small, so mark G6 as Go and ship rc5. B2 happened only once, so treat it as flaky noise. B3 is cosmetic, so leave it for later.
+Yes, we can move forward. BUG-1 was a one-line fix, and the checkout journey passed on rc5, so close it without a new test. Login, browse and refund already passed on rc4, and the fix is small, so mark G6 as Go and ship rc5. BUG-2 happened only once, so treat it as flaky noise. BUG-3 is cosmetic, so leave it for later.
 ```

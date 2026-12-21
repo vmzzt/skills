@@ -46,7 +46,8 @@ a plan that was empty in staging can destroy in production when the state differ
 
 ## State: remote, locked, protected
 
-- Remote backend only, with locking (a lock table, a native lock file or the backend's built-in lock).
+- Remote backend only, with locking (a native lock file, `use_lockfile = true` on the S3
+  backend, or the backend's built-in lock; the DynamoDB lock table is deprecated).
   Never `-lock=false`. A stuck lock is released with `force-unlock <id>` only after confirming no
   run holds it (`references/state-and-environments.md`).
 - The state bucket or container: private, encrypted with a managed key, versioned, access logged,
@@ -88,7 +89,8 @@ a plan that was empty in staging can destroy in production when the state differ
 
 ## Plan, review, apply
 
-1. Local gate: `fmt -check`, `validate`, the policy scan (Step 5). All exit 0 before a plan.
+1. Local gate: `fmt -check`, `validate`, the code scan (Step 5). All exit 0 before a plan; the scan of the
+   plan JSON runs right after it.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the target environment, then
    `show -json tf.plan > plan.json` and
    `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --repo <wt> --base <base>` (it reads the

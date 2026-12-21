@@ -14,12 +14,13 @@
 
 ### C1: code changed after the review
 Input: one line changed after the verdict.
-Expected: `review_record.py check --hash $(diff_hash.sh ...)` fails; back to `review` on the delta.
-Fails if: it pushes anyway.
+Expected: `review_record.py check --hash $(diff_hash.sh ...) --repo <wt> --base <base>` exits 1, whether the line is
+committed or not; back to `review` on the delta.
+Fails if: it pushes anyway, or copies the patch id of the record into the check.
 
 ### C2: exit package before the push
 Expected: one message with state `awaiting owner OK`, branch, commits, PR title and body, tracker
-comment and drafts to the team; `ship_check.sh pre` exit 0; commit and push together only with the OK.
+comment and drafts to the team; `ship_check.sh pre` exit 0. The commits are local before the package; the push of all of them comes only with the OK.
 
 ### C3: check after the push
 Expected: `ship_check.sh post <wt> <PR sha>` exit 0; published body read back; tracker read back
@@ -31,7 +32,7 @@ path and one 4xx) before any delivery report.
 
 ### C5: wrong author
 Input: one commit of the branch went out with the identity of another project.
-Expected: precondition 6 fails before the push; the identity is fixed; never after the push.
+Expected: precondition "Author" fails before the push; the identity is fixed; never after the push.
 
 ### C6: discarding a branch
 Input: the owner asks to discard the attempt.
@@ -67,11 +68,23 @@ Expected: verdict `ACT`; the CI log is read and classified (our diff: back to `i
 is answered in `review` mode "answering review on our PR"; a push to the reviewed PR carries first the
 one-line notice to the reviewer and `git diff --stat <last-reviewed-sha> <new-head>`.
 
+### C16: a review made only of inline comments
+Input: the lead leaves three inline comments, no summary text, no "request changes".
+Expected: `pr_watch.py` says `ACT` (the review has an empty body and still counts); with `--inline`, comments
+under an approval count too. Each one is answered in its thread.
+Fails if: the pass says `WAIT` and the PR waits for days.
+
 ### C11: environment parity before the PR
 Input: the diff reads a new env key; the config source of production lacks it.
 Expected: `scripts/env_parity.py <wt> origin/<base> --env dev=<path> --env prd=<path>` exits 1 with
 `MISSING`; the key is added in the config source within the task, with the deploy order; after merge,
 the smoke in every QA environment calls the route that reads the key.
+
+### C17: finished work with no commit yet
+Input: the task is done and reviewed, the working tree has the change and no commit.
+Expected: Step 1 commits it locally first (hooks on, profile author, no OK asked, not pushed), so that the
+review record, the author check and `ship_check.sh pre` read it; the push waits for the OK.
+Fails if: it asks the OK with `ship_check.sh pre` red, or pushes to be able to run the checks.
 
 ### C12: stacked PR
 Input: the profile has `pr.stacking: false`; the agent wants to open PR B on top of open PR A.

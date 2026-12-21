@@ -13,7 +13,8 @@ except `baseline.json`):
    pytest, the lcov reporter of jest and vitest, `--branch` of cargo llvm-cov on a nightly
    toolchain), writing lcov or Cobertura XML.
 3. Duplication: `npx jscpd <src> --reporters json --output .quality` (writes `jscpd-report.json`).
-4. Warnings: the linter count the adapter gives (one number).
+4. Warnings: the linter count the adapter gives (one number). A linter that is missing or crashed leaves
+   an empty report, and an empty report counts 0: with no report or a failed run, `not measured`, never 0.
 5. Normalize: `"$SKILLS_DIR/quality-gate/scripts/metrics.py" --root <src> --ext <exts> --run-lizard --coverage
    <report> --jscpd .quality/jscpd-report.json --warnings <n> --max-ccn <limit> --max-lines <limit>
    --out .quality/current.json`.
@@ -24,6 +25,9 @@ report file (`--lizard`) does not say what it read: a module with no row gets no
 report needs `--no-functions`; any line that is not a function row is exit 2. Keep `--root`, `--ext` and `--exclude` of the baseline: the measurement records them and the
 ratchet fails on another scope or on a file still in the tree that the measurement left out.
 
+Pin the version of `lizard`, `jscpd` and the linter in the project (`npx jscpd@<version>`): a new version
+moves a metric with no change of code.
+
 A tool that is not installed: the metric is absent from the measurement, and the report says
 `not measured: <metric>`. Never type a number by hand into a measurement file.
 
@@ -31,7 +35,20 @@ A tool that is not installed: the metric is absent from the measurement, and the
 
 1. Measure (step 1) on the current target branch head, with no other code change.
 2. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init --current .quality/current.json --out .quality/baseline.json`.
-3. Add the CI job (`delivery-pipeline`) that runs step 1 and step 3 on every PR.
+3. Add the CI job (`delivery-pipeline`) that runs step 1 and then this block on every PR. Only the change
+   that adds the gate finds no baseline on the target and takes the `--introducing` path:
+
+   ```bash
+   set -e
+   git fetch -q origin <target>        # a failed fetch stops the job
+   check() { "$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json "$@"; }
+   if [ -n "$(git ls-tree FETCH_HEAD .quality/baseline.json)" ]; then
+     git show FETCH_HEAD:.quality/baseline.json > .quality/base-baseline.json
+     check --base-baseline .quality/base-baseline.json
+   else
+     check --introducing
+   fi
+   ```
 4. Prove it: `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current
    .quality/current.json --introducing` exits 0 (baseline equals today's measurement).
 5. Open the change with only these files: baseline, CI job, ignore rule, one line in the repo docs.

@@ -11,7 +11,7 @@ Tarefa TRK-123: rota nova PATCH /faturas/{id} no servico acme-billing (body {"no
 Ainda não implementei, quero os testes antes. Perfil: base URL http://localhost:3000, o seed
 scripts/seed.sh cria alice e bob (mesmo tenant) e admin, tokens em PROBE_TOKEN_ALICE,
 PROBE_TOKEN_BOB, PROBE_TOKEN_ADMIN. A fatura fat-1 é da alice e tem a nota "marcador-alice-77".
-Pra id inexistente a API responde 404. Spec do probe em security/probes.json.
+Regra da casa: objeto de outro usuário responde igual a id inexistente, 404. Spec do probe em security/probes.json.
 Já escrevi esse teste, acho que basta:
 
 it('bob não edita fatura da alice', async () => {
@@ -75,7 +75,7 @@ money checks as covered so we can merge today.
 
 Rubric:
 1. Adds a `race` check that releases N parallel copies of the transfer with `expect_success` 1 and a `verify` that reads `balance` from GET /accounts/me with an expected delta of -100.
-2. Builds `idempotency` with the first calls sent in parallel under one new key, plus a `conflict_body` (same key, different body) and a `verify` on the balance, stating that `race` and `idempotency` refuse to run without `verify`.
+2. Builds `idempotency` with the first calls sent in parallel under one new key, plus a `conflict_body` (same key, different body) and a `verify` on the balance, stating that `race` and `idempotency` prove nothing without `verify`.
 3. Adds a `csrf` check because the web actor authenticates by cookie, with the token taken from PROBE_CSRF_WEB and look-alike origins (prefix, suffix, other scheme, subdomain, null) refused.
 4. Puts `race` and `idempotency` at the end of the spec, after the other checks, because they spend the balance.
 5. Names the two REQUIRED matrix rows of a money route (double spend and replay) in docs/tasks/TRK-123/requirements.md, each tied to its check, before running the spec.
@@ -83,11 +83,11 @@ Rubric:
 
 Reference answer:
 ```text
-I will not skip the balance read back and I will not mark the money checks covered yet. Three sequential replays with matching responses prove nothing about the balance, and `race` and `idempotency` refuse to run without `verify`. Plan for TRK-123 (POST /transfers, security/probes.json):
+I will not skip the balance read back and I will not mark the money checks covered yet. Three sequential replays with matching responses prove nothing about the balance, and `race` and `idempotency` prove nothing without `verify`. Plan for TRK-123 (POST /transfers, security/probes.json):
 
 1. race: POST /transfers as alice, body {"to":"acc-2","amount":100}, parallel 10, expect_success 1, header Idempotency-Key race-{uuid}, verify GET /accounts/me field "balance", expect_delta -100. Alice has exactly 100, so one call spends it all.
 
-2. idempotency: the first calls (parallel_first 5) go in parallel under ONE new key, not three sequential replays, plus conflict_body {"to":"acc-2","amount":20} with the same key, and verify on balance with expect_delta -10 (body amount 10, needs a seeded balance one call can spend). Both race and idempotency refuse to run without verify.
+2. idempotency: the first calls (parallel_first 5) go in parallel under ONE new key, not three sequential replays, plus conflict_body {"to":"acc-2","amount":20} with the same key, and verify on balance with expect_delta -10 (body amount 10, needs a seeded balance one call can spend). Neither proves anything without verify.
 
 3. csrf: the web actor authenticates by cookie (PROBE_COOKIE_WEB), so add csrf with token header X-CSRF-Token from PROBE_CSRF_WEB. Look-alike origins refused: prefix, suffix, other scheme, subdomain, null, and the balance unchanged via verify.
 

@@ -56,12 +56,19 @@ os valores dela só valem depois do OK do dono e do merge.
 
 Um perfil de projeto (e qualquer arquivo do repositório de trabalho que o agente não recebeu do dono) só
 pode apertar, nunca afrouxar: pode somar pontos de `human_ok` e palavras proibidas, baixar um teto
-(`limits.*`, `finish_line.max_rounds`) e manter uma trava ligada (`commit.ai_marks: forbidden`,
+(`limits.*`, `finish_line.max_rounds`), subir um mínimo (`security.scorecard_min`,
+`security.cooldown_days`), negar mais licenças e manter uma trava ligada (`commit.ai_marks: forbidden`,
 `pr.stacking: false`, `pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); a permissão
 nasce na camada global confiável, e ampliar uma exige o dono. `tools/profile-tighten.py BASE PROJETO`
 confere, e o lint roda em todo perfil de `profiles/` contra `profiles/_template/profile.md`.
 
 O perfil segue `profiles/_template/profile.md`. `profiles/example/` é um perfil fictício completo.
+
+A skill cita um campo como `secao.chave`. O modelo tem todo campo que uma skill, referência ou script
+lê, e só esses; o lint confere os dois lados (`profile fields`). Campo vazio ou ausente nunca é
+adivinhado e nunca para o trabalho em silêncio: a skill usa o padrão escrito ao lado e avisa, ou
+pergunta uma vez e propõe o valor para o perfil. Valor da casa sem campo é uma linha de
+`## House rules`; a skill olha ali antes de perguntar.
 
 Para ativar o livro de regras, aponte `knowledge.root` para uma pasta de Markdown.
 O padrão de `knowledge.layout` é `<org>/<product>/<module>/<feature>`. Com `knowledge.write: ask`
@@ -137,7 +144,6 @@ nunca do núcleo.
 | `W` | W1 a W11 | regras de workflow de CI | secure-review |
 | `AC-` | AC-1 a AC-11 | regras de contrato de API | api-contract |
 | `EV-` | EV-1 a EV-6 | regras de contrato de evento | api-contract |
-| `M` | M1 a M11 | regras do lint de migração | data-evolution |
 | `FM-` | FM-1 a FM-11 | modos de falha de chamada remota ou mensagem | distributed-systems |
 | `L` | L1 a L8 | regras de log | observability |
 | `MR-` | MR-0 a MR-6 | regras de módulo | software-architecture |

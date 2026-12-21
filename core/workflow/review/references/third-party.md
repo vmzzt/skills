@@ -133,7 +133,9 @@ Tone rules:
 ## 6. Record
 
 Save part 1 and part 2 at `records.reviews` with the PR head SHA. A second review of the same PR runs
-only on the delta since that SHA.
+only on the delta since that SHA. After a force push or a rebase by the author, read it with
+`git range-diff <old base>..<old head> <new base>..<new head>` (a plain diff mixes in the changes of the
+base); the old head cannot be fetched any more: review the whole PR again.
 
 ## Full mode text
 

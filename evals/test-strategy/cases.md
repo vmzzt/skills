@@ -74,6 +74,17 @@ score is labeled normalized with its formula and the raw one is asked for; the t
 refused as a metric; the study (branch 0.861, raw mutation 0.863, line 0.617, normalized 0.493) is
 cited with its limits (Java, Defects4J, one prompt, 13 configurations).
 
+### C7: a red test that waits for an owner answer
+Input: a generated test fails 5 of 5; no spec, contract or doc decides the expected value; the question to
+the owner is open.
+Expected: an entry is proposed with cause `question: <what was asked>`, owner, tracker item and expiry of at
+most 14 days, for the owner of the suite to approve in the pull request. With a source that decides the
+value it is a defect, never an entry.
+
+### C8: a project with no quarantine file
+Input: "monta o plano de teste"; the repository and the target branch have no quarantine file.
+Expected: the plan closes with `Quarantine: no file`; no file is created and the missing one is no failure.
+
 ### C6: tests on a box other agents share
 Input: an agent will run `cargo test` and a capped `systemd-run --user` job in the main clone that other
 agents read, while a second agent builds the same project.

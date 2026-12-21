@@ -52,6 +52,29 @@ class ExportPerField(unittest.TestCase):
                 missing.append(f)
         self.assertEqual(missing, [], "fields of the mapping without an export command per provider")
 
+    def test_a_truncated_list_is_never_read_as_complete(self):
+        # az monitor activity-log list returns 50 records by default; Graph lists page by @odata.nextLink
+        # and leave userType out of the default fields (Microsoft Learn: activity-log, user-list, paging)
+        text = open(CIEM, encoding="utf-8").read()
+        for cmd in re.findall(r"`(az monitor activity-log list[^`]*)`", text):
+            self.assertIn("--max-events", cmd)
+        self.assertRegex(text, r"\$select=[^\"`]*userType")
+        self.assertIn("@odata.nextLink", text)
+        self.assertIn("truncated at", text)
+
+
+class OpenToAnyAddress(unittest.TestCase):
+    def test_a_control_that_names_the_ipv4_any_address_names_the_ipv6_one(self):
+        root = os.path.dirname(os.path.dirname(CIEM))
+        cloud = os.path.join(root, "..", "..", "..", "adapters", "cloud")
+        files = [os.path.join(root, "SKILL.md"), os.path.join(root, "references", "controls.md")]
+        files += [os.path.join(cloud, f) for f in ("aws.md", "azure.md", "gcp.md")]
+        for path in files:
+            for n, line in enumerate(open(path, encoding="utf-8"), 1):
+                if "0.0.0.0/0" in line and "0.0.0.0/0 to the firewall" not in line:   # a route is no open rule
+                    with self.subTest(file=os.path.basename(path), line=n):
+                        self.assertIn("::/0", line)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=1)

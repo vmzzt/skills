@@ -4,6 +4,44 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (cold audit of the 46 skills, one wave: 114 to 122, 124, 125, 127)
+
+Each skill was followed to the letter by an agent with no context. Every fix was reproduced first, has a test that was
+red before when a script is involved, and was reviewed by another agent. Two moves for whoever has a profile are in
+`install/UPGRADING.md`: three `records` keys, and `wave.log` out of `.agent/`.
+
+- Profile: skills read only fields the template offers; `rules_index`, `reviews` and `studies` are back under `records`; the
+  lint checks both ways (`profile fields`); `profile-tighten.py` keeps the default license lists and minimums; `estimate.py`
+  prints a date only with `output.projected_dates` on.
+- Entry skills: the spec check runs when the scenarios exist; the close check works without `records` fields; the risk floor
+  is read at intake; `fast-lane` says when to scan and who approves the push without a profile; `find_consumers.sh` sees
+  root test folders; `pr_drift.sh` and `pr_digest.py` exit 2 on bad input.
+- Building skills: `ownership.py` names the agent and sees uncommitted edits, renames and the branch of each front; a
+  composite gate command is judged whole; one ledger record per round; the package hash no longer proves an install.
+- Quality: a baseline loosened by hand fails in modules, limits, scope and new entries; a crashed linter is `not measured`,
+  never 0 warnings; every workspace version is planned; `test_plan.py` classifies manifests, API specs and test folders by
+  what they are; the bisect, mutation and new-check recipes no longer report a run that did not happen; one quarantine rule.
+- Incident: the exposure stops before the evidence copy; the bisect and commit to PR commands run in a test;
+  `escape_report.py` counts PRs, not bugs; `wave_scan.py` lists renames, reverts and commits with no PR.
+- Communication and design: `clear-writing` ships its Vale style (`templates/vale/`); `time_log.py` checks a commit in every
+  form; `audit-render.mjs` measures any color notation, layers and opacity; `token-drift.sh` refuses new files it did not
+  read; `canvas.py check --final` needs the current viewer; a page that polls no longer stops the three capture scripts.
+- Architecture: `openapi_diff.py` compares every rule of `api-contract` step 3 and reports the rest as not covered;
+  `changelog_check.py`, `flags_check.py`, `change_coupling.sh` and `check_module_rules.py` refuse an empty reading; the old
+  column accepts null before the code stops writing it, and the backfill ends there; a saga resolves an unknown result.
+- Infrastructure: `plan_summary.py` reads OpenTofu files, `prevent_destroy` expressions and perimeter resources;
+  `new_record.sh` refuses a bad link, number or title; `check_claims.py` checks table rows; Kubernetes, Dockerfile, OIDC and
+  Azure examples corrected.
+- Security: a review scans every commit of the branch with the config of the base; `instruction_files.py` lists changed
+  agent instruction files without a checkout; `sbom.sh` exits 4 when it read no package; no text names a removed script;
+  the TLS, ZAP and sandbox commands were run.
+- Closing skills: a review verdict never covers an uncommitted edit, a line end change or a submodule the branch hides; a
+  change only in tests or docs exits 3; `ship` commits locally before the owner OK and pushes after it; the wave log is a
+  versioned file (`docs/waves/`).
+- Found while joining the lots: the secret scan of `templates/ci/security.yml` could be switched off by the pull request it
+  judges; two packages under check shared one folder; two tasks in the default matrix folder wrote the same `spec.md`;
+  `verify.sh` runs the tests in a temp folder of its own and removes it.
+
 ### Added (real-work benchmark)
 
 - `evals/REAL-WORK-BENCHMARK.md` and `tools/skill-adherence.py` (with `tools/test-skill-adherence.py`): skill
@@ -24,8 +62,21 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   `evals/PROSE-AUDIT.md` (classification only, the blinded experiment is not run yet).
 - `client-sim` feature map (`references/feature-map.md`) and `scripts/check_feature_map.py`: standing checklist,
   proof per feature, maintenance run. `check_packet.py` accepts `features.txt`.
+- `tdd/references/class-rule.md` and `review` 9b: a bug class gets a static rule (or a scan test) with a positive
+  and a negative fixture, or a written reason none fits; a stale comment is a review finding (#95).
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
+
+### Fixed (post-wave review, issues 103, 104, 106 and 107)
+
+- `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
+- `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
+- Both scripts read `git diff` in bytes: a CRLF-only change moves the patch id, and text outside UTF-8 no longer
+  stops the tool. A textconv filter or `ignore = all` in `.gitmodules` no longer hides a change from the id (#103).
+- Both scripts refuse uncommitted work: a verdict by patch covers commits only. `review_record.py check --head`
+  must be the commit checked out in `--repo` (#104).
+- `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
+- `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 
 ### Fixed (guard, issue 105)
 

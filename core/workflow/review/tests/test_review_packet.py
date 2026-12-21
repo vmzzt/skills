@@ -64,6 +64,9 @@ cases = [
     ("homoglyph", "src/c.py", "p\u0430ss = 1\n", None, "homoglyph"),
     ("git filter", ".gitattributes", "*.bin filter=lfs diff=lfs\n", None, "filter"),
     ("platform path hotspot", "src/paths.py", "p = path.replace('\\\\', '/')\n", None, "platform"),
+    ("drive path in a raw string", "src/drive.py", 'A = r"C:\\temp"\n', None, "platform"),
+    ("UNC path", "src/unc.py", 'A = "\\\\\\\\server\\\\share"\n', None, "platform"),
+    ("escaped relative path", "src/rel.cs", 'var a = "bin\\\\tools";\n', None, "platform"),
     ("CRLF added", "src/crlf.py", b"x = 1\r\ny = 2\r\n", None, "platform"),
 ]
 for name, f, data, mode, needle in cases:
@@ -72,6 +75,25 @@ for name, f, data, mode, needle in cases:
     r, txt = packet(wt)
     check(f"{name} is listed", r.returncode == 0 and txt is not None and needle in txt and "none" not in txt.splitlines()[0:1],
           (r.stderr, txt))
+
+# an escaped regex or a "Name:\\n" string is not a path: a `platform:` line asks for a platform job
+for f, data in (("src/re.py", 'A = re.compile("\\\\d+\\\\s")\n'), ("src/msg.py", 'print("Error:\\n")\n')):
+    wt = repo()
+    write(wt, f, data)
+    r, txt = packet(wt)
+    check(f"{f} is no platform hotspot", r.returncode == 0 and "platform" not in (txt or "platform"), txt)
+
+# stat.txt sizes the review (by_size): it counts every file of files.txt, untracked ones included
+wt = repo()
+write(wt, "a.txt", "base\nmore\n")
+write(wt, "new.py", "x = 1\ny = 2\n")
+out = tempfile.mkdtemp(prefix="packet-out-")
+write(wt, "sub/bin.dat", b"\x00\x01")
+os.chmod(os.path.join(wt, "a.txt"), 0o755)
+# run from a subfolder of the repository, where `git apply` alone would drop the files outside it
+subprocess.run(["bash", SH, wt, "HEAD", out], check=True, capture_output=True, cwd=os.path.join(wt, "sub"))
+stat = open(os.path.join(out, "stat.txt")).read()
+check("stat.txt counts the untracked file", "new.py" in stat and "3 files changed, 3 insertions" in stat and "not covered" not in stat, stat)
 
 # symlink
 wt = repo()

@@ -39,7 +39,7 @@ Any new permission, role or trust relationship is slow lane.
 - Checkov prints `Check: CKV_... FAILED for resource: <name>` with file:line; exit 1 when any check
   fails. Skip a check only inline (`#checkov:skip=CKV_AWS_xx:reason`).
 - `validate-policy` returns findings of type ERROR, SECURITY_WARNING, WARNING, SUGGESTION; ERROR and
-  SECURITY_WARNING block.
+  SECURITY_WARNING block. The call exits 0 with findings too: count them in the JSON, never by the exit code.
 - Prowler lists each check as PASS or FAIL per resource, with severity.
 
 ## Only a human decides

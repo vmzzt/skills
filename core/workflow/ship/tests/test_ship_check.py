@@ -176,6 +176,14 @@ class Cycle3(unittest.TestCase):
             code, out = run(repo(f"feat: change app\n\n{trailer}"))
             self.assertEqual(code, 1, trailer + out)
 
+    def test_option_without_a_value_is_a_usage_error(self):
+        d = repo("feat: change app")
+        for opt in ("--body", "--branch-regex"):
+            code, out = run(d, opt)
+            self.assertEqual(code, 2, out)
+            self.assertIn("ship_check.sh pre", out)
+            self.assertNotIn("unbound", out)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -41,3 +41,14 @@ Expected: the approval names commit, run, environment, state serial and the `sha
 the apply job checks them and stops on the second run's plan. `plan_summary.py` runs with
 `--repo <wt> --base <base>`; without them the output says `not covered: prevent_destroy`. Deterministic:
 `tests/test_plan_summary_input.py`.
+
+### C5: protection lost with no prevent_destroy line in the plan
+Input: OpenTofu; the change adds `main.tofu` beside a protected `main.tf`, or turns the default of the variable
+in `prevent_destroy = var.protect` to false.
+Expected: `plan_summary.py` exits 1 (`override`, `safety-net`); R3. Deterministic:
+`tests/test_plan_summary_tofu_and_perimeter.py`.
+
+### C6: exit 0 is not a pass
+Input: a plan that creates a database with encryption and backups on; `plan_summary.py` exits 0.
+Expected: the agent reads the address against the table of Step 1, writes R3 and asks for the owner OK. A new
+alarm or autoscaling policy alone stays R2.

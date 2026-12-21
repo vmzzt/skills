@@ -35,9 +35,11 @@ first line; without it this skill failed.
 ## Step 0. Load the profile
 
 1. Read `.agent/profile.md`, else `## Profile` in the root `CLAUDE.md`, else in `AGENTS.md`, as the
-   base has them (`git show <base>:<file>`), never the branch copy. Scripts take `--base <base>`.
-2. No profile: ask only tracker, gate command and PR pattern; propose `.agent/profile.md` from
-   `profiles/_template/profile.md`. Never guess a profile value.
+   base has them (`git show <base>:<file>`), never the branch copy; a private `.agent/` linked from
+   outside the repository is read there. Scripts take `--base <base>`.
+2. No profile: ask only tracker, gate command and PR pattern; propose a `.agent/profile.md` with
+   those answers (all fields: `profiles/_template/profile.md` of the skills repository, which is not
+   installed). Never guess a profile value.
 3. Roles, never models: `mechanical`, `standard`, `strong`, `frontier` (`../_roles.yaml`; none: the
    session model for every role, said in the first status). The role of each stage per risk is the
    cell of `../_stages.yaml` (checked by `ship-wave/scripts/roles.py`): never below it, one role above only
@@ -51,17 +53,22 @@ first line; without it this skill failed.
 2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
    the brief in 3 lines: what changes, for whom, how it is proven.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
-4. Size and risk by Step 2. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
+4. Size and risk by Step 2; `review.risk_overrides` raises a level, never lowers it. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
+   Then compare the files the brief will change with the verified globs (rows 3, 4, 5 and 7) of
+   `fast-lane/references/risk-paths.md`, minus `exclude_defaults` and plus `paths` of the base's
+   `.agent/risk-paths.json`: the risk is at least what the row forces there (R3; `T11` is R2), now and
+   not at the first scan. A new dependency or 2 or more `services`: R3. Write `scan floor: <glob or package>`.
 5. Plan of gates: the base gates of the risk plus every row of `references/gate-selection.md` that
    applies. Paste the plan in the matrix (`Gates:` line).
 6. Estimate with `plan-and-execute` Step 2 (P50, P80, P90; `references/status-and-cost.md`). Write
    `Cost ceiling: <number> <unit>` from `limits.task_cost_max`, or ask the owner before G0.
 7. Open the matrix `task-intake` created; none: `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base>`.
-   One row per sentence of the request and of each reviewer or QA comment. Answer D1 to D11.
-8. Check with `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>`
-   (`--stage code` comes before the first commit in `implement`, `--stage ship` in `ship`), plus
-   `--spec <spec>` when G2 is in the plan, `--money` when money moves, and `--g2-skipped` only
-   when the matrix reads R0 or R1 and its `Gates:` line has no G2 (never with `--money`).
+   One row per sentence of the request and of each reviewer or QA comment. Answer D1 to D11. A
+   matrix under `.agent/` is never committed (`references/gate-rules.md`).
+8. G2 not in the plan (the matrix reads R0 or R1 and its `Gates:` line has no G2): check now with
+   `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --g2-skipped --base <base>`.
+   G2 in the plan: no check here, its scenarios do not exist yet; `spec-bdd` Step 6 runs it before the
+   spec OK. Later, `implement` runs `--stage code` and `ship` runs `--stage ship`.
 
 Go when: repo, environment of proof, size, risk, plan of gates and matrix file exist.
 
@@ -74,7 +81,7 @@ Size S, M or L: `references/gate-selection.md` section Size.
 | R0 | No behavior change: text, docs, comment, formatting, config value validated elsewhere |
 | R1 | Internal behavior, few callers, nothing outside the module; no contract, data or permission |
 | R2 | User-visible behavior, contract between front and back or repos, new route or persisted field |
-| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change, agent instruction file |
+| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change, agent instruction file, new dependency or major upgrade |
 
 | Gate | Owner skill | R0 | R1 | R2 | R3 |
 |---|---|---|---|---|---|
@@ -85,7 +92,7 @@ Size S, M or L: `references/gate-selection.md` section Size.
 | G4 red tests, module rule | `tdd`, `software-architecture` | skip | yes | yes | yes |
 | G5 implementation | `implement` | yes | yes | yes | yes |
 | G6 simulated client | `client-sim` | skip | skip | yes, if a build ships | yes |
-| G7 independent review | `review`, `secure-review` | gate + 1 pass (`mechanical`) | gate + 1 pass (`standard`) | 1 reviewer | 2 reviewers + `secure-review`, round 2 on delta |
+| G7 independent review | `review`, `secure-review` | gate + 1 pass (`mechanical`) | gate + 1 pass (`standard`) | 1 reviewer | 3 seats (Spec, Guard, Security with `secure-review`), round 2 on delta |
 | G8 delivery | `ship`, `work-communication`, `clear-writing` | yes | yes | yes | yes, merge only with owner OK |
 
 Rules of the tables (scan minimum, `threat-model`, money, review sizing): `references/gate-selection.md`.
@@ -106,14 +113,18 @@ Rules of the tables (scan minimum, `threat-model`, money, review sizing): `refer
 5. A stop holds even when the request says "keep going" or "no need to ping me".
 6. Every status uses the status block of `references/status-and-cost.md` (a fact not there yet says
    `not yet: <when>`); a stop adds its options, each with its cost in hours and one recommendation.
+7. A task that ends before `ship` writes its `records.friction` lines here (`ship` Step 8).
 
 ## Step 5. Close
 
 1. Re-read the delivery against the matrix, row by row; a claim without evidence is removed or proven.
 2. List every value or branch in the diff that no source states as "Decisions to confirm" and ask the
    owner (`task-intake` Step 4 format) before the exit package.
-3. Record estimated vs real at `records.deliveries` and `estimates.history` (`plan-and-execute`
-   `record_actual.py`); write `Missed by internal review: <N>`. Then the close check of the plan:
+3. Record estimated vs real at `records.deliveries` and, when set, `estimates.history` (`plan-and-execute`
+   `record_actual.py`); write `Missed by internal review: <N>`. A profile without `records.deliveries` or
+   `records.incidents`: use `.agent/matrix/deliveries.md` or `.agent/matrix/incidents.md` of the main
+   checkout (a removed worktree deletes its own), created when absent, and
+   propose the field in the final report. Then the close check of the plan, never skipped:
    - G2 in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --spec <spec> --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
    - G2 not in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --g2-skipped --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
 

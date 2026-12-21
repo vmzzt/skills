@@ -22,16 +22,19 @@ A dependency that is new to the project is always slow lane. The fast lane only 
 did not change. To confirm nothing new entered:
 
 ```bash
-git diff --name-only origin/main... | grep -E '(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|poetry\.lock|uv\.lock|requirements.*\.txt|Cargo\.lock|packages\.lock\.json|go\.sum)$'
+changed=$(mktemp); git diff --name-only origin/<base>... > "$changed" || echo "not covered: git diff failed"
+grep -E '(package\.json|package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|pyproject\.toml|poetry\.lock|pdm\.lock|uv\.lock|Pipfile(\.lock)?|requirements.*\.txt|Cargo\.(toml|lock)|\.csproj|packages\.lock\.json|go\.(mod|sum)|Gemfile(\.lock)?|composer\.(json|lock)|gradle\.lockfile)$' "$changed"
 ```
 
-Any output means the lockfile changed: move to the slow lane.
+A lockfile in the output, or a manifest whose dependency section changed: move to the slow lane. A
+`git diff` that failed is not covered, never "unchanged".
 
 ## Slow lane (CI gate and review)
 
 ```bash
-osv-scanner scan source -r .                                   # vulnerabilities and MAL- records
-osv-scanner scan source -r --licenses="MIT,Apache-2.0,BSD-2-Clause,BSD-3-Clause,ISC" .   # license allowlist
+osv-scanner scan source -r . --format json > osv-head.json     # vulnerabilities and MAL- records of the change
+base="$(mktemp -d)/base" && git worktree add "$base" <merge base> && osv-scanner scan source -r "$base" --format json > osv-base.json
+osv-scanner scan source -r --licenses="<allow list, comma separated>" .   # profile list; none: the allow row of sbom-license.md, whole
 scorecard --repo=github.com/<owner>/<project>                  # needs GITHUB_AUTH_TOKEN with read scope
 ```
 
@@ -44,6 +47,8 @@ or lockfile. Install in CI with scripts disabled when the ecosystem allows it (`
 - OSV-Scanner exit 1: a vulnerability, a malicious package (`MAL-` id) or a license outside the list.
   `MAL-` is never accepted: remove the package and rotate any secret present on the machine that
   installed it.
+- OSV-Scanner exit 127 (error), 128 (no package found) or 129 (API failed): not covered, never clean.
+- License violation: on the deny list it is BLOCK, any other one is REVIEW (`references/sbom-license.md`).
 - Scorecard prints a 0 to 10 score per check. A low score is a question for the human, not a block.
 
 ## Only a human decides
