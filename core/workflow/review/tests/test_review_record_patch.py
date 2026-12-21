@@ -26,9 +26,13 @@ def git(wt, *args):
     return subprocess.run(["git", "-C", wt, *args], check=True, capture_output=True, text=True, env=ENV).stdout.strip()
 
 
+def write(wt, name, text):
+    with open(os.path.join(wt, name), "wb") as f:
+        f.write(text if isinstance(text, bytes) else text.encode("utf-8"))
+
+
 def commit(wt, name, text, msg):
-    with open(os.path.join(wt, name), "w") as f:
-        f.write(text)
+    write(wt, name, text)
     git(wt, "add", "-A")
     git(wt, "commit", "-qm", msg)
 
@@ -105,6 +109,89 @@ class PatchBound(unittest.TestCase):
     def test_a_blocking_verdict_does_not_survive_by_patch(self):
         self.rec(verdict="block", patch=self.pid)
         self.assertEqual(self.check("h2", *self.with_repo(self.pid))[0], 1)
+
+    def test_crlf_only_change_voids_the_verdict(self):
+        # issue 103, same class: line end translation hid the CR from git patch-id
+        commit(self.wt, "blocked.txt", b"evil-pkg\n", "block list")
+        reviewed = self.current_id()
+        self.rec(patch=reviewed)
+        self.assertEqual(self.check("h2", *self.with_repo(reviewed))[0], 0)
+        commit(self.wt, "blocked.txt", b"evil-pkg\r\n", "crlf")
+        code, out = self.check("h2", *self.with_repo(reviewed))
+        self.assertEqual(code, 1, out)
+
+    def test_text_that_is_not_utf8_is_checked(self):
+        commit(self.wt, "latin1.txt", b"pre\xe7o\n", "latin1")
+        diff = subprocess.run(["git", "-C", self.wt, "diff", "--binary", "main", "HEAD"], check=True,
+                              capture_output=True, env=ENV).stdout
+        reviewed = subprocess.run(["git", "patch-id", "--verbatim"], input=diff, check=True,
+                                  capture_output=True, env=ENV).stdout.split()[0].decode()
+        self.rec(patch=reviewed)
+        code, out = self.check("h2", *self.with_repo(reviewed))
+        self.assertNotIn("Traceback", out)
+        self.assertEqual(code, 0, out)
+
+    def test_submodule_bump_voids_the_verdict_whatever_gitmodules_ignores(self):
+        base, head = git(self.wt, "rev-parse", "main"), git(self.wt, "rev-parse", "HEAD")
+        git(self.wt, "update-index", "--add", "--cacheinfo", f"160000,{base},s")
+        write(self.wt, ".gitmodules", '[submodule "s"]\n\tpath = s\n\turl = ./s\n\tignore = all\n')
+        git(self.wt, "add", ".gitmodules")
+        git(self.wt, "commit", "-qm", "submodule")
+        os.mkdir(os.path.join(self.wt, "s"))
+        reviewed = self.current_id()
+        self.rec(patch=reviewed)
+        self.assertEqual(self.check("h2", *self.with_repo(reviewed))[0], 0)
+        git(self.wt, "update-index", "--cacheinfo", f"160000,{head},s")
+        git(self.wt, "commit", "-qm", "bump")
+        code, out = self.check("h2", *self.with_repo(reviewed))
+        self.assertEqual(code, 1, out)
+
+    def test_textconv_does_not_hide_a_change(self):
+        git(self.wt, "config", "diff.up.textconv", "sed s/evil/safe/")
+        commit(self.wt, ".gitattributes", "*.up diff=up\n", "attributes")
+        commit(self.wt, "a.up", "safe\n", "safe")
+        reviewed = self.current_id()
+        self.rec(patch=reviewed)
+        self.assertEqual(self.check("h2", *self.with_repo(reviewed))[0], 0)
+        commit(self.wt, "a.up", "evil\n", "evil")
+        code, out = self.check("h2", *self.with_repo(reviewed))
+        self.assertEqual(code, 1, out)
+
+    def test_uncommitted_change_does_not_validate_by_patch(self):
+        # issue 104, same class: the patch holds commits only, the tree holds code nobody reviewed
+        self.rec(patch=self.pid)
+        for name, stage in (("app.py", False), ("app.py", True), ("new.py", False)):
+            with self.subTest(name=name, stage=stage):
+                write(self.wt, name, "evil()\n")
+                if stage:
+                    git(self.wt, "add", name)
+                code, out = self.check("h2", *self.with_repo(self.pid))
+                self.assertEqual(code, 1, out)
+                self.assertIn("uncommitted", out)
+                self.assertIn("commit", out.replace("uncommitted", ""))  # says what to do
+                git(self.wt, "reset", "-q", "--hard")
+                git(self.wt, "clean", "-fdq")
+                self.assertEqual(self.check("h2", *self.with_repo(self.pid))[0], 0)
+
+    def test_uncommitted_change_is_valid_by_its_own_hash(self):
+        # diff_hash.sh covers the tree: a record of this exact hash reviewed the uncommitted work too
+        self.rec(hash="h-dirty", patch=self.pid)
+        write(self.wt, "app.py", "edited()\n")
+        code, out = self.check("h-dirty", *self.with_repo(self.pid))
+        self.assertEqual(code, 0, out)
+
+    def test_head_must_be_the_checked_out_commit(self):
+        # --head with the reviewed SHA would validate a tree that moved on
+        self.rec(patch=self.pid)
+        reviewed = git(self.wt, "rev-parse", "HEAD")
+        self.assertEqual(self.check("h2", *self.with_repo(self.pid), "--head", reviewed)[0], 0)
+        self.assertEqual(self.check("h2", *self.with_repo(self.pid), "--head", "feat")[0], 0)
+        commit(self.wt, "app.py", "evil()\n", "after review")
+        for ref in (reviewed, "no-such-ref"):
+            code, out = self.check("h2", *self.with_repo(self.pid), "--head", ref)
+            self.assertEqual(code, 2, out)
+            self.assertIn("--head", out)
+            self.assertNotIn("Traceback", out)
 
 
 if __name__ == "__main__":
