@@ -25,6 +25,40 @@ role. Every number below is the average over the runs, never the best run.
 - **Real work.** Whether the agents that delivered real tasks ran the chain of their lane and its gates,
   read from their transcripts: `evals/REAL-WORK-BENCHMARK.md` (`tools/skill-adherence.py`).
 
+## The list a session really shows, 2026-12-21
+
+A session on a model with a 200K window received **0 of the 46** core descriptions. With the two settings that
+`tools/skill-listing.py plan` prints, the same session received 46 of 46.
+
+Cause: Claude Code lists the name of every installed skill, but it keeps descriptions only inside a budget. The
+budget is 1 percent of the window: 30,000 characters on a 1M window, 6,000 on a 200K window. The descriptions of
+the least used skills go first, so a new skill arrives as a bare name. The trigger records below show the judge
+the 46 core descriptions and nothing else. No session showed that list.
+
+Fresh sessions of one machine (Claude Code 2.1.354) with the core and 217 other skills, 259 with those of MCP
+servers. "Planned" is a temporary settings file from `plan`. The core, the project skills and the document tools
+keep their descriptions. Most others keep only the name, and the ones that compete with a core skill are hidden.
+
+| Session | Core with description: today | Planned | Names: today, planned | Characters: today, planned |
+|---|---|---|---|---|
+| 200K window | 0 of 46 | 46 of 46 | 263, 224 | 11,549, 50,058 |
+| 1M window, main | 25 of 46 | 46 of 46 | 263, 224 | 29,999, 50,058 |
+| 1M window, subagent | 25 of 46 | 46 of 46 | 263, 224 | 29,999, 50,058 |
+| 1M window, interactive, with MCP servers | 23 of 46 | 46 of 46 | 305, 265 | 30,329, 52,039 |
+
+- Real work before the change: `check` on 174 transcripts of 36 hours found 0 with the 46 descriptions. A second
+  reader, written without the code of the tool, gave the same counts on all of them.
+- Cost: the first request of a main session grew from 53,192 to 60,628 input tokens.
+- The names and the descriptions of the tool's own skills stay even when they pass the budget: 11,549 characters
+  on the 200K window.
+- One account shortened each description to a few words instead of dropping it. `check` counts such a
+  description as cut, not as present.
+- Limits: one machine, one version of the tool, one day. The overrides had no effect on the skills of a marketplace
+  plugin; `check --run --settings` names them. A description in the list does not prove that the agent uses the
+  skill: `evals/REAL-WORK-BENCHMARK.md` measures that.
+
+Reproduce: `python3 tools/skill-listing.py check --run --model ID`, then the same with `--settings FILE`.
+
 ## FULL trigger run with noise band, 2026-12-21
 
 FULL run, one tree, cold: `tools/trigger-eval.py --runs 3 --judge claude --json`. Judge: the local judge
