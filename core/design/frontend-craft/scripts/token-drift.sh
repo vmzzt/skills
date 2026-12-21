@@ -53,12 +53,13 @@ for t in "${TOKENS[@]+"${TOKENS[@]}"}"; do EXCLUDES+=(":(top,exclude,literal)$t"
 
 others=$(git ls-files --others --exclude-standard -- . "${EXCLUDES[@]}") || { echo "token-drift: git ls-files failed" >&2; exit 2; }
 others=$(grep -E "\.($EXT)\"?$" <<<"$others")
-[ -z "$others" ] || { printf 'token-drift: new files are not measured yet; run git add -N on each and run again:\n%s\n' "$others" >&2; exit 2; }
+[ -z "$others" ] || { printf 'token-drift: new files are not measured yet; run git add -N on each and run again (ignore or remove what is not part of the change):\n%s\n' "$others" >&2; exit 2; }
 
 PATTERN='#[0-9a-fA-F]{3,8}\b|(rgba?|hsla?|\bhwb)\([^)]*\)|\b(ok)?(lab|lch)\((from |var\(|[0-9.])[^)]*\)|\bcolor\([a-z][a-z0-9-]* [^)]*\)|\b[0-9]+(\.[0-9]+)?px\b'
 SIDE='(-?(top|right|bottom|left|block|inline)(-?(start|end))?)?(-?width)?'
 ALLOWED="s/@(media|container|custom-media)[^{;]*//g; s/(\bborder$SIDE[\"']?: *[\"'\`]?)1px\b/\1/Ig"
-# an all-digit #123 is a color in a stylesheet or inside quotes, an issue number anywhere else
+# an all-digit #123 is a color in a stylesheet, in a "property: value;" or inside quotes, an issue number anywhere else
+DECLARATION='(^|[{;[:space:]])[a-z-]+: *[^;:]*#[0-9]{3,8}[^;:]*;'
 ISSUE="s/(^|[^\"'\`])#[0-9]+\b/\1/g"
 patch=$(git --no-replace-objects -c core.fsmonitor=false diff \
   --no-relative --no-renames --no-textconv --no-ext-diff --text --no-color --src-prefix=a/ --dst-prefix=b/ -U0 "$MB" -- . "${EXCLUDES[@]}") ||
@@ -77,8 +78,9 @@ while IFS= read -r line; do
       fi
       [[ "${FILE%$'\t'}" =~ \.($EXT)\"?$ ]] || continue
       drop="$ISSUE"
-      [[ "${FILE%$'\t'}" =~ \.(css|scss|less)\"?$ ]] && drop='s#/\*[^*]*\*/##g; s#(^|[[:space:]])//.*##; s#^[[:space:]]*\*[^{;]*$##'
-      hits=$(printf '%s\n' "${line#+}" | sed -E "$ALLOWED; $drop" | grep -oE "$PATTERN" || true)
+      [[ "${FILE%$'\t'}" =~ \.(css|scss|less)\"?$ || "${line#+}" =~ $DECLARATION ]] && drop='s#/\*[^*]*\*/##g; s#(^|[[:space:]])//.*##; s#^[[:space:]]*\*[^{;]*$##'
+      clean=$(printf '%s\n' "${line#+}" | sed -E "$ALLOWED; $drop") || { echo "token-drift: sed failed; nothing was measured" >&2; exit 2; }
+      hits=$(printf '%s\n' "$clean" | grep -oE "$PATTERN" || true)
       [ -n "$hits" ] || continue
       n=$(printf '%s\n' "$hits" | wc -l)
       COUNT=$((COUNT + n))

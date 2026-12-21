@@ -100,8 +100,9 @@ markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI
 
 1. Run Vale with the house style on the draft, English or Portuguese:
    `vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md` (a project that has the
-   style in its own `.vale.ini`: `vale draft.md`; `references/tools.md`). Exit 0 says no error, not no
-   finding: read the warnings too. Fix every finding, or keep it with a one-line reason you can show (a
+   style in its own `.vale.ini`: `vale draft.md`; `references/tools.md`). The shared config has no
+   `term-drift` and keeps 25 words: with `communication.terms` or `max_sentence_words` in the profile, use
+   the project copy, or check both by reading and say so. Exit 0 says no error, not no finding: read the warnings too. Fix every finding, or keep it with a one-line reason you can show (a
    passive where the actor is unknown, a quoted error message). A run that did not name the `House`
    style, or no Vale on the machine, is "house style not run", never "Vale passed": walk the
    table of Step 3 and the list of Step 4 by hand, line by line, and say so. A chat or status message

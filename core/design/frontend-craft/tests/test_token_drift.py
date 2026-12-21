@@ -119,6 +119,19 @@ class TokenDrift(unittest.TestCase):
             self.assertEqual(result.returncode, 1, value + result.stdout + result.stderr)
         result = self.panel("const a = { color: '#333' };\n", "ui/a.tsx")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        for name, text in (("ui/a.vue", "<style> a { color: #000000; } </style>\n"), ("ui/b.tsx", "  border: 2em solid #333;\n")):
+            result = self.panel(text, name)
+            self.assertIn(f"b/{name}: #", result.stdout, name)
+
+    def test_a_filter_that_fails_is_never_ok(self):
+        fake = self.repo / ".git" / "bin"
+        fake.mkdir()
+        (fake / "sed").write_text("#!/bin/sh\nexit 1\n")
+        (fake / "sed").chmod(0o755)
+        (self.repo / "ui" / "panel.css").write_text("a { color: #ff0000; }\n")
+        result = self.scan(self.repo, env=dict(os.environ, PATH=f"{fake}:{os.environ['PATH']}"))
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertNotIn("OK", result.stdout)
 
     def test_an_issue_number_is_not_a_color(self):
         self.assertEqual(self.panel("a { display: flex; } /* see #1234 */\n").returncode, 0)

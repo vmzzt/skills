@@ -170,7 +170,9 @@ class CommitForms(unittest.TestCase):
         return r.returncode, json.loads(r.stdout)
 
     FORMS = ("commit {} 10:24", "commit `{}` 10:24", "commits 09:31 and 10:18 ({})", "{} 10:24", "commit [{}] 10:24",
-             "https://git.example.com/acme/api/commit/{} 10:24", "commit: {} 10:24")
+             "https://git.example.com/acme/api/commit/{} 10:24", "commit: {} 10:24", "PR merged 10:24, commit {}.",
+             'commit "{}" 10:24', "commit '{}' 10:24", "commit <{}> 10:24", "commit={} 10:24", "commit {}: 10:24", "commit #{} 10:24",
+             "api@{} 10:24", "**{}** 10:24", "_{}_ 10:24", "10:24 {}!", "commit/{} 10:24", "https://git.example.com/acme/api/pull/3/commits/{} 10:24")
 
     def test_an_invented_commit_is_an_error_in_every_form(self):
         for form in self.FORMS:
@@ -189,7 +191,17 @@ class CommitForms(unittest.TestCase):
         self.assertEqual(self.log(f"commit {sha} 10:24", a)[0], 1)
 
     def test_a_build_id_is_not_read_as_a_commit(self):
-        self.assertEqual(self.log("build 3f2a1c0 10:24", self.repos[0][0])[1]["findings"], [])
+        for e in ("build 3f2a1c0 10:24", "trace 4bf92f3577b34da6 10:24", "run `3f2a1c0` 10:24", "deploy 20261201a 10:24",
+                  "id 3f2a1c0e-77b3-4da6-a3ce-929d0e0e4736 10:24", "https://ci.example.com/r/3f2a1c0 10:24"):
+            self.assertEqual(self.log(e, self.repos[0][0])[1]["findings"], [], e)
+
+    def test_both_ends_of_a_range_are_read(self):
+        found = self.log("deadbe1..deadbe2 10:24", self.repos[0][0])[1]["findings"]
+        self.assertEqual([f["rule"] for f in found], ["evidence-missing"] * 2)
+
+    def test_a_file_at_the_end_of_a_sentence_is_checked(self):
+        found = self.log("10:24, notes-that-do-not-exist.md.", self.repos[0][0])[1]["findings"]
+        self.assertEqual([f["rule"] for f in found], ["evidence-missing"])
 
     def test_the_report_does_not_vouch_for_a_commit_it_did_not_read(self):
         code, data = self.log("commit `deadbe1` 10:24")
@@ -205,7 +217,7 @@ class DeliveredOrWaiting(unittest.TestCase):
 
     def test_a_delivered_screen_is_not_internal(self):
         for a in ("Tela da lista de espera no repositório web", "Fix of the waiting room page in repo web",
-                  "Redução do tempo de espera da fila de pedidos", "Filtro de pedidos em espera na tela web",
+                  "Redução do tempo de espera da fila de pedidos", "Tempo de espera da fila reduzido de 9 s para 2 s", "Filtro de pedidos em espera na tela web",
                   "Lista de pedidos aguardando pagamento no painel", "Fix of the idle timeout of the session in api"):
             self.assertFalse(self.internal(a), a)
 
