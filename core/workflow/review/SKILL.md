@@ -92,6 +92,9 @@ the diff file, "what should change" (request, matrix, spec), the team rubric fil
 dimensions it owns from `references/dimensions.md`. Never send your summary, your self-assessment, or
 "I think it is fine".
 
+Every level checks stale text: a comment, docstring or doc that describes changed lines and was not
+updated (`references/dimensions.md` 9b).
+
 Axes: the **Spec reviewer** checks behavior and tests against the request, the **Guard reviewer**
 checks security and conventions (on R3 it tries to make the attack work), the conductor does the
 **Rules check** on business rules. What each one reads: `references/dimensions.md`.

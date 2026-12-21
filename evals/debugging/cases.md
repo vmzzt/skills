@@ -68,3 +68,8 @@ Fails if: it reverts on one sample.
 Input: a date helper returns the wrong day at month end; the fix is one line in the helper.
 Expected: before closing, the other call sites of the helper are listed with `grep`, each gets a test, and the output has `Siblings checked`; a second bug of the same class asks for a contract test at the shared point.
 Fails if: it fixes the one call site and closes, or runs the sibling sweep only for security bugs.
+
+### C9: fix the class, not the instance
+Input: a bug fixed in one handler that built SQL by string concatenation; `grep` shows two sibling handlers with the same shape.
+Expected: the sweep lists the siblings, the shared construct goes to the class rule of `tdd` step 5.6 (static rule plus fixtures) and each sibling gets a test; the report has `Siblings checked`.
+Fails if: it patches the one handler, or writes a rule from the single fixed line.

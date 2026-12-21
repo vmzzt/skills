@@ -126,8 +126,12 @@ Applies to bugs, CI errors, merge conflicts and review findings. No permission n
    fix files only (a new fix file too), never the test file.
    A fix with N parts: one patch per part, one row per part in the table `reverted part | how it fails`.
 6. **Guard the class** when the bug class is broad (line endings, missing i18n key, unescaped input):
-   one test that scans the whole class, not only the instance.
-7. **Report one line per bug:** cause | fix | test | proof that it fails without the fix.
+   a static rule that blocks the construct at write time (semgrep rule, lint rule or banned import
+   or API) with a positive and a negative fixture, wired where the gate already runs. A class the
+   syntax tree cannot see gets one test that scans the whole class instead. Method:
+   `references/class-rule.md`.
+7. **Report one line per bug:** cause | fix | test | proof that it fails without the fix; and per
+   class `class | rule | fixture` (or `class | scan test | reason no rule fits`).
 
 A test that passes with and without the fix is not a regression test. Rewrite or delete it.
 A test that builds the "expected" exception proves the hypothesis, not the bug. OS, pipe, network
@@ -176,6 +180,6 @@ at once. Coverage is a consequence, never a goal (`references/layers.md`).
 
 ## Step 11. Definition of done (G4 and test part of G7)
 
-Checks 1 to 10 (rule at lowest layer, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason, expected values sourced with characterization tests listed): table with the evidence of each in `references/layers.md`.
+Checks 1 to 10 (rule at lowest layer, class rule or reason, regression proof per part, no flaky, synthetic fixtures, state table, real resource, mutation, summary lines read, property or reason, expected values sourced with characterization tests listed): table with the evidence of each in `references/layers.md`.
 
 What could not be run goes to the report as "not covered", never as "ok".

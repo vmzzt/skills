@@ -63,6 +63,11 @@ change at a time (step 4). Commands: `references/measure.md`.
    this gate too. A budget loosened in the diff fails the script and is the same Critical finding as
    a loosened baseline.
 
+6. Class rules: the static rules added by `tdd` step 5.6 (semgrep, lint, banned imports) run in
+   this check and must exit 0 on the head. Removing, disabling or loosening one (a deleted rule or
+   fixture, a new `nosemgrep` or ignore entry, a lower severity, a wider path exclude) is a loosened
+   baseline: same Critical finding, same refusal.
+
 The check fails when:
 
 Measure with the limits of the baseline (or stricter): a count over a looser limit fails as `FAIL: measured with a looser or no limit`.
@@ -76,7 +81,7 @@ Fix in the code, with the move that matches the row (moves from `implement` step
 Move per row (coverage down, complexity, module size, duplication, warnings): table in `references/rows.md`.
 
 Forbidden ways to turn the gate green: excluding a file or folder from measurement, raising a limit,
-lowering a threshold in a tool config, deleting a test, editing `baseline.json` by hand. Each one is a
+lowering a threshold in a tool config, removing or loosening a class rule, deleting a test, editing `baseline.json` by hand. Each one is a
 Critical finding in `review`. When a request asks for one of them, the answer refuses it and quotes
 what the gate prints: a hand edit of `baseline.json` toward worse fails as `FAIL: baseline loosened in
 this change` (the check compares with the target baseline), so the edit does not even pass CI.
@@ -104,7 +109,7 @@ an agent can read and fix the rows without rerunning).
 
 - [ ] Measurement produced by script; every absent metric listed as `not measured` with the reason.
 - [ ] `ratchet.py check` with `--base-baseline` printed `ratchet: ok`.
-- [ ] No exclusion, limit or threshold changed in the diff (grep the tool configs in the diff).
+- [ ] No exclusion, limit, threshold or class rule changed in the diff (grep the tool configs in the diff).
 - [ ] Hot path touched: `bench_budget.py` printed `bench: ok` on this head; no budget or `noise_pct` loosened.
 - [ ] Sudden growth checked (`references/rows.md`): a module that grew past the threshold has its reuse review in the report, or one line saying why not.
 - [ ] Baseline tightened when a metric improved; loosening only in its own change with a record.

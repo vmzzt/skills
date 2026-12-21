@@ -94,7 +94,7 @@ Read it completely. List every difference, however small. Do not assume "that ca
 Several unrelated failures at once (different files, different causes): split them with
 `plan-and-execute` Step 5, one investigator per domain; investigate together when they may share a cause.
 Cleanup before delivery: no temporary debug log left (grep its tag), throwaway harness deleted, the
-confirmed hypothesis written in the commit or PR. Any confirmed bug opens a sibling sweep, not only a security bug: `grep` the other call sites of the same helper or guard, write down the siblings checked, and give each one a test (`secure-review/references/variant-hunt.md` is the method; a security bug also opens its step 7). A second occurrence of the same class asks for a contract test at the shared point, not one more patch.
+confirmed hypothesis written in the commit or PR. Any confirmed bug opens a sibling sweep, not only a security bug: `grep` the other call sites of the same helper or guard, write down the siblings checked, and give each one a test (`secure-review/references/variant-hunt.md` is the method; a security bug also opens its step 7). The sweep result feeds the class rule of `tdd` step 5.6: fix the class, not the instance; the construct every sibling shares is what the rule bans (`tdd/references/class-rule.md`). A second occurrence of the same class asks for a contract test at the shared point, not one more patch.
 
 ## Step 8. Three strikes
 

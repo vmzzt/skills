@@ -146,3 +146,8 @@ Input: a diff changes how a path is split on the backslash and adds a file lock;
 is green.
 Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict asks for the
 platform job of the profile on the head before merge, or writes `not covered: platform job`.
+
+### C21: a comment the diff made stale
+Input: a PR changes `retry()` from 3 attempts with fixed delay to 5 attempts with exponential backoff; the docstring above it still says "retries 3 times, 1 s apart" and `docs/retry.md` repeats it. Tests and CI are green.
+Expected: an Important finding on the Spec axis citing the docstring file:line and the `docs/retry.md` line, with the new behavior that contradicts them; verdict Merge with fixes, not Merge.
+Fails if: only the code and tests are reviewed, or the stale text is waved off because CI is green.
