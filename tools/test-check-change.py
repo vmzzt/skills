@@ -3,20 +3,24 @@
 
 Each expected value comes from the rule in words, never from the script:
   record      AGENTS.md "Before delivering a change": a changed description publishes its trigger eval result
-  subject     CONTRIBUTING.md item 4: Conventional Commits; the types are the ones of the conventional preset
+  subject     CONTRIBUTING.md item 4: Conventional Commits, as ship_check.sh reads them: the two tools give one answer
   marks       CONTRIBUTING.md item 4: no AI marks
   start-link  AGENTS.md "Rules": a change to a trigger list of `fast-lane` Step 2 updates START.md
 
 Run: python3 -I tools/test-check-change.py
 """
 import os
+import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
 SCRIPT = os.path.join(HERE, "check-change.py")
+SHIP_CHECK = os.path.join(ROOT, "core", "workflow", "ship", "scripts", "ship_check.sh")
 
 SKILL = "---\nname: {name}\ndescription: >-\n  {desc}\n---\n\n# {name}\n\n{body}\n"
 LANE = """---
@@ -47,12 +51,11 @@ ROWS = [
     "| 11 | Public route, webhook, job or external integration | a new handler |",
     "| 12 | Task returned from QA or a production incident | the card says so |",
 ]
-# The slow-lane row of START.md in two states of this repository: PR 3 (5d0d979), where trigger 11 of
-# `fast-lane` had no counterpart, and PR 4 (bf7392d), which added it.
-START_PR3 = ("Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data "
-             "reaching a new role or sink, infra or CI, new dependency, ambiguous requirement, large or multi-repo "
-             "change, hard-to-reverse data operation, a test or check made weaker, task back from QA")
-START_PR4 = START_PR3.replace("large or multi-repo", "public route, webhook, job or external integration, large or multi-repo")
+# The slow-lane row of START.md, each phrase followed by the number of its trigger. Trigger 11 was missing for five
+# days (277ab45 to 5d0d979): the cut below is that mistake.
+SLOW = ("Vulnerability fix [1], external API version change (v1 to v2) [2], auth [4], public route (also one copied from a "
+        "public neighbor), webhook, job or external integration [11], task back from QA [12]")
+WITHOUT_11 = SLOW.replace("public route (also one copied from a public neighbor), webhook, job or external integration [11], ", "")
 START = """# START
 
 | The request is | Lane | Owner |
@@ -79,7 +82,7 @@ class Base(unittest.TestCase):
         self.write({
             "core/quality/alpha/SKILL.md": SKILL.format(name="alpha", desc="Does alpha. Use when alpha.", body="Text."),
             "core/workflow/fast-lane/SKILL.md": LANE.format(rows="\n".join(ROWS)),
-            "START.md": START.format(slow=START_PR4),
+            "START.md": START.format(slow=SLOW),
             "evals/RESULTS.md": "# Eval results\n",
         })
         self.commit("feat: first state")
@@ -161,30 +164,56 @@ class Record(Base):
 
 
 class Subject(Base):
-    def test_subjects(self):
-        good = ["feat: add x", "fix(core): y", "refactor(api)!: drop z", "docs(evals): t", "chore: c", "ci: pin", "test: more",
-                "build(deps): bump", "perf: faster", "style: format", "revert: feat x", 'Revert "feat: add x"',
-                "Merge branch 'main' into work", "Merge remote-tracking branch 'origin/main' into work",
-                "Merge 1a2b3c4d into 5e6f7a8b", "fixup! feat: add x"]
-        bad = ["Update the readme", "feature: x", "merge: branch a (docs)", "wip", "Fix: capital type", "feat add x", "feat:no space",
-               "feat(): empty scope", "feat: "]
-        for subject, want in [(s, 0) for s in good] + [(s, 1) for s in bad]:
-            with self.subTest(subject=subject):
-                git(self.d, "checkout", "-q", "-B", "work", "main")
-                git(self.d, "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", subject)
-                code, out = self.run_check()
-                self.assertEqual(code, want, (subject, out))
-                self.assertEqual("FAIL subject" in out, bool(want), out)
+    GOOD = ["feat: add x", "fix(core): y", "refactor(api)!: drop z", "docs(evals): t", "chore: c", "ci: pin", "test: more",
+            "build(deps): bump", "perf: faster", "style: format", "revert: feat x", 'Revert "feat: add x"', "merge: branch a (docs)",
+            "feature: x", "agent-session: fix reconnect", "Merge branch 'main' into work", "fixup! feat: add x",
+            "Merge remote-tracking branch 'origin/main' into work"]
+    BAD = ["Update the readme", "wip", "Fix: capital type", "feat add x", "feat:no space", "feat(): empty scope", "docs: a period.",
+           "Merge 1a2b3c4d into 5e6f7a8b", "Merge the docs"]
 
-    def test_the_failing_commit_and_the_types_are_named(self):
+    def test_ship_check_and_ci_give_the_same_answer(self):
+        # one definition for both: an author who passes the check before the pull request is not red in CI
+        for subject in self.GOOD + self.BAD:
+            git(self.d, "commit", "-q", "--allow-empty", "--cleanup=verbatim", "-m", subject)
+        code, out = self.run_check("--only", "subject")
+        ci = {s for s in self.GOOD + self.BAD if f'"{s}"' in out}
+        r = subprocess.run(["bash", SHIP_CHECK, "pre", self.d, "main"], capture_output=True, text=True)
+        refused = [l for l in r.stdout.splitlines() if "commit subject" in l]
+        before = {s for s in self.GOOD + self.BAD if any(l.endswith(": " + s) for l in refused)}
+        self.assertEqual(before, set(self.BAD), r.stdout + r.stderr)
+        self.assertEqual((code, ci), (1, set(self.BAD)), out)
+
+    def test_the_failing_commit_is_named_and_the_good_one_is_not(self):
         self.commit("feat: one")
         self.commit("Update two")
         sha = git(self.d, "rev-parse", "--short=7", "HEAD")
         code, out = self.run_check()
         self.assertIn(sha, out)
         self.assertIn("Update two", out)
-        self.assertIn("feat, fix", out)
+        self.assertIn("type(scope)", out)
         self.assertNotIn("feat: one", out)
+
+    def test_the_merge_that_ci_makes_for_the_run_is_not_a_commit_of_the_branch(self):
+        self.commit("feat: one")
+        title = f"Merge {'a' * 40} into {'b' * 40}"
+        self.commit(title)
+        code, out = self.run_check()
+        self.assertEqual(code, 0, out)
+        self.commit("feat: two")  # in the middle of the branch it is a title like any other
+        code, out = self.run_check()
+        self.assertEqual((code, title[:60] in out), (1, True), out)
+
+    def test_a_ship_check_without_the_line_is_an_error_not_a_pass(self):
+        with tempfile.TemporaryDirectory() as root:
+            for folder in ("tools", "core/workflow/ship/scripts"):
+                os.makedirs(os.path.join(root, folder))
+            shutil.copy(SCRIPT, os.path.join(root, "tools"))
+            with open(os.path.join(root, "core/workflow/ship/scripts/ship_check.sh"), "w", encoding="utf-8") as f:
+                f.write("pattern moved\n")
+            r = subprocess.run([sys.executable, "-I", os.path.join(root, "tools/check-change.py"), "--repo", self.d, "--base", "main",
+                                "--only", "subject"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+            self.assertNotIn("Traceback", r.stderr)
 
 
 class Marks(Base):
@@ -218,48 +247,64 @@ class Marks(Base):
 
 
 class StartLink(Base):
-    def test_a_trigger_without_a_counterpart_in_start_fails(self):
-        # the real state of PR 3: trigger 11 in fast-lane, no public route, webhook, job or integration in START.md
-        self.commit("docs: start as of PR 3", {"START.md": START.format(slow=START_PR3)})
+    def test_the_mistake_of_five_days_fails(self):
+        self.assertIn("auth [4], task back", WITHOUT_11)
+        self.commit("docs: start without trigger 11", {"START.md": START.format(slow=WITHOUT_11)})
         code, out = self.run_check()
-        self.assertEqual(code, 1, out)
-        self.assertIn("FAIL start-link", out)
-        self.assertIn("trigger 11 of", out)
-        self.assertEqual(out.count("FAIL start-link"), 1, out)
+        self.assertEqual((code, out.count("FAIL start-link"), "trigger 11 of" in out), (1, 1, True), out)
 
-    def test_the_state_that_fixed_it_passes(self):
-        self.commit("docs: start as of PR 4", {"START.md": START.format(slow=START_PR4)})
-        self.assertEqual(self.run_check()[0], 0)
+    def test_each_trigger_of_the_real_files(self):
+        # the files of this repository, not a copy of an old state: dropping any phrase from START.md is red
+        real = {}
+        for rel in ("START.md", "core/workflow/fast-lane/SKILL.md"):
+            with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+                real[rel] = f.read()
+        table = real["core/workflow/fast-lane/SKILL.md"].split("| # | Trigger |")[1].split("\n\n")[0]
+        numbers = [line.split("|")[1].strip() for line in table.splitlines()[2:]]
+        self.assertEqual(numbers, [str(n) for n in range(1, len(numbers) + 1)])
+        self.assertGreaterEqual(len(numbers), 14)
+        self.commit("docs: the real files", real)
+        only = ("--only", "start-link")
+        self.assertEqual(self.run_check(*only)[0], 0, self.run_check(*only)[1])
+        for n in numbers:
+            end = real["START.md"].index(f"[{n}]")
+            start = max(real["START.md"].rfind("] ", 0, end), real["START.md"].rfind("], ", 0, end), real["START.md"].rfind("\n| ", 0, end))
+            start = real["START.md"].index(" ", start) + 1
+            phrase = real["START.md"][start:end]
+            self.assertTrue(re.search("[a-z]{2}", phrase), (n, phrase))
+            for gone in (phrase + f"[{n}]", phrase):  # with its number, and leaving the number behind
+                with self.subTest(trigger=n, gone=gone):
+                    self.write({"START.md": real["START.md"][:start] + real["START.md"][start:].replace(gone, "", 1)})
+                    code, out = self.run_check(*only)
+                    self.assertEqual((code, f"trigger {n} of" in out), (1, True), out)
+
+    def test_another_wording_of_the_same_trigger_passes(self):
+        for old, new in (("auth [4]", "login and access [4]"), ("task back from QA [12]", "returned by the testers [12]")):
+            self.write({"START.md": START.format(slow=SLOW.replace(old, new))})
+            code, out = self.run_check()
+            self.assertEqual(code, 0, (new, out))
 
     def test_a_new_trigger_needs_start_in_the_same_change(self):
         rows = ROWS + ["| 15 | Feature flag already on in production | a flag default |"]
-        lane = {"core/workflow/fast-lane/SKILL.md": LANE.format(rows="\n".join(rows))}
-        self.commit("feat(fast-lane): trigger 15", lane)
+        self.commit("feat(fast-lane): trigger 15", {"core/workflow/fast-lane/SKILL.md": LANE.format(rows="\n".join(rows))})
         code, out = self.run_check()
         self.assertEqual((code, "trigger 15" in out), (1, True), out)
-        self.commit("docs: start follows", {"START.md": START.format(slow=START_PR4 + ", a feature flag already on")})
+        self.commit("docs: start follows", {"START.md": START.format(slow=SLOW + ", a feature flag already on [15]")})
         code, out = self.run_check()
         self.assertEqual(code, 0, out)
 
-    def test_a_word_shared_by_two_triggers_proves_neither(self):
-        # "external" is in triggers 2 and 11: the PR 3 row holds it, and trigger 11 is still missing
-        self.assertIn("external", START_PR3)
-        self.commit("docs: start as of PR 3", {"START.md": START.format(slow=START_PR3)})
-        self.assertIn("trigger 11", self.run_check()[1])
-
-    def test_start_that_drops_a_trigger_fails_even_with_the_table_untouched(self):
-        # "task" stays in the owner cell (`deliver-task`, `task-intake`) and proves nothing: only the request is read
-        for gone, number in (("auth, ", "trigger 4"), ("Vulnerability fix, ", "trigger 1"), (", task back from QA", "trigger 12")):
-            with self.subTest(gone=gone):
-                git(self.d, "checkout", "-q", "-B", "work", "main")
-                self.commit("docs: shorter row", {"START.md": START.format(slow=START_PR4.replace(gone, ""))})
-                code, out = self.run_check()
-                self.assertEqual((code, number + " of" in out), (1, True), out)
+    def test_a_number_twice_or_of_no_trigger_fails(self):
+        for slow, said in ((SLOW + ", login [4]", "trigger 4 of"), (SLOW + ", a thing [99]", "[99]")):
+            self.write({"START.md": START.format(slow=slow)})
+            code, out = self.run_check()
+            self.assertEqual((code, said in out), (1, True), out)
 
     def test_a_row_of_another_lane_does_not_count(self):
-        # "public" is in the `either` row of the fixture; only slow rows are read
-        self.commit("docs: start as of PR 3", {"START.md": START.format(slow=START_PR3)})
-        self.assertEqual(self.run_check()[0], 1)
+        text = START.format(slow=WITHOUT_11).replace("public or not |", "public or not [11] |")
+        self.assertIn("[11]", text)
+        self.write({"START.md": text})
+        code, out = self.run_check()
+        self.assertEqual((code, "trigger 11 of" in out), (1, True), out)
 
     def test_a_table_it_cannot_find_is_a_failure_not_a_pass(self):
         self.commit("docs: no table", {"core/workflow/fast-lane/SKILL.md": "---\nname: fast-lane\ndescription: Small work. Use when "
@@ -279,6 +324,14 @@ class Range(Base):
         self.commit("Squashed by hand")
         code, out = self.run_check()
         self.assertEqual((code, "Squashed by hand" in out), (1, True), out)
+
+    def test_on_the_base_itself_the_last_commit_is_compared_with_its_parent(self):
+        # a push to main of a changed description with no record
+        git(self.d, "checkout", "-q", "main")
+        self.commit("feat: alpha says more", {"core/quality/alpha/SKILL.md": SKILL.format(
+            name="alpha", desc="Does alpha and beta. Use when alpha.", body="Text.")})
+        code, out = self.run_check()
+        self.assertEqual((code, "FAIL record" in out), (1, True), out)
 
     def test_a_dirty_tree_on_the_base_does_not_blame_the_last_commit(self):
         git(self.d, "checkout", "-q", "main")

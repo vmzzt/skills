@@ -4,11 +4,12 @@
   record      a core skill gained, lost or changed its description: the change also touches the trigger
               eval record (evals/RESULTS.md or evals/trigger-record-*.json). A run that has to wait is one
               line in evals/RESULTS.md that says so
-  subject     every commit subject is a Conventional Commit of a known type; the subjects git writes by
-              itself (merge, revert, autosquash) pass
+  subject     every commit subject passes the rule of ship/scripts/ship_check.sh, read from that file: a
+              Conventional Commit of any lowercase type, or a subject git writes by itself, no final period
   marks       no commit message carries an AI mark (ship/scripts/ai_marks.sh, the rule of the git hooks)
-  start-link  every trigger of `fast-lane` Step 2 has a word of its own, one no other trigger uses, in a
-              slow-lane row of START.md. One word is enough: a trigger that loses one of several is not seen
+  start-link  every trigger of `fast-lane` Step 2 has its phrase in a slow-lane row of START.md, tied by its
+              number in brackets after the phrase ("task back from QA [12]"), once. The rule sees a trigger or a
+              phrase that appears, goes away or is renumbered, never what a phrase says
 
 The change is what the branch adds to BASE, committed or not. On BASE itself with a clean tree (a push to
 main) it is the last commit.
@@ -27,11 +28,9 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 AI_MARKS = os.path.join(ROOT, "core", "workflow", "ship", "scripts", "ai_marks.sh")
+SHIP_CHECK = os.path.join(ROOT, "core", "workflow", "ship", "scripts", "ship_check.sh")
 LANE = "core/workflow/fast-lane/SKILL.md"
-TYPES = ("feat", "fix", "docs", "test", "refactor", "perf", "build", "ci", "chore", "style", "revert")
-CONVENTIONAL = re.compile(r"(?:%s)(?:\([^()]+\))?!?: \S" % "|".join(TYPES))
-WRITTEN_BY_GIT = re.compile(r"Merge (?:branch|branches|remote-tracking branch|pull request|tag|commit) |"
-                            r"Merge [0-9a-f]{7,40} into [0-9a-f]{7,40}$|(?:Revert|Reapply) \"|(?:fixup|squash|amend)! ")
+TEST_MERGE = re.compile(r"Merge [0-9a-f]{40} into [0-9a-f]{40}")
 CORE_SKILL = re.compile(r"core/[^/]+/([^/]+)/SKILL\.md")
 RECORD = re.compile(r"evals/(?:RESULTS\.md|trigger-record-[^/]+\.json)")
 
@@ -61,6 +60,9 @@ class Change:
             self.commits = [self.head]
             parents = self.git("rev-list", "--parents", "-n", "1", self.head).split()[1:]
             self.base = parents[0] if parents else self.git("hash-object", "-t", "tree", os.devnull).strip()
+        # the CI of a pull request checks out a merge that GitHub makes for the run: it is not in the branch
+        if len(self.commits) > 1 and TEST_MERGE.fullmatch(self.git("log", "-1", "--format=%s", self.head).strip()):
+            self.commits.remove(self.head)
 
     def git(self, *args):
         return command(self.repo, "git", *args)
@@ -116,11 +118,21 @@ def record(change):
                f"--skills {','.join(moved)} and write the result in evals/RESULTS.md, or write there that the run is pending")
 
 
+def subject_pattern():
+    """The one definition of a good subject: the line conv='...' of ship_check.sh."""
+    with open(SHIP_CHECK, encoding="utf-8") as f:
+        lines = re.findall(r"^conv='(.+)'$", f.read(), re.M)
+    if len(lines) != 1:
+        raise Failed(f"{len(lines)} lines conv='...' in {os.path.relpath(SHIP_CHECK, ROOT)}, expected 1")
+    return re.compile(lines[0])
+
+
 def subject(change):
+    good = subject_pattern()
     for sha in change.commits:
         text = change.git("log", "-1", "--format=%s", sha).rstrip("\n")
-        if not (CONVENTIONAL.match(text) or WRITTEN_BY_GIT.match(text)):
-            yield f"{sha[:7]} \"{text[:80]}\": write \"type(scope): what changed\", with a type of {', '.join(TYPES)}"
+        if text and (not good.search(text) or text.endswith(".")):
+            yield f"{sha[:7]} \"{text[:80]}\": write \"type(scope): what changed\" (feat, fix, docs ...), with no final period"
 
 
 def marks(change):
@@ -130,32 +142,37 @@ def marks(change):
             yield f"{sha[:7]} carries an AI mark, \"{line.strip()[:60]}\": take the line out of the message"
 
 
-def words(text):
-    """Words that carry meaning: four letters or more, or an acronym (QA, CI, API)."""
-    return {w.lower() for w in re.findall(r"[A-Za-z0-9]+", text) if len(w) > 3 or (len(w) > 1 and w.isupper())}
-
-
 def triggers(text):
-    """{number: name} of the first table of `fast-lane` Step 2."""
+    """The numbers of the first table of `fast-lane` Step 2, in order."""
     step = re.search(r"^## Step 2\..*?(?=^## |\Z)", text or "", re.M | re.S)
     table = re.search(r"^\| # \| Trigger \|.*\n(?:\|.*\n)+", step[0], re.M) if step else None
-    return dict(re.findall(r"^\|\s*(\d+)\s*\|([^|]+)\|", table[0], re.M)) if table else {}
+    return re.findall(r"^\|\s*(\d+)\s*\|", table[0], re.M) if table else []
+
+
+def phrases(text):
+    """[(number, phrase)] of the slow-lane rows of START.md: the text between one number and the next."""
+    found = []
+    for line in (text or "").splitlines():
+        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        if line.startswith("|") and len(cells) > 1 and cells[1].startswith("slow"):
+            parts = re.split(r"\[(\d+)\]", cells[0])
+            found += [(number, phrase.strip(" ,;")) for phrase, number in zip(parts[::2], parts[1::2])]
+    return found
 
 
 def start_link(change):
-    names = {n: words(name) for n, name in triggers(change.after(LANE)).items()}
-    rows = [[c.strip() for c in line.strip().strip("|").split("|")]
-            for line in (change.after("START.md") or "").splitlines() if line.startswith("|")]
-    slow = words(" ".join(r[0] for r in rows if len(r) > 1 and r[1].startswith("slow")))
-    if not names or not slow:
-        yield f"nothing to compare: {len(names)} triggers read in {LANE} Step 2, {len(slow)} words in the slow-lane rows of START.md"
+    wanted, found = triggers(change.after(LANE)), phrases(change.after("START.md"))
+    if not wanted or not found:
+        yield f"nothing to compare: {len(wanted)} triggers read in {LANE} Step 2, {len(found)} numbered phrases in the slow-lane rows of START.md"
         return
-    same = lambda a, b: a == b or (min(len(a), len(b)) > 3 and (a.startswith(b) or b.startswith(a)))
-    for n, own in names.items():
-        own = own - set().union(*(other for m, other in names.items() if m != n))
-        if not any(same(a, b) for a in own for b in slow):
-            yield (f"trigger {n} of `fast-lane` Step 2 has no counterpart in the slow-lane rows of START.md section 2: "
-                   f"add it there with one of its own words ({', '.join(sorted(own))})")
+    for n in wanted:
+        mine = [phrase for number, phrase in found if number == n]
+        if len(mine) != 1 or not re.search(r"[A-Za-z]{2}", mine[0]):
+            have = "an empty phrase" if len(mine) == 1 else f"{len(mine)} phrases"
+            yield (f"trigger {n} of `fast-lane` Step 2 has {have} in the slow-lane row of START.md section 2: "
+                   f"write it there once, followed by [{n}]")
+    for n in sorted({number for number, _ in found} - set(wanted), key=int):
+        yield f"START.md section 2 names a trigger [{n}] that `fast-lane` Step 2 does not have"
 
 
 RULES = {"record": record, "subject": subject, "marks": marks, "start-link": start_link}
