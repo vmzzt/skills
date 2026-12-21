@@ -15,7 +15,7 @@ CONTROLS = os.path.join(HERE, "scripts", "controls.json")
 
 
 def plan(*args):
-    r = subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True, timeout=30)
     if r.returncode:
         raise AssertionError(r.stderr)
     return {p["theme"]: p for p in json.loads(r.stdout)["plan"]}
@@ -112,7 +112,7 @@ class BrokenControlsFile(unittest.TestCase):
                     with open(path, "w", encoding="utf-8") as f:
                         json.dump(data, f)
                     r = subprocess.run([sys.executable, "-I", SCRIPT, "--controls", path, *args],
-                                       capture_output=True, text=True)
+                                       capture_output=True, text=True, timeout=30)
                     self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
                     self.assertNotIn("Traceback", r.stderr)
 
@@ -122,7 +122,7 @@ class BrokenControlsFile(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 json.dump({"themes": {"x": {**self.THEME, "cwe": ["\ud800"]}}, "levels": {"R1": 1}, "traits": {}}, f)
             r = subprocess.run([sys.executable, "-I", SCRIPT, "--controls", path, "--risk", "R1", "--themes", "x"],
-                               capture_output=True, text=True)
+                               capture_output=True, text=True, timeout=30)
             self.assertEqual((r.returncode, r.stderr), (0, ""))
 
     def test_complete_file_still_plans(self):
@@ -139,7 +139,7 @@ class ConflictingInput(unittest.TestCase):
     silent pick of the last one (R3 then R1 used to plan ASVS level 1)."""
 
     def run_cli(self, *args):
-        return subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True)
+        return subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True, timeout=30)
 
     def test_repeated_risk_is_a_usage_error(self):
         r = self.run_cli("--risk", "R3", "--risk", "R1", "--themes", "input")

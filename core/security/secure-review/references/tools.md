@@ -20,7 +20,7 @@ pipx install zizmor==1.33.1
 
 ## Fast lane (local, under a minute)
 
-Run only what the change touches, with the branch under review checked out and committed.
+Run only what the change touches, from the root of the repository, with the branch under review checked out and committed.
 
 ```bash
 target=origin/main                                    # the base branch of the PR, fetched

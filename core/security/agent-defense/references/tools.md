@@ -33,8 +33,8 @@ Exit 0: nothing to read; 1: an instruction file, a link out of the repository or
 and run again. "No changed instruction file" needs the ref under review named and exit 0. The default branch
 comes from the remote (`--base` names another). Any file listed, a `deleted:` one included: slow lane.
 
-Read each `invisible:` line by hand: one U+FE0F or U+200D in a visible emoji is explained in the PR; any other
-hit, or a run of them, is a block. A `symlink:` is read together with the files it points to.
+Read each `invisible:` line by hand: one U+FE0F or U+200D in a visible emoji, or one U+FEFF as the first
+character of a file, is not a hit; any other hit, or a run of them, is a block. A `symlink:` is read together with the files it points to.
 
 Secrets in these files: the gitleaks line of `secure-review` Step 1, with its rule for third-party PRs.
 
