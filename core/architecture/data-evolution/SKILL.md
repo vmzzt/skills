@@ -4,9 +4,9 @@ description: >-
   How to change schema and stored data with zero downtime and a way back: expand and contract,
   idempotent resumable backfills, indexes without long locks, deploy order, rollback first,
   sensitive data classified, migration test on old data. Use for the plan or the technique, no
-  change asked yet. A request to DO it (add a column with backfill, move data to a new table,
-  encrypt a stored field) is deliver-task, which calls this. Gatilhos: "como renomear coluna sem
-  downtime", "plano de backfill", "índice sem lock", "onde guardo o CPF", "zero downtime".
+  change asked yet; an order to change a schema, an index or stored data is deliver-task, which
+  calls this. Gatilhos: "como renomear coluna sem downtime", "plano de backfill", "índice sem lock",
+  "onde guardo o CPF", "zero downtime".
 ---
 
 # data-evolution

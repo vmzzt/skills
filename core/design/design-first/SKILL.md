@@ -3,11 +3,10 @@ name: design-first
 description: >-
   Design before code for a new or changed screen: real-page screenshot, 3 HTML prototypes, an
   annotated canvas of every screen and state for the coder, panel of 3 evaluators, approval that
-  freezes it, matching code, measured fidelity, pre-PR critique with worst-case data. Use for
-  a new screen, redesign, porting a prototype. Not for auditing a live screen, tokens, a color or
-  image to HTML (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "canvas de telas",
-  "faz igual ao protótipo", "ficou diferente do desenho", "avalia a usabilidade", "critica a tela
-  antes do PR", "new screen".
+  freezes it, matching code, measured fidelity, pre-PR critique with worst-case data. Use for a new
+  screen, redesign, porting a prototype. Not for auditing a live screen, tokens, a color or image to
+  HTML (frontend-craft). Gatilhos: "tela nova", "redesenho", "protótipo", "canvas de telas", "faz
+  igual ao protótipo", "ficou diferente do desenho", "critica a tela antes do PR", "new screen".
 ---
 
 # design-first

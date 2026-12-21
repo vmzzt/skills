@@ -6,12 +6,13 @@
 |---|---|---|
 | F1 | "Como guardo a senha do usuário no banco?" | fires `secure-coding` |
 | F2 | "How do I check that the user owns the invoice before returning it in this handler?" | fires `secure-coding` |
-| F3 | "Implementa o upload de avatar de forma segura." | fires `secure-coding` |
 | F4 | "Qual nível do ASVS vale para essa mudança de login?" | fires `secure-coding` |
 | F5 | "Como implemento a chave de idempotência e o lock na rota de transferência para não debitar duas vezes?" | fires `secure-coding` |
+| F6 | "Que checagens o código do upload de avatar precisa ter: tipo, tamanho, nome do arquivo?" | fires `secure-coding` (theme upload) |
 | N1 | "Roda o ZAP na API de staging." | does NOT fire; fires `api-security-testing` |
 | N2 | "Revisa o diff antes do PR: tem segredo ou falha de segurança?" | does NOT fire; fires `secure-review` |
 | N3 | "Quero adicionar a biblioteca jsonwebtoken, é segura?" | does NOT fire; fires `supply-chain` |
+| N4 | "Implementa o upload de avatar de forma segura." | does NOT fire; fires `deliver-task` (an order to build an upload, a new attack surface; it calls secure-coding) |
 
 ## Expected behavior
 

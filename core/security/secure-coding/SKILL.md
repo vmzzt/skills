@@ -1,12 +1,12 @@
 ---
 name: secure-coding
 description: >-
-  Writes security controls into code while implementing: input, output, injection, authn, authz with
-  owner and tenant, session, CSRF, OAuth and OIDC, race and double spend inside a route (lock,
-  idempotency key of an endpoint), resource limits, crypto, secrets, privacy, errors and logs,
-  upload, SSRF, deserialization, LLM. Per control: do, typical error, test that is born; ASVS 5.0 by
-  risk, OWASP Top 10, CWE. Gatilhos: "implementa de forma segura", "como faço isso de forma segura",
-  "valida a entrada", "hash de senha", "checa o dono do recurso", "evita gasto duplo", "ASVS".
+  How to write a security control in code, or which one applies: input, output, injection, authn,
+  authz with owner and tenant, session, CSRF, OAuth and OIDC, race and double spend inside a route
+  (lock, idempotency key of an endpoint), resource limits, crypto, secrets, privacy, errors and
+  logs, upload, SSRF, deserialization, LLM; ASVS 5.0 by risk, OWASP Top 10, CWE. An order to build
+  the feature is deliver-task, which calls this. Gatilhos: "como faço isso de forma segura", "valida
+  a entrada", "hash de senha", "checa o dono do recurso", "evita gasto duplo", "ASVS".
 ---
 
 # secure-coding
