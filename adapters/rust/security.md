@@ -50,6 +50,20 @@ async fn bob_cannot_read_alice_invoice() {
   goes through `supply-chain` like an install script.
 - `cargo vet` or `cargo crev` when the profile asks for audited crates.
 
+## Local desktop app
+
+The controls and the tests that must exist are in `secure-coding/references/desktop-local.md`; here is
+how Rust does each one.
+
+| Control | Rust |
+|---|---|
+| Key hand-off | `std::process::Command` with `stdin(Stdio::piped())` and write the key to the pipe; never `.arg(key)` or `.env("KEY", key)`. Hold it as `secrecy::SecretBox` |
+| Dumps | `zeroize` on the buffer; `libc::prctl(PR_SET_DUMPABLE, 0)` at start; no `{:?}` of a struct that holds a secret |
+| No new privileges | `libc::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0)` before spawning any child; read `NoNewPrivs` in `/proc/self/status` in the test |
+| Parsing an external file | a child process started with `pre_exec` that calls `setrlimit` (CPU, address space) and drops the network (a new network namespace, or seccomp); the parent waits with a timeout and kills it |
+| Backup | write to a temp file, `fsync`, rename; then restore into a scratch dir and compare hashes in the same run |
+| Migration fingerprint | count and hash rows per table (`blake3`) before and after, inside the same transaction scope, and fail on a difference |
+
 ## Tools
 
 `cargo clippy -- -D warnings`; `cargo geiger` to count `unsafe` in the tree; `semgrep --metrics=off`

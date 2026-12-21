@@ -145,7 +145,9 @@ Verdict: **Blocks** (any Critical, or Important without a plan), **Fix before me
 fixable now), **Pass** (Optional only). Close with tools run, tools not covered, confidence.
 Pre-existing problems go to a separate list for the tracker of the profile. Close the report with
 `Declined: <item> - <reason>` for each concern set aside as out of scope, or `Declined: nothing`. A long-form deliverable
-(audit, own pentest, incident) follows `references/report.md`.
+(audit, own pentest, incident) follows `references/report.md`. A diff that is itself the fix of a
+vulnerability is R3 and follows `references/security-fix.md` (hostile-change gate again, adversarial test with a
+legitimate control, generic public text until release, private advisory, publishing is the owner's decision).
 
 ## Step 7. Variant hunt
 

@@ -45,6 +45,21 @@ public async Task Bob_cannot_read_invoice_of_alice()
 - MSBuild targets and analyzers inside a package run at build time: a new one goes through
   `supply-chain`.
 
+## Local desktop app
+
+The controls and the tests that must exist are in `secure-coding/references/desktop-local.md`; here is
+how .NET on Windows does each one.
+
+| Control | C# |
+|---|---|
+| Key hand-off | an anonymous or named pipe (`AnonymousPipeServerStream`) to the child, with an ACL for the current user only; never `ProcessStartInfo.Arguments` or `.Environment` for a secret. Hold the secret in a `byte[]` |
+| Dumps and memory | `CryptographicOperations.ZeroMemory` after use; no secret in `ToString()` or exception text; DPAPI (`ProtectedData`, scope CurrentUser) for a key stored on disk |
+| Reduced privileges | run the child with a restricted token or an AppContainer; a Job Object with `JOB_OBJECT_LIMIT_PROCESS_MEMORY` and a kill-on-close flag sets memory and lifetime limits |
+| Parsing an external file | a child process in a Job Object with a memory and CPU limit, no network capability (AppContainer without `internetClient`), and a timeout (`WaitForExit` then `Kill(true)`) |
+| Backup | write to a temp file, flush to disk, move into place; then restore into a scratch folder and compare SHA-256 in the same run |
+| Migration fingerprint | count and hash rows per table before and after, in one transaction scope, and fail on a difference |
+| Paths | `Path.GetFullPath` then a prefix check against the allowed root; reject `\\?\` and device names (`CON`, `NUL`) from input |
+
 ## Tools
 
 `semgrep --metrics=off` with a pinned local copy of the csharp ruleset; the .NET security analyzers

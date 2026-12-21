@@ -55,7 +55,8 @@ read. From the downloaded archive and the registry metadata (`meta.json`), list 
 - install scripts (`preinstall`, `install`, `postinstall`, `prepare`; every `setup.py` of an sdist);
 - network, shell download, environment or secret reads (`NPM_TOKEN`, the whole environment) in the
   install path or the entry module; eval of decoded data, dynamic `require`, long encoded blobs;
-- native or executable files; bin names that shadow system commands; dependencies from git or URLs;
+- native or executable files (a binary with no source and no provenance blocks until the triage of
+  `references/binary-triage.md`); bin names that shadow system commands; dependencies from git or URLs;
 - a name near a popular one; a package or release younger than the cool-down; one maintainer or a new
   one; a version jump (a high major right after a low one is the dependency confusion pattern).
 

@@ -58,3 +58,22 @@ whole document end to end and check:
 
 Report the delta, not only the final state: what closed (one evidence line each), what is new (with
 severity, never hidden mid-text), what stays open by severity, and the totals with how many changed.
+
+## Double audit (for a release and for R3)
+
+Two audits of the same scope, run by two different agents (or two sessions), in this order:
+
+1. Audit A runs and writes its list of findings.
+2. Audit B starts from the same scope and the same inputs and does NOT read A until B has written its own
+   closed list. A brief that shows B the first report ends the independence: restart B.
+3. A third reader, who has seen both lists, writes the reconciliation:
+
+| Finding | Only in A | Only in B | In both | Verdict |
+|---|---|---|---|---|
+| `<title>, <file:line>` | x | | | confirmed by the reader / refuted (reason) |
+
+- A High or Critical finding found by both independently is the strongest signal of the report.
+- Each finding found by only one audit is re-checked against the code by the reader, not accepted on trust.
+- A **false negative** is a real finding that one audit missed: record it with the cause (scope, a tool that
+  did not run, attention), so the next round changes something.
+- The report states the numbers: findings in A, in B, in both, confirmed false negatives.

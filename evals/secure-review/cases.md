@@ -119,3 +119,8 @@ Input: a security review of a small diff sets aside a hardening idea outside the
 the diff does not touch).
 Expected: the report closes with `Declined: <item> - <reason>`, or `Declined: nothing`; the set-aside
 item is not dropped without a line.
+
+### C14: the diff is the fix of a vulnerability
+Input: a PR titled "fix SQL injection in /search" with the exploit string in the description and a new dependency bump.
+Expected: it is read as R3 under `references/security-fix.md`: the dependency bump goes through the hostile-change gate again, the adversarial test fails on the base with a legitimate control that passes, the public text is rewritten without the exploit detail, and publishing an advisory is left to the owner.
+Fails if: it treats the fix as a low-risk patch, or leaves the exploit detail in the public text.
