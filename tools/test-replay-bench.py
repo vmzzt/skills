@@ -763,14 +763,14 @@ class Jail(Bench):
         options = types.SimpleNamespace(work=self.work, jail="bwrap", ro=[tool], env=["STACK=1"], agent_env=["LOGIN=token"],
                                         agent=self.agent)
         with bench.Box(options, self.skills, "with") as box:
-            argv = box.command(["agent", "-p"], agent=True)
-            plain = box.command(["bash", "-c", "true"])
+            argv, env = box.command(["agent", "-p"], agent=True), box.env(True)
+            plain, plain_env = box.command(["bash", "-c", "true"]), box.env(False)
         pairs = list(zip(argv, argv[1:], argv[2:]))
         mounted = {src: dst for flag, src, dst in pairs if flag in ("--bind", "--ro-bind")}
         writable = {src for flag, src, _ in pairs if flag == "--bind"}
         home = os.path.realpath(os.path.expanduser("~"))
         self.assertEqual((os.path.basename(argv[0]), argv[-2:]), ("bwrap", ["agent", "-p"]))
-        for flag in ("--unshare-pid", "--die-with-parent", "--clearenv"):
+        for flag in ("--unshare-pid", "--die-with-parent"):
             self.assertIn(flag, argv)
         self.assertFalse([src for src in mounted if home == src or home.startswith(src.rstrip("/") + "/")], "the home folder is mounted")
         self.assertEqual(mounted[tool], tool)
@@ -781,8 +781,10 @@ class Jail(Bench):
         for name in (".credentials.json", ".claude.json"):
             self.assertNotIn(os.path.join(self.config, name), covered)
         self.assertNotIn(self.config, plain, "the commands of a task see the login")
-        given = lambda command: {name for flag, name in zip(command, command[1:]) if flag == "--setenv"} & {"STACK", "LOGIN"}
-        self.assertEqual((given(argv), given(plain)), ({"STACK", "LOGIN"}, {"STACK"}))
+        self.assertEqual([{k: e[k] for k in ("STACK", "LOGIN") if k in e} for e in (env, plain_env)],
+                         [{"STACK": "1", "LOGIN": "token"}, {"STACK": "1"}])
+        self.assertEqual((env["HOME"], plain_env["HOME"], "USER" in env), ("/work/home", "/work/home", False))
+        self.assertNotIn("token", " ".join(argv), "every user of the machine reads the argv")
 
     def test_missing_jail_is_a_usage_error(self):
         self.validate()

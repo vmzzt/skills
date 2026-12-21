@@ -282,6 +282,8 @@ class Box:
         return [os.path.abspath(p) for p in self.options.ro] + program
 
     def env(self, agent):
+        """The whole environment of a command. It goes by the process and never in argv, where every user of the machine
+        would read a login."""
         folders = os.environ.get("PATH", os.defpath).split(os.pathsep)
         if self.jailed:
             system = tuple(f"/{n}/" for n in SYSTEM_FOLDERS) + tuple(p + "/" for p in self.shown_folders())
@@ -301,7 +303,7 @@ class Box:
         if not self.jailed:
             return argv
         flags = ["--unshare-pid", "--unshare-ipc", "--unshare-uts", "--hostname", "replay", "--die-with-parent", "--new-session",
-                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run", "--clearenv"]
+                 "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp", "--tmpfs", "/run"]
         for path in ("/usr", "/etc", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/libx32"):
             if os.path.islink(path):
                 flags += ["--symlink", os.readlink(path), path]
@@ -314,8 +316,6 @@ class Box:
         flags += ["--bind", self.work, "/work", "--ro-bind", self.bin, "/shims", "--chdir", "/work/repo"]
         if agent:
             flags += self.login() + ["--ro-bind", self.settings, "/settings.json"]
-        for name, value in self.env(agent).items():
-            flags += ["--setenv", name, value]
         return [shutil.which("bwrap") or "bwrap", *flags, "--", *argv]
 
     def hand_over(self):
@@ -363,7 +363,7 @@ class Box:
         with open(output, "wb") as out, tempfile.TemporaryFile() as feed:
             feed.write(stdin.encode())
             feed.seek(0)
-            p = subprocess.Popen(self.command(argv, agent), cwd=self.repo, env=os.environ if self.jailed else self.env(agent),
+            p = subprocess.Popen(self.command(argv, agent), cwd=self.repo, env=self.env(agent),
                                  stdin=feed, stdout=out, stderr=subprocess.STDOUT, start_new_session=True)
             try:
                 return p.wait(timeout)
@@ -387,7 +387,7 @@ class Box:
         configuration of the clone is theirs."""
         self.hand_over()
         argv = self.command(["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args])
-        r = subprocess.run(argv, cwd=self.repo, env=os.environ if self.jailed else self.env(False), capture_output=True, text=True,
+        r = subprocess.run(argv, cwd=self.repo, env=self.env(False), capture_output=True, text=True,
                            errors="replace", stdin=subprocess.DEVNULL)
         if check and r.returncode:
             raise CannotRun(f"git {args[0]} on the clone: {(r.stderr.strip().splitlines() or ['failed'])[-1]}")
