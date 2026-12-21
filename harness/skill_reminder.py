@@ -11,6 +11,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from agent_state import folder_rules, run_hook  # noqa: E402
+from entry_gate import repository  # noqa: E402
 
 TEXT = ("New task: first call its entry skill with the Skill tool. A change: deliver-task, or fast-lane when it is "
         "small. Many tickets: ship-wave. Read-only: study. Reviewing: review. Then call each skill of the lane at "
@@ -20,7 +21,8 @@ TEXT = ("New task: first call its entry skill with the Skill tool. A change: del
 
 def handle(event):
     name = event["hook_event_name"]
-    if name not in ("UserPromptSubmit", "SubagentStart") or folder_rules(os.path.realpath(event.get("cwd") or "/"))[1]:
+    cwd = os.path.realpath(event.get("cwd") or "/")
+    if name not in ("UserPromptSubmit", "SubagentStart") or folder_rules(cwd, *filter(None, [repository(cwd)]))[1]:
         return None
     return {"hookSpecificOutput": {"hookEventName": name, "additionalContext": TEXT}}
 

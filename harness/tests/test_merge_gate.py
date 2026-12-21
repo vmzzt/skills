@@ -62,6 +62,21 @@ class MergeGate(unittest.TestCase):
         self.assertTrue(merge_gate.handle(event("gh pr merge 12")))
         self.assertTrue(merge_gate.handle({**inside, "tool_input": {"command": "gh pr merge 1; cd /w && gh pr merge 2"}}))
 
+    def test_a_worktree_outside_follows_its_repository(self):
+        # review 3 of PR 111: a worktree of an ignored repository that lives outside the ignored folder
+        work = os.path.realpath(tempfile.mkdtemp(prefix="merge-gate-"))
+        with open(os.path.join(work, "gate.json"), "w") as f:
+            json.dump({"folders": [{"path": work + "/house", "ignore": True}]}, f)
+        os.environ.update({"SKILLS_GATE_CONFIG": os.path.join(work, "gate.json"), "SKILLS_GATE_TEMP": work + "/temp"})
+        self.addCleanup(os.environ.pop, "SKILLS_GATE_CONFIG")
+        self.addCleanup(os.environ.pop, "SKILLS_GATE_TEMP")
+        for owner, refused in (("house", False), ("mine", True)):
+            tree = os.path.join(work, "tree-" + owner)
+            os.makedirs(tree)
+            with open(os.path.join(tree, ".git"), "w") as f:
+                f.write("gitdir: %s/%s/app/.git/worktrees/x\n" % (work, owner))
+            self.assertEqual(bool(merge_gate.handle({**event("gh pr merge 12"), "cwd": tree})), refused, owner)
+
     def test_as_a_command(self):
         def run(raw, **env):
             return subprocess.run([sys.executable, "-I", merge_gate.__file__], input=raw, capture_output=True,

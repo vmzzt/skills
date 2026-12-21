@@ -40,6 +40,18 @@ class Reminder(unittest.TestCase):
             for cwd, silent in (("/srv/example/house/app", True), ("/srv/example/other", False)):
                 r = run(json.dumps({"hook_event_name": "SubagentStart", "cwd": cwd}), SKILLS_GATE_CONFIG=f.name)
                 self.assertEqual(r.stdout == "", silent, cwd)
+        # review 3 of PR 111: a worktree outside the ignored folder follows its repository
+        with tempfile.TemporaryDirectory() as work:
+            work = os.path.realpath(work)
+            with open(work + "/gate.json", "w") as f:
+                json.dump({"folders": [{"path": work + "/house", "ignore": True}]}, f)
+            for owner, silent in (("house", True), ("mine", False)):
+                os.makedirs(work + "/tree-" + owner)
+                with open(work + "/tree-" + owner + "/.git", "w") as f:
+                    f.write("gitdir: %s/%s/app/.git/worktrees/x\n" % (work, owner))
+                r = run(json.dumps({"hook_event_name": "UserPromptSubmit", "cwd": work + "/tree-" + owner}),
+                        SKILLS_GATE_CONFIG=work + "/gate.json", SKILLS_GATE_TEMP=work + "/temp")
+                self.assertEqual(r.stdout == "", silent, owner)
         r = run('{"hook_event_name": "SubagentStart"}', SKILLS_GATE="off")
         self.assertEqual(r.stdout, "")
 

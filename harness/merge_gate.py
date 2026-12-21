@@ -16,6 +16,7 @@ import sys
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
 from agent_state import folder_rules, run_hook  # noqa: E402
+from entry_gate import repository  # noqa: E402
 
 TOOL = os.path.join(os.path.dirname(HERE), "tools", "merge-pr.py")
 MERGE_PATH = re.compile(r"(^|/)pulls/[^/]+/merge$")
@@ -60,7 +61,8 @@ def handle(event):
     from shell_words import commands
     cwd = event.get("cwd") or "/"
     folders = [c.cwd or cwd for c in commands(text, cwd) if is_raw_merge(c.words)]
-    if all(folder_rules(os.path.realpath(f))[1] for f in folders):
+    real = [os.path.realpath(f) for f in folders]
+    if all(folder_rules(f, *filter(None, [repository(f)]))[1] for f in real):
         return None
     why = (f"Merge with the tool, not with raw gh: python3 {TOOL} --repo OWNER/REPO --pr N. It merges the "
            "checked head only with a green CI and an independent APROVADO for that head. "
