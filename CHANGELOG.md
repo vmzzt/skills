@@ -29,6 +29,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ### Added (measured eval rounds)
 
+- Trigger descriptions: nine skills state the order they refuse as a class, never as a quoted example, and two cases (`secure-coding` F3, `decision-record` N2) follow `START.md`; seven weak skills corrected (`evals/RESULTS.md`).
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).

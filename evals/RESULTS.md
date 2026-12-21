@@ -60,6 +60,65 @@ description-tuning items, now with a baseline.
 Issue 9 (97.2 percent, target 98): met by this run, 98.2 percent on one tree. The misses of its list that
 are still above are in the table above.
 
+## Weak triggers corrected, PARTIAL run, 2026-12-21
+
+PARTIAL: 14 skills, the seven weak ones, the five changed neighbors, and `deliver-task` and `debugging`, which
+receive the orders. 3 runs, one tree, cold, in two pieces of `tools/trigger-eval.py --skills ... --runs 3 --judge claude --json`: the
+judge sees the 46 skills in every call and the filter only selects rows. The record above stays the base for `--compare`. Judge: the local judge
+(`claude-haiku-5-5`). Fingerprint `608bcb4b50ec`, 451 cases. Record: `evals/trigger-record-2026-12-21-boundaries.json`.
+**465 of 468, 99.4 percent** (per run 155, 155, 155 of 156), 0 replies that name no skill, judge flip rate 0.0 percent. The seven weak skills: 279 of 279, before 257 of 276. `--compare` with the record above: worse: deliver-task. Misses left: `deliver-task` F4 (3 of 3). The other 32 skills were not measured on this text.
+
+| Skill | Before | After | What changed | Why |
+|---|---|---|---|---|
+| `distributed-systems` | 83.3 | 100.0 | `data-evolution` refuses any order "to change a schema, an index or stored data"; its own order boundary is a class too | the refused orders were three examples, and an index was not one of them |
+| `secure-coding` | 87.5 | 100.0 | case F3 returns as N4 and expects `deliver-task`; F6 asks the question; the trigger "implementa de forma segura" is gone | wrong case: an order to build takes a lane (`START.md` section 2; `threat-model` names upload). The trigger was a copy of the case |
+| `api-contract` | 88.9 | 100.0 | `implement` names its moves (rename, extract, move, change signature); the skill name cut by the YAML fold (`deliver- task`) is whole | N1 was split between `implement` and `fast-lane`. F1 did not reproduce |
+| `software-architecture` | 90.0 | 100.0 | "one term with two meanings" and "an import that breaks the module rule"; `domain-knowledge` sends domain modeling here | F3: step 4 of the skill was not in the text. F4: the judge explains before it names the right skill, and the parser refuses that |
+| `decision-record` | 91.7 | 100.0 | case N2 accepts `fast-lane` or `debugging`, no longer `deliver-task` | wrong case: a small bug has no slow-lane trigger (`START.md` section 2; `fast-lane` C2) |
+| `frontend-craft` | 92.9 | 100.0 | `design-first` loses the trigger "avalia a usabilidade" | the trigger claimed live screens too |
+| `fast-lane` | 97.0 | 100.0 | `supply-chain` refuses the order without quoting it; `software-architecture` refuses the order "to split, extract or move a module" | N13: the quoted order was matched and the "not" was not. N15: "splitting a service" missed the module |
+
+The rows that missed, with the expected owner of today:
+
+| Skill | Row | Old text, order of the tool | Final text | Old text, 10 shuffled orders | Final text |
+|---|---|---|---|---|---|
+| `distributed-systems` | N2 | 0 of 13 | 3 of 3 | 3 of 10 | 6 of 10 |
+| `secure-coding` | F3, now N4 | 4 of 13 | 3 of 3 | 4 of 10 | 10 of 10 |
+|  | N3 | 12 of 13 | 3 of 3 | 9 of 10 | 10 of 10 |
+| `api-contract` | N1 | 13 of 17 | 3 of 3 | 4 of 10 | 10 of 10 |
+|  | F1 | 17 of 17 | 3 of 3 | 10 of 10 | 9 of 10 |
+| `software-architecture` | F3 | 2 of 19 | 3 of 3 | 4 of 10 | 9 of 10 |
+|  | F4 | 3 of 19 | 3 of 3 | 9 of 10 | 8 of 10 |
+| `decision-record` | N2 | 4 of 5 | 3 of 3 | 10 of 10 | 9 of 10 |
+| `frontend-craft` | F9 | 0 of 13 | 3 of 3 | 9 of 10 | 10 of 10 |
+| `fast-lane` | N13 | 0 of 13 | 3 of 3 | 7 of 10 | 10 of 10 |
+|  | N15 | 11 of 25 | 3 of 3 | 8 of 10 | 10 of 10 |
+
+Each cause was tested by changing one phrase at a time. Not proven: why the judge explains on `software-architecture` F4
+(any edit of that text changed it). Rules for the next edit of a description:
+
+- **Never quote the order that a skill refuses.** `supply-chain` quoted "adiciona a lib X no projeto" to say it is not
+  its job, and won that request in 13 of 13 calls. With only the quote removed it lost 8 of 8.
+- **Refuse a class, not a list of examples.** `data-evolution` refused three orders by example and took the fourth.
+- **Edit the neighbor that wins.** The same words in the skill that should win changed nothing (0 of 8).
+- **Put the boundary last.** In the first sentence it attracts: `fast-lane` N13 fell to 1 of 6.
+- **Read the shuffled column.** The tool shows one fixed order. There the old text missed `frontend-craft` F9 in 13 of 13
+  calls, and in shuffled orders 1 of 10: part of a "3 of 3" miss is position. `distributed-systems` N2 is the opposite,
+  right in the fixed order and still 6 of 10 shuffled.
+- **The last points are position, not text.** `deliver-task` F4 now goes to `review` 3 of 3 in the fixed order, and is 10 of
+  10 right in shuffled orders with both texts. Leaving out any one of the nine edits brings it back. The one tried in full,
+  `distributed-systems`, cost more: the seven gave 267 of 279 on a second machine, with `fast-lane` N15 lost 3 of 3 and N3 2 of 3.
+  So the nine stay and F4 is open in issue 128. No other combination was tried: that would tune the texts to one order.
+
+| Measure outside the tool | Old text | Final text |
+|---|---|---|
+| 26 other requests used for tuning, 6 shuffled orders | 138 of 156 | 150 of 156 |
+| Real sessions, 13 requests, 3 each, only these skills installed and every description listed | 35 of 39 | 38 of 39 |
+| Of those, the order to build an upload opens `deliver-task` | 0 of 3 | 3 of 3 |
+
+The upload order is the case that the eval had backwards: it paid for `secure-coding`, and real sessions opened it and
+skipped the lane. Limits: one author wrote the cases and the descriptions, one judge model.
+
 ## Rubric calibration, 2026-12-21
 
 Judge: the local judge (`claude-haiku-5-5`, `--judge claude`). All 92 scenarios of 46 skills now carry a
