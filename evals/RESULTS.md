@@ -41,21 +41,23 @@ keep their descriptions. Most others keep only the name, and the ones that compe
 
 | Session | Core with description: today | Planned | Names: today, planned | Characters: today, planned |
 |---|---|---|---|---|
-| 200K window | 0 of 46 | 46 of 46 | 263, 224 | 11,549, 50,058 |
-| 1M window, main | 25 of 46 | 46 of 46 | 263, 224 | 29,999, 50,058 |
-| 1M window, subagent | 25 of 46 | 46 of 46 | 263, 224 | 29,999, 50,058 |
-| 1M window, interactive, with MCP servers | 23 of 46 | 46 of 46 | 305, 265 | 30,329, 52,039 |
+| 200K window | 0 of 46 | 46 of 46 | 263, 225 | 11,549, 50,067 |
+| 1M window, main | 26 of 46 | 46 of 46 | 263, 225 | 29,995, 50,067 |
+| 1M window, subagent | 25 of 46 | 46 of 46 | 263, 225 | 29,999, 50,067 |
+| 1M window, interactive, with MCP servers | 23 of 46 | 46 of 46 | 305, 266 | 30,329, 52,048 |
 
 - Real work before the change: `check` on 174 transcripts of 36 hours found 0 with the 46 descriptions. A second
   reader, written without the code of the tool, gave the same counts on all of them.
-- Cost: the first request of a main session grew from 53,192 to 60,628 input tokens.
+- Second machine (Claude Code 2.1.351), same day, before the plan: 0 of 46 on a 200K window, 19 of 46 on a 1M window.
+- Cost: the list of the interactive session grew from 11,679 to 19,692 tokens. The first request of a main session
+  grew from 52,858 to 60,251 input tokens, and on the 200K window from 40,533 to 50,626.
 - The names and the descriptions of the tool's own skills stay even when they pass the budget: 11,549 characters
   on the 200K window.
 - One account shortened each description to a few words instead of dropping it. `check` counts such a
   description as cut, not as present.
-- Limits: one machine, one version of the tool, one day. The overrides had no effect on the skills of a marketplace
-  plugin; `check --run --settings` names them. A description in the list does not prove that the agent uses the
-  skill: `evals/REAL-WORK-BENCHMARK.md` measures that.
+- Limits: the planned list was measured on one machine, with one version of the tool, on one day. The overrides had
+  no effect on the skills of a marketplace plugin; `check --run --settings` names them. A description in the list
+  does not prove that the agent uses the skill: `evals/REAL-WORK-BENCHMARK.md` measures that.
 
 Reproduce: `python3 tools/skill-listing.py check --run --model ID`, then the same with `--settings FILE`.
 
