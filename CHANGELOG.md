@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Fixed (skill gates in real use)
+
+- `harness/exit_gate.py`: the one question at the stop asks the agent to repeat its whole final report, with the lines
+  about the skills at its end. Only the last message reaches whoever launched it, so the report was lost.
+- `harness/skill_reminder.py`: no reminder on an automatic notice (a background task that ended, a message of another agent).
+
 ### Added (skill gates)
 
 - `harness/entry_gate.py`: records the skills each agent calls and denies its first edit or `git commit` in a
@@ -78,6 +84,10 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   and a negative fixture, or a written reason none fits; a stale comment is a review finding (#95).
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
+- `tools/check-change.py`, run by `verify.sh` and CI: a changed core description needs its eval record, each `fast-lane`
+  trigger its numbered phrase in `START.md`, a commit subject the pattern of `ship_check.sh`, a commit message no AI mark.
+  Blind experiment on 12 sentences in `evals/PROSE-AUDIT.md`: 4 have an effect after the correction for twelve comparisons,
+  3 only point to one, none removed. `tools/prose-audit-table.py` prints the tables from the 200 runs, one line each.
 
 ### Fixed (post-wave review, issues 103, 104, 106 and 107)
 
@@ -105,9 +115,16 @@ red before when a script is involved, and was reviewed by another agent. Two mov
 
 ### Added (measured eval rounds)
 
+- Trigger descriptions: nine skills edited, and five of them now state the order they refuse as a class. Two cases (`secure-coding` F3,
+  `decision-record` N2) follow `START.md`. Old against new text on one machine, four of the seven weak skills are better beyond the
+  noise band and none is worse; `distributed-systems` stays open (`evals/RESULTS.md`).
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
+- `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in TypeScript, Python, Rust, C# and SQL, each one built
+  from code that runs. The `standard` role finds the 18, so it is a ceiling. Every answer is in the repository, with the reply
+  of the judge and the reading by hand; `tools/vigilance-table.py` prints from them the table, the records and
+  the number of misses that shows another reviewer to be worse.
 - `tools/skill-listing.py`: `check` exits 1 when a real session does not receive every core description, `plan` and `apply` set the two settings that fix it; `tools/trigger-eval.py --listing` measures the choice on that real list.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)

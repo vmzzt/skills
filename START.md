@@ -30,13 +30,14 @@ trigger such as an ambiguous requirement; the trigger goes in the brief. Then de
 down the table; the first row that matches is the owner. The first
 message, before any edit, opens with `fast lane` or `slow lane: <trigger>`, and the final report
 too; a status answer on a task already in a lane opens with its state instead (`deliver-task` Step 4). A project gets this rule in its `CLAUDE.md` or `AGENTS.md` from `install/install.sh --entry REPO`
-(the lane block, at most 15 lines); without it an agent rarely loads a skill for a small task.
+(the lane block, at most 15 lines); without it an agent rarely loads a skill for a small task. A number in brackets is the
+trigger of `fast-lane` Step 2 (`tools/check-change.py` compares the two lists).
 
 | The request is | Lane | Owner |
 |---|---|---|
 | Users harmed in production right now | slow | `incident-response` |
 | Small clear change of up to one day (modal, form, text, front or back tweak) and no trigger below | fast | `fast-lane` |
-| Vulnerability fix, external API version change (v1 to v2), data migration, auth, payment, personal data reaching a new role or sink, infra or CI, new dependency or major upgrade (`fast-lane` trigger 8; `deliver-task` calls `dependency-upgrade`), ambiguous requirement, public contract change (including a field rename), public route (also one copied from a public neighbor), webhook, job or external integration (including retries on its API client), large or multi-repo change, hard-to-reverse data operation, a test or check made weaker, task back from QA | slow | `deliver-task` (calls `task-intake` and every gate) |
+| Vulnerability fix [1], external API version change (v1 to v2) [2], data migration [3], auth [4], payment [5], personal data reaching a new role or sink [6], infra or CI [7], new dependency or major upgrade (`deliver-task` calls `dependency-upgrade`) [8], ambiguous requirement [9], large or multi-repo change or public contract change (including a field rename) [10], public route (also one copied from a public neighbor), webhook, job or external integration (including retries on its API client) [11], task back from QA [12], hard-to-reverse data operation [13], a test or check made weaker [14] | slow | `deliver-task` (calls `task-intake` and every gate) |
 | Read, update or audit the business rulebook | none | `domain-knowledge` |
 | A vague task to understand and describe, no code yet | none | `task-intake` |
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |

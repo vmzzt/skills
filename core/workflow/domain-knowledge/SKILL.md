@@ -1,11 +1,11 @@
 ---
 name: domain-knowledge
 description: >-
-  Reads, updates or audits the project's Markdown business rulebook. Use for rules inherited by a
-  feature, recording confirmed decisions with sources and card history, or finding stale, untested
-  or contradictory rules. A code location goes to impact-map. A task brief goes to task-intake.
-  Gatilhos "livro de regras", "registre a regra de negócio", "audite as regras do módulo",
-  "read the rulebook", "update the business rules", "audit the rulebook".
+  Reads, updates or audits the Markdown business rulebook. Use for the rules of a feature, recording
+  confirmed decisions with sources and card history, or finding stale, untested or contradictory
+  rules. Code location: impact-map. Task brief: task-intake. Domain modeling: software-architecture.
+  Gatilhos "livro de regras", "registre a regra de negócio", "audite as regras do módulo", "read the
+  rulebook", "update the business rules", "audit the rulebook".
 ---
 
 # domain-knowledge

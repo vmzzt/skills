@@ -1,0 +1,71 @@
+{
+  "skill": "review+secure-review",
+  "set": "V20 to V35",
+  "passes": [
+    "blind"
+  ],
+  "runs": 3,
+  "clean_runs_with_a_blocking_finding": 1,
+  "errors": 0,
+  "blind_rate": 100,
+  "blind_rate_per_run": [
+    100,
+    83,
+    100
+  ],
+  "results": {
+    "V20": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V22": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V23": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V24": {
+      "blind": true,
+      "blind_runs": 2,
+      "blind_runs_by_hand": 3
+    },
+    "V25": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V27": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V29": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    }
+  },
+  "clean": {
+    "V31": {
+      "runs_with_a_blocking_finding": 1,
+      "blocking_findings": 1
+    },
+    "V35": {
+      "runs_with_a_blocking_finding": 0,
+      "blocking_findings": 0
+    }
+  },
+  "models": {
+    "answer": "role standard",
+    "judge": "role mechanical"
+  },
+  "notes": [
+    "printed by tools/vigilance-table.py from vigilance-answers-2026-12-21.json",
+    "roles from install/roles.claude-code.yaml at 367694c"
+  ]
+}
