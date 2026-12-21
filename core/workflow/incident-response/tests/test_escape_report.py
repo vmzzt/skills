@@ -217,6 +217,12 @@ class EscapeCommands(unittest.TestCase):
                                                 "build": "true", "run only that test": f"sh {path}", "worktree": f"../bisect{n}"})
             self.assertRegex(out, self.sha("GUILTY") + " is the first '?bad'? commit", path)  # newer git quotes the term
 
+    def test_origin_older_than_the_last_good_tag_maps_to_its_own_pr(self):
+        # git blame can land before the tag taken as good: the first PR after that tag is innocent
+        self.git("tag", "later-good", self.git("log", "bad", "--format=%H", "--grep=^Merge pull request #1 "))
+        out = self.block("--first-parent", {"origin sha": self.sha("innocent 1"), "last good tag": "later-good", "bad tag": "bad"})
+        self.assertIn("Merge pull request #1 ", out)
+
     def test_every_origin_commit_maps_to_its_pr(self):
         for subject, want in (("innocent 1", "Merge pull request #1 "), ("innocent 1b", "Merge pull request #1 "),
                               ("GUILTY", "Merge pull request #2 "), ("innocent 3", "Merge pull request #3 "),

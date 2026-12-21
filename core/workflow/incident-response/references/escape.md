@@ -40,7 +40,7 @@ format or rename change is not the origin: keep reading back. No commit explains
 ## 2. Map the commit to its PR
 
 ```bash
-for c in $(git rev-list --first-parent --reverse <last good tag>..<bad tag>); do
+for c in $(git rev-list --first-parent --reverse <bad tag> --not <origin sha>^@); do
   git merge-base --is-ancestor <origin sha> "$c" && { git log -1 --format='%H %s' "$c"; break; }
 done
 ```

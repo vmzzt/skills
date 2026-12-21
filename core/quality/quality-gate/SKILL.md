@@ -46,21 +46,21 @@ and excludes as the baseline. Commands: `references/measure.md`.
 
 ## Step 2. Introduce the gate (its own change)
 
-Its own change, with no other code: measure the target head, `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init`, add the CI job that runs
-steps 1 and 3 on every PR, prove `ratchet.py check --introducing` exits 0, and ship only baseline, CI
+Its own change, with no other code: measure the target head, `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init`, add the CI job of
+`references/measure.md` (step 1, then its check block), prove `ratchet.py check --introducing` exits 0, and ship only baseline, CI
 job, ignore rule and one docs line. The baseline never holds a target; targets come one tightening
 change at a time (step 4). Commands: `references/measure.md`.
 
 ## Step 3. Check every change
 
 1. Measure the head (step 1).
-2. Bring the branch up to date with `origin/<target>` and measure again: a target that tightened after
-   the branch was cut prints `baseline loosened` for a change that never touched the file. Call it loosened
-   only when `git diff origin/<target>...HEAD -- .quality/baseline.json` shows the edit. Then read the
-   target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
+2. Read the target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
 3. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json
    --base-baseline .quality/base-baseline.json`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
+   A `baseline loosened` row while `git diff origin/<target>...HEAD -- .quality/baseline.json` is empty means
+   the branch is behind a target that tightened, not a hand edit: update the branch by the rule of `ship`
+   ("Update on the base"), measure and check again before any verdict.
 5. Performance: when the profile declares `performance.hot_paths` and the diff touches one, the
    benchmark gate of `observability` Step 6 runs on the same head (`bench_budget.py --head <sha>
    --base-budget <budget at the base>`); `bench: ok` is its only pass and its FAIL or UNSTABLE fails

@@ -107,6 +107,7 @@ class NpmOutdated(unittest.TestCase):
         self.assertEqual(code, 0, err)
         self.assertEqual([(b["kind"], p["current"]) for b in data["batches"] for p in b["packages"]],
                          [("minor", "2.0.0"), ("major", "1.0.0")])
+        self.assertEqual([p["note"] for b in data["batches"] for p in b["packages"]], ["used by jobs, web", "used by api"])
 
     def test_malformed_entry_is_a_usage_error(self):
         for bad in ({"a": "b"}, {"a": []}, {"a": ["b"]}, {"a": None}, {"error": {"code": "ENOTFOUND"}}):
