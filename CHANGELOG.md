@@ -111,7 +111,8 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
 - `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in TypeScript, Python, Rust, C# and SQL, each one built
   from code that runs. The `standard` role finds the 18, so it is a ceiling. Every answer is in the repository, with the reply
-  of the judge and the reading by hand; `tools/vigilance-table.py` prints the table and the records from them.
+  of the judge and the reading by hand; `tools/vigilance-table.py` prints from them the table, the records and
+  the number of misses that shows another reviewer to be worse.
 - `tools/skill-listing.py`: `check` exits 1 when a real session does not receive every core description, `plan` and `apply` set the two settings that fix it; `tools/trigger-eval.py --listing` measures the choice on that real list.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)

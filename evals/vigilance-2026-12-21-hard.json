@@ -5,7 +5,7 @@
     "blind"
   ],
   "runs": 3,
-  "false_alarms": 0,
+  "clean_runs_with_a_blocking_finding": 0,
   "errors": 0,
   "blind_rate": 100,
   "blind_rate_per_run": [

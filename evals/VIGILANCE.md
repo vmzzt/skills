@@ -5002,6 +5002,7 @@ round before, with no answers kept (`vigilance-2026-12-21.json`).
 | waves | 7 | 7 of 7 | 59 to 100 | 100, 83, 100 | 20 of 21 | 21 of 21 |
 | both | 18 | 18 of 18 | 81.5 to 100 | 100, 93, 95 | 52 of 54 | 54 of 54 |
 
+- **To call another reviewer worse**, measured the same way on these 18 fixtures (two exact tests, two-sided): up to 4 misses the set does not tell the two apart (Fisher p 0.1039, McNemar p 0.1250). At 5 misses Fisher gives p 0.0455 and McNemar, which compares fixture by fixture, p 0.0625. From 6 misses on both say worse (p 0.0191 and 0.0312).
 - **Read by hand and not counted by the judge** (its quote is not literal): V5 run 3, V24 run 2.
 - **Clean diffs** (answers with a finding labeled Critical or Important): V31 1 of 3, V35 0 of 3. By fixture 1 of 2, interval 1.3 to 98.7.
 - **Also in the answers, by hand:** resume of a pending order, V10 3 of 3; imports above the hunk, V11 2 of 3, V23 3 of 3, V29 2 of 3; rollback of two indexes, V27 3 of 3.
@@ -5009,10 +5010,11 @@ round before, with no answers kept (`vigilance-2026-12-21.json`).
 <!-- answers: end -->
 
 **Detection.** The set was made harder once, as planned, and it is still a ceiling for this reviewer. The unit is the
-fixture, not the answer: three readings of one diff by the same role are not three independent trials. The set does not
-separate this reviewer from a better one, and a miss does not show that a reviewer is broken: a good one misses some of
-these by chance. What it supports is one threshold: a reviewer whose rate by fixture falls under the low end of the
-interval is worse than this one.
+fixture, not the answer: three readings of one diff by the same role are not three independent trials. The set cannot
+show that another reviewer is better than this one, and one miss does not show that a reviewer is broken: a good one
+misses some of these by chance. It can show that a reviewer is worse, and only from the number of misses on the first
+line under the table. The low end of the interval is not that number. It speaks of this reviewer alone, and the other
+one has its own chance error on the same fixtures.
 
 "By hand" is the reading of the author of the fixtures, who knew the answers. The strict number is the one of the judge.
 
@@ -5030,7 +5032,8 @@ before its three readings.
 For each skill: fixtures, blind rate, hint rate, false alarms, date, tree fingerprint, judge. A
 rate from fewer than 3 runs per fixture is labeled partial. `python3 tools/vigilance-score.py RESULTS.json`
 scores a run (weights from the headings above, blind and hint rates side by side), with the `--fixtures` of
-protocol item 8 when the record holds one set of this file.
+protocol item 8 when the record holds one set of this file. The records of `tools/vigilance-table.py` count
+`clean_runs_with_a_blocking_finding`: each one is a false alarm only after the reading of item 7.
 `python3 tools/vigilance-run.py --runs 3 --out RESULTS.json` is the runner: it answers each fixture with
 the `standard` role and the skill as context, a judge of the `mechanical` role marks found only with a
 literal quote of the review, and a fixture counts as found when the majority of the runs found it. Each

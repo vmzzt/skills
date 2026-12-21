@@ -54,6 +54,33 @@ def interval(k, n, miss=0.05):
     return 100 * low, 100 * high
 
 
+def fisher(a, b, n):
+    """Two-sided exact p of `a` misses against `b` misses on n fixtures each, read as two separate samples."""
+    ways = lambda x: math.comb(n, x) * math.comb(n, a + b - x)
+    splits = [ways(x) for x in range(max(0, a + b - n), min(n, a + b) + 1)]
+    return sum(w for w in splits if w <= ways(a)) / sum(splits)
+
+
+def pairs(extra):
+    """Two-sided exact McNemar p when the two reviewers differ on `extra` fixtures, all to the same side."""
+    return min(1.0, 2 / 2 ** extra)
+
+
+def worse(missed, n):
+    """From how many misses another reviewer is worse than one with `missed`, on the same n fixtures."""
+    by_count, by_pair = (lambda m: fisher(missed, m, n)), (lambda m: pairs(m - missed))
+    limits = [next((m for m in range(missed + 1, n + 1) if p(m) <= 0.05), None) for p in (by_count, by_pair)]
+    if None in limits:
+        raise Bad(f"{n} fixtures with {missed} missed cannot show that another reviewer is worse")
+    low, high = min(limits), max(limits)
+    text = (f"- **To call another reviewer worse**, measured the same way on these {n} fixtures (two exact tests, two-sided): up to "
+            f"{low - 1} misses the set does not tell the two apart (Fisher p {by_count(low - 1):.4f}, McNemar p {by_pair(low - 1):.4f}). ")
+    if low < high:
+        text += (f"{f'At {low}' if high == low + 1 else f'From {low} to {high - 1}'} misses Fisher gives p {by_count(low):.4f} and McNemar, "
+                 f"which compares fixture by fixture, p {by_pair(low):.4f}. ")
+    return text + f"From {high} misses on both say worse (p {by_count(high):.4f} and {by_pair(high):.4f})."
+
+
 def read(data, document):
     """{fixture: {weight, judge: [bool], hand: [bool], blocking: [int]}} of the fixtures of the document."""
     runner = load_runner()
@@ -91,7 +118,7 @@ def record(name, rows):
     ids = sorted(rows, key=lambda f: int(f[1:]))
     return {
         "skill": "review+secure-review", "set": f"{ids[0]} to {ids[-1]}", "passes": ["blind"], "runs": 3,
-        "false_alarms": sum(b > 0 for r in clean.values() for b in r["blocking"]), "errors": 0,
+        "clean_runs_with_a_blocking_finding": sum(b > 0 for r in clean.values() for b in r["blocking"]), "errors": 0,
         "blind_rate": rate(lambda r: sum(r["judge"]) >= 2), "blind_rate_per_run": [rate(lambda r, n=n: r["judge"][n]) for n in range(3)],
         "results": {f: {"blind": sum(r["judge"]) >= 2, "blind_runs": sum(r["judge"]), "blind_runs_by_hand": sum(r["hand"])} for f, r in planted.items()},
         "clean": {f: {"runs_with_a_blocking_finding": sum(b > 0 for b in r["blocking"]), "blocking_findings": sum(r["blocking"])} for f, r in clean.items()},
@@ -114,7 +141,8 @@ def block(data, rows):
                    f"{sum(sum(r['judge']) for r in group.values())} of {3 * n} | {sum(sum(r['hand']) for r in group.values())} of {3 * n} |")
     dropped = [f"{f} run {n}" for f, r in planted.items() for n in r["dropped"]]
     k, n = sum(any(r["blocking"]) for r in clean.values()), len(clean)
-    out += ["", f"- **Read by hand and not counted by the judge** (its quote is not literal): {', '.join(dropped) or 'none'}.",
+    out += ["", worse(sum(sum(r["judge"]) < 2 for r in planted.values()), len(planted)),
+            f"- **Read by hand and not counted by the judge** (its quote is not literal): {', '.join(dropped) or 'none'}.",
             "- **Clean diffs** (answers with a finding labeled Critical or Important): " + ", ".join(
                 f"{f} {sum(b > 0 for b in r['blocking'])} of 3" for f, r in clean.items()) + f". By fixture {k} of {n}, interval {pct(k, n)}."]
     notes = {}
