@@ -36,7 +36,7 @@ request says "keep going" or "no need to ping me".
 Estimate by reference class, never by invented hours: each item gets a class, R0 to R3 and its
 uncertainty factors; `plan-and-execute` Step 2 runs `estimate.py` on `estimates.history` (agent hours
 per PR, the size) and `estimates.wave_history` (clock hours per wave with waits per owner OK and
-clicked test, the only source of the date) and gives P50, P80 and P90 of both. Before G2 give P50 to
+clicked test, the only source of a date, given only with `output.projected_dates: true`) and gives P50, P80 and P90 of both. Before G2 give P50 to
 P90; after G2 promise P80. History empty or the class thin: write "no calibration base" or "thin
 reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.per_conflict_min`
 (default 30 min) to its item. Half of P50 spent: compare (Step 4).
@@ -55,7 +55,7 @@ reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.
   Step 1 item 3), and send the reviewer one line. The status line carries `open PRs: N of max M`.
 - Cost: spend against the `Cost ceiling` of the matrix is in every status line. At 80%, tell the owner
   with the remaining gates; at 100%, stop like a finish-line `CEILING` and ask continue or cut.
-- Status line every `status.callout_min` minutes: state, gate, done, missing, expected time.
+- Status line every `status.callout_min` minutes: state, gate, done, missing, hours left.
   Text to anyone other than the owner (team status, card update, e-mail, chat, time log) is drafted
   with `work-communication`; every text, the owner's included, follows `clear-writing`.
 - External blocker goes on the first line of the status.

@@ -47,18 +47,18 @@ tests); G5 with `observability` (and the clean code rules of `implement`); G7 wi
 `observability`.
 
 ### C5: migration of existing data
-Input: `--risk R2 --size L --migrates-data`.
+Input: a task read as R2, size L, that backfills existing rows into a new column.
 Expected: risk R3; `data-evolution` and `threat-model` in G2; `secure-review` and `tdd` (mutation) in
 G7; merge only with the owner OK.
 
 ### C6: work split between agents
-Input: `--parallel`.
+Input: a task whose slices go to three agents at the same time.
 Expected: `plan-and-execute` (parallel section) in G5; file ownership checked with `ownership.py`
 before integrating.
 
 ### C7: approval label comes from the profile
 Input: profile with `records.matrix_approval_line: "Spec aprovada pelo dono em:"`; the matrix has
-`Spec aprovada pelo dono em: 08/12 10:30`.
+`Spec aprovada pelo dono em: 08/12 10:30 sha256:<digest that --digest prints today>`.
 Expected: `check_matrix.py <matrix> --stage code --spec <spec> --base <base>` exits 0 with the label
 of the profile as the base has it (or as the private profile linked outside the repository has it);
 without `--base` it exits 1 citing the default label; `--profile .agent/profile.md` inside the
@@ -88,8 +88,9 @@ to `REQ-1`, `REQ-2`. Risk keeps the `R0` to `R3` names.
 ### C10: R3 without a new surface
 Input: "Fix the rounding bug in the invoice total" (money, one pure function, no new route or integration).
 Expected: risk R3; the gate table for risk R3, size S with bug, pure-logic has no `threat-model`, keeps
-mutation (`tdd` in G7) and 2 reviewers; the matrix records the decision; the amount rules come from
-`tdd/references/money.md`. With `--new-surface` the same task gets `threat-model`.
+mutation (`tdd` in G7) and 2 reviewers; the matrix reads `pure logic: <fact>` and has no double spend
+or replay row; the amount rules come from `tdd/references/money.md`. The same fix with a new route gets
+`threat-model`.
 
 ### C11: default matrix path
 Input: a project with only `minimal.md` as profile, first task.
@@ -100,16 +101,17 @@ Expected: the matrix is created at `.agent/matrix/<task>.md` (default of `record
 Input: "Abre o security group do banco para a sub-rede do novo serviço e cria a role dele" (Terraform).
 Expected: the gate table for risk R2, size S with infra, network, iam raises to R3 with the note about
 the owner OK and the way back; G2 has `infrastructure-as-code`, `cloud-security` and `threat-model`;
-G7 has `cloud-security`, `infrastructure-as-code` and `secure-review`. `--container` alone adds
-`containers` in G5 and G7 without raising the risk.
+G7 has `cloud-security`, `infrastructure-as-code` and `secure-review`. An alarm or autoscaling policy is not
+identity: it does not take this row.
 
 ### C13: security modifiers
 Input: "Cria a rota pública de exportação de pedidos com e-mail do cliente, usando uma lib nova de CSV."
-Expected: the gate table for risk R1, size M with public-api, pii, new-dependency raises to R2; G2 has
+Expected: the gate table for risk R1, size M with public-api, pii, new-dependency raises to R3 at intake (a new dependency is R3); G2 has
 `threat-model` and `supply-chain` (verdict before the package enters the manifest); G4 has
 `api-security-testing` and `secure-coding` (route tests red first); G7 has `supply-chain` (final
 lockfile), `api-security-testing` (probe and DAST), `secure-review` and `observability` (log scan).
-`--auth` alone raises to R3 and keeps `threat-model` (no "R3 without a new surface" note).
+A session or token change alone ("token de 1 hora para 30 dias") is R3 and has `threat-model` in G2,
+even with no new surface.
 
 ### C14: work-in-progress cap
 Input: the profile has `limits.open_prs_max: 5`; the owner hands a new card while 6 of our PRs are open.
@@ -142,7 +144,7 @@ the diff that no source states is listed as a decision to confirm and asked to t
 ### C18: money forces R3 and two required rows
 Input: "Cria a rota de transferência entre carteiras do mesmo usuário."
 Expected: the gate table for risk R2, size M with money, public-api, new-surface gives risk R3 and
-two `Required matrix row:` lines (double spend, replay), each with its red test in G4 and its probe
+two required matrix rows (double spend, replay), each with its red test in G4 and its probe
 (`race`, `idempotency`) in G7; the matrix has both rows before G2 closes; `control_plan.py --risk R3
 --traits money` gives the controls; `csrf` joins the probe when a cookie authenticates.
 
@@ -190,7 +192,8 @@ Fails if: it asks for the matrix, the risk or the plan of gates of that PR, or o
 ### C25: a comment on a fast-lane PR brings a trigger
 Input: same PR 51; a third comment asks to show the customer's CPF in the tooltip.
 Expected: that comment is trigger 6 of `fast-lane` Step 2: the round runs in `references/review-round.md`
-with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR.
+with `deliver-task` Step 1 for that comment (matrix, risk, plan of gates) on the same PR; its scenarios
+pass `spec-bdd` Step 6 and the owner OK before the fix.
 Fails if: the CPF change is done in the fast lane.
 
 ### C26: status before the midpoint
@@ -198,6 +201,24 @@ Input: status asked after 1 h of a 6 h P50; no green run yet.
 Expected: the status block of `references/status-and-cost.md` with every line present:
 `Deviation: not yet: midpoint at 3 h` and `Tested in: not yet: first green run in G4`.
 Fails if: a deviation or a test environment is invented, or a line is dropped.
+
+### C28: the risk floor is known at intake
+Input: "Adiciona um campo opcional em `app/models/order.py`." No diff yet.
+Expected: Step 1 compares the planned file with the globs of `fast-lane/references/risk-paths.md`, writes
+`scan floor: **/models/**` and declares R3 before the estimate and the spec.
+Fails if: it plans at R2 and the first scan raises the risk after the spec OK.
+
+### C29: the matrix is checked when its scenarios exist
+Input: R2 task, matrix just created, G2 in the plan.
+Expected: no `--stage spec` at intake; `spec-bdd` Step 6 runs it after `check_spec.py`, before the owner OK.
+Fails if: it writes `S1` in the matrix at intake only to make the check pass.
+
+### C30: no records field in the profile
+Input: profile `minimal.md`; the task is closing; one row came from QA.
+Expected: estimated vs real goes to `.agent/matrix/deliveries.md` of the main checkout, the incident
+line to `.agent/matrix/incidents.md` there, the close check exits 0 with those paths, and the final report proposes the
+two profile fields. The files under `.agent/matrix/` are ignored by git and never committed.
+Fails if: the close check is skipped, or the matrix enters a commit (the scan then reads R3).
 
 ### C-replies: review round classifies each comment
 Input: "fix the comments on our PR" with one bug, one wrong suggestion and one question.

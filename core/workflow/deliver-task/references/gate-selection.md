@@ -28,14 +28,14 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Third-party content reaches an agent or model | `agent-defense` in G2; `secure-review` step 4 in G7 |
 | Fixing a confirmed security finding | `debugging` in G4; `secure-review` with variant hunt in G7 |
 | Upgrade of existing dependencies, runtime or framework | `dependency-upgrade` in G5 (batches by `upgrade_plan.py`), `supply-chain` and `secure-review` in G7 |
-| A new package enters the manifest | `supply-chain` verdict in G2, before the package enters; again on the final lockfile in G7 |
+| A new package enters the manifest | risk R3; `supply-chain` verdict in G2, before the package enters; again on the final lockfile in G7 |
 | Authentication, session, token or permission model | risk R3; `threat-model` in G2; `secure-coding` in G4 and G5 (`control_plan.py`, ASVS level 3); `secure-review` in G7 |
 | Route reachable from outside | risk at least R2; `threat-model` in G2; `api-security-testing` and `secure-coding` in G4 (route tests red); `api-security-testing` (probe, DAST) and `secure-review` in G7 |
 | Personal data stored, shown, exported or logged | risk at least R2; `threat-model` in G2; `secure-coding` in G4 (`control_plan.py --traits pii`, theme `privacy`: legal basis, minimization, retention, data subject rights); `secure-review` and `observability` (log scan) in G7 |
 | Money or anything spendable moves (balance, payment, refund, credit, coupon) | risk R3; `threat-model` money rule in G2; `secure-coding` (`control_plan.py --traits money`) and `api-security-testing` in G4 and G5; probe `race`, `idempotency` (and `csrf` when a cookie authenticates) and `secure-review` in G7; two REQUIRED matrix rows, double spend and replay, each with its test and probe: G2 does not pass without them |
 | A model, agent or RAG answers inside the product | `threat-model` and `agent-defense` in G2; `secure-coding` in G4 (`control_plan.py --traits llm`); `secure-review` with `secure-review/references/llm-top10.md` in G7 |
 | Infrastructure as code (Terraform, OpenTofu) | `infrastructure-as-code` in G2, G5 and G7 (saved plan, `plan_summary.py`; any flag raises to R3) |
-| Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, policy, binding, key, trust, RBAC) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
+| Perimeter (firewall, route, load balancer, DNS, endpoint, WAF, NetworkPolicy) or identity (role, access policy, binding, key, trust, RBAC; an alarm or autoscaling policy is not identity) | risk R3; `cloud-security` and `threat-model` in G2, `cloud-security` in G7; owner OK before apply and the way back proven before apply |
 | Dockerfile, image or Kubernetes manifest | `containers` in G5 and G7 (hadolint, trivy image and config scan, signature; `containers/references/tools.md`) |
 | Deliverable installed on a target (server, VM, device) | `release-install` in G6 before `client-sim`: one build, hash checked on the target, version read back |
 | Work continues an open branch or PR | `pr_drift.sh` at intake (estimate); `ship` Step 1 "Update on the base" rules in G8 |
@@ -51,7 +51,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 - Two rows that both fit: apply both; the higher risk wins.
 - No row fits a fact of the task: pick the closest row, write the fact in the matrix, tell the owner.
 - Perimeter and identity rows raise the risk to R3: owner OK and a proven way back before apply.
-- The new-surface row is the one rule that adds `threat-model`, at any risk (see "The threat model" below).
+- Every marked row that names `threat-model` adds it, at any risk (see "The threat model" below).
 
 ## Size
 
@@ -64,20 +64,22 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 ## Rules of the base table
 
 - The risk is never lower than the `minimum` of `fast-lane/scripts/risk_scan.py` when the task has a
-  diff (at intake there is no diff and the scan does not run; first run on the first WIP commit, again
+  diff (at intake there is no diff: `deliver-task` Step 1 item 4 compares the planned files with its globs; first run on the first WIP commit, again
   before G7, with `--base origin/<base>`): a verified T7 change to a CI workflow is R3 even when the
   effect table reads lower. The reviewer receives that minimum and takes the higher level.
 - G2 is out of the plan only at R0 or R1 and when no row above adds it. `check_matrix.py
   --g2-skipped` refuses a matrix whose `Risk:` line reads R2 or R3, whose `Gates:` line lists G2, or
   a money change (`--money`).
 
-- The threat model: `threat-model` enters G2, at any risk, when the change adds or widens a route,
-  webhook, job, integration, permission or persisted data, or migrates data (the new-surface row). No
-  new or wider surface: no `threat-model`. A logic-only fix at R3 skips it and keeps mutation on
-  changed files, 2 reviewers, `secure-review` and the owner OK to merge.
+- The threat model: `threat-model` enters G2, at any risk, when a marked row names it: new surface,
+  authentication, outside route, personal data, money that moves, model in the product, perimeter or
+  identity. A longer session is the authentication row, even with no new surface. No such row: no
+  `threat-model`; a logic-only R3 fix keeps mutation on changed files, 2 reviewers, `secure-review`
+  and the owner OK to merge.
 - Money: a path that moves money (spend, transfer, refund, credit) is R3 and the matrix holds two
   required rows, double spend and replay, each with its test and black-box check (`../tdd/references/money.md`).
-  A calculation fix that moves nothing new takes the pure-logic row instead.
+  A calculation fix that moves nothing new is R3 without those two rows and without `threat-model`;
+  write `pure logic: <fact>` in the matrix.
 - Review sizing (`review.sizing`): `by_risk` (default) uses the G7 column; `by_size` gives S the R1
   review, M the R2 review, L the R3 review. R3 risk always keeps the R3 review and R2 risk never drops below the R2 review.
 - Size changes depth: S has no spec cold review and one slice; M has 1 reviewer on matrix and spec and
