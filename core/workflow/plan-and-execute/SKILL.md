@@ -105,6 +105,8 @@ A roadmap is an ordered list of tasks by dependency with agent hours, never "day
 4. End of batch: show what changed (diff stat), the command outputs (summary lines with exit code)
    and the matrix rows updated. Then continue, unless the owner's OK is a listed checkpoint.
 5. A task with several independent subtasks can fan out to subagents (Step 5).
+6. In an autonomous run keep the state files of `references/plan-template.md`; a commit is a
+   checkpoint, never a place to end the turn.
 
 ## Step 5. Parallel agents (method: `references/parallel-agents.md`)
 
@@ -148,6 +150,11 @@ Stop the batch at once, write the state and ask, when:
 - the deviation passes `estimates.deviation_stop` (default 30%) of the task hours;
 - a background job stalls (no log growth for `limits.stall_min`) or passes its deadline (Step 5.6).
 
+Queue discipline: the owner orders the queue. Every side lead becomes one line in the parking file
+and is worked only if it blocks the gate of the active item (relevance test: "does the gate pass
+without it?"). Time box per item: 3 commits, or about 3 hours with no commit and the gate not
+closer. At the box: record the unknown, write a failing test that names the gap, move to the next item.
+
 Never force through a blocker, never invent the missing piece. A time box given by the owner ends
 in a closed delivery: near its end, open no new front, converge, and stop what cannot finish.
 
@@ -155,9 +162,11 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 
 1. Re-read the plan against the result: each task done with its evidence, or moved to "Out of scope"
    with the reason.
-2. Report the pending list as a delta: what closed (one evidence line each), what entered new, what
+2. Every decision taken without the owner is a line `Ruling: decision, why, cost if wrong` in a
+   section "Autonomous decisions" of the report; none taken: say so.
+3. Report the pending list as a delta: what closed (one evidence line each), what entered new, what
    stays open by severity, and the counts.
-3. Record estimated vs real of each delivery in `estimates.history` with
+4. Record estimated vs real of each delivery in `estimates.history` with
    `"$SKILLS_DIR/plan-and-execute/scripts/record_actual.py" --history <estimates.history> --id <id> --class <class> --risk <R> --transcripts <agent transcripts> --p50 <h> --p80 <h> --p90 <h>`
    (agent hours measured from the transcripts, not recalled); add `--clock-h`, `--human-wait-h` and
    `--review-wait-h`. Its line says whether the real fell inside P80. At the end of each wave, append

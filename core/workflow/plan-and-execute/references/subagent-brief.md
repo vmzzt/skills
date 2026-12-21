@@ -22,3 +22,16 @@ the skill the ticket names when the plan says so.
 The conductor reads line 3 first. A report without it, or that lists none of the entry skill, goes back
 unread: the work ran outside the method, so its gates are not evidence.
 Environment of the run (shared box, parallel builds, worktree): `test-strategy/references/shared-environment.md`.
+
+## Economy never reaches proof
+
+A brief may tell the agent to save tokens (short output, no re-reads) only for exploring and
+drafting. Add the fixed line: "Token saving does not apply to review, audit or proof: run the real
+command and read the whole output." A polish finding the agent meets on the way is handed back as a
+task to delegate, never dropped.
+
+## Cold prompt
+
+A subagent that needs no tracker, browser or other MCP server runs without them (for example with a
+strict MCP config): the tool list alone can cost many thousand tokens of cold prompt. Note the cold
+prompt size once in the profile or plan, so the conductor can see the cost of each extra subagent.

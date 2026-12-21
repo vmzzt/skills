@@ -122,7 +122,7 @@ Rules of the tables (scan minimum, `threat-model`, money, review sizing): `refer
    `review.team_rubric`.
 5. New business rule: one line in `records.rules_index`. Closed decision: `decision-record`.
 6. A manual sequence repeated in 3 deliveries becomes a script; an access or money rule is tested code.
-7. Final report in at most 5 lines: state, what entered, decisions to confirm, what is out, evidence.
+7. Final report in at most 5 lines: state, what entered, decisions to confirm (each autonomous one as `Ruling: decision, why, cost if wrong`), what is out, evidence.
 
 ## Handing work to a subagent
 

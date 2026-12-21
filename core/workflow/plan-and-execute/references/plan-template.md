@@ -63,3 +63,19 @@ Owner: conductor (owns src/invites/*)
 - "Every row of `<table>` has a test, and the area run shows 0 failed."
 - "`check_spec.py` exits 0 and the matrix rows S1 to S6 have an evidence link."
 - "The finish-line script passes on build `<id>`."
+
+## State files for an autonomous run
+
+Keep them next to `plan.md`; after a context compaction re-read only these files and the plan.
+
+| File | Holds | Rule |
+|---|---|---|
+| `QUEUE.md` | items in the owner's order; the active one marked | the owner orders it, the agent never reorders |
+| `PARKING.md` | one line per side lead: where seen, why it might matter | worked only when it blocks the gate of the active item |
+| `QUESTIONS.md` | what only the owner can answer | the agent writes it and keeps working on what does not depend on it |
+| `STATUS.md` | done, now, next, blockers | at most 120 lines; long records go in their own file |
+
+- A commit is a checkpoint, not an end: in an autonomous run never close the turn with a summary
+  right after a commit; read the queue and take the next item.
+- The goal states when it is done and when it is blocked, each with a command or a condition.
+- Rulings of the run: `Ruling: decision, why, cost if wrong`, one line each, listed in the final report.
