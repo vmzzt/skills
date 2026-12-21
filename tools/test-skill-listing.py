@@ -467,7 +467,7 @@ SETTINGS = """{
         "delta": "off"
     },
     "env": {
-        "API_TOKEN": "test-secret-token",
+        "TOKEN_OF_A_SERVICE": "test-secret-token",
         "LANG": "pt_BR"
     },
     "hooks": {"Stop": [{"hooks": [{"type": "command", "command": "notify --key test-secret-token"}]}]},
@@ -547,7 +547,7 @@ class Apply(Tiered):
         broken = self.write(SETTINGS.replace('"zeta": ', '"zeta" '), name="broken.json")
         for args, path in (([], None), (["--confirm"], None), (["--confirm"], broken)):
             _, out, err = self.apply(*args, settings=path)
-            for private in ("test-secret-token", "API_TOKEN", "notify", "m-large", "permissions", "other:", "sess"):
+            for private in ("test-secret-token", "TOKEN_OF_A_SERVICE", "notify", "m-large", "permissions", "other:", "sess"):
                 self.assertNotIn(private, out + err)
 
     def test_apply_through_a_link_keeps_the_link(self):
