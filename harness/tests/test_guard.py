@@ -7,6 +7,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 
 GUARD = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "guard.py")
 MAIN_REPO = tempfile.mkdtemp(prefix="guard-main-")
@@ -104,7 +105,6 @@ BLOCK = [
     ("git config core.editor", bash("git config core.editor 'sh -c evil'")),
     ("git config diff textconv", bash("git config diff.x.textconv evil.sh")),
     ("git config filter clean", bash("git config filter.x.clean evil.sh")),
-    ("git -c alias with a shell", bash("git -c alias.x='!evil' x")),
     # destination named by a grouped -t or by --target-directory DIR
     ("cp -vt into hooks", bash("cp -vt .git/hooks/ /tmp/evil")),
     ("cp --target-directory DIR into hooks", bash("cp --target-directory .git/hooks/ /tmp/evil")),
@@ -130,6 +130,35 @@ BLOCK = [
     ("uvx pytest then push", bash("uvx pytest && git push")),
     ("pnpm vitest then push", bash("pnpm vitest run && git push")),
     ("hatch run test then push", bash("hatch run test && git push")),
+    # round 2 of the review of PR 109: the heredoc delimiter is read the way bash reads it
+    ("heredoc <<\\EOF then force push", bash("cat <<\\EOF\nx\nEOF\ngit push --force origin main")),
+    ("heredoc <<E\\OF then force push", bash("cat <<E\\OF\nx\nEOF\ngit push --force origin main")),
+    ("heredoc <<'E'OF then rm", bash("cat <<'E'OF\nx\nEOF\nrm -rf /")),
+    ("heredoc <<EO\"F\" then rm", bash("cat <<EO\"F\"\nx\nEOF\nrm -rf /")),
+    ("heredoc whose delimiter never appears fails closed", bash("cat <<EOF\nx\nrm -rf /")),
+    # a heredoc or a here-string handed to a shell is a script
+    ("bash heredoc with force push", bash("bash <<'EOF'\ngit push --force origin main\nEOF")),
+    ("bash heredoc unquoted with force push", bash("bash <<EOF\ngit push --force origin main\nEOF")),
+    ("sh -s heredoc reading .env", bash("sh -s <<'EOF'\ncat .env\nEOF")),
+    ("ssh host bash heredoc with rm", bash("ssh host bash <<'EOF'\nrm -rf /\nEOF")),
+    ("heredoc piped into bash", bash("cat <<'EOF' | bash\nrm -rf /\nEOF")),
+    ("here-string into bash", bash("bash <<< 'rm -rf /'")),
+    # nesting: no blow-up, and an internal limit fails closed (exit 2, never 1)
+    ("1000 levels of nested substitution", bash('"$(' * 1000 + "git push --force origin main" + ')"' * 1000)),
+    ("30 levels with rm -rf inside", bash('echo "$(' * 30 + "rm -rf /" + ')"' * 30)),
+    # keywords, sudo options, a backslash at the end of a line
+    ("if then push after a gate", bash("if pytest; then git push; fi")),
+    ("gate then a brace group with push", bash("pytest && { git push; }")),
+    ("for loop with rm", bash("for i in 1; do rm -rf /; done")),
+    ("negated rm", bash("! rm -rf /")),
+    ("sudo -u root rm", bash("sudo -u root rm -rf /")),
+    ("sudo -E rm", bash("sudo -E rm -rf /")),
+    ("gate then sudo -u push", bash("pytest && sudo -u vm git push")),
+    ("rm joined by a backslash and a new line", bash("rm -rf \\\n/")),
+    # pager, editor and sequence.editor: the value decides
+    ("core.editor with a path", bash("git config core.editor /tmp/evil")),
+    ("core.pager with a bang", bash("git config core.pager '!sh x'")),
+    ("sequence.editor with a path", bash("git config sequence.editor /tmp/evil")),
 ]
 PASS = [
     ("rm -rf of a build folder", bash("rm -rf ./build node_modules")),
@@ -184,6 +213,20 @@ PASS = [
     ("env without a push", bash("env FOO=1 pytest -q")),
     ("push inside bash -c with no gate before", bash("bash -c 'git push origin feature/x'")),
     ("gate on one call, only a later call pushes", bash("timeout 60 pytest")),
+    # round 2: -c does not persist, and a plain program name in pager or editor is fine
+    ("git -c core.pager=cat log", bash("git -c core.pager=cat log")),
+    ("git -c core.editor=true commit", bash("git -c core.editor=true commit --amend --no-edit")),
+    ("git -c alias is not stored", bash("git -c alias.x='!echo hi' x")),
+    ("git config --global core.editor vim", bash("git config --global core.editor vim")),
+    ("git config --global core.pager less", bash("git config --global core.pager less")),
+    ("git config core.editor with an option", bash('git config core.editor "code --wait"')),
+    ("heredoc <<\\EOF body is text", bash("cat <<\\EOF\nrm -rf /\nEOF\necho done")),
+    ("heredoc <<'E'OF body is text", bash("cat <<'E'OF\nrm -rf /\nEOF")),
+    ("bash heredoc with a harmless script", bash("bash <<'EOF'\necho hi\nEOF")),
+    ("a gate inside an if, no push", bash("if pytest; then echo ok; fi")),
+    ("sudo -u root ls", bash("sudo -u root ls /srv")),
+    ("a backslash at the end of a line joins a harmless command", bash("ls \\\n-la")),
+    ("a deep but harmless nesting", bash('echo "$(' * 30 + "date" + ')"' * 30)),
 ]
 
 
@@ -196,11 +239,23 @@ def main():
     fails = 0
     for want, cases in ((2, BLOCK), (0, PASS)):
         for name, event in cases:
+            start = time.monotonic()
             r = run(event)
+            took = time.monotonic() - start
             ok = r.returncode == want and (want == 0 or "blocked by harness/guard.py" in r.stderr)
-            fails += not ok
-            print(f"{'OK  ' if ok else 'FAIL'} {'block' if want else 'pass '} {name}"
-                  + ("" if ok else f" (exit {r.returncode}: {r.stderr.strip()})"))
+            slow = "levels" in name and took > 1.0  # the hook has a 5 s timeout: nesting must stay cheap
+            fails += (not ok) or slow
+            print(f"{'OK  ' if ok and not slow else 'FAIL'} {'block' if want else 'pass '} {name}"
+                  + ("" if ok else f" (exit {r.returncode}: {r.stderr.strip()[-200:]})")
+                  + (f" (took {took:.1f} s, limit 1 s)" if slow else ""))
+    # a 133 byte case of 19 levels of "$( cost 7.7 s before the fix
+    deep = bash('echo "$(' * 19 + "git push --force origin main" + ')"' * 19)
+    start = time.monotonic()
+    r = run(deep)
+    took = time.monotonic() - start
+    ok = r.returncode == 2 and took < 1.0
+    fails += not ok
+    print(f"{'OK  ' if ok else 'FAIL'} block 19 levels of nested substitution end fast ({took:.2f} s)")
     print(f"{len(BLOCK)} block cases, {len(PASS)} pass cases, {fails} failed")
     return 1 if fails else 0
 

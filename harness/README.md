@@ -10,7 +10,8 @@ One optional Claude Code hook, `guard.py`. It stops an obvious slip before it ru
 | Printing every variable or a secret one | `printenv`, `env`, `echo $API_KEY` |
 | A test or gate (also behind `npx`, `uv run`, `poetry run`, `pnpm exec`) followed by a push or merge in the same command line (`&&`, `;`, `&`, a new line, a sub-shell, `sh -c`, behind `env`, `timeout`, `nice`); a `;` inside quotes and `git stash push` do not count | `npm test && git push`, `npx vitest run && git push`, `bash tools/verify.sh; gh pr merge 3` |
 | A write to `.git/hooks`, `.git/config` or `config.worktree` (Write, Edit, redirect, `tee`, `cp` or `install` to it, `mv`, `sed -i`); reading it passes, and `.gitmodules` passes | `echo x > .git/hooks/pre-commit` |
-| `git config`, `git -c` or `--config-env` that sets a key that runs a program (`core.hooksPath`, `core.fsmonitor`, `core.sshCommand`, `core.pager`, `core.editor`, `include.path`, `includeIf.*.path`, `diff.*.textconv`, `filter.*`, `alias.*` with `!`) | `git config core.hooksPath /tmp/evil`, `git config set core.editor evil` |
+| `git -c` or `--config-env` that sets `core.hooksPath`; `git config` that stores a key that makes git run a program: `core.hooksPath`, `include.path`, `diff.*.textconv`, `filter.*` always, and `core.pager`, `core.editor`, `sequence.editor`, `core.fsmonitor`, `core.sshCommand` when the value is a shell, a path or a pipe (`vim`, `less` pass), `alias.*` with `!` | `git config core.hooksPath /tmp/evil`, `git config core.editor /tmp/x` |
+| A script handed to a shell by heredoc or here-string, and a command nested deeper than 32 levels or longer than 100000 characters (blocked, never guessed) | `bash <<'EOF'` with a force push in the body |
 | A command hidden in `$(...)` or backticks, also inside double quotes | `echo "$(rm -rf /)"` |
 | A hook event it cannot read (fails closed) | truncated JSON, `tool_input` that is not an object |
 

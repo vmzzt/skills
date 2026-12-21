@@ -27,7 +27,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   `npx`, `uvx`, `uv run`, `poetry run` gates, a gate before a push at any distance (also behind `env`, `timeout`,
   `sh -c`), `$(...)` inside double quotes, comments and heredocs (an open quote fails closed) and the config keys
   that run a program (`core.hooksPath`, `core.pager`, `alias.*` with `!`, `include.path`, `filter.*` ...) are
-  checked (#105).
+  checked (#105). Round 2: heredoc delimiters read like bash, a script fed to a shell is checked, nesting is
+  linear with a depth and size limit that fails closed, `git -c` only guards `core.hooksPath`, pager and editor
+  are judged by value, shell keywords and `sudo` options are looked through.
 - `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
 - `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 

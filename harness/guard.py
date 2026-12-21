@@ -14,14 +14,20 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
     Run the gate in its own step, read its exit code, then push or merge in a separate action. Separators
     inside quotes (a commit message with ;) do not count, and only the git subcommand push is a push
   - $(...) and backticks are commands everywhere, also inside double quotes and unquoted heredocs; comments
-    and quoted heredoc bodies are ignored; a quote that never closes is split on every separator (fail closed)
+    and quoted heredoc bodies are ignored, except a body that a shell reads (bash <<EOF, ssh host bash
+    <<EOF, cat <<EOF | bash, bash <<< text), which is a script and is checked; a heredoc delimiter is read
+    the way bash reads it (<<\\EOF, <<'E'OF); a quote or a heredoc that never closes is split on every
+    separator (fail closed); a command nested deeper than 32 levels or longer than 100000 characters, or
+    any internal error, is blocked (exit 2), never let through
   - a write to .git/hooks, .git/config or config.worktree, by Write, Edit, NotebookEdit or a shell
     command (redirect, tee, cp, install or ln with the guarded path as destination (also -t DIR), mv,
     sed -i, chmod ...); a read such as cp .git/config /tmp/x passes, and so does .gitmodules (a tracked
     file that git does not run)
-  - git config, git -c or git --config-env that sets a key that makes git run a program: core.hooksPath,
-    core.fsmonitor, core.sshCommand, core.pager, core.editor, include.path, includeIf.*.path,
-    diff.*.textconv, filter.*, and alias.* whose value starts with !
+  - git -c or git --config-env that sets core.hooksPath (the other keys of -c do not persist)
+  - git config that stores a key that makes git run a program: core.hooksPath, include.path,
+    includeIf.*.path, diff.*.textconv, filter.* always; core.pager, core.editor, sequence.editor,
+    core.fsmonitor, core.sshCommand only when the value runs a shell, a path or a pipe (vim, less and
+    code --wait pass); alias.* when the value starts with !
   - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
     not an object): it fails closed, so a malformed event never passes unchecked
 Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
@@ -61,7 +67,12 @@ GATE_TOOLS = {"npm", "pnpm", "yarn", "bun", "make", "cargo", "go", "dotnet", "mv
               "./gradlew", "mix", "bundle", "rake"}
 GATE_SUBS = {"test", "tests", "check", "verify", "lint", "build", "ci", "gate", "vet", "clippy"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-MAX_DEPTH = 8
+MAX_DEPTH = 32  # nesting of $( ), backticks, sh -c; deeper is refused (fail closed)
+MAX_SIZE = 100_000  # characters of one command; the scan is linear per level, so size times depth stays small
+KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "{", "!"}
+SUDO_VALUE_OPTS = {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t", "--user", "--group", "--host",
+                   "--prompt", "--chdir", "--role", "--type"}
+INTERPRETERS = SHELLS | {"python", "python3", "perl", "ruby", "node", "env", "eval", "curl", "wget", "nc"}
 
 
 def secret_path(arg):
@@ -73,6 +84,10 @@ def secret_path(arg):
 
 class Unbalanced(Exception):
     """A quote, a substitution or a heredoc the scanner could not close."""
+
+
+class TooComplex(Exception):
+    """Nesting deeper than MAX_DEPTH or a command longer than MAX_SIZE: refused, never guessed."""
 
 
 def words_of(text):
@@ -91,7 +106,13 @@ def strip_prefix(words):
         if not words:
             break
         name, rest = os.path.basename(words[0]), words[1:]
-        if name in ("sudo", "command", "exec", "nohup", "time", "xargs"):
+        if words[0] in KEYWORDS:
+            words = rest
+        elif name == "sudo":
+            while rest and (rest[0].startswith("-") or re.fullmatch(r"\w+=.*", rest[0])):
+                rest = rest[2:] if rest[0] in SUDO_VALUE_OPTS else rest[1:]
+            words = rest
+        elif name in ("command", "exec", "nohup", "time", "xargs"):
             words = rest
         elif name == "env":
             while rest and (rest[0].startswith("-") or re.fullmatch(r"\w+=.*", rest[0])):
@@ -124,7 +145,10 @@ def strip_prefix(words):
 
 
 def match_paren(text, k, depth):
-    """Index of the ) that closes the ( at text[k], skipping quotes and nested substitutions."""
+    """Index of the ) that closes the ( at text[k], skipping quotes and nested substitutions. It only
+    finds the end; the caller splits the inside, so every level reads its text once."""
+    if depth > MAX_DEPTH:
+        raise TooComplex("nesting")
     level = 0
     while k < len(text):
         c = text[k]
@@ -136,7 +160,7 @@ def match_paren(text, k, depth):
             if k < 0:
                 raise Unbalanced("single quote")
         elif c == '"':
-            k, _ = scan_expansions(text, k + 1, True, depth)
+            k, _ = scan_expansions(text, k + 1, True, depth, False)
             continue
         elif c == "(":
             level += 1
@@ -148,9 +172,10 @@ def match_paren(text, k, depth):
     raise Unbalanced("substitution")
 
 
-def scan_expansions(text, k, stop_at_quote, depth):
-    """Walk text from k (inside double quotes or a heredoc body) and collect the $(...) and `...`
-    commands. Returns (index after the closing quote or the end of text, [statements])."""
+def scan_expansions(text, k, stop_at_quote, depth, collect=True):
+    """Walk text from k (inside double quotes or a heredoc body) and find the $(...) and `...`
+    commands. Returns (index after the closing quote or the end of text, [statements]); the
+    statements are collected only when collect is true."""
     found = []
     while k < len(text):
         c = text[k]
@@ -160,8 +185,9 @@ def scan_expansions(text, k, stop_at_quote, depth):
         if stop_at_quote and c == '"':
             return k + 1, found
         if text.startswith("$(", k):
-            j = match_paren(text, k + 1, depth)
-            found.extend(split_statements(text[k + 2:j], depth + 1))
+            j = match_paren(text, k + 1, depth + 1)
+            if collect:
+                found.extend(split_statements(text[k + 2:j], depth + 1))
             k = j + 1
             continue
         if c == "`":
@@ -170,7 +196,8 @@ def scan_expansions(text, k, stop_at_quote, depth):
                 j += 2 if text[j] == "\\" else 1
             if j >= len(text):
                 raise Unbalanced("backtick")
-            found.extend(split_statements(text[k + 1:j], depth + 1))
+            if collect:
+                found.extend(split_statements(text[k + 1:j], depth + 1))
             k = j + 1
             continue
         k += 1
@@ -197,12 +224,43 @@ def split_statements(command, depth=0):
     `..` (also inside double quotes and unquoted heredocs), sub-shells and the payload of `sh -c` or
     `eval` become statements of their own. Comments and quoted heredoc bodies are dropped. A quote
     the scanner cannot close falls back to raw_split, which never merges commands."""
-    if depth > MAX_DEPTH:
-        return raw_split(command, depth)
+    if depth > MAX_DEPTH or len(command) > MAX_SIZE:
+        raise TooComplex("nesting or size")
+    command = command.replace("\\\n", "")  # a backslash at the end of a line joins the next line
     try:
         return scan_statements(command, depth)
     except Unbalanced:
         return raw_split(command, depth)
+
+
+def is_shell(words):
+    """True when the words start a shell that reads a script from stdin (bash, sh -s, ssh host bash ...)."""
+    return any(os.path.basename(x) in SHELLS for x in words[:4])
+
+
+def read_word(text, j):
+    """The shell word at text[j] with quotes and backslashes removed, like bash does for a heredoc
+    delimiter. Returns (word, quoted, index after the word); quoted is true when any quoting was seen."""
+    n, out, quoted = len(text), [], False
+    while j < n and text[j] in " \t":
+        j += 1
+    while j < n and text[j] not in " \t\n;&|<>()":
+        c = text[j]
+        if c == "\\" and j + 1 < n:
+            out.append(text[j + 1])
+            quoted = True
+            j += 2
+        elif c in "'\"":
+            close = text.find(c, j + 1)
+            if close < 0:
+                raise Unbalanced("quote in a word")
+            out.append(text[j + 1:close])
+            quoted = True
+            j = close + 1
+        else:
+            out.append(c)
+            j += 1
+    return "".join(out), quoted, j
 
 
 def scan_statements(command, depth):
@@ -225,20 +283,29 @@ def scan_statements(command, depth):
             pipes.append(words)
 
     def read_heredocs(start):
-        """Consume the bodies of the pending heredocs that start after the new line at start-1."""
+        """Consume the bodies of the pending heredocs that start after the new line at start-1.
+        A body is a script when a shell reads it (bash <<EOF, ssh host bash <<EOF, cat <<EOF | bash);
+        else its $(...) count when the delimiter was unquoted. A delimiter that never appears: refused."""
         k = start
+        shell_reads = bool(statements) and any(is_shell(w) for w in statements[-1])
         for delim, strip_tabs, quoted in pending:
-            body = []
+            body, closed = [], False
             while k < n:
                 end = command.find("\n", k)
                 end = n if end < 0 else end
                 line = command[k:end]
                 k = min(end + 1, n)
                 if (line.lstrip("\t") if strip_tabs else line) == delim:
+                    closed = True
                     break
                 body.append(line)
-            if not quoted:
-                statements.extend(scan_expansions("\n".join(body), 0, False, depth)[1])
+            if not closed:
+                raise Unbalanced("heredoc delimiter never appears")
+            text = "\n".join(body)
+            if shell_reads:
+                statements.extend(split_statements(text, depth + 1))
+            elif not quoted:
+                statements.extend(scan_expansions(text, 0, False, depth)[1])
         pending.clear()
         return k
 
@@ -262,7 +329,7 @@ def scan_statements(command, depth):
             buf.append(command[i:j])
             i = j
         elif command.startswith("$(", i):
-            j = match_paren(command, i + 1, depth)
+            j = match_paren(command, i + 1, depth + 1)
             statements.extend(split_statements(command[i + 2:j], depth + 1))
             i = j + 1
         elif c == "`":
@@ -274,24 +341,16 @@ def scan_statements(command, depth):
             statements.extend(split_statements(command[i + 1:j], depth + 1))
             i = j + 1
         elif command.startswith("<<<", i):
+            if is_shell(strip_prefix(words_of("".join(buf)))[0]):
+                word, _, _ = read_word(command, i + 3)
+                statements.extend(split_statements(word, depth + 1))
             buf.append("<<<")
             i += 3
         elif command.startswith("<<", i):
             j = i + 2
             strip_tabs = command.startswith("-", j)
             j += strip_tabs
-            while j < n and command[j] in " \t":
-                j += 1
-            quoted = j < n and command[j] in "'\""
-            if quoted:
-                close = command.find(command[j], j + 1)
-                if close < 0:
-                    raise Unbalanced("heredoc delimiter")
-                delim, j = command[j + 1:close], close + 1
-            else:
-                m = re.match(r"[^\s;&|<>()]+", command[j:])
-                delim = m.group(0) if m else ""
-                j += len(delim)
+            delim, quoted, j = read_word(command, j)
             pending.append((delim, strip_tabs, quoted))
             i = j
         elif command.startswith(("&&", "||"), i):
@@ -325,11 +384,6 @@ def scan_statements(command, depth):
     if pending:
         read_heredocs(n)
     return statements
-
-
-def segments(command):
-    for statement in split_statements(command):
-        yield from statement
 
 
 RUNNERS = {"npx", "bunx", "pnpx", "uvx"}
@@ -400,16 +454,22 @@ def git_globals(words):
     return out
 
 
+def value_runs_code(value):
+    """A config value that runs a shell, a script by path, a pipe or a substitution; a plain program
+    name with options (vim, less, code --wait) is not."""
+    first = os.path.basename(value.split()[0]) if value.split() else ""
+    return bool(re.search(r"[/!$`;|&<>()\\]", value)) or first in INTERPRETERS
+
+
 def risky_config(key, value):
-    """A config key that makes git run a program (hook path, fsmonitor, pager, editor, alias shell,
-    include, textconv, filter, ssh command)."""
+    """A key written to a config file that makes git run a program later. Always: hook path, include,
+    textconv, filter. By value: pager, editors, fsmonitor, ssh command. Alias: a value with !."""
     k = key.lower()
-    return bool(
-        re.fullmatch(r"core\.(hookspath|fsmonitor|sshcommand|pager|editor)", k)
-        or re.fullmatch(r"include\.path|includeif\..+\.path", k)
-        or re.fullmatch(r"diff\..+\.textconv|filter\..+", k)
-        or k.endswith(".sshcommand")
-        or (k.startswith("alias.") and value.lstrip().startswith("!")))
+    if re.fullmatch(r"core\.hookspath|include\.path|includeif\..+\.path|diff\..+\.textconv|filter\..+", k):
+        return True
+    if re.fullmatch(r"core\.(pager|editor|fsmonitor|sshcommand)|sequence\.editor|.*\.sshcommand", k):
+        return value_runs_code(value)
+    return k.startswith("alias.") and value.lstrip().startswith("!")
 
 
 CONFIG_VALUE_OPTS = {"-f", "--file", "--blob", "--type", "--default", "--comment"}
@@ -443,11 +503,11 @@ def is_publish(words):
     return name == "gh" and "pr" in words[1:] and "merge" in words[1:]
 
 
-def chained_gate(command):
+def chained_gate(statements):
     """A gate before a push or merge in the same command line (any distance, by &&, ;, &, || or a new
     line, in a sub-shell or inside sh -c): the push must be its own action."""
     seen_gate = False
-    for statement in split_statements(command):
+    for statement in statements:
         if seen_gate and any(is_publish(w) for w in statement):
             return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
         seen_gate = seen_gate or any(is_gate(w) for w in statement)
@@ -518,12 +578,12 @@ def check_words(w, cwd):
             return "rm -rf on the root or the home folder"
     sub, sub_args = git_sub(w)
     if name == "git":
-        if any(risky_config(k, v) for k, v in git_globals(w)):
-            return "git -c or --config-env sets a config key that runs code (hooksPath, fsmonitor, sshCommand, pager, alias ...)"
+        if any(k.lower() == "core.hookspath" for k, _ in git_globals(w)):
+            return "git -c or --config-env points core.hooksPath somewhere else"
         if sub == "config":
             written = config_write(sub_args)
             if written and risky_config(*written):
-                return "git config sets a key that runs code (hooksPath, fsmonitor, sshCommand, pager, editor, alias, include, filter ...)"
+                return "git config stores a key that makes git run a program (hooksPath, include, filter, textconv, or a pager, editor, fsmonitor, ssh command or alias that runs a shell or a path)"
     if sub == "push":
         rest = sub_args
         force = any(a in ("-f", "--force") or a.startswith("--force-with-lease") or
@@ -563,13 +623,15 @@ def verdict(event):
     if tool == "Bash":
         if REDIRECT_GIT.search(data["command"]):
             return GUARDED_MSG
-        why = chained_gate(data["command"])
+        statements = split_statements(data["command"])
+        why = chained_gate(statements)
         if why:
             return why
-        for words in segments(data["command"]):
-            why = check_words(words, event.get("cwd", ""))
-            if why:
-                return why
+        for statement in statements:
+            for words in statement:
+                why = check_words(words, event.get("cwd", ""))
+                if why:
+                    return why
     elif tool in ("Read", "Edit", "Write", "Grep", "NotebookEdit"):
         path = str(data.get("file_path") or data.get("path") or data.get("notebook_path") or "")
         if tool == "Read" and path and secret_path(path):
@@ -599,7 +661,12 @@ def main():
     elif not isinstance(event.get("cwd", ""), str):
         why = "the cwd of the hook event is not text"
     else:
-        why = verdict(event)
+        try:
+            why = verdict(event)
+        except TooComplex:
+            why = f"the command is nested deeper than {MAX_DEPTH} levels or longer than {MAX_SIZE} characters, too much to inspect"
+        except Exception as e:  # RecursionError too: only exit 2 blocks, so a guard that crashes fails closed
+            why = f"the guard could not inspect the command ({type(e).__name__})"
     if why:
         print(f"blocked by harness/guard.py: {why}. Ask the owner to run it by hand if it is intended.",
               file=sys.stderr)
