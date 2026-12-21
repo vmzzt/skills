@@ -66,6 +66,11 @@ class Generate(unittest.TestCase):
         self.assertNotIn("tdd", chain_line(out))
         self.assertIn("finish-line", chain_line(out))
 
+    def test_a_review_round_has_no_intake(self):
+        # deliver-task/references/review-round.md: same PR, no new intake
+        code, out, _ = run("--lane", "round", "--task", "fix the comments of PR 12")
+        self.assertEqual((code, chain_line(out)), (0, "Chain: deliver-task"))
+
     def test_task_file(self):
         with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
             f.write("task from a file\nsecond line\n")

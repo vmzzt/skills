@@ -4,19 +4,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
-### Added (skill adherence enforcement)
+### Added (skill gates)
 
-- `harness/entry_hook.py` (UserPromptSubmit, SubagentStart): one short line, the first action of a new task is
-  its entry skill by the Skill tool, plus the seat id of the transcript.
-- `harness/exit_hook.py` (Stop, SubagentStop): scores the closing transcript with `tools/skill-adherence.py`
-  from the entry skill on and blocks the stop with the exact missing author skills and gates (review seats
-  excluded: enforced at merge); at most 2 blocks per item, escape by a line in the exceptions queue, every
-  outcome logged and counted by `--report`.
-- `harness/guard.py`: `gh pr merge` refused without an approved GitHub review or an `APROVADO` comment whose
-  seat is a reviewer transcript that invoked review and did not open the PR; `--check-merge` by hand.
-- `tools/brief.py`: the subagent brief (3 fixed lines, lane chain from `chain_for`, no self-review, closing
-  fields with `Skills used`), `--check` and `--check-report`; `tools/pre-merge-adherence.sh` for Codex.
-- `tools/skill-adherence.py`: `author_chain`, `ENTRY_SKILL`, and the facts writes, declared risk and PR numbers opened.
+- `harness/entry_gate.py`: records the skills each agent calls and denies its first edit or `git commit` in a
+  git repository until an entry skill was called; lets go after 2 denied rounds. House skills and ignored
+  folders come from a local file (`harness/skill-gate.example.json`).
+- `harness/exit_gate.py`: an author subagent hears once which skills of its lane it skipped.
+- `harness/skill_reminder.py`: a short reminder at each prompt and subagent start.
+- `tools/merge-pr.py`: merges the checked head only with a green CI, a last review `APROVADO` for that head and
+  an independent local reviewer; two logged exits. `harness/merge_gate.py` refuses the raw merge commands.
+- `tools/brief.py`: prints and checks the subagent brief of a lane.
+- `tools/skill-adherence.py`: lane `round`, with the chain of `deliver-task/references/review-round.md`.
 
 ### Added (real-work benchmark)
 

@@ -5,17 +5,15 @@ Prints the brief a conductor hands to a subagent: the three fixed lines of
 core/workflow/plan-and-execute/references/subagent-brief.md, the lane and risk, the author chain of
 that lane (chain_for of tools/skill-adherence.py, the one source of the chain; the review seats are
 left to another agent), the no-self-review line, the task text and the closing report fields ending
-with "Skills used". Check mode rejects a brief that misses any of these; report mode checks that a
-final report or PR body names its lane and claims the whole author chain.
+with "Skills used". Check mode rejects a brief that misses any of these.
 
 Usage:
   brief.py --lane LANE [--risk R0..R3] [--tickets N] [--bug] [--screen] [--build]
            (--task TEXT | --task-file FILE)
   brief.py --check FILE          exit 0 complete, 1 missing items (listed), 2 usage error
-  brief.py --check-report FILE   same, for a report or PR body: "Lane:" line and "Skills used:" covering
-                                 the author chain of that lane ("-" reads stdin)
 
-  LANE  slow, fast, wave, study, review, audit (risk required for slow; tickets for wave, default 1)
+  LANE  slow, fast, wave, round (fixing the review comments of our open PR), study, review, audit
+        (risk required for slow; tickets for wave, default 1)
 Standard library only. No network.
 """
 from __future__ import annotations
@@ -50,7 +48,7 @@ def task_of(lane: str, risk: str | None, tickets: int | None = None, **mods) -> 
 
 def render(task: dict, text: str) -> str:
     entry = SA.ENTRY_SKILL[task["lane"]]
-    skills, _ = SA.author_chain(task)
+    skills = SA.author_chain(task)
     lane = task["lane"] + (", risk " + task["risk"] if task["lane"] == "slow" else "")
     return f"""1. First action, before any read of the code or any edit: invoke the entry skill: {entry}. Use the
    skill mechanism of your tool (the Skill tool in Claude Code), or read its SKILL.md first when the tool
@@ -87,7 +85,7 @@ def missing_in_brief(text: str) -> list:
     if not m:
         return out + ["lane line (Lane: <lane>[, risk Rn])"]
     try:
-        skills, _ = SA.author_chain(task_of(m.group(1).lower(), (m.group(2) or "").upper() or None))
+        skills = SA.author_chain(task_of(m.group(1).lower(), (m.group(2) or "").upper() or None))
     except SA.UsageError as e:
         return out + [f"lane line: {e}"]
     chain = CHAIN_LINE.search(text)
@@ -98,24 +96,7 @@ def missing_in_brief(text: str) -> list:
     return out
 
 
-def missing_in_report(text: str) -> list:
-    m = LANE_LINE.search(text)
-    if not m:
-        return ["Lane line (Lane: <lane>[, risk Rn])"]
-    try:
-        skills, _ = SA.author_chain(task_of(m.group(1).lower(), (m.group(2) or "").upper() or None))
-    except SA.UsageError as e:
-        return [f"Lane line: {e}"]
-    claims = SA.CLAIM.findall(text)
-    if not claims:
-        return ["Skills used line"]
-    named = {SA.canon(n) for n in SA.NAME.findall(claims[-1].lower())}
-    return [f"Skills used misses {s}" for s in skills if not any(a in named for a in s.split("|"))]
-
-
 def read(path: str) -> str:
-    if path == "-":
-        return sys.stdin.read()
     if not os.path.isfile(path):
         raise SA.UsageError(f"file not found: {path}")
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -132,20 +113,19 @@ def main(argv: list) -> int:
     ap.add_argument("--task")
     ap.add_argument("--task-file")
     ap.add_argument("--check")
-    ap.add_argument("--check-report")
     try:
         args = ap.parse_args(argv)
     except SystemExit as e:
         return 0 if e.code == 0 else 2
     try:
-        if args.check or args.check_report:
-            gaps = missing_in_brief(read(args.check)) if args.check else missing_in_report(read(args.check_report))
+        if args.check:
+            gaps = missing_in_brief(read(args.check))
             if gaps:
-                print("brief rejected, missing:" if args.check else "report rejected, missing:")
+                print("brief rejected, missing:")
                 for g in gaps:
                     print("  - " + g)
                 return 1
-            print("brief: ok" if args.check else "report: ok")
+            print("brief: ok")
             return 0
         if not args.lane:
             raise SA.UsageError("--lane is required (or --check FILE)")

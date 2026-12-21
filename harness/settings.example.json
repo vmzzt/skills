@@ -7,10 +7,25 @@
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/hooks/prompt_log.py\"",
             "timeout": 5
-          },
+          }
+        ]
+      },
+      {
+        "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$HOME/.claude/hooks/entry_hook.py\"",
+            "command": "python3 -I \"$HOME/.claude/hooks/skill_reminder.py\"",
+            "timeout": 5
+          }
+        ]
+      }
+    ],
+    "UserPromptExpansion": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/entry_gate.py\"",
             "timeout": 5
           }
         ]
@@ -21,7 +36,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$HOME/.claude/hooks/entry_hook.py\"",
+            "command": "python3 -I \"$HOME/.claude/hooks/skill_reminder.py\"",
             "timeout": 5
           }
         ]
@@ -34,18 +49,27 @@
           {
             "type": "command",
             "command": "python3 -I \"$HOME/.claude/hooks/guard.py\"",
-            "timeout": 20
+            "timeout": 5
           }
         ]
-      }
-    ],
-    "Stop": [
+      },
       {
+        "matcher": "Skill|Write|Edit|NotebookEdit|Bash",
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$HOME/.claude/hooks/exit_hook.py\"",
-            "timeout": 30
+            "command": "python3 -I \"$HOME/.claude/hooks/entry_gate.py\"",
+            "timeout": 5
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 -I \"$HOME/.claude/hooks/merge_gate.py\"",
+            "timeout": 5
           }
         ]
       }
@@ -55,8 +79,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python3 -I \"$HOME/.claude/hooks/exit_hook.py\"",
-            "timeout": 30
+            "command": "python3 -I \"$HOME/.claude/hooks/exit_gate.py\"",
+            "timeout": 5
           }
         ]
       }

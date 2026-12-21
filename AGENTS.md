@@ -20,7 +20,7 @@ Core: 46 skills in 7 families: workflow 18, quality 6, design 2, security 7, arc
 | `core/` | the agnostic cycle (workflow, quality, design, security, architecture, infrastructure, communication) | No. Say "the tracker of the profile" and use the roles `mechanical`, `standard`, `strong`, `frontier` |
 | `adapters/` | how each language fulfills the core | No |
 | `profiles/` | `_template` and the fictitious `example` | Only fictitious names under `example.com` |
-| `harness/` | optional agent hooks: `guard.py` (obvious slips, merge without review), prompt log, skill adherence (entry and exit) | No |
+| `harness/` | optional agent hooks: `guard.py` (obvious slips), prompt log, skill gates | No |
 | `install/`, `tools/`, `templates/`, `evals/` | install, tools, documents, cases | No (model names only in `install/roles.*.yaml` and the result records `evals/RESULTS.md` and `evals/BEHAVIOR.md`; the public service of the opt-in outside judge only in `tools/jev.py` and the files that document it) |
 
 A real client profile never enters this repository. It lives in a private folder and is linked by
@@ -36,7 +36,7 @@ Precedence: the house source rule, then the profile skill, then the core.
 
 ```bash
 bash tools/verify.sh                                                    # the gate, same as CI
-python3 -I harness/tests/test_guard.py                                  # the optional agent hooks (verify.sh runs every harness test)
+python3 -I harness/tests/test_guard.py                                  # the optional agent hook
 python3 tools/trigger-eval.py --jobs 3          # when a description or an eval changed (costs model calls); publish the result in evals/RESULTS.md
 ```
 

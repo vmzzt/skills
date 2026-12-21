@@ -77,7 +77,7 @@ core/          46 skills em 7 famílias, cada SKILL.md com references/ e scripts
 adapters/      typescript, python, rust, csharp: teste por área, regra de módulo, mutação, lint
 profiles/      _template (minimal.md, profile.md) e example (empresa fictícia, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, modelo de ameaças, matriz de requisitos
-harness/       hooks opcionais: guard.py (deslize óbvio, merge sem revisão), aderência às skills (entrada, saída)
+harness/       hooks opcionais: guard.py (force push, segredo impresso), registro de pedidos, travas de skill
 evals/         casos de gatilho e de comportamento por skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (o portão do repositório), lint, trigger-eval, behavior-eval
 install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tabela de modelo de fala (speech.yaml) e a política etapa x risco (stages.yaml)

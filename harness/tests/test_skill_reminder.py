@@ -1,0 +1,40 @@
+"""Tests of harness/skill_reminder.py. Source: the owner's conductor (21/12): UserPromptSubmit and
+SubagentStart inject only a short reminder, up to 400 characters, and never block.
+
+Run: python3 -I harness/tests/test_skill_reminder.py
+"""
+import json
+import os
+import subprocess
+import sys
+import unittest
+
+HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "skill_reminder.py")
+
+
+def run(raw, **env):
+    return subprocess.run([sys.executable, "-I", HOOK], input=raw, capture_output=True, text=True,
+                          env={"PATH": os.environ.get("PATH", ""), **env})
+
+
+class Reminder(unittest.TestCase):
+    def test_both_events_get_the_short_text(self):
+        for event in ("UserPromptSubmit", "SubagentStart"):
+            # a prompt that opens with a path is a task like any other
+            r = run(json.dumps({"hook_event_name": event, "session_id": "s", "prompt": "/srv/example/a.py is broken"}))
+            spec = json.loads(r.stdout)["hookSpecificOutput"]
+            self.assertEqual(spec["hookEventName"], event)
+            self.assertLessEqual(len(spec["additionalContext"]), 400)
+            for name in ("Skill tool", "deliver-task", "fast-lane", "study", "review"):
+                self.assertIn(name, spec["additionalContext"])
+
+    def test_nothing_else_prints_and_nothing_fails(self):
+        for raw in ("", "x", "[]", '{"hook_event_name": "Stop"}'):
+            r = run(raw)
+            self.assertEqual((r.returncode, r.stdout), (0, ""), raw)
+        r = run('{"hook_event_name": "SubagentStart"}', SKILLS_GATE="off")
+        self.assertEqual(r.stdout, "")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

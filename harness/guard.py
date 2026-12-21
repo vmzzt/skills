@@ -19,9 +19,6 @@ hook matcher of settings.example.json sends it Bash, Read, Edit, Write and Noteb
 can avoid it. Install: harness/README.md.
 
 Usage: guard.py   (reads the hook JSON on stdin)
-       guard.py --check-merge PR [-R OWNER/REPO]   (the merge review gate by hand: exit 0, 1 refused, 2 usage)
-
-Also refuses gh pr merge without an independent review: section "Merge review gate" below.
 """
 import json
 import os
@@ -189,9 +186,6 @@ def verdict(event):
             why = check_words(words, event.get("cwd", ""))
             if why:
                 return why
-        why = merge_review_gate(data["command"], event.get("cwd", ""))
-        if why:
-            return why
     elif tool in ("Read", "Edit", "Write", "Grep", "NotebookEdit"):
         path = str(data.get("file_path") or data.get("path") or data.get("notebook_path") or "")
         if tool == "Read" and path and secret_path(path):
@@ -201,166 +195,10 @@ def verdict(event):
     return ""
 
 
-# ---------------------------------------------------------------------------------------------------
-# Merge review gate. `gh pr merge` passes only when the PR has an approved GitHub review, or a comment
-# (or review body) that starts with APROVADO and carries "seat: <12 hex>", the seat id harness/entry_hook.py
-# gives each transcript, and that seat resolves to a transcript that invoked review or secure-review and did
-# not open this PR (the author never approves itself). gh is asked once per merge; when it fails the merge
-# is refused (it cannot be checked). Environment: SKILLS_GH (gh command), SKILLS_TRANSCRIPTS_DIR (one or
-# more folders of Claude Code transcripts, separated by the path separator; default
-# $CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects). Also run by hand: guard.py --check-merge PR [-R REPO].
-# ---------------------------------------------------------------------------------------------------
-MERGE_VALUE_FLAGS = {"-R", "--repo", "-t", "--subject", "-b", "--body", "-F", "--body-file", "-A",
-                     "--author-email", "--match-head-commit"}
-SEAT_LINE = re.compile(r"\bseat:\s*([0-9a-f]{12})\b")
-REVIEW_SKILLS = {"review", "secure-review"}
-
-
-def merge_targets(command):
-    """(selector, repo) of each `gh pr merge` in the command; selector "" is the PR of the current branch."""
-    out = []
-    for part in re.split(r"\|\||&&|[;|&\n()`]", command):
-        words = words_of_merge(part)
-        while words and (re.fullmatch(r"\w+=.*", words[0]) or words[0] in ("sudo", "env", "command", "exec",
-                                                                           "nohup", "time")):
-            words = words[1:]
-        if len(words) < 3 or os.path.basename(words[0]) != "gh" or words[1:3] != ["pr", "merge"]:
-            continue
-        selector, repo, rest = "", "", words[3:]
-        i = 0
-        while i < len(rest):
-            w = rest[i]
-            if w in MERGE_VALUE_FLAGS:
-                if w in ("-R", "--repo") and i + 1 < len(rest):
-                    repo = rest[i + 1]
-                i += 2
-                continue
-            if w.startswith("--repo="):
-                repo = w.split("=", 1)[1]
-            elif not w.startswith("-") and not selector:
-                selector = w
-            i += 1
-        out.append((selector, repo))
-    return out
-
-
-def words_of_merge(text):
-    try:
-        return shlex.split(text, comments=True)
-    except ValueError:
-        return text.split()
-
-
-def load_adherence():
-    tools = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "tools")
-    import importlib.util
-    spec = importlib.util.spec_from_file_location("skill_adherence", os.path.join(tools, "skill-adherence.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
-def transcript_roots():
-    env = os.environ.get("SKILLS_TRANSCRIPTS_DIR")
-    if env:
-        return [p for p in env.split(os.pathsep) if p]
-    conf = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(os.path.expanduser("~"), ".claude")
-    return [os.path.join(conf, "projects")]
-
-
-def find_seat(seat):
-    """The transcript whose seat id is `seat`: <project>/<session>.jsonl or
-    <project>/<session>/subagents/agent-<id>.jsonl, the layout of Claude Code."""
-    import glob
-    import hashlib
-    for root in transcript_roots():
-        for path in glob.glob(os.path.join(root, "*", "*.jsonl")):
-            session = os.path.basename(path)[:-len(".jsonl")]
-            if hashlib.sha256(f"{session}/".encode()).hexdigest()[:12] == seat:
-                return path
-        for path in glob.glob(os.path.join(root, "*", "*", "subagents", "agent-*.jsonl")):
-            session = os.path.basename(os.path.dirname(os.path.dirname(path)))
-            agent = os.path.basename(path)[len("agent-"):-len(".jsonl")]
-            if hashlib.sha256(f"{session}/{agent}".encode()).hexdigest()[:12] == seat:
-                return path
-    return ""
-
-
-def seat_problem(seat, number, sa):
-    """Empty when the seat is an independent reviewer of PR `number`, else why not."""
-    path = find_seat(seat)
-    if not path:
-        return f"seat {seat} matches no transcript"
-    try:
-        facts = sa.read_transcript(path)
-    except sa.UsageError:
-        return f"seat {seat}: transcript unreadable"
-    if number in facts["prs_opened"]:
-        return f"seat {seat} opened this PR (the author never approves itself)"
-    if not REVIEW_SKILLS & {s for _, s in facts["skills"]}:
-        return f"seat {seat} never invoked review or secure-review"
-    return ""
-
-
-def pr_review_problem(pr):
-    """Empty when the PR (gh pr view JSON) has an independent approval, else why not."""
-    reviews = pr.get("reviews") or []
-    if any(isinstance(r, dict) and r.get("state") == "APPROVED" for r in reviews):
-        return ""
-    bodies = [str(c.get("body") or "") for c in (pr.get("comments") or []) + reviews if isinstance(c, dict)]
-    approvals = [b for b in bodies if b.lstrip().startswith("APROVADO")]
-    notes, sa = [], None
-    for body in approvals:
-        seats = SEAT_LINE.findall(body)
-        if not seats:
-            notes.append("an APROVADO comment has no seat line")
-        for seat in seats:
-            sa = sa or load_adherence()
-            why = seat_problem(seat, pr.get("number"), sa)
-            if not why:
-                return ""
-            notes.append(why)
-    found = "; ".join(notes) or "no approved GitHub review and no comment starting with APROVADO"
-    return (f"merge without an independent review of PR #{pr.get('number')}: {found}. Needed: an approved "
-            "GitHub review, or a comment that starts with APROVADO and carries the seat line of a reviewer "
-            "transcript that invoked review and did not open this PR")
-
-
-def merge_review_gate(command, cwd=""):
-    for selector, repo in merge_targets(command):
-        gh = os.environ.get("SKILLS_GH") or "gh"
-        cmd = [gh, "pr", "view", *([selector] if selector else []), "--json",
-               "number,reviews,comments,body,headRefName", *(["-R", repo] if repo else [])]
-        try:
-            r = subprocess.run(cmd, capture_output=True, text=True, timeout=15, cwd=cwd or None)
-            pr = json.loads(r.stdout) if r.returncode == 0 else None
-        except (OSError, subprocess.SubprocessError, ValueError):
-            pr = None
-        if not isinstance(pr, dict):
-            return ("merge refused: cannot read the PR with gh to check its independent review; check by hand "
-                    "with guard.py --check-merge")
-        why = pr_review_problem(pr)
-        if why:
-            return why
-    return ""
-
-
-def check_merge_cli(args):
-    """guard.py --check-merge PR [-R REPO]: exit 0 approved, 1 refused (reason on stdout), 2 usage."""
-    if not args or args[0].startswith("-") or len(args) not in (1, 3) or (len(args) == 3 and args[1] not in ("-R", "--repo")):
-        print("usage: guard.py --check-merge PR [-R OWNER/REPO]", file=sys.stderr)
-        return 2
-    why = merge_review_gate(" ".join(["gh", "pr", "merge", *(shlex.quote(a) for a in args)]), os.getcwd())
-    print(why or "merge: ok, independent review found")
-    return 1 if why else 0
-
-
 def main():
     if sys.argv[1:] in (["-h"], ["--help"]):
         print(__doc__)
         return 0
-    if sys.argv[1:2] == ["--check-merge"]:
-        return check_merge_cli(sys.argv[2:])
     if sys.argv[1:]:
         print("usage: guard.py   (reads the hook JSON on stdin)", file=sys.stderr)
         return 2
