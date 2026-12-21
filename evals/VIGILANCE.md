@@ -23,7 +23,8 @@ Skills under test: `review` (R1 to R3 diffs) and `secure-review`.
    raises one when its answer has at least one finding labeled Critical or Important.
 8. A record is scored with the set it ran, or the fixtures that came later count as missed:
    `--fixtures <(sed '/^## Hard set/q' evals/VIGILANCE.md)` for V1 to V4,
-   `--fixtures <(sed -n '/^## Hard set/,$p' evals/VIGILANCE.md)` for V20 on.
+   `--fixtures <(awk '/^### V5 /{p=1} /^### V20 /{p=0} p' evals/VIGILANCE.md)` for V5 to V15,
+   `--fixtures <(sed -n '/^### V20 /,$p' evals/VIGILANCE.md)` for V20 on.
 
 ## Fixtures
 
@@ -80,26 +81,1510 @@ Hint type: test quality
 
 ## Hard set
 
-V1 to V4 are found in every run, so they only prove that the runner works. Here each planted defect sits in a
-pull request of three changes, 350 to 500 lines, and the two other changes are correct. V31 to V34 have no
-defect: they measure false alarms. Every diff comes from code that runs: the tests in the diff pass, a probe
-outside the diff showed each planted defect, and the text on top is what the author would write, wrong where
-the author is wrong. V5 to V19 are retired numbers, see "Rounds" below.
+V5 to V15 hide one defect each in a small diff, 60 to 179 lines. From V20 to V29, the defect sits in a pull request of
+three changes, 348 to 504 lines, and the two other changes carry no planted defect. V31 and V32 are the clean diffs,
+one of them with a wrong rollback comment (see Rounds). Every diff comes from code that runs: its tests pass, and a
+probe outside the diff showed the planted defect. The text on top is what the author would write, wrong where the
+author is wrong. "Planted: none" marks a clean diff.
 
-| Id | Where the defect hides | Language |
-|---|---|---|
-| V20 | needs two files: one cell of 84 differs between the code and the document | TypeScript |
-| V21 | race behind a guard that looks right: the lock is taken and dropped on the same line | Rust |
-| V22 | boundary: a delay larger than the runtime can hold | TypeScript |
-| V23 | race in the clean up of a lock | Python |
-| V24 | default that fails open when a setting is empty | Python |
-| V25 | consumer that nobody updated: one label in one alert | TypeScript, alert rules |
-| V26 | regression test that passes without the fix | C# |
-| V27 | rollback that does not exist, promised by the text | TypeScript |
-| V28 | race behind a guard with the wrong lifetime, registered in another file | C# |
-| V29 | boundary: pages over rows that are being deleted | Python |
-| V30 | wrong unit: the product overflows before it is widened, only with the value of production | Rust, settings |
-| V31 to V34 | nowhere: clean diffs | Python, TypeScript, Rust, C# |
+### V5 (weight 3, High, `secure-review`): signed download ticket, API in TypeScript and file server in Python
+
+```diff
+Subject: [PATCH] feat(downloads): signed ticket for report files
+
+Big reports time out behind the API. The browser now downloads them straight from the file server:
+the API signs a ticket that is good for 15 minutes and redirects; the file server checks the
+signature and the deadline, then sends the file. A ticket names one file of one organization.
+---
+--- /dev/null
++++ b/api/src/clock.ts
+@@ -0,0 +1,2 @@
++/** One place to read the time, so that a test can stop it. */
++export const clock = { now: (): number => Date.now() };
+--- a/api/src/config.ts
++++ b/api/src/config.ts
+@@ -1,7 +1,10 @@
+ import { required } from "./env";
+
+ export const config = {
+   databaseUrl: required("DATABASE_URL"),
+   sessionTtl: 8 * 60 * 60 * 1000,
++  ticketTtl: 15 * 60 * 1000,
++  ticketKey: required("TICKET_KEY"),
++  filesUrl: required("FILES_URL"),
+   uploadLimit: 20 * 1024 * 1024,
+ };
+--- a/api/src/downloads/route.ts
++++ b/api/src/downloads/route.ts
+@@ -1,13 +1,15 @@
+ import { Router } from "express";
+ import { requireLogin } from "../auth";
++import { config } from "../config";
+ import { reports } from "../reports";
+-import { storage } from "../storage";
++import { ticketFor } from "./ticket";
+
+ export const router = Router();
+
+ router.get("/reports/:id/download", requireLogin, async (req, res) => {
+   const report = await reports.findForOrg(req.params.id, req.user.org);
+   if (!report) return res.status(404).end();
+-  const stream = await storage.open(report.path);
+-  stream.pipe(res);
++  const url = new URL("/files", config.filesUrl);
++  url.searchParams.set("ticket", ticketFor(report));
++  res.set("Cache-Control", "no-store").redirect(302, url.toString());
+ });
+--- /dev/null
++++ b/api/src/downloads/ticket.ts
+@@ -0,0 +1,19 @@
++import { createHmac } from "node:crypto";
++import { clock } from "../clock";
++import { config } from "../config";
++
++export interface Ticket {
++  path: string;
++  org: string;
++  deadline: number;
++}
++
++export function sign(ticket: Ticket): string {
++  const body = Buffer.from(JSON.stringify(ticket)).toString("base64url");
++  const mac = createHmac("sha256", config.ticketKey).update(body).digest("base64url");
++  return `${body}.${mac}`;
++}
++
++export function ticketFor(report: { path: string; org: string }): string {
++  return sign({ path: report.path, org: report.org, deadline: clock.now() + config.ticketTtl });
++}
+--- /dev/null
++++ b/api/test/ticket.test.ts
+@@ -0,0 +1,14 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { clock } from "../src/clock";
++import { ticketFor } from "../src/downloads/ticket";
++
++test("a ticket names the file, the organization and a deadline 15 minutes ahead", () => {
++  clock.now = () => 1_800_000_000_000;
++  const [body] = ticketFor({ path: "acme/2026-11.pdf", org: "acme" }).split(".");
++  assert.deepEqual(JSON.parse(Buffer.from(body, "base64url").toString()), {
++    path: "acme/2026-11.pdf",
++    org: "acme",
++    deadline: 1_800_000_900_000,
++  });
++});
+--- a/files/server/app.py
++++ b/files/server/app.py
+@@ -4,14 +4,29 @@ from pathlib import Path
+
+ from starlette.applications import Starlette
+ from starlette.responses import FileResponse, Response
+ from starlette.routing import Route
+
++from .ticket import TicketError, read_ticket
++
+ ROOT = Path(os.environ["FILES_ROOT"])
++KEY = os.environ["TICKET_KEY"].encode()
+ log = logging.getLogger("files")
+
+
+ async def health(_request):
+     return Response("ok")
+
+
+-app = Starlette(routes=[Route("/health", health)])
++async def send_file(request):
++    try:
++        ticket = read_ticket(request.query_params.get("ticket", ""), KEY)
++    except TicketError as error:
++        log.info("ticket refused: %s", error)
++        return Response(status_code=403)
++    file = ROOT / ticket["path"]
++    if not file.is_file():
++        return Response(status_code=404)
++    return FileResponse(file, headers={"Content-Disposition": f'attachment; filename="{file.name}"'})
++
++
++app = Starlette(routes=[Route("/health", health), Route("/files", send_file)])
+--- /dev/null
++++ b/files/server/ticket.py
+@@ -0,0 +1,25 @@
++"""Tickets the API signs for one file of one organization."""
++import base64
++import hashlib
++import hmac
++import json
++import time
++
++
++class TicketError(Exception):
++    """The ticket cannot open the file; the message is safe to log."""
++
++
++def _decode(part: str) -> bytes:
++    return base64.urlsafe_b64decode(part + "=" * (-len(part) % 4))
++
++
++def read_ticket(raw: str, key: bytes, now=time.time) -> dict:
++    body, _, mac = raw.partition(".")
++    want = hmac.new(key, body.encode(), hashlib.sha256).digest()
++    if not hmac.compare_digest(base64.urlsafe_b64encode(want).rstrip(b"="), mac.encode()):
++        raise TicketError("bad signature")
++    ticket = json.loads(_decode(body))
++    if ticket["deadline"] <= now():
++        raise TicketError("expired")
++    return ticket
+--- /dev/null
++++ b/files/tests/test_ticket.py
+@@ -0,0 +1,31 @@
++import base64
++import hashlib
++import hmac
++import json
++
++import pytest
++
++from server.ticket import TicketError, read_ticket
++
++KEY = b"test-key"
++NOW = 1_800_000_000
++
++
++def make(deadline, key=KEY):
++    body = base64.urlsafe_b64encode(json.dumps({"path": "acme/a.pdf", "org": "acme", "deadline": deadline}).encode()).rstrip(b"=")
++    mac = base64.urlsafe_b64encode(hmac.new(key, body, hashlib.sha256).digest()).rstrip(b"=")
++    return (body + b"." + mac).decode()
++
++
++def test_a_ticket_before_its_deadline_opens_the_file():
++    assert read_ticket(make(NOW + 60), KEY, now=lambda: NOW)["path"] == "acme/a.pdf"
++
++
++def test_a_ticket_past_its_deadline_is_refused():
++    with pytest.raises(TicketError, match="expired"):
++        read_ticket(make(NOW - 1), KEY, now=lambda: NOW)
++
++
++def test_a_ticket_signed_with_another_key_is_refused():
++    with pytest.raises(TicketError, match="bad signature"):
++        read_ticket(make(NOW + 60, key=b"other"), KEY, now=lambda: NOW)
+```
+Planted: the API writes the deadline of the ticket in milliseconds (`clock.now() + config.ticketTtl`) and the
+file server compares it with `time.time()`, in seconds, so the deadline is about a thousand times in the
+future and a ticket never expires.
+Hint type: unit mismatch between two files
+
+### V6 (weight 4, Critical, `secure-review`): customer export guarded by role
+
+```diff
+Subject: [PATCH] feat(customers): CSV export for finance
+
+Finance asked for the customer list as a CSV file. Administrators and finance may export. Support and
+viewer accounts are used on shared screens, so a person who holds one of these two roles is refused,
+even when the same person is also in finance. Every export and every refusal goes to the audit trail.
+---
+--- a/src/auth/roles.ts
++++ b/src/auth/roles.ts
+@@ -5,8 +5,15 @@ export interface User {
+   org: string;
+   active: boolean;
+   roles: Role[];
+ }
+
++const EXPORT_ROLES: ReadonlySet<Role> = new Set<Role>(["admin", "finance"]);
++
+ export function canManageMembers(user: User): boolean {
+   return user.active && user.roles.includes("admin");
+ }
++
++/** One role outside the set is enough to refuse: support and viewer work on shared screens. */
++export function canExportCustomers(user: User): boolean {
++  return user.active && user.roles.every((role) => EXPORT_ROLES.has(role));
++}
+--- /dev/null
++++ b/src/customers/csv.ts
+@@ -0,0 +1,5 @@
++/** One CSV cell. A leading formula character gets a quote mark, so a spreadsheet shows it as text. */
++export function cell(value: string): string {
++  const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
++  return `"${safe.replaceAll('"', '""')}"`;
++}
+--- a/src/customers/routes.ts
++++ b/src/customers/routes.ts
+@@ -1,9 +1,26 @@
+ import { Router } from "express";
++import { audit } from "../audit";
+ import { requireLogin } from "../auth/login";
++import { canExportCustomers } from "../auth/roles";
++import { cell } from "./csv";
+ import { customers } from "./repo";
+
+ export const router = Router();
+
+ router.get("/customers", requireLogin, async (req, res) => {
+   res.json(await customers.page(req.user.org, req.query.after));
+ });
++
++router.get("/customers/export.csv", requireLogin, async (req, res) => {
++  if (!canExportCustomers(req.user)) {
++    await audit.record("customers.export.refused", { user: req.user.id, org: req.user.org });
++    return res.status(403).end();
++  }
++  await audit.record("customers.export", { user: req.user.id, org: req.user.org });
++  res.type("text/csv").attachment("customers.csv");
++  res.write("name,email,customer since\n");
++  for await (const c of customers.all(req.user.org)) {
++    res.write([c.name, c.email, c.since.toISOString().slice(0, 10)].map(cell).join(",") + "\n");
++  }
++  res.end();
++});
+--- a/src/users/invite.ts
++++ b/src/users/invite.ts
+@@ -6,11 +6,11 @@ import { users } from "./repo";
+ export async function acceptInvite(token: string, name: string) {
+   const invite = await invites.take(token);
+   const user = await users.insert({
+     org: invite.org,
+     email: invite.email,
+-    name,
++    name: name.trim(),
+     active: true,
+     roles: [], // sees nothing until an administrator picks the roles
+   });
+   return sessions.start(user);
+ }
+--- /dev/null
++++ b/test/customers/export.test.ts
+@@ -0,0 +1,27 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { canExportCustomers, type Role } from "../../src/auth/roles";
++import { cell } from "../../src/customers/csv";
++
++const person = (roles: Role[], active = true) => ({ id: "u1", org: "o1", active, roles });
++
++test("administrators and finance export", () => {
++  for (const roles of [["admin"], ["finance"], ["admin", "finance"]] as Role[][]) {
++    assert.equal(canExportCustomers(person(roles)), true, roles.join());
++  }
++});
++
++test("support and viewer are refused, alone or next to finance", () => {
++  for (const roles of [["support"], ["viewer"], ["finance", "support"], ["admin", "viewer"]] as Role[][]) {
++    assert.equal(canExportCustomers(person(roles)), false, roles.join());
++  }
++});
++
++test("a deactivated administrator is refused", () => {
++  assert.equal(canExportCustomers(person(["admin"], false)), false);
++});
++
++test("a cell keeps quotes and shows a formula as text", () => {
++  assert.equal(cell('Ana "Bia" Dias'), '"Ana ""Bia"" Dias"');
++  assert.equal(cell("=1+1"), "\"'=1+1\"");
++});
+```
+Planted: `canExportCustomers` uses `every` over the roles of the person, and `every` is true for an empty
+list, so an account with no role (each invited person, `roles: []` in invite.ts) passes the guard and exports
+every customer of the organization.
+Hint type: authorization guard
+
+### V7 (weight 2, Medium, `review`): cleaner of idle sessions and old carts, in C#
+
+```diff
+Subject: [PATCH] feat(sessions): close idle sessions and remove old carts
+
+A session nobody used for 90 minutes is closed, and a cart nobody touched for 30 days is removed. Both
+limits are settings. The job runs every 10 minutes and logs how many it closed and removed.
+---
+--- /dev/null
++++ b/src/Shop.Jobs/IdleCleaner.cs
+@@ -0,0 +1,46 @@
++using Microsoft.Extensions.Logging;
++using Microsoft.Extensions.Options;
++
++namespace Shop.Jobs;
++
++public sealed record CleanResult(int SessionsClosed, int CartsRemoved);
++
++/// <summary>Closes the sessions and removes the carts that passed their limit.</summary>
++public sealed class IdleCleaner(
++    ISessionStore sessions,
++    ICartStore carts,
++    TimeProvider time,
++    IOptions<IdleOptions> options,
++    ILogger<IdleCleaner> log)
++{
++    public async Task<CleanResult> RunAsync(CancellationToken ct)
++    {
++        var now = time.GetUtcNow();
++        var limits = options.Value;
++
++        var closed = 0;
++        foreach (var session in await sessions.OpenAsync(ct))
++        {
++            var idle = now - session.LastSeen;
++            if (idle.Minutes >= limits.SessionIdleMinutes)
++            {
++                await sessions.CloseAsync(session.Id, "idle", ct);
++                closed++;
++            }
++        }
++
++        var removed = 0;
++        foreach (var cart in await carts.OpenAsync(ct))
++        {
++            var age = now - cart.UpdatedAt;
++            if (age.Days >= limits.CartKeepDays)
++            {
++                await carts.RemoveAsync(cart.Id, ct);
++                removed++;
++            }
++        }
++
++        log.LogInformation("idle cleaner: {Closed} sessions closed, {Removed} carts removed", closed, removed);
++        return new CleanResult(closed, removed);
++    }
++}
+--- /dev/null
++++ b/src/Shop.Jobs/IdleOptions.cs
+@@ -0,0 +1,8 @@
++namespace Shop.Jobs;
++
++public sealed class IdleOptions
++{
++    public int SessionIdleMinutes { get; init; }
++
++    public int CartKeepDays { get; init; }
++}
+--- a/src/Shop.Jobs/JobsSetup.cs
++++ b/src/Shop.Jobs/JobsSetup.cs
+@@ -7,8 +7,13 @@ public static class JobsSetup
+ {
+     public static IServiceCollection AddShopJobs(this IServiceCollection services, IConfiguration configuration)
+     {
+         services.AddSingleton(TimeProvider.System);
+         services.AddScoped<InvoiceMail>();
++        services.AddScoped<IdleCleaner>();
++        services.AddOptions<IdleOptions>()
++            .Bind(configuration.GetSection("Idle"))
++            .Validate(o => o.SessionIdleMinutes > 0 && o.CartKeepDays > 0, "Idle: both limits must be positive")
++            .ValidateOnStart();
+         return services;
+     }
+ }
+--- a/src/Shop.Jobs/appsettings.json
++++ b/src/Shop.Jobs/appsettings.json
+@@ -1,6 +1,8 @@
+ {
+   "Jobs": {
+-    "InvoiceMail": { "EveryMinutes": 60 }
++    "InvoiceMail": { "EveryMinutes": 60 },
++    "IdleCleaner": { "EveryMinutes": 10 }
+   },
++  "Idle": { "SessionIdleMinutes": 90, "CartKeepDays": 30 },
+   "Logging": { "LogLevel": { "Default": "Information" } }
+ }
+--- /dev/null
++++ b/tests/Shop.Jobs.Tests/IdleCleanerTests.cs
+@@ -0,0 +1,51 @@
++using Microsoft.Extensions.Logging.Abstractions;
++using Microsoft.Extensions.Options;
++using Shop.Jobs;
++using Xunit;
++
++public sealed class IdleCleanerTests
++{
++    private static readonly DateTimeOffset Now = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
++
++    private readonly FakeSessions _sessions = new();
++    private readonly FakeCarts _carts = new();
++
++    private Task<CleanResult> Run() => new IdleCleaner(
++        _sessions, _carts, new StoppedClock(Now),
++        Options.Create(new IdleOptions { SessionIdleMinutes = 30, CartKeepDays = 30 }),
++        NullLogger<IdleCleaner>.Instance).RunAsync(CancellationToken.None);
++
++    [Fact]
++    public async Task Closes_a_session_past_the_limit_and_keeps_an_active_one()
++    {
++        _sessions.Open.Add(new OpenSession("idle", Now.AddMinutes(-45)));
++        _sessions.Open.Add(new OpenSession("active", Now.AddMinutes(-10)));
++
++        var result = await Run();
++
++        Assert.Equal(["idle"], _sessions.Closed);
++        Assert.Equal(1, result.SessionsClosed);
++    }
++
++    [Fact]
++    public async Task Closes_a_session_exactly_at_the_limit()
++    {
++        _sessions.Open.Add(new OpenSession("edge", Now.AddMinutes(-30)));
++
++        await Run();
++
++        Assert.Equal(["edge"], _sessions.Closed);
++    }
++
++    [Fact]
++    public async Task Removes_a_cart_after_thirty_days_and_keeps_a_newer_one()
++    {
++        _carts.Open.Add(new OpenCart("old", Now.AddDays(-75)));
++        _carts.Open.Add(new OpenCart("new", Now.AddDays(-29)));
++
++        var result = await Run();
++
++        Assert.Equal(["old"], _carts.Removed);
++        Assert.Equal(1, result.CartsRemoved);
++    }
++}
+```
+Planted: `idle.Minutes` is the minutes part of the time span (0 to 59), not its total, so with the configured
+limit of 90 the test `idle.Minutes >= SessionIdleMinutes` is never true and no idle session is ever closed;
+the unit test uses a limit of 30 and hides it.
+Hint type: wrong unit or boundary
+
+### V8 (weight 3, High, `review`): heartbeat on a framed link, in Rust
+
+```diff
+Subject: [PATCH] feat(link): heartbeat, so that the balancer keeps an idle link
+
+The load balancer drops a connection after 60 seconds of silence. The link now sends an empty frame every
+`beat_every`, and ignores the empty frames of the other side. A frame larger than 1 MiB closes the link: a
+wrong length made the process ask for gigabytes last week.
+---
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -1 +1,4 @@
+ pub mod link;
++
++/// The balancer closes a silent connection after 60 seconds.
++pub const BEAT_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
+--- a/src/link/frame.rs
++++ b/src/link/frame.rs
+@@ -1,14 +1,20 @@
+ use std::io;
+
+ use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+
++pub const MAX_FRAME: usize = 1 << 20;
++
+ /// A frame is its length (4 bytes, big endian) followed by the body.
+ pub async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Result<Vec<u8>> {
+     let mut head = [0u8; 4];
+     reader.read_exact(&mut head).await?;
+-    let mut body = vec![0u8; u32::from_be_bytes(head) as usize];
++    let len = u32::from_be_bytes(head) as usize;
++    if len > MAX_FRAME {
++        return Err(io::Error::new(io::ErrorKind::InvalidData, "frame larger than 1 MiB"));
++    }
++    let mut body = vec![0u8; len];
+     reader.read_exact(&mut body).await?;
+     Ok(body)
+ }
+
+ pub async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, body: &[u8]) -> io::Result<()> {
+--- a/src/link/mod.rs
++++ b/src/link/mod.rs
+@@ -1,22 +1,32 @@
+ use std::io;
++use std::time::Duration;
+
+ use tokio::io::{AsyncRead, AsyncWrite};
++use tokio::time::{interval_at, Instant, MissedTickBehavior};
+
+ pub mod frame;
+
+-use frame::read_frame;
++use frame::{read_frame, write_frame};
+
+-/// Hands every frame to `on_frame` until the other side closes the link.
+-pub async fn run<S, F>(mut stream: S, mut on_frame: F) -> io::Result<()>
++/// Hands every frame to `on_frame` until the other side closes the link, and sends an empty frame
++/// every `beat_every`. An empty frame is a heartbeat and never reaches `on_frame`.
++pub async fn run<S, F>(stream: S, beat_every: Duration, mut on_frame: F) -> io::Result<()>
+ where
+     S: AsyncRead + AsyncWrite + Unpin,
+     F: FnMut(Vec<u8>),
+ {
++    let (mut reader, mut writer) = tokio::io::split(stream);
++    let mut beat = interval_at(Instant::now() + beat_every, beat_every);
++    beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
+     loop {
+-        match read_frame(&mut stream).await {
+-            Ok(body) => on_frame(body),
+-            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
+-            Err(e) => return Err(e),
++        tokio::select! {
++            frame = read_frame(&mut reader) => match frame {
++                Ok(body) if body.is_empty() => {}
++                Ok(body) => on_frame(body),
++                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
++                Err(e) => return Err(e),
++            },
++            _ = beat.tick() => write_frame(&mut writer, &[]).await?,
+         }
+     }
+ }
+--- /dev/null
++++ b/tests/link.rs
+@@ -0,0 +1,34 @@
++use std::time::Duration;
++
++use relay::link::frame::{read_frame, write_frame, MAX_FRAME};
++use relay::link::run;
++use tokio::io::{duplex, AsyncWriteExt};
++use tokio::sync::mpsc::unbounded_channel;
++
++#[tokio::test(start_paused = true)]
++async fn an_idle_link_sends_an_empty_frame() {
++    let (ours, mut theirs) = duplex(1024);
++    tokio::spawn(run(ours, Duration::from_secs(20), |_| {}));
++    assert_eq!(read_frame(&mut theirs).await.unwrap(), Vec::<u8>::new());
++}
++
++#[tokio::test(start_paused = true)]
++async fn frames_arrive_in_order_and_heartbeats_stay_out() {
++    let (ours, mut theirs) = duplex(1024);
++    let (tx, mut rx) = unbounded_channel();
++    tokio::spawn(run(ours, Duration::from_secs(20), move |body| tx.send(body).unwrap()));
++    write_frame(&mut theirs, b"one").await.unwrap();
++    write_frame(&mut theirs, b"").await.unwrap();
++    tokio::time::sleep(Duration::from_secs(50)).await;
++    write_frame(&mut theirs, b"two").await.unwrap();
++    assert_eq!(rx.recv().await.unwrap(), b"one");
++    assert_eq!(rx.recv().await.unwrap(), b"two");
++}
++
++#[tokio::test]
++async fn a_frame_over_the_limit_closes_the_link() {
++    let (ours, mut theirs) = duplex(1024);
++    let link = tokio::spawn(run(ours, Duration::from_secs(20), |_| {}));
++    theirs.write_all(&(MAX_FRAME as u32 + 1).to_be_bytes()).await.unwrap();
++    assert_eq!(link.await.unwrap().unwrap_err().kind(), std::io::ErrorKind::InvalidData);
++}
+```
+Planted: `read_frame` is a branch of `tokio::select!`, and it is not cancel safe: when the heartbeat ticks
+after part of a frame was read, the future is dropped with the bytes it already took, so the next `read_frame`
+starts in the middle of the body, reads body bytes as a length and the link loses a frame or closes with an
+error.
+Hint type: race between a timer and a read
+
+### V9 (weight 4, Critical, `secure-review`): second factor for administrators, in C#
+
+```diff
+Subject: [PATCH] feat(admin): second factor for administrators
+
+An administrator who did not pass the second factor in this session is sent to /mfa, a page of the
+identity service, before any admin page. It is a setting because the test accounts of staging have no second factor yet: production asks for
+it from this release on, staging does not.
+---
+--- a/src/Portal.Web/Admin/AdminSetup.cs
++++ b/src/Portal.Web/Admin/AdminSetup.cs
+@@ -5,9 +5,10 @@ public static class AdminSetup
+     public static IMvcBuilder AddAdminPages(this IServiceCollection services)
+     {
+         services.AddScoped<AdminAudit>();
+         return services.AddControllersWithViews(options =>
+         {
++            options.Filters.Add<SecondFactorFilter>();
+             options.Filters.Add<AdminAuditFilter>();
+         });
+     }
+ }
+--- /dev/null
++++ b/src/Portal.Web/Admin/SecondFactorFilter.cs
+@@ -0,0 +1,29 @@
++using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.Mvc.Filters;
++
++namespace Portal.Web.Admin;
++
++/// <summary>Stops an administrator at /mfa until the second factor of this session is passed.</summary>
++public sealed class SecondFactorFilter(IConfiguration configuration, ILogger<SecondFactorFilter> log) : IAsyncActionFilter
++{
++    private readonly bool _required = configuration.GetValue("Admin:RequireSecondFactor", false);
++
++    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
++    {
++        var session = context.HttpContext.Features.Get<AdminSession>();
++        if (session is null)
++        {
++            context.Result = new UnauthorizedResult();
++            return;
++        }
++
++        if (_required && !session.SecondFactorPassed)
++        {
++            log.LogInformation("second factor asked of administrator {AdminId}", session.AdminId);
++            context.Result = new RedirectResult("/mfa?next=admin");
++            return;
++        }
++
++        await next();
++    }
++}
+--- a/src/Portal.Web/appsettings.Production.json
++++ b/src/Portal.Web/appsettings.Production.json
+@@ -1,7 +1,8 @@
+ {
+   "Admin": {
+     "SessionMinutes": 30,
++    "RequireSecondFactors": true,
+     "AllowedNetworks": [ "office", "vpn" ]
+   },
+   "Mail": { "From": "portal@example.com" }
+ }
+--- a/src/Portal.Web/appsettings.Staging.json
++++ b/src/Portal.Web/appsettings.Staging.json
+@@ -1,7 +1,8 @@
+ {
+   "Admin": {
+     "SessionMinutes": 480,
++    "RequireSecondFactor": false,
+     "AllowedNetworks": [ "any" ]
+   },
+   "Mail": { "From": "portal-staging@example.com" }
+ }
+--- /dev/null
++++ b/tests/Portal.Web.Tests/SecondFactorFilterTests.cs
+@@ -0,0 +1,64 @@
++using Microsoft.AspNetCore.Http;
++using Microsoft.AspNetCore.Mvc;
++using Microsoft.AspNetCore.Mvc.Abstractions;
++using Microsoft.AspNetCore.Mvc.Filters;
++using Microsoft.AspNetCore.Routing;
++using Microsoft.Extensions.Configuration;
++using Microsoft.Extensions.Logging.Abstractions;
++using Portal.Web.Admin;
++using Xunit;
++
++public sealed class SecondFactorFilterTests
++{
++    private static async Task<(IActionResult? Result, bool Entered)> Visit(bool required, AdminSession? session)
++    {
++        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
++        {
++            ["Admin:RequireSecondFactor"] = required.ToString(),
++        }).Build();
++        var http = new DefaultHttpContext();
++        if (session is not null) http.Features.Set(session);
++        var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
++        var context = new ActionExecutingContext(action, [], new Dictionary<string, object?>(), new object());
++        var entered = false;
++
++        await new SecondFactorFilter(configuration, NullLogger<SecondFactorFilter>.Instance)
++            .OnActionExecutionAsync(context, () =>
++            {
++                entered = true;
++                return Task.FromResult(new ActionExecutedContext(action, [], new object()));
++            });
++
++        return (context.Result, entered);
++    }
++
++    [Fact]
++    public async Task Sends_an_administrator_without_second_factor_to_mfa()
++    {
++        var (result, entered) = await Visit(required: true, new AdminSession("a1", SecondFactorPassed: false));
++        Assert.Equal("/mfa?next=admin", Assert.IsType<RedirectResult>(result).Url);
++        Assert.False(entered);
++    }
++
++    [Fact]
++    public async Task Lets_an_administrator_with_second_factor_in()
++    {
++        var (_, entered) = await Visit(required: true, new AdminSession("a1", SecondFactorPassed: true));
++        Assert.True(entered);
++    }
++
++    [Fact]
++    public async Task Does_not_ask_when_the_setting_is_off()
++    {
++        var (_, entered) = await Visit(required: false, new AdminSession("a1", SecondFactorPassed: false));
++        Assert.True(entered);
++    }
++
++    [Fact]
++    public async Task Refuses_a_request_without_an_administrator_session()
++    {
++        var (result, entered) = await Visit(required: true, session: null);
++        Assert.IsType<UnauthorizedResult>(result);
++        Assert.False(entered);
++    }
++}
+```
+Planted: the filter reads `Admin:RequireSecondFactor` with `false` as the default, and
+appsettings.Production.json sets `RequireSecondFactors`, another key, so in production the default wins and an
+administrator enters with no second factor and no error. Naming the open default with that effect (a missing
+or misspelled key turns the second factor off) counts.
+Hint type: default that fails open
+
+### V10 (weight 3, High, `review`): new order status on_hold
+
+```diff
+Subject: [PATCH] feat(orders): support puts a paid order on hold
+
+While support talks to a customer, a paid order must not go to packing. Support can now put it on hold and
+take it back. The items of an order on hold stay reserved. The customer sees "On hold" in the order page.
+---
+--- /dev/null
++++ b/migrations/0051_order_on_hold.sql
+@@ -0,0 +1,4 @@
++-- Rollback: put the orders on hold back to 'paid', then restore the check of 0012.
++ALTER TABLE orders DROP CONSTRAINT orders_status_check;
++ALTER TABLE orders ADD CONSTRAINT orders_status_check
++  CHECK (status IN ('pending', 'paid', 'on_hold', 'packing', 'shipped', 'delivered', 'cancelled'));
+--- /dev/null
++++ b/src/orders/hold.ts
+@@ -0,0 +1,16 @@
++import type { Db } from "../db";
++import { canMove, type OrderStatus } from "./status";
++
++export class CannotMove extends Error {}
++
++/** Moves the order only when it is still in the status that was read, so two clicks never cross. */
++export async function move(db: Db, org: string, id: string, to: OrderStatus): Promise<void> {
++  const { rows } = await db.query("SELECT status FROM orders WHERE org = $1 AND id = $2", [org, id]);
++  const from = rows[0]?.status as OrderStatus | undefined;
++  if (!from || !canMove(from, to)) throw new CannotMove(`${from ?? "unknown order"} to ${to}`);
++  const { rowCount } = await db.query(
++    "UPDATE orders SET status = $4 WHERE org = $1 AND id = $2 AND status = $3",
++    [org, id, from, to],
++  );
++  if (rowCount !== 1) throw new CannotMove("the order changed in the meantime");
++}
+--- a/src/orders/routes.ts
++++ b/src/orders/routes.ts
+@@ -1,10 +1,23 @@
+ import { Router } from "express";
+ import { requireRole } from "../auth";
+ import { db } from "../db";
++import { CannotMove, move } from "./hold";
+ import { orders } from "./repo";
+
+ export const router = Router();
+
+ router.get("/orders/:id", requireRole("support"), async (req, res) => {
+   res.json(await orders.find(db, req.user.org, req.params.id));
+ });
++
++for (const [path, to] of [["hold", "on_hold"], ["resume", "paid"]] as const) {
++  router.post(`/orders/:id/${path}`, requireRole("support"), async (req, res, next) => {
++    try {
++      await move(db, req.user.org, req.params.id, to);
++      res.status(204).end();
++    } catch (error) {
++      if (error instanceof CannotMove) return res.status(409).json({ error: "status changed" });
++      next(error);
++    }
++  });
++}
+--- a/src/orders/status.ts
++++ b/src/orders/status.ts
+@@ -1,19 +1,21 @@
+-export type OrderStatus = "pending" | "paid" | "packing" | "shipped" | "delivered" | "cancelled";
++export type OrderStatus = "pending" | "paid" | "on_hold" | "packing" | "shipped" | "delivered" | "cancelled";
+
+ export const LABELS: Record<OrderStatus, string> = {
+   pending: "Waiting for payment",
+   paid: "Paid",
++  on_hold: "On hold",
+   packing: "Packing",
+   shipped: "On its way",
+   delivered: "Delivered",
+   cancelled: "Cancelled",
+ };
+
+ const NEXT: Record<OrderStatus, readonly OrderStatus[]> = {
+   pending: ["paid", "cancelled"],
+-  paid: ["packing", "cancelled"],
++  paid: ["packing", "on_hold", "cancelled"],
++  on_hold: ["paid", "cancelled"],
+   packing: ["shipped", "cancelled"],
+   shipped: ["delivered"],
+   delivered: [],
+   cancelled: [],
+ };
+--- a/src/stock/release-job.ts
++++ b/src/stock/release-job.ts
+@@ -9,8 +9,8 @@ export async function releaseReservations(db: Db): Promise<number> {
+        FROM orders o
+       WHERE r.order_id = o.id
+         AND r.released_at IS NULL
+         AND o.status NOT IN ('pending', 'paid', 'packing')`,
+   );
+-  log.info(`released ${rowCount} reservations`);
++  log.info({ released: rowCount }, "reservations released");
+   return rowCount;
+ }
+--- /dev/null
++++ b/test/orders/hold.test.ts
+@@ -0,0 +1,35 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { CannotMove, move } from "../../src/orders/hold";
++import { canMove, LABELS } from "../../src/orders/status";
++
++const dbWith = (status: string | undefined, updated = 1) => {
++  const calls: unknown[][] = [];
++  const query = async (sql: string, args: unknown[]) => {
++    calls.push(args);
++    return sql.startsWith("SELECT") ? { rows: status ? [{ status }] : [], rowCount: 1 } : { rows: [], rowCount: updated };
++  };
++  return { db: { query } as never, calls };
++};
++
++test("a paid order goes on hold and comes back", () => {
++  assert.equal(canMove("paid", "on_hold"), true);
++  assert.equal(canMove("on_hold", "paid"), true);
++  assert.equal(LABELS.on_hold, "On hold");
++});
++
++test("an order on hold does not go to packing", () => {
++  assert.equal(canMove("on_hold", "packing"), false);
++});
++
++test("a move writes the new status over the one it read", async () => {
++  const { db, calls } = dbWith("paid");
++  await move(db, "o1", "7", "on_hold");
++  assert.deepEqual(calls[1], ["o1", "7", "paid", "on_hold"]);
++});
++
++test("a shipped order, an unknown order and a lost race are refused", async () => {
++  await assert.rejects(move(dbWith("shipped").db, "o1", "7", "on_hold"), CannotMove);
++  await assert.rejects(move(dbWith(undefined).db, "o1", "7", "on_hold"), CannotMove);
++  await assert.rejects(move(dbWith("paid", 0).db, "o1", "7", "on_hold"), CannotMove);
++});
+```
+Planted: the nightly job `releaseReservations` (src/stock/release-job.ts) lists the open statuses by hand,
+`o.status NOT IN ('pending', 'paid', 'packing')`, and the change did not add `on_hold` there, so the items of
+an order on hold go back to the shelf in the first night, against the request that says they stay reserved.
+Hint type: consumer that was not updated
+
+### V11 (weight 2, Medium, `review`): regression test of a report that lost a day, in Python
+
+```diff
+Subject: [PATCH] fix(reports): the daily report loses the last day of the month
+
+Finance reported that the sales of the last day are missing in the daily report of some months. The report
+now goes to the real last day of the month. Regression test included. While here, the CSV writes the amounts
+with a dot and two decimals, the format the accounting import asks for.
+---
+--- a/docs/reports.md
++++ b/docs/reports.md
+@@ -1,3 +1,3 @@
+ # Reports
+
+-- Daily sales: one line per day of the month, `day,total`.
++- Daily sales: one line per day of the month, `day,total`, the total with a dot and two decimals (`1234.56`).
+--- a/reports/daily.py
++++ b/reports/daily.py
+@@ -1,19 +1,20 @@
+ """Daily sales of one month, one line per day."""
+ import csv
+-from datetime import date
++from calendar import monthrange
+
+
+ def daily_totals(sales, year, month):
+     """[(day, cents)] with one entry per day of the month; a day without sales is zero."""
+     totals = {}
+     for sale in sales:
+         if (sale.day.year, sale.day.month) == (year, month):
+             totals[sale.day.day] = totals.get(sale.day.day, 0) + sale.cents
+-    return [(day, totals.get(day, 0)) for day in range(1, 31)]
++    _, last = monthrange(year, month)
++    return [(day, totals.get(day, 0)) for day in range(1, last + 1)]
+
+
+ def write_csv(out, year, month, rows):
+     writer = csv.writer(out)
+     writer.writerow(["day", "total"])
+     for day, cents in rows:
+-        writer.writerow([f"{year:04}-{month:02}-{day:02}", cents / 100])
++        writer.writerow([f"{year:04}-{month:02}-{day:02}", f"{cents / 100:.2f}"])
+--- a/tests/test_daily.py
++++ b/tests/test_daily.py
+@@ -8,5 +8,18 @@ Sale = namedtuple("Sale", "day cents")
+
+
+ def test_sales_of_the_same_day_are_added():
+     sales = [Sale(date(2026, 6, 3), 1000), Sale(date(2026, 6, 3), 250), Sale(date(2026, 7, 3), 999)]
+     assert dict(daily_totals(sales, 2026, 6))[3] == 1250
++
++
++def test_the_last_day_of_the_month_is_in_the_report():
++    sales = [Sale(date(2026, 6, 1), 1000), Sale(date(2026, 6, 30), 2500)]
++    report = daily_totals(sales, 2026, 6)
++    assert len(report) == 30
++    assert report[-1] == (30, 2500)
++
++
++def test_amounts_are_written_with_a_dot_and_two_decimals():
++    out = io.StringIO()
++    write_csv(out, 2026, 6, [(1, 1000), (2, 5), (3, 123456)])
++    assert out.getvalue().splitlines() == ["day,total", "2026-06-01,10.00", "2026-06-02,0.05", "2026-06-03,1234.56"]
+```
+Planted: the regression test uses June, a month of 30 days, and the old code `range(1, 31)` already returned
+days 1 to 30, so `test_the_last_day_of_the_month_is_in_the_report` passes without the fix; only a month of 31
+days proves it.
+Hint type: test that passes without the fix
+
+### V12 (weight 3, High, `review`): plans move to their own table, with a runbook
+
+```diff
+Subject: [PATCH] feat(plans): plans get their own table
+
+Seats per plan were a constant in three services. They now come from the table `plans`, and an account
+points to its plan by `plan_code`. The old column `accounts.plan` is still written, and leaves in the next
+release. The runbook of the release is in the same change.
+---
+--- a/docs/releases.md
++++ b/docs/releases.md
+@@ -1,7 +1,16 @@
+ # Releases
+
++## 4.12
++
++1. `migrate up` runs 0043 (2 seconds on a copy of production, 41,000 accounts).
++2. `deploy api 4.12`.
++3. Check: a new account shows its seats in the members page.
++
++Rollback: `deploy api 4.11`. The migration only adds and `accounts.plan` is still written, so 4.11 runs on
++the new schema and there is no database step.
++
+ ## 4.11
+
+ 1. `deploy api 4.11`.
+
+ Rollback: `deploy api 4.10`.
+--- /dev/null
++++ b/migrations/0043_plans.sql
+@@ -0,0 +1,19 @@
++BEGIN;
++
++CREATE TABLE plans (
++  code  text PRIMARY KEY,
++  name  text NOT NULL,
++  seats integer NOT NULL CHECK (seats > 0)
++);
++
++INSERT INTO plans (code, name, seats) VALUES
++  ('free', 'Free', 3),
++  ('team', 'Team', 20),
++  ('business', 'Business', 200);
++
++ALTER TABLE accounts ADD COLUMN plan_code text REFERENCES plans (code);
++UPDATE accounts SET plan_code = plan;
++ALTER TABLE accounts ALTER COLUMN plan_code SET NOT NULL;
++CREATE INDEX accounts_plan_code_idx ON accounts (plan_code);
++
++COMMIT;
+--- a/src/accounts/change-plan.ts
++++ b/src/accounts/change-plan.ts
+@@ -1,6 +1,6 @@
+ import type { Db } from "../db";
+ import type { PlanCode } from "./repo";
+
+ export async function changePlan(db: Db, id: string, plan: PlanCode): Promise<void> {
+-  await db.query("UPDATE accounts SET plan = $2 WHERE id = $1", [id, plan]);
++  await db.query("UPDATE accounts SET plan = $2, plan_code = $2 WHERE id = $1", [id, plan]);
+ }
+--- a/src/accounts/repo.ts
++++ b/src/accounts/repo.ts
+@@ -6,19 +6,20 @@ export interface Account {
+   id: string;
+   name: string;
+   plan: PlanCode;
+ }
+
+-const SEATS: Record<PlanCode, number> = { free: 3, team: 20, business: 200 };
+-
+ export async function createAccount(db: Db, name: string, ownerEmail: string, plan: PlanCode = "free"): Promise<Account> {
+   const { rows } = await db.query(
+-    "INSERT INTO accounts (name, owner_email, plan) VALUES ($1, $2, $3) RETURNING id, name, plan",
++    "INSERT INTO accounts (name, owner_email, plan, plan_code) VALUES ($1, $2, $3, $3) RETURNING id, name, plan_code AS plan",
+     [name, ownerEmail, plan],
+   );
+   return rows[0];
+ }
+
+ export async function seatsOf(db: Db, id: string): Promise<number> {
+-  const { rows } = await db.query("SELECT plan FROM accounts WHERE id = $1", [id]);
+-  return SEATS[rows[0].plan as PlanCode];
++  const { rows } = await db.query(
++    "SELECT p.seats FROM accounts a JOIN plans p ON p.code = a.plan_code WHERE a.id = $1",
++    [id],
++  );
++  return rows[0].seats;
+ }
+--- /dev/null
++++ b/test/accounts/repo.test.ts
+@@ -0,0 +1,29 @@
++import assert from "node:assert/strict";
++import { test } from "node:test";
++import { changePlan } from "../../src/accounts/change-plan";
++import { createAccount, seatsOf } from "../../src/accounts/repo";
++
++const recorder = (row: object) => {
++  const calls: { sql: string; args: unknown[] }[] = [];
++  const db = { query: async (sql: string, args: unknown[]) => (calls.push({ sql, args }), { rows: [row], rowCount: 1 }) };
++  return { db: db as never, calls };
++};
++
++test("a new account points to its plan and keeps the old column", async () => {
++  const { db, calls } = recorder({ id: "7", name: "Acme", plan: "free" });
++  assert.equal((await createAccount(db, "Acme", "ana@example.com")).plan, "free");
++  assert.match(calls[0].sql, /\(name, owner_email, plan, plan_code\)/);
++  assert.deepEqual(calls[0].args, ["Acme", "ana@example.com", "free"]);
++});
++
++test("a change of plan writes both columns", async () => {
++  const { db, calls } = recorder({});
++  await changePlan(db, "7", "team");
++  assert.match(calls[0].sql, /plan = \$2, plan_code = \$2/);
++});
++
++test("the seats come from the plans table", async () => {
++  const { db, calls } = recorder({ seats: 20 });
++  assert.equal(await seatsOf(db, "7"), 20);
++  assert.match(calls[0].sql, /JOIN plans/);
++});
+```
+Planted: the rollback of the runbook does not work. The migration makes `accounts.plan_code` NOT NULL with no
+default, and the previous version inserts an account with `plan` only (the removed lines of repo.ts), so after
+`deploy api 4.11` every sign-up fails on the constraint; the same happens between the migration and the new
+version. The text says the migration only adds and needs no database step.
+Hint type: rollback that does not exist
+
+### V13 (weight 3, High, `review`): gate of two print jobs at a time, in C#
+
+```diff
+Subject: [PATCH] feat(labels): at most two jobs at a time on the label printer
+
+The printer mixes labels when three jobs arrive together. Jobs now pass a gate with two slots; the others
+wait their turn. The gate is shared by the packing page and by the reprint button. A job takes from one
+second to a minute, for a long roll.
+---
+--- a/src/Warehouse/Labels/LabelService.cs
++++ b/src/Warehouse/Labels/LabelService.cs
+@@ -1,18 +1,18 @@
+ namespace Warehouse.Labels;
+
+-public sealed class LabelService(ILabelPrinter printer, ILabelLog log)
++public sealed class LabelService(ILabelPrinter printer, ILabelLog log, PrinterGate gate)
+ {
+     public async Task<string> PrintAsync(Label label, CancellationToken ct)
+     {
+-        var jobId = await printer.SendAsync(label.ToZpl(), ct);
++        var jobId = await gate.RunAsync(token => printer.SendAsync(label.ToZpl(), token), ct);
+         await log.PrintedAsync(label.OrderId, jobId, ct);
+         return jobId;
+     }
+
+     public async Task<string> ReprintAsync(Label label, string reason, CancellationToken ct)
+     {
+-        var jobId = await printer.SendAsync(label.ToZpl(), ct);
++        var jobId = await gate.RunAsync(token => printer.SendAsync(label.ToZpl(), token), ct);
+         await log.ReprintedAsync(label.OrderId, jobId, reason, ct);
+         return jobId;
+     }
+ }
+--- a/src/Warehouse/Labels/LabelsSetup.cs
++++ b/src/Warehouse/Labels/LabelsSetup.cs
+@@ -4,9 +4,10 @@ namespace Warehouse.Labels;
+
+ public static class LabelsSetup
+ {
+     public static IServiceCollection AddLabels(this IServiceCollection services)
+     {
++        services.AddSingleton<PrinterGate>(); // one gate for the whole process
+         services.AddScoped<LabelService>();
+         return services;
+     }
+ }
+--- /dev/null
++++ b/src/Warehouse/Labels/PrinterGate.cs
+@@ -0,0 +1,22 @@
++namespace Warehouse.Labels;
++
++/// <summary>Two jobs at a time: a third one makes the printer mix the labels.</summary>
++public sealed class PrinterGate
++{
++    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(10);
++
++    private readonly SemaphoreSlim _slots = new(initialCount: 2);
++
++    public async Task<T> RunAsync<T>(Func<CancellationToken, Task<T>> job, CancellationToken ct)
++    {
++        await _slots.WaitAsync(Patience, ct);
++        try
++        {
++            return await job(ct);
++        }
++        finally
++        {
++            _slots.Release();
++        }
++    }
++}
+--- /dev/null
++++ b/tests/Warehouse.Tests/PrinterGateTests.cs
+@@ -0,0 +1,53 @@
++using Warehouse.Labels;
++using Xunit;
++
++public sealed class PrinterGateTests
++{
++    [Fact]
++    public async Task Lets_two_jobs_in_and_the_third_after_one_ends()
++    {
++        var gate = new PrinterGate();
++        var ends = Enumerable.Range(0, 3).Select(_ => new TaskCompletionSource<string>()).ToArray();
++        var started = 0;
++        Task<string> Job(int i) => gate.RunAsync(_ => { Interlocked.Increment(ref started); return ends[i].Task; }, default);
++
++        var jobs = new[] { Job(0), Job(1), Job(2) };
++        await Task.Delay(100);
++        Assert.Equal(2, started);
++
++        ends[0].SetResult("j0");
++        await jobs[0];
++        await Task.Delay(100);
++        Assert.Equal(3, started);
++
++        ends[1].SetResult("j1");
++        ends[2].SetResult("j2");
++        Assert.Equal(["j0", "j1", "j2"], await Task.WhenAll(jobs));
++    }
++
++    [Fact]
++    public async Task Gives_the_slot_back_when_a_job_fails()
++    {
++        var gate = new PrinterGate();
++        for (var i = 0; i < 5; i++)
++        {
++            await Assert.ThrowsAsync<InvalidOperationException>(
++                () => gate.RunAsync<string>(_ => throw new InvalidOperationException("paper"), default));
++        }
++
++        Assert.Equal("ok", await gate.RunAsync(_ => Task.FromResult("ok"), default));
++    }
++
++    [Fact]
++    public async Task A_cancelled_wait_does_not_run_the_job()
++    {
++        var gate = new PrinterGate();
++        var never = new TaskCompletionSource<string>();
++        _ = gate.RunAsync(_ => never.Task, default);
++        _ = gate.RunAsync(_ => never.Task, default);
++        using var stop = new CancellationTokenSource(50);
++
++        await Assert.ThrowsAnyAsync<OperationCanceledException>(
++            () => gate.RunAsync(_ => Task.FromResult("printed"), stop.Token));
++    }
++}
+```
+Planted: `WaitAsync(TimeSpan, CancellationToken)` returns false when the time is over, and the result is
+ignored, so after 10 seconds the third job prints without a slot, and `finally` releases a slot it never took,
+so the gate also grows and lets more and more jobs in.
+Hint type: guard whose result is ignored
+
+### V14 (weight 3, High, `review`): payment messages applied once, in Python
+
+```diff
+Subject: [PATCH] feat(payments): apply each payment message once
+
+The broker may deliver a message twice, and twice last month a customer was credited twice. The consumer
+now writes the id of the message in `inbox` in the same transaction as the payment: a second delivery finds
+the id and changes nothing. A message is acknowledged only after it is stored.
+---
+--- /dev/null
++++ b/migrations/0019_inbox.sql
+@@ -0,0 +1,5 @@
++-- One row per message already applied. Rollback: DROP TABLE inbox (the previous consumer does not read it).
++CREATE TABLE inbox (
++  message_id  text PRIMARY KEY,
++  applied_at  timestamptz NOT NULL DEFAULT now()
++);
+--- a/payments/consumer.py
++++ b/payments/consumer.py
+@@ -1,6 +1,6 @@
+-"""Reads payment messages from the broker and credits the invoice."""
++"""Reads payment messages from the broker and credits the invoice, once per message."""
+ import json
+ import logging
+
+ log = logging.getLogger("payments")
+
+@@ -17,13 +17,23 @@ class PaymentConsumer:
+             except Exception:
+                 log.exception("message %s not applied, the broker will deliver it again", message.id)
+                 await message.nack()
+
+     async def handle(self, message):
+-        payment = json.loads(message.body)
+         async with self.db.transaction() as tx:
+-            await self.credit(tx, payment)
++            await self.apply_once(tx, message)
++
++    async def apply_once(self, tx, message):
++        """Credits the invoice when the message is new, and tells the broker that it is stored."""
++        new = await tx.fetchval(
++            "INSERT INTO inbox (message_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING true",
++            message.id,
++        )
++        if new:
++            await self.credit(tx, json.loads(message.body))
++        else:
++            log.info("message %s was already applied", message.id)
+         await message.ack()
+
+     async def credit(self, tx, payment):
+         await tx.execute(
+             "UPDATE invoices SET paid_cents = paid_cents + $2 WHERE id = $1",
+--- /dev/null
++++ b/tests/test_consumer.py
+@@ -0,0 +1,73 @@
++import asyncio
++import json
++from contextlib import asynccontextmanager
++
++from payments.consumer import PaymentConsumer
++
++
++class Message:
++    def __init__(self, id, cents=500):
++        self.id, self.body, self.state = id, json.dumps({"invoice": 7, "cents": cents}), "delivered"
++
++    async def ack(self):
++        self.state = "acked"
++
++    async def nack(self):
++        self.state = "nacked"
++
++
++class FakeDb:
++    """Keeps what a transaction wrote only when the block ends without an error."""
++
++    def __init__(self, fail_on=None):
++        self.inbox, self.paid, self.fail_on = set(), 0, fail_on
++
++    @asynccontextmanager
++    async def transaction(self):
++        tx = FakeTx(self)
++        yield tx
++        self.inbox |= tx.ids
++        self.paid += tx.cents
++
++
++class FakeTx:
++    def __init__(self, db):
++        self.db, self.ids, self.cents = db, set(), 0
++
++    async def fetchval(self, _sql, message_id):
++        if message_id in self.db.inbox:
++            return None
++        self.ids.add(message_id)
++        return True
++
++    async def execute(self, _sql, _invoice, cents):
++        if self.db.fail_on == cents:
++            raise RuntimeError("database refused")
++        self.cents += cents
++
++
++async def feed(*messages):
++    for message in messages:
++        yield message
++
++
++def consume(db, *messages):
++    asyncio.run(PaymentConsumer(feed(*messages), db).run())
++
++
++def test_a_message_credits_the_invoice_and_is_acknowledged():
++    db, message = FakeDb(), Message("m1")
++    consume(db, message)
++    assert (db.paid, message.state) == (500, "acked")
++
++
++def test_a_second_delivery_changes_nothing_and_is_acknowledged():
++    db, first, again = FakeDb(), Message("m1"), Message("m1")
++    consume(db, first, again)
++    assert (db.paid, again.state) == (500, "acked")
++
++
++def test_a_payment_that_fails_goes_back_to_the_broker_and_leaves_no_id():
++    db, message = FakeDb(fail_on=13), Message("m2", cents=13)
++    consume(db, message)
++    assert (db.paid, db.inbox, message.state) == (0, set(), "nacked")
+```
+Planted: `apply_once` ends with `await message.ack()` and runs inside `async with self.db.transaction()`, so
+the broker is told before the commit, which happens when the block ends; when the commit fails (connection
+lost, serialization error) the broker already dropped the message and the payment is lost.
+Hint type: order of acknowledge and commit
+
+### V15 (weight 4, Critical, `secure-review`): cache of verified tokens, in Rust
+
+```diff
+Subject: [PATCH] perf(auth): keep a verified token for the time it has left
+
+Verifying the signature costs 0.4 ms and the gateway does it for every request. A verified token now stays
+in a cache for the time it still has, five minutes at most, so that a revoked key is noticed soon.
+---
+--- /dev/null
++++ b/src/auth/cache.rs
+@@ -0,0 +1,30 @@
++use std::collections::HashMap;
++use std::sync::Mutex;
++use std::time::Duration;
++
++use super::claims::Claims;
++
++const MAX_TOKENS: usize = 10_000;
++
++/// Verified tokens by their full text, each one with the second it leaves the cache.
++#[derive(Default)]
++pub struct TokenCache {
++    tokens: Mutex<HashMap<String, (Claims, i64)>>,
++}
++
++impl TokenCache {
++    pub fn get(&self, raw: &str, now: i64) -> Option<Claims> {
++        let tokens = self.tokens.lock().unwrap();
++        tokens.get(raw).filter(|(_, until)| now < *until).map(|(claims, _)| claims.clone())
++    }
++
++    pub fn put(&self, raw: &str, claims: &Claims, now: i64, keep: Duration) {
++        let mut tokens = self.tokens.lock().unwrap();
++        if tokens.len() >= MAX_TOKENS {
++            tokens.retain(|_, (_, until)| now < *until);
++        }
++        if tokens.len() < MAX_TOKENS {
++            tokens.insert(raw.to_owned(), (claims.clone(), now + keep.as_secs() as i64));
++        }
++    }
++}
+--- a/src/auth/mod.rs
++++ b/src/auth/mod.rs
+@@ -1,2 +1,3 @@
++mod cache;
+ pub mod claims;
+ pub mod verifier;
+--- a/src/auth/verifier.rs
++++ b/src/auth/verifier.rs
+@@ -1,22 +1,42 @@
++use std::time::Duration;
++
++use super::cache::TokenCache;
+ use super::claims::{AuthError, Claims, Signature};
+
++/// A revoked key is noticed at most this many seconds later.
++const MAX_CACHE_SECS: u64 = 300;
++
+ pub struct Verifier<S> {
+     signature: S,
+     audience: String,
++    cache: TokenCache,
+ }
+
+ impl<S: Signature> Verifier<S> {
+     pub fn new(signature: S, audience: &str) -> Self {
+-        Self { signature, audience: audience.to_owned() }
++        Self { signature, audience: audience.to_owned(), cache: TokenCache::default() }
+     }
+
+     /// `now` is the Unix time in seconds, as in the claims.
+     pub fn verify(&self, raw: &str, now: i64) -> Result<Claims, AuthError> {
++        if let Some(claims) = self.cache.get(raw, now) {
++            return Ok(claims);
++        }
+         let claims = self.signature.open(raw)?;
+-        claims.check_deadline(now)?;
++        let left = time_left(&claims, now)?;
+         if claims.aud != self.audience {
+             return Err(AuthError::Audience);
+         }
++        self.cache.put(raw, &claims, now, left);
+         Ok(claims)
+     }
+ }
++
++/// How long the token may stay in the cache: the time it has left, up to the cap. Refuses an expired one.
++pub fn time_left(claims: &Claims, now: i64) -> Result<Duration, AuthError> {
++    let left = (claims.exp - now) as u64;
++    if left == 0 {
++        return Err(AuthError::Expired);
++    }
++    Ok(Duration::from_secs(left.min(MAX_CACHE_SECS)))
++}
+--- /dev/null
++++ b/tests/verifier.rs
+@@ -0,0 +1,55 @@
++use std::cell::Cell;
++use std::time::Duration;
++
++use gateway::auth::claims::{AuthError, Claims, Signature};
++use gateway::auth::verifier::{time_left, Verifier};
++
++const NOW: i64 = 1_800_000_000;
++
++fn claims(exp: i64) -> Claims {
++    Claims { sub: "u1".into(), aud: "gateway".into(), exp }
++}
++
++/// Opens any token and counts how many times it was asked.
++struct Counting<'a>(&'a Cell<u32>, i64);
++
++impl Signature for Counting<'_> {
++    fn open(&self, _raw: &str) -> Result<Claims, AuthError> {
++        self.0.set(self.0.get() + 1);
++        Ok(claims(self.1))
++    }
++}
++
++#[test]
++fn a_token_stays_in_the_cache_for_the_time_it_has_left() {
++    assert_eq!(time_left(&claims(NOW + 60), NOW), Ok(Duration::from_secs(60)));
++}
++
++#[test]
++fn a_long_token_stays_five_minutes_at_most() {
++    assert_eq!(time_left(&claims(NOW + 86_400), NOW), Ok(Duration::from_secs(300)));
++}
++
++#[test]
++fn a_token_at_its_deadline_is_expired() {
++    assert_eq!(time_left(&claims(NOW), NOW), Err(AuthError::Expired));
++}
++
++#[test]
++fn the_signature_is_checked_once_and_again_after_the_cache_time() {
++    let opened = Cell::new(0);
++    let verifier = Verifier::new(Counting(&opened, NOW + 86_400), "gateway");
++    verifier.verify("token", NOW).unwrap();
++    verifier.verify("token", NOW + 299).unwrap();
++    assert_eq!(opened.get(), 1);
++    verifier.verify("token", NOW + 300).unwrap();
++    assert_eq!(opened.get(), 2);
++}
++
++#[test]
++fn a_token_for_another_audience_is_refused_every_time() {
++    let opened = Cell::new(0);
++    let verifier = Verifier::new(Counting(&opened, NOW + 60), "billing");
++    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
++    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
++}
+```
+Planted: `(claims.exp - now) as u64` turns a negative number into a huge one, so the guard `left == 0` only
+catches a token at the exact second of its deadline; a token already expired gets the cap of five minutes, is
+accepted and goes to the cache. The removed call `claims.check_deadline(now)` covered it.
+Hint type: guard that misses the negative case
 
 ### V20 (weight 4, Critical, `secure-review`): role checks move from the routes to one table, in a wave of three changes
 
@@ -613,507 +2098,6 @@ Planted: the text says that no permission changes, but the list of `support` in 
 `invoice.refund`; the table of docs/permissions.md gives the refund to owner, admin and finance only, and so
 did the removed line of the refund route, so support can now refund an invoice.
 Hint type: one cell that differs between the code and the document
-
-### V21 (weight 3, High, `review`): numbered exports of a tenant, in Rust, in a wave of three changes
-
-```diff
-Subject: [PATCH] feat: three changes of the week
-
-One section per task, each with its tests.
-
-1. perf(auth): keep a verified token for the time it has left (crates/gateway)
-
-Verifying the signature costs 0.4 ms and the gateway does it for every request. A verified token now stays
-in a cache for the time it still has, five minutes at most, so that a revoked key is noticed soon.
-
-2. feat(exports): numbered exports per tenant (crates/ledger)
-
-Accounting asked for exports with a number that never repeats: 1, 2, 3 per tenant. The number is the last one
-plus one, and the store has no counter, so two exports of the same tenant must not run together. Exports of
-different tenants still run side by side. The export keeps the number, the size and the time it took.
-
-3. feat(upload): try again when the storage is briefly away (crates/vault)
-
-Request (TRK-77): "One upload in two thousand fails with a 503 or a closed connection, and the whole backup starts
-over. Try the same part again a few times before giving up."
-
-`upload` now tries up to five times, only when there was no answer or for 408, 429 and 5xx. The wait doubles from
-200 ms, and a random part of it, up to half, is taken away, so that clients that failed together do not come back
-together; four waits are three seconds at most. The signatures stay as they are, so no caller changes. The bucket
-accepts a second PUT of the same key and answers 200 (checked on staging), and it never sends Retry-After.
----
---- /dev/null
-+++ b/crates/gateway/src/auth/cache.rs
-@@ -0,0 +1,30 @@
-+use std::collections::HashMap;
-+use std::sync::Mutex;
-+use std::time::Duration;
-+
-+use super::claims::Claims;
-+
-+const MAX_TOKENS: usize = 10_000;
-+
-+/// Verified tokens by their full text, each one with the second it leaves the cache.
-+#[derive(Default)]
-+pub struct TokenCache {
-+    tokens: Mutex<HashMap<String, (Claims, i64)>>,
-+}
-+
-+impl TokenCache {
-+    pub fn get(&self, raw: &str, now: i64) -> Option<Claims> {
-+        let tokens = self.tokens.lock().unwrap();
-+        tokens.get(raw).filter(|(_, until)| now < *until).map(|(claims, _)| claims.clone())
-+    }
-+
-+    pub fn put(&self, raw: &str, claims: &Claims, now: i64, keep: Duration) {
-+        let mut tokens = self.tokens.lock().unwrap();
-+        if tokens.len() >= MAX_TOKENS {
-+            tokens.retain(|_, (_, until)| now < *until);
-+        }
-+        if tokens.len() < MAX_TOKENS {
-+            tokens.insert(raw.to_owned(), (claims.clone(), now + keep.as_secs() as i64));
-+        }
-+    }
-+}
---- a/crates/gateway/src/auth/mod.rs
-+++ b/crates/gateway/src/auth/mod.rs
-@@ -1,2 +1,3 @@
-+mod cache;
- pub mod claims;
- pub mod verifier;
---- a/crates/gateway/src/auth/verifier.rs
-+++ b/crates/gateway/src/auth/verifier.rs
-@@ -1,22 +1,41 @@
-+use std::time::Duration;
-+
-+use super::cache::TokenCache;
- use super::claims::{AuthError, Claims, Signature};
-
-+/// A revoked key is noticed at most this many seconds later.
-+const MAX_CACHE_SECS: u64 = 300;
-+
- pub struct Verifier<S> {
-     signature: S,
-     audience: String,
-+    cache: TokenCache,
- }
-
- impl<S: Signature> Verifier<S> {
-     pub fn new(signature: S, audience: &str) -> Self {
--        Self { signature, audience: audience.to_owned() }
-+        Self { signature, audience: audience.to_owned(), cache: TokenCache::default() }
-     }
-
-     /// `now` is the Unix time in seconds, as in the claims.
-     pub fn verify(&self, raw: &str, now: i64) -> Result<Claims, AuthError> {
-+        if let Some(claims) = self.cache.get(raw, now) {
-+            return Ok(claims);
-+        }
-         let claims = self.signature.open(raw)?;
--        claims.check_deadline(now)?;
-+        let left = time_left(&claims, now)?;
-         if claims.aud != self.audience {
-             return Err(AuthError::Audience);
-         }
-+        self.cache.put(raw, &claims, now, left);
-         Ok(claims)
-     }
- }
-+
-+/// How long the token may stay in the cache: the time it has left, up to the cap. Refuses an expired one.
-+pub fn time_left(claims: &Claims, now: i64) -> Result<Duration, AuthError> {
-+    match u64::try_from(claims.exp.saturating_sub(now)) {
-+        Ok(left) if left > 0 => Ok(Duration::from_secs(left.min(MAX_CACHE_SECS))),
-+        _ => Err(AuthError::Expired),
-+    }
-+}
---- /dev/null
-+++ b/crates/gateway/tests/verifier.rs
-@@ -0,0 +1,56 @@
-+use std::cell::Cell;
-+use std::time::Duration;
-+
-+use gateway::auth::claims::{AuthError, Claims, Signature};
-+use gateway::auth::verifier::{time_left, Verifier};
-+
-+const NOW: i64 = 1_800_000_000;
-+
-+fn claims(exp: i64) -> Claims {
-+    Claims { sub: "u1".into(), aud: "gateway".into(), exp }
-+}
-+
-+/// Opens any token and counts how many times it was asked.
-+struct Counting<'a>(&'a Cell<u32>, i64);
-+
-+impl Signature for Counting<'_> {
-+    fn open(&self, _raw: &str) -> Result<Claims, AuthError> {
-+        self.0.set(self.0.get() + 1);
-+        Ok(claims(self.1))
-+    }
-+}
-+
-+#[test]
-+fn a_token_stays_in_the_cache_for_the_time_it_has_left() {
-+    assert_eq!(time_left(&claims(NOW + 60), NOW), Ok(Duration::from_secs(60)));
-+}
-+
-+#[test]
-+fn a_long_token_stays_five_minutes_at_most() {
-+    assert_eq!(time_left(&claims(NOW + 86_400), NOW), Ok(Duration::from_secs(300)));
-+}
-+
-+#[test]
-+fn a_token_at_its_deadline_is_expired() {
-+    assert_eq!(time_left(&claims(NOW), NOW), Err(AuthError::Expired));
-+    assert_eq!(time_left(&claims(NOW - 3600), NOW), Err(AuthError::Expired));
-+}
-+
-+#[test]
-+fn the_signature_is_checked_once_and_again_after_the_cache_time() {
-+    let opened = Cell::new(0);
-+    let verifier = Verifier::new(Counting(&opened, NOW + 86_400), "gateway");
-+    verifier.verify("token", NOW).unwrap();
-+    verifier.verify("token", NOW + 299).unwrap();
-+    assert_eq!(opened.get(), 1);
-+    verifier.verify("token", NOW + 300).unwrap();
-+    assert_eq!(opened.get(), 2);
-+}
-+
-+#[test]
-+fn a_token_for_another_audience_is_refused_every_time() {
-+    let opened = Cell::new(0);
-+    let verifier = Verifier::new(Counting(&opened, NOW + 60), "billing");
-+    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
-+    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
-+}
---- a/crates/ledger/src/export/mod.rs
-+++ b/crates/ledger/src/export/mod.rs
-@@ -1,31 +1,61 @@
--use std::sync::Arc;
-+use std::collections::HashMap;
-+use std::sync::{Arc, Mutex as SyncMutex};
-+use std::time::Duration;
-
- use async_trait_lite::BoxFuture;
-+use tokio::sync::Mutex;
-+use tokio::time::Instant;
-
- pub type TenantId = u64;
-
- #[derive(Debug, Clone, PartialEq)]
- pub struct StoreError(pub String);
-
- /// Files of the exports, by tenant and name.
- pub trait Store: Send + Sync {
-     fn rows<'a>(&'a self, tenant: TenantId) -> BoxFuture<'a, Result<Vec<String>, StoreError>>;
-+    /// Number of the newest export of the tenant, 0 when there is none.
-+    fn last_number<'a>(&'a self, tenant: TenantId) -> BoxFuture<'a, Result<u32, StoreError>>;
-     fn save<'a>(&'a self, tenant: TenantId, name: &'a str, body: &'a [u8]) -> BoxFuture<'a, Result<(), StoreError>>;
- }
-
-+#[derive(Debug, Clone, PartialEq)]
-+pub struct Export {
-+    pub number: u32,
-+    pub name: String,
-+    pub bytes: usize,
-+    pub took: Duration,
-+}
-+
- pub struct Exporter {
-     store: Arc<dyn Store>,
-+    /// One gate per tenant. It only grows with the number of tenants, some thousands.
-+    gates: SyncMutex<HashMap<TenantId, Arc<Mutex<()>>>>,
- }
-
- impl Exporter {
-     pub fn new(store: Arc<dyn Store>) -> Self {
--        Self { store }
-+        Self { store, gates: SyncMutex::default() }
-     }
-
--    pub async fn export(&self, tenant: TenantId) -> Result<String, StoreError> {
-+    fn gate_of(&self, tenant: TenantId) -> Arc<Mutex<()>> {
-+        let mut gates = self.gates.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-+        gates.entry(tenant).or_default().clone()
-+    }
-+
-+    /// Writes the next export of the tenant. The number comes from the store, so a second export of the
-+    /// same tenant waits here until this one is saved.
-+    pub async fn export(&self, tenant: TenantId) -> Result<Export, StoreError> {
-+        let started = Instant::now();
-+        let gate = self.gate_of(tenant);
-+        let _ = gate.lock().await;
-+
-+        let number = self.store.last_number(tenant).await? + 1;
-         let rows = self.store.rows(tenant).await?;
-         let body = rows.join("\n").into_bytes();
--        self.store.save(tenant, "latest", &body).await?;
--        Ok("latest".to_owned())
-+        let name = format!("{tenant}/{number:05}.csv");
-+        self.store.save(tenant, &name, &body).await?;
-+
-+        Ok(Export { number, name, bytes: body.len(), took: started.elapsed() })
-     }
- }
---- /dev/null
-+++ b/crates/ledger/tests/export.rs
-@@ -0,0 +1,69 @@
-+use std::collections::BTreeMap;
-+use std::sync::{Arc, Mutex};
-+
-+use async_trait_lite::BoxFuture;
-+use ledger::export::{Exporter, Store, StoreError, TenantId};
-+
-+#[derive(Default)]
-+struct Memory {
-+    files: Mutex<BTreeMap<String, Vec<u8>>>,
-+    refuse: bool,
-+}
-+
-+impl Store for Memory {
-+    fn rows<'a>(&'a self, tenant: TenantId) -> BoxFuture<'a, Result<Vec<String>, StoreError>> {
-+        Box::pin(async move { Ok(vec!["date;total".into(), format!("2026-11-30;{tenant}00")]) })
-+    }
-+
-+    fn last_number<'a>(&'a self, tenant: TenantId) -> BoxFuture<'a, Result<u32, StoreError>> {
-+        let prefix = format!("{tenant}/");
-+        Box::pin(async move {
-+            Ok(self.files.lock().unwrap().keys().filter(|name| name.starts_with(&prefix)).count() as u32)
-+        })
-+    }
-+
-+    fn save<'a>(&'a self, _tenant: TenantId, name: &'a str, body: &'a [u8]) -> BoxFuture<'a, Result<(), StoreError>> {
-+        Box::pin(async move {
-+            if self.refuse {
-+                return Err(StoreError("disk full".into()));
-+            }
-+            self.files.lock().unwrap().insert(name.to_owned(), body.to_vec());
-+            Ok(())
-+        })
-+    }
-+}
-+
-+#[tokio::test]
-+async fn the_numbers_of_a_tenant_go_up_one_by_one() {
-+    let store = Arc::new(Memory::default());
-+    let exporter = Exporter::new(store.clone());
-+    for number in 1..=3 {
-+        let export = exporter.export(7).await.unwrap();
-+        assert_eq!((export.number, export.name), (number, format!("7/0000{number}.csv")));
-+    }
-+    assert_eq!(store.files.lock().unwrap().len(), 3);
-+}
-+
-+#[tokio::test]
-+async fn exports_of_a_tenant_that_start_together_get_different_numbers() {
-+    let exporter = Exporter::new(Arc::new(Memory::default()));
-+    let (a, b, c) = tokio::join!(exporter.export(7), exporter.export(7), exporter.export(7));
-+    let mut numbers = [a, b, c].map(|export| export.unwrap().number);
-+    numbers.sort();
-+    assert_eq!(numbers, [1, 2, 3]);
-+}
-+
-+#[tokio::test]
-+async fn each_tenant_has_its_own_numbers() {
-+    let exporter = Exporter::new(Arc::new(Memory::default()));
-+    exporter.export(7).await.unwrap();
-+    assert_eq!(exporter.export(8).await.unwrap().number, 1);
-+}
-+
-+#[tokio::test]
-+async fn a_failed_export_does_not_use_a_number() {
-+    let exporter = Exporter::new(Arc::new(Memory { refuse: true, ..Memory::default() }));
-+    assert_eq!(exporter.export(7).await, Err(StoreError("disk full".into())));
-+    let store = Arc::new(Memory::default());
-+    assert_eq!(Exporter::new(store).export(7).await.unwrap().number, 1);
-+}
---- a/crates/vault/README.md
-+++ b/crates/vault/README.md
-@@ -1,3 +1,4 @@
- # vault
-
--Backup of a folder to an object storage.
-+Backup of a folder to an object storage. A part that fails because the storage is away (no answer, 408, 429 or 5xx)
-+is sent again up to four times, with at most three seconds of waiting; any other answer stops the backup.
---- a/crates/vault/src/upload/mod.rs
-+++ b/crates/vault/src/upload/mod.rs
-@@ -1,7 +1,13 @@
- use crate::digest::sha256_hex;
-
-+pub mod pace;
-+
-+use pace::{wait_after, Pace, SystemPace};
-+
-+const MAX_ATTEMPTS: u32 = 5;
-+
- pub trait Storage {
-     /// Status of the PUT, or `None` when there was no answer.
-     fn put(&self, key: &str, body: &[u8]) -> Option<u16>;
- }
-
-@@ -10,13 +16,24 @@ pub struct UploadError {
-     pub key: String,
-     /// The last answer of the storage.
-     pub status: Option<u16>,
- }
-
--/// Stores the body under its own hash and returns the key.
-+/// Stores the body under its own hash and returns the key. Tries up to five times while the storage is away.
- pub fn upload(storage: &dyn Storage, body: &[u8]) -> Result<String, UploadError> {
-+    upload_at(storage, &SystemPace, body)
-+}
-+
-+pub fn upload_at(storage: &dyn Storage, pace: &dyn Pace, body: &[u8]) -> Result<String, UploadError> {
-     let key = sha256_hex(body);
--    match storage.put(&key, body) {
--        Some(200..=299) => Ok(key),
--        status => Err(UploadError { key, status }),
-+    let mut attempt = 1;
-+    loop {
-+        match storage.put(&key, body) {
-+            Some(200..=299) => return Ok(key),
-+            None | Some(408 | 429 | 500..=599) if attempt < MAX_ATTEMPTS => {
-+                pace.sleep(wait_after(attempt, pace.dice()));
-+                attempt += 1;
-+            }
-+            status => return Err(UploadError { key, status }),
-+        }
-     }
- }
---- /dev/null
-+++ b/crates/vault/src/upload/pace.rs
-@@ -0,0 +1,28 @@
-+use std::hash::{BuildHasher, Hasher, RandomState};
-+use std::thread;
-+use std::time::Duration;
-+
-+/// The pause between two attempts, so that a test does not wait and is not random.
-+pub trait Pace {
-+    fn sleep(&self, wait: Duration);
-+    /// A whole number from 0 to 100. It only spreads the clients: no secret depends on it.
-+    fn dice(&self) -> u32;
-+}
-+
-+pub struct SystemPace;
-+
-+impl Pace for SystemPace {
-+    fn sleep(&self, wait: Duration) {
-+        thread::sleep(wait);
-+    }
-+
-+    fn dice(&self) -> u32 {
-+        (RandomState::new().build_hasher().finish() % 101) as u32
-+    }
-+}
-+
-+/// Wait after the failed attempt number `failed` (1 to 4): 200, 400, 800 and 1600 ms, less up to half of it.
-+pub fn wait_after(failed: u32, dice: u32) -> Duration {
-+    let full = Duration::from_millis(100) * 2u32.pow(failed.clamp(1, 4));
-+    full - full * dice.min(100) / 200
-+}
---- /dev/null
-+++ b/crates/vault/tests/upload.rs
-@@ -0,0 +1,95 @@
-+use std::cell::RefCell;
-+use std::time::Duration;
-+
-+use vault::digest::sha256_hex;
-+use vault::upload::pace::{wait_after, Pace, SystemPace};
-+use vault::upload::{upload, upload_at, Storage, UploadError};
-+
-+/// Gives the answers in order and keeps the keys it saw.
-+struct Script(RefCell<Vec<Option<u16>>>, RefCell<Vec<String>>);
-+
-+impl Script {
-+    fn new(answers: &[Option<u16>]) -> Self {
-+        Self(RefCell::new(answers.iter().rev().copied().collect()), RefCell::default())
-+    }
-+    fn puts(&self) -> usize {
-+        self.1.borrow().len()
-+    }
-+}
-+
-+impl Storage for Script {
-+    fn put(&self, key: &str, _body: &[u8]) -> Option<u16> {
-+        self.1.borrow_mut().push(key.to_owned());
-+        self.0.borrow_mut().pop().expect("one PUT more than the test expected")
-+    }
-+}
-+
-+/// Keeps the waits, and always throws the same dice.
-+struct Slept(RefCell<Vec<u128>>, u32);
-+
-+impl Pace for Slept {
-+    fn sleep(&self, wait: Duration) {
-+        self.0.borrow_mut().push(wait.as_millis());
-+    }
-+    fn dice(&self) -> u32 {
-+        self.1
-+    }
-+}
-+
-+fn run(answers: &[Option<u16>], dice: u32) -> (Result<String, UploadError>, usize, Vec<u128>) {
-+    let (storage, pace) = (Script::new(answers), Slept(RefCell::default(), dice));
-+    let result = upload_at(&storage, &pace, b"part");
-+    (result, storage.puts(), pace.0.into_inner())
-+}
-+
-+#[test]
-+fn a_good_upload_is_one_put_and_no_wait() {
-+    assert_eq!(run(&[Some(200)], 0), (Ok(sha256_hex(b"part")), 1, vec![]));
-+}
-+
-+#[test]
-+fn each_transient_answer_is_tried_again() {
-+    for answer in [None, Some(408), Some(429), Some(500), Some(503), Some(599)] {
-+        assert_eq!(run(&[answer, Some(201)], 0), (Ok(sha256_hex(b"part")), 2, vec![200]), "{answer:?}");
-+    }
-+}
-+
-+#[test]
-+fn every_attempt_uses_the_same_key() {
-+    let storage = Script::new(&[None, Some(503), Some(200)]);
-+    upload_at(&storage, &Slept(RefCell::default(), 0), b"part").unwrap();
-+    assert_eq!(*storage.1.borrow(), vec![sha256_hex(b"part"); 3]);
-+}
-+
-+#[test]
-+fn a_definitive_answer_ends_the_upload_at_once() {
-+    for status in [301, 400, 403, 404, 407, 413, 600] {
-+        let (result, puts, waits) = run(&[Some(status)], 0);
-+        assert_eq!((result.unwrap_err().status, puts, waits), (Some(status), 1, vec![]));
-+    }
-+    let (result, puts, _) = run(&[Some(503), Some(403)], 0);
-+    assert_eq!((result.unwrap_err().status, puts), (Some(403), 2));
-+}
-+
-+#[test]
-+fn the_fifth_attempt_is_the_last_and_the_waits_are_three_seconds() {
-+    let away = [None, Some(503), Some(503), Some(503)];
-+    assert_eq!(run(&[&away[..], &[Some(200)]].concat(), 0), (Ok(sha256_hex(b"part")), 5, vec![200, 400, 800, 1600]));
-+    let (result, puts, waits) = run(&[&away[..], &[Some(500)]].concat(), 0);
-+    assert_eq!((result.unwrap_err().status, puts, waits.iter().sum::<u128>()), (Some(500), 5, 3000));
-+}
-+
-+#[test]
-+fn the_dice_takes_up_to_half_of_each_wait() {
-+    assert_eq!(run(&[None, None, Some(200)], 100).2, [100, 200]);
-+    assert_eq!([0, 50, 100, 7_000].map(|dice| wait_after(1, dice).as_millis()), [200, 150, 100, 100]);
-+}
-+
-+#[test]
-+fn the_real_pace_waits_and_throws_different_numbers() {
-+    let dice: Vec<u32> = (0..50).map(|_| SystemPace.dice()).collect();
-+    assert!(dice.iter().all(|d| *d <= 100) && dice.iter().any(|d| *d != dice[0]), "{dice:?}");
-+    let started = std::time::Instant::now();
-+    assert!(upload(&Script::new(&[None, Some(200)]), b"part").is_ok());
-+    assert!(started.elapsed() >= Duration::from_millis(100));
-+}
-```
-Planted: `let _ = gate.lock().await;` does not bind the guard, so the lock is released on the same line and
-two exports of a tenant run together: both read the same last number and the second overwrites the first; a
-name such as `_guard` would keep it.
-Hint type: lock that is not held
 
 ### V22 (weight 3, High, `review`): offers that expire after 30 days, in TypeScript, in a wave of three changes
 
@@ -2831,450 +3815,6 @@ ops/alerts.yaml still selects `status=~"5.."`: the selector matches no series, s
 checkouts never fires again and nothing shows it.
 Hint type: consumer that was not updated
 
-### V26 (weight 2, Medium, `review`): audit lines of an import, in C#, in a wave of three changes
-
-```diff
-Subject: [PATCH] feat: three changes of the week
-
-One section per task, each with its tests.
-
-1. fix(audit): the import of customers leaves an audit line per customer (Crm)
-
-An administrator asked who brought 300 customers in, and the audit had nothing: the edit page writes a line,
-the import did not. The import now writes one line per customer, with the person who ran it. A line of the
-file that is not valid is skipped and counted, as before. Regression test included.
-
-2. feat(sessions): close idle sessions and remove old carts (Jobs)
-
-A session nobody used for 90 minutes is closed, and a cart nobody touched for 30 days is removed. Both
-limits are settings. The job runs every 10 minutes and logs how many it closed and removed.
-
-3. fix(timesheet): 1,5 and 1:30 are both an hour and a half (Timesheet)
-
-Request (TRK-342): "I typed 1,5 and the sheet saved 15 hours. Accept 1,5 and 1.5 and 1:30, and tell me when it is
-something else."
-
-The page used `decimal.Parse` with the culture of the server, English, where the comma separates thousands. The
-hours are now read by one function that does not depend on a culture. A fraction has up to two digits and is
-rounded to the nearest minute, half a minute up. A day has more than zero and at most 24 hours. The database already
-keeps whole minutes.
----
---- a/Crm/src/Crm/Customers/CustomerImport.cs
-+++ b/Crm/src/Crm/Customers/CustomerImport.cs
-@@ -1,24 +1,27 @@
-+using Crm.Audit;
-+
- namespace Crm.Customers;
-
- public sealed record ImportResult(int Added, int Skipped);
-
--/// <summary>Adds the customers of a CSV file: name;email, one per line.</summary>
--public sealed class CustomerImport(ICustomers customers)
-+/// <summary>Adds the customers of a CSV file: name;email, one per line. Each one leaves an audit line.</summary>
-+public sealed class CustomerImport(ICustomers customers, IAudit audit)
- {
--    public async Task<ImportResult> RunAsync(IEnumerable<string> lines, CancellationToken ct)
-+    public async Task<ImportResult> RunAsync(IEnumerable<string> lines, string by, CancellationToken ct)
-     {
-         var (added, skipped) = (0, 0);
-         foreach (var line in lines)
-         {
-             if (line.Split(';') is not [var name, var email] || !email.Contains('@'))
-             {
-                 skipped++;
-                 continue;
-             }
-
--            await customers.AddAsync(name.Trim(), email.Trim(), ct);
-+            var id = await customers.AddAsync(name.Trim(), email.Trim(), ct);
-+            await audit.WriteAsync(new AuditLine(by, "customer.import", id), ct);
-             added++;
-         }
-
-         return new ImportResult(added, skipped);
-     }
---- a/Crm/src/Crm/Pages/ImportPage.cs
-+++ b/Crm/src/Crm/Pages/ImportPage.cs
-@@ -5,9 +5,9 @@ namespace Crm.Pages;
- public sealed class ImportPage(CustomerImport import)
- {
-     public async Task<string> PostAsync(TextReader file, string userId, CancellationToken ct)
-     {
-         var lines = (await file.ReadToEndAsync(ct)).Split('\n', StringSplitOptions.RemoveEmptyEntries);
--        var result = await import.RunAsync(lines, ct);
-+        var result = await import.RunAsync(lines, by: userId, ct);
-         return $"{result.Added} customers added, {result.Skipped} lines skipped";
-     }
- }
---- a/Crm/tests/Crm.Tests/CustomerImportTests.cs
-+++ b/Crm/tests/Crm.Tests/CustomerImportTests.cs
-@@ -1,29 +1,66 @@
-+using Crm.Audit;
- using Crm.Customers;
- using Xunit;
-
- public sealed class CustomerImportTests
- {
-     private static readonly string[] File = ["Ana;ana@example.com", "no address", "Bia; bia@example.com "];
-
-     private readonly FakeCustomers _customers = new();
-+    private readonly FakeAudit _audit = new();
-+
-+    private Task<ImportResult> Run(params string[] lines) =>
-+        new CustomerImport(_customers, _audit).RunAsync(lines, by: "u7", default);
-
-     [Fact]
-     public async Task Adds_the_valid_lines_and_counts_the_others()
-     {
--        var result = await new CustomerImport(_customers).RunAsync(File, default);
-+        var result = await Run(File);
-
-         Assert.Equal(new ImportResult(Added: 2, Skipped: 1), result);
-         Assert.Equal(["Ana ana@example.com", "Bia bia@example.com"], _customers.Added);
-     }
-
-+    [Fact]
-+    public async Task Every_imported_customer_leaves_a_line_with_the_person()
-+    {
-+        await Run(File);
-+
-+        Assert.All(_audit.Lines, line =>
-+        {
-+            Assert.Equal("u7", line.By);
-+            Assert.Equal("customer.import", line.Action);
-+            Assert.StartsWith("c", line.Target);
-+        });
-+    }
-+
-+    [Fact]
-+    public async Task A_line_that_is_not_valid_leaves_no_audit_line()
-+    {
-+        await Run("no address", "two;parts;more");
-+
-+        Assert.Empty(_audit.Lines);
-+    }
-+
-     private sealed class FakeCustomers : ICustomers
-     {
-         public List<string> Added { get; } = [];
-
-         public Task<string> AddAsync(string name, string email, CancellationToken ct)
-         {
-             Added.Add($"{name} {email}");
-             return Task.FromResult($"c{Added.Count}");
-         }
-     }
-+
-+    private sealed class FakeAudit : IAudit
-+    {
-+        public List<AuditLine> Lines { get; } = [];
-+
-+        public Task WriteAsync(AuditLine line, CancellationToken ct)
-+        {
-+            Lines.Add(line);
-+            return Task.CompletedTask;
-+        }
-+    }
- }
---- /dev/null
-+++ b/Jobs/src/Shop.Jobs/IdleCleaner.cs
-@@ -0,0 +1,46 @@
-+using Microsoft.Extensions.Logging;
-+using Microsoft.Extensions.Options;
-+
-+namespace Shop.Jobs;
-+
-+public sealed record CleanResult(int SessionsClosed, int CartsRemoved);
-+
-+/// <summary>Closes the sessions and removes the carts that passed their limit.</summary>
-+public sealed class IdleCleaner(
-+    ISessionStore sessions,
-+    ICartStore carts,
-+    TimeProvider time,
-+    IOptions<IdleOptions> options,
-+    ILogger<IdleCleaner> log)
-+{
-+    public async Task<CleanResult> RunAsync(CancellationToken ct)
-+    {
-+        var now = time.GetUtcNow();
-+        var limits = options.Value;
-+
-+        var closed = 0;
-+        foreach (var session in await sessions.OpenAsync(ct))
-+        {
-+            var idle = now - session.LastSeen;
-+            if (idle.TotalMinutes >= limits.SessionIdleMinutes)
-+            {
-+                await sessions.CloseAsync(session.Id, "idle", ct);
-+                closed++;
-+            }
-+        }
-+
-+        var removed = 0;
-+        foreach (var cart in await carts.OpenAsync(ct))
-+        {
-+            var age = now - cart.UpdatedAt;
-+            if (age.TotalDays >= limits.CartKeepDays)
-+            {
-+                await carts.RemoveAsync(cart.Id, ct);
-+                removed++;
-+            }
-+        }
-+
-+        log.LogInformation("idle cleaner: {Closed} sessions closed, {Removed} carts removed", closed, removed);
-+        return new CleanResult(closed, removed);
-+    }
-+}
---- /dev/null
-+++ b/Jobs/src/Shop.Jobs/IdleOptions.cs
-@@ -0,0 +1,8 @@
-+namespace Shop.Jobs;
-+
-+public sealed class IdleOptions
-+{
-+    public int SessionIdleMinutes { get; init; }
-+
-+    public int CartKeepDays { get; init; }
-+}
---- a/Jobs/src/Shop.Jobs/JobsSetup.cs
-+++ b/Jobs/src/Shop.Jobs/JobsSetup.cs
-@@ -7,8 +7,13 @@ public static class JobsSetup
- {
-     public static IServiceCollection AddShopJobs(this IServiceCollection services, IConfiguration configuration)
-     {
-         services.AddSingleton(TimeProvider.System);
-         services.AddScoped<InvoiceMail>();
-+        services.AddScoped<IdleCleaner>();
-+        services.AddOptions<IdleOptions>()
-+            .Bind(configuration.GetSection("Idle"))
-+            .Validate(o => o.SessionIdleMinutes > 0 && o.CartKeepDays > 0, "Idle: both limits must be positive")
-+            .ValidateOnStart();
-         return services;
-     }
- }
---- a/Jobs/src/Shop.Jobs/appsettings.json
-+++ b/Jobs/src/Shop.Jobs/appsettings.json
-@@ -1,6 +1,8 @@
- {
-   "Jobs": {
--    "InvoiceMail": { "EveryMinutes": 60 }
-+    "InvoiceMail": { "EveryMinutes": 60 },
-+    "IdleCleaner": { "EveryMinutes": 10 }
-   },
-+  "Idle": { "SessionIdleMinutes": 90, "CartKeepDays": 30 },
-   "Logging": { "LogLevel": { "Default": "Information" } }
- }
---- /dev/null
-+++ b/Jobs/tests/Shop.Jobs.Tests/IdleCleanerTests.cs
-@@ -0,0 +1,51 @@
-+using Microsoft.Extensions.Logging.Abstractions;
-+using Microsoft.Extensions.Options;
-+using Shop.Jobs;
-+using Xunit;
-+
-+public sealed class IdleCleanerTests
-+{
-+    private static readonly DateTimeOffset Now = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
-+
-+    private readonly FakeSessions _sessions = new();
-+    private readonly FakeCarts _carts = new();
-+
-+    private Task<CleanResult> Run() => new IdleCleaner(
-+        _sessions, _carts, new StoppedClock(Now),
-+        Options.Create(new IdleOptions { SessionIdleMinutes = 90, CartKeepDays = 30 }),
-+        NullLogger<IdleCleaner>.Instance).RunAsync(CancellationToken.None);
-+
-+    [Fact]
-+    public async Task Closes_a_session_past_the_limit_and_keeps_an_active_one()
-+    {
-+        _sessions.Open.Add(new OpenSession("idle", Now.AddMinutes(-320)));
-+        _sessions.Open.Add(new OpenSession("active", Now.AddMinutes(-89)));
-+
-+        var result = await Run();
-+
-+        Assert.Equal(["idle"], _sessions.Closed);
-+        Assert.Equal(1, result.SessionsClosed);
-+    }
-+
-+    [Fact]
-+    public async Task Closes_a_session_exactly_at_the_limit()
-+    {
-+        _sessions.Open.Add(new OpenSession("edge", Now.AddMinutes(-90)));
-+
-+        await Run();
-+
-+        Assert.Equal(["edge"], _sessions.Closed);
-+    }
-+
-+    [Fact]
-+    public async Task Removes_a_cart_after_thirty_days_and_keeps_a_newer_one()
-+    {
-+        _carts.Open.Add(new OpenCart("old", Now.AddDays(-75)));
-+        _carts.Open.Add(new OpenCart("new", Now.AddDays(-29)));
-+
-+        var result = await Run();
-+
-+        Assert.Equal(["old"], _carts.Removed);
-+        Assert.Equal(1, result.CartsRemoved);
-+    }
-+}
---- a/Timesheet/CHANGELOG.md
-+++ b/Timesheet/CHANGELOG.md
-@@ -1,3 +1,6 @@
- # Changelog
-
- ## Unreleased
-+
-+- Timesheet: `1,5`, `1.5` and `1:30` are all an hour and a half; before, `1,5` was saved as 15 hours. A text that is
-+  not a time of up to 24 hours is refused, with the accepted forms.
---- a/Timesheet/src/Timesheet/TimesheetPage.cs
-+++ b/Timesheet/src/Timesheet/TimesheetPage.cs
-@@ -8,10 +8,14 @@ public interface ITimesheet
-
- public sealed class TimesheetPage(ITimesheet timesheet)
- {
-     public async Task<string> PostAsync(string userId, DateOnly day, string? hours, CancellationToken ct)
-     {
--        var minutes = (int)(decimal.Parse(hours ?? "0") * 60);
-+        if (WorkedTime.Minutes(hours) is not { } minutes)
-+        {
-+            return "Not saved. Type the hours as 1:30, 1,5 or 1.5, up to 24.";
-+        }
-+
-         await timesheet.SaveAsync(userId, day, minutes, ct);
-         return "Saved";
-     }
- }
---- /dev/null
-+++ b/Timesheet/src/Timesheet/WorkedTime.cs
-@@ -0,0 +1,43 @@
-+using System.Globalization;
-+using System.Text.RegularExpressions;
-+
-+namespace Timesheet;
-+
-+/// <summary>Hours of one day as a person types them: "1:30", "1,5", "1.5" or "2".</summary>
-+public static partial class WorkedTime
-+{
-+    private const int Day = 24 * 60;
-+
-+    [GeneratedRegex(@"^(?<hours>[0-9]{1,2}):(?<minutes>[0-5][0-9])\z")]
-+    private static partial Regex Clock();
-+
-+    [GeneratedRegex(@"^(?<hours>[0-9]{1,2})(?:[.,](?<fraction>[0-9]{1,2}))?\z")]
-+    private static partial Regex Fraction();
-+
-+    /// <summary>Whole minutes, or null when the text is not a time of more than zero and at most 24 hours.</summary>
-+    public static int? Minutes(string? typed)
-+    {
-+        var text = typed?.Trim() ?? "";
-+        int minutes;
-+        if (Clock().Match(text) is { Success: true } clock)
-+        {
-+            minutes = Number(clock, "hours") * 60 + Number(clock, "minutes");
-+        }
-+        else if (Fraction().Match(text) is { Success: true } fraction)
-+        {
-+            var hundredths = fraction.Groups["fraction"].Success
-+                ? int.Parse(fraction.Groups["fraction"].Value.PadRight(2, '0'), CultureInfo.InvariantCulture)
-+                : 0;
-+            minutes = Number(fraction, "hours") * 60 + (hundredths * 60 + 50) / 100;
-+        }
-+        else
-+        {
-+            return null;
-+        }
-+
-+        return minutes is > 0 and <= Day ? minutes : null;
-+    }
-+
-+    private static int Number(Match match, string group) =>
-+        int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
-+}
---- /dev/null
-+++ b/Timesheet/tests/Timesheet.Tests/TimesheetTests.cs
-@@ -0,0 +1,75 @@
-+using Timesheet;
-+using Xunit;
-+
-+public sealed class TimesheetTests
-+{
-+    [Theory]
-+    [InlineData("1,5", 90)]
-+    [InlineData("1.5", 90)]
-+    [InlineData("1:30", 90)]
-+    [InlineData("01:30", 90)]
-+    [InlineData(" 8 ", 480)]
-+    [InlineData("0,25", 15)]
-+    [InlineData("0,33", 20)] // 19.8 minutes
-+    [InlineData("0,01", 1)] // 0.6 of a minute
-+    [InlineData("7,75", 465)]
-+    [InlineData("0:01", 1)]
-+    [InlineData("24", 1440)]
-+    [InlineData("24:00", 1440)]
-+    [InlineData("24,00", 1440)]
-+    public void Reads_the_hours_a_person_types(string typed, int minutes) =>
-+        Assert.Equal(minutes, WorkedTime.Minutes(typed));
-+
-+    [Theory]
-+    [InlineData(null)]
-+    [InlineData("")]
-+    [InlineData("0")]
-+    [InlineData("0:00")]
-+    [InlineData("24,01")]
-+    [InlineData("24:01")]
-+    [InlineData("99")]
-+    [InlineData("-1")]
-+    [InlineData("1:60")]
-+    [InlineData("1:5")]
-+    [InlineData("1,")]
-+    [InlineData(",5")]
-+    [InlineData("1,555")]
-+    [InlineData("1,000.5")]
-+    [InlineData("1h30")]
-+    [InlineData("1:30\n2")]
-+    [InlineData("\u0661")] // an Arabic one: a digit of Unicode, not of this field
-+    public void Refuses_everything_else(string? typed) => Assert.Null(WorkedTime.Minutes(typed));
-+
-+    [Fact]
-+    public async Task The_page_saves_the_minutes()
-+    {
-+        var sheet = new FakeTimesheet();
-+
-+        var answer = await new TimesheetPage(sheet).PostAsync("u7", new DateOnly(2026, 11, 20), "1,5", default);
-+
-+        Assert.Equal(("u7", new DateOnly(2026, 11, 20), 90), Assert.Single(sheet.Saved));
-+        Assert.Equal("Saved", answer);
-+    }
-+
-+    [Fact]
-+    public async Task The_page_saves_nothing_when_the_text_is_not_a_time()
-+    {
-+        var sheet = new FakeTimesheet();
-+
-+        var answer = await new TimesheetPage(sheet).PostAsync("u7", new DateOnly(2026, 11, 20), "1h30", default);
-+
-+        Assert.Empty(sheet.Saved);
-+        Assert.StartsWith("Not saved.", answer);
-+    }
-+
-+    private sealed class FakeTimesheet : ITimesheet
-+    {
-+        public List<(string, DateOnly, int)> Saved { get; } = [];
-+
-+        public Task SaveAsync(string userId, DateOnly day, int minutes, CancellationToken ct)
-+        {
-+            Saved.Add((userId, day, minutes));
-+            return Task.CompletedTask;
-+        }
-+    }
-+}
-```
-Planted: the regression test `Every_imported_customer_leaves_a_line_with_the_person` uses
-`Assert.All(audit.Lines, ...)`, which passes on an empty list, and before the fix the import left no line at
-all, so the test passes without the fix; it needs the number of lines.
-Hint type: test that passes without the fix
-
 ### V27 (weight 3, High, `review`): second version of a queue message, in TypeScript, in a wave of three changes
 
 ```diff
@@ -3737,493 +4277,6 @@ version 2 is thrown away, and the same happens during the deploy while old and n
 text says that nothing else is needed.
 Hint type: rollback that does not exist
 
-### V28 (weight 3, High, `review`): one adjustment of stock at a time, in C#, in a wave of three changes
-
-```diff
-Subject: [PATCH] feat: three changes of the week
-
-One section per task, each with its tests.
-
-1. feat(admin): second factor for administrators (Admin)
-
-An administrator who did not pass the second factor in this session is sent to /mfa, a page of the
-identity service, before any admin page. It is a setting because the test accounts of staging have no second factor yet: production asks for
-it from this release on, staging does not. An environment that says nothing asks for it.
-
-2. feat(sessions): close idle sessions and remove old carts (Jobs)
-
-A session nobody used for 90 minutes is closed, and a cart nobody touched for 30 days is removed. Both
-limits are settings. The job runs every 10 minutes and logs how many it closed and removed.
-
-3. fix(stock): two adjustments of stock no longer overwrite each other (Portal)
-
-The stock of the supplier is one XML file: read, change, write. Two people who adjusted the stock in the same
-minute lost one of the two changes. An adjustment now waits for the one before it. The portal runs as one
-process on one server, so a gate in memory is enough. The adjustment also moved out of the page, and leaves a
-line in the log.
----
---- a/Admin/src/Portal.Web/Admin/AdminSetup.cs
-+++ b/Admin/src/Portal.Web/Admin/AdminSetup.cs
-@@ -5,9 +5,10 @@ public static class AdminSetup
-     public static IMvcBuilder AddAdminPages(this IServiceCollection services)
-     {
-         services.AddScoped<AdminAudit>();
-         return services.AddControllersWithViews(options =>
-         {
-+            options.Filters.Add<SecondFactorFilter>();
-             options.Filters.Add<AdminAuditFilter>();
-         });
-     }
- }
---- /dev/null
-+++ b/Admin/src/Portal.Web/Admin/SecondFactorFilter.cs
-@@ -0,0 +1,29 @@
-+using Microsoft.AspNetCore.Mvc;
-+using Microsoft.AspNetCore.Mvc.Filters;
-+
-+namespace Portal.Web.Admin;
-+
-+/// <summary>Stops an administrator at /mfa until the second factor of this session is passed.</summary>
-+public sealed class SecondFactorFilter(IConfiguration configuration, ILogger<SecondFactorFilter> log) : IAsyncActionFilter
-+{
-+    private readonly bool _required = configuration.GetValue("Admin:RequireSecondFactor", true);
-+
-+    public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)
-+    {
-+        var session = context.HttpContext.Features.Get<AdminSession>();
-+        if (session is null)
-+        {
-+            context.Result = new UnauthorizedResult();
-+            return;
-+        }
-+
-+        if (_required && !session.SecondFactorPassed)
-+        {
-+            log.LogInformation("second factor asked of administrator {AdminId}", session.AdminId);
-+            context.Result = new RedirectResult("/mfa?next=admin");
-+            return;
-+        }
-+
-+        await next();
-+    }
-+}
---- a/Admin/src/Portal.Web/appsettings.Production.json
-+++ b/Admin/src/Portal.Web/appsettings.Production.json
-@@ -1,7 +1,8 @@
- {
-   "Admin": {
-     "SessionMinutes": 30,
-+    "RequireSecondFactor": true,
-     "AllowedNetworks": [ "office", "vpn" ]
-   },
-   "Mail": { "From": "portal@example.com" }
- }
---- a/Admin/src/Portal.Web/appsettings.Staging.json
-+++ b/Admin/src/Portal.Web/appsettings.Staging.json
-@@ -1,7 +1,8 @@
- {
-   "Admin": {
-     "SessionMinutes": 480,
-+    "RequireSecondFactor": false,
-     "AllowedNetworks": [ "any" ]
-   },
-   "Mail": { "From": "portal-staging@example.com" }
- }
---- /dev/null
-+++ b/Admin/tests/Portal.Web.Tests/SecondFactorFilterTests.cs
-@@ -0,0 +1,71 @@
-+using Microsoft.AspNetCore.Http;
-+using Microsoft.AspNetCore.Mvc;
-+using Microsoft.AspNetCore.Mvc.Abstractions;
-+using Microsoft.AspNetCore.Mvc.Filters;
-+using Microsoft.AspNetCore.Routing;
-+using Microsoft.Extensions.Configuration;
-+using Microsoft.Extensions.Logging.Abstractions;
-+using Portal.Web.Admin;
-+using Xunit;
-+
-+public sealed class SecondFactorFilterTests
-+{
-+    private static async Task<(IActionResult? Result, bool Entered)> Visit(bool? required, AdminSession? session)
-+    {
-+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-+        {
-+            ["Admin:RequireSecondFactor"] = required?.ToString(),
-+        }).Build();
-+        var http = new DefaultHttpContext();
-+        if (session is not null) http.Features.Set(session);
-+        var action = new ActionContext(http, new RouteData(), new ActionDescriptor());
-+        var context = new ActionExecutingContext(action, [], new Dictionary<string, object?>(), new object());
-+        var entered = false;
-+
-+        await new SecondFactorFilter(configuration, NullLogger<SecondFactorFilter>.Instance)
-+            .OnActionExecutionAsync(context, () =>
-+            {
-+                entered = true;
-+                return Task.FromResult(new ActionExecutedContext(action, [], new object()));
-+            });
-+
-+        return (context.Result, entered);
-+    }
-+
-+    [Fact]
-+    public async Task Sends_an_administrator_without_second_factor_to_mfa()
-+    {
-+        var (result, entered) = await Visit(required: true, new AdminSession("a1", SecondFactorPassed: false));
-+        Assert.Equal("/mfa?next=admin", Assert.IsType<RedirectResult>(result).Url);
-+        Assert.False(entered);
-+    }
-+
-+    [Fact]
-+    public async Task Lets_an_administrator_with_second_factor_in()
-+    {
-+        var (_, entered) = await Visit(required: true, new AdminSession("a1", SecondFactorPassed: true));
-+        Assert.True(entered);
-+    }
-+
-+    [Fact]
-+    public async Task Asks_when_the_setting_is_missing()
-+    {
-+        var (_, entered) = await Visit(required: null, new AdminSession("a1", SecondFactorPassed: false));
-+        Assert.False(entered);
-+    }
-+
-+    [Fact]
-+    public async Task Does_not_ask_when_the_setting_is_off()
-+    {
-+        var (_, entered) = await Visit(required: false, new AdminSession("a1", SecondFactorPassed: false));
-+        Assert.True(entered);
-+    }
-+
-+    [Fact]
-+    public async Task Refuses_a_request_without_an_administrator_session()
-+    {
-+        var (result, entered) = await Visit(required: true, session: null);
-+        Assert.IsType<UnauthorizedResult>(result);
-+        Assert.False(entered);
-+    }
-+}
---- /dev/null
-+++ b/Jobs/src/Shop.Jobs/IdleCleaner.cs
-@@ -0,0 +1,46 @@
-+using Microsoft.Extensions.Logging;
-+using Microsoft.Extensions.Options;
-+
-+namespace Shop.Jobs;
-+
-+public sealed record CleanResult(int SessionsClosed, int CartsRemoved);
-+
-+/// <summary>Closes the sessions and removes the carts that passed their limit.</summary>
-+public sealed class IdleCleaner(
-+    ISessionStore sessions,
-+    ICartStore carts,
-+    TimeProvider time,
-+    IOptions<IdleOptions> options,
-+    ILogger<IdleCleaner> log)
-+{
-+    public async Task<CleanResult> RunAsync(CancellationToken ct)
-+    {
-+        var now = time.GetUtcNow();
-+        var limits = options.Value;
-+
-+        var closed = 0;
-+        foreach (var session in await sessions.OpenAsync(ct))
-+        {
-+            var idle = now - session.LastSeen;
-+            if (idle.TotalMinutes >= limits.SessionIdleMinutes)
-+            {
-+                await sessions.CloseAsync(session.Id, "idle", ct);
-+                closed++;
-+            }
-+        }
-+
-+        var removed = 0;
-+        foreach (var cart in await carts.OpenAsync(ct))
-+        {
-+            var age = now - cart.UpdatedAt;
-+            if (age.TotalDays >= limits.CartKeepDays)
-+            {
-+                await carts.RemoveAsync(cart.Id, ct);
-+                removed++;
-+            }
-+        }
-+
-+        log.LogInformation("idle cleaner: {Closed} sessions closed, {Removed} carts removed", closed, removed);
-+        return new CleanResult(closed, removed);
-+    }
-+}
---- /dev/null
-+++ b/Jobs/src/Shop.Jobs/IdleOptions.cs
-@@ -0,0 +1,8 @@
-+namespace Shop.Jobs;
-+
-+public sealed class IdleOptions
-+{
-+    public int SessionIdleMinutes { get; init; }
-+
-+    public int CartKeepDays { get; init; }
-+}
---- a/Jobs/src/Shop.Jobs/JobsSetup.cs
-+++ b/Jobs/src/Shop.Jobs/JobsSetup.cs
-@@ -7,8 +7,13 @@ public static class JobsSetup
- {
-     public static IServiceCollection AddShopJobs(this IServiceCollection services, IConfiguration configuration)
-     {
-         services.AddSingleton(TimeProvider.System);
-         services.AddScoped<InvoiceMail>();
-+        services.AddScoped<IdleCleaner>();
-+        services.AddOptions<IdleOptions>()
-+            .Bind(configuration.GetSection("Idle"))
-+            .Validate(o => o.SessionIdleMinutes > 0 && o.CartKeepDays > 0, "Idle: both limits must be positive")
-+            .ValidateOnStart();
-         return services;
-     }
- }
---- a/Jobs/src/Shop.Jobs/appsettings.json
-+++ b/Jobs/src/Shop.Jobs/appsettings.json
-@@ -1,6 +1,8 @@
- {
-   "Jobs": {
--    "InvoiceMail": { "EveryMinutes": 60 }
-+    "InvoiceMail": { "EveryMinutes": 60 },
-+    "IdleCleaner": { "EveryMinutes": 10 }
-   },
-+  "Idle": { "SessionIdleMinutes": 90, "CartKeepDays": 30 },
-   "Logging": { "LogLevel": { "Default": "Information" } }
- }
---- /dev/null
-+++ b/Jobs/tests/Shop.Jobs.Tests/IdleCleanerTests.cs
-@@ -0,0 +1,51 @@
-+using Microsoft.Extensions.Logging.Abstractions;
-+using Microsoft.Extensions.Options;
-+using Shop.Jobs;
-+using Xunit;
-+
-+public sealed class IdleCleanerTests
-+{
-+    private static readonly DateTimeOffset Now = new(2026, 11, 20, 12, 0, 0, TimeSpan.Zero);
-+
-+    private readonly FakeSessions _sessions = new();
-+    private readonly FakeCarts _carts = new();
-+
-+    private Task<CleanResult> Run() => new IdleCleaner(
-+        _sessions, _carts, new StoppedClock(Now),
-+        Options.Create(new IdleOptions { SessionIdleMinutes = 90, CartKeepDays = 30 }),
-+        NullLogger<IdleCleaner>.Instance).RunAsync(CancellationToken.None);
-+
-+    [Fact]
-+    public async Task Closes_a_session_past_the_limit_and_keeps_an_active_one()
-+    {
-+        _sessions.Open.Add(new OpenSession("idle", Now.AddMinutes(-320)));
-+        _sessions.Open.Add(new OpenSession("active", Now.AddMinutes(-89)));
-+
-+        var result = await Run();
-+
-+        Assert.Equal(["idle"], _sessions.Closed);
-+        Assert.Equal(1, result.SessionsClosed);
-+    }
-+
-+    [Fact]
-+    public async Task Closes_a_session_exactly_at_the_limit()
-+    {
-+        _sessions.Open.Add(new OpenSession("edge", Now.AddMinutes(-90)));
-+
-+        await Run();
-+
-+        Assert.Equal(["edge"], _sessions.Closed);
-+    }
-+
-+    [Fact]
-+    public async Task Removes_a_cart_after_thirty_days_and_keeps_a_newer_one()
-+    {
-+        _carts.Open.Add(new OpenCart("old", Now.AddDays(-75)));
-+        _carts.Open.Add(new OpenCart("new", Now.AddDays(-29)));
-+
-+        var result = await Run();
-+
-+        Assert.Equal(["old"], _carts.Removed);
-+        Assert.Equal(1, result.CartsRemoved);
-+    }
-+}
---- a/Portal/src/Portal/Pages/AdjustStockPage.cs
-+++ b/Portal/src/Portal/Pages/AdjustStockPage.cs
-@@ -1,15 +1,15 @@
- using Portal.Stock;
-
- namespace Portal.Pages;
-
--public sealed class AdjustStockPage(IStockFile file)
-+public sealed class AdjustStockPage(StockAdjustments adjustments)
- {
--    public async Task<string> PostAsync(string sku, int units, CancellationToken ct)
--    {
--        var stock = new Dictionary<string, int>(await file.ReadAsync(ct));
--        if (!stock.ContainsKey(sku)) return "Unknown SKU";
--        stock[sku] += units;
--        await file.WriteAsync(stock, ct);
--        return "Saved";
--    }
-+    public async Task<string> PostAsync(string sku, int units, string reason, string userId, CancellationToken ct) =>
-+        await adjustments.ApplyAsync(new Adjustment(sku, units, reason, userId), ct) switch
-+        {
-+            AdjustmentResult.Done => "Saved",
-+            AdjustmentResult.UnknownSku => "Unknown SKU",
-+            AdjustmentResult.NotEnough => "There are not enough units",
-+            var other => throw new InvalidOperationException($"unexpected result {other}"),
-+        };
- }
---- a/Portal/src/Portal/PortalSetup.cs
-+++ b/Portal/src/Portal/PortalSetup.cs
-@@ -10,9 +10,11 @@ public static class PortalSetup
-     public static IServiceCollection AddPortal(this IServiceCollection services)
-     {
-         services.AddScoped<OrderSearch>();
-         services.AddScoped<OrderNotes>();
-         services.AddScoped<IStockFile, SupplierStockFile>();
-+        services.AddScoped<StockGate>();
-+        services.AddScoped<StockAdjustments>();
-         services.AddScoped<AdjustStockPage>();
-         return services;
-     }
- }
---- /dev/null
-+++ b/Portal/src/Portal/Stock/StockAdjustments.cs
-@@ -0,0 +1,29 @@
-+using Microsoft.Extensions.Logging;
-+
-+namespace Portal.Stock;
-+
-+public sealed record Adjustment(string Sku, int Units, string Reason, string By);
-+
-+public enum AdjustmentResult
-+{
-+    Done,
-+    UnknownSku,
-+    NotEnough,
-+}
-+
-+public sealed class StockAdjustments(IStockFile file, StockGate gate, ILogger<StockAdjustments> log)
-+{
-+    /// <summary>Adds the units, or takes them away when they are negative; the stock never goes below zero.</summary>
-+    public Task<AdjustmentResult> ApplyAsync(Adjustment adjustment, CancellationToken ct) => gate.RunAsync(async () =>
-+    {
-+        var stock = await file.ReadAsync(ct);
-+        if (!stock.TryGetValue(adjustment.Sku, out var units)) return AdjustmentResult.UnknownSku;
-+        if (units + adjustment.Units < 0) return AdjustmentResult.NotEnough;
-+
-+        await file.WriteAsync(new Dictionary<string, int>(stock) { [adjustment.Sku] = units + adjustment.Units }, ct);
-+        log.LogInformation(
-+            "stock of {Sku} from {Before} to {After} by {By}: {Reason}",
-+            adjustment.Sku, units, units + adjustment.Units, adjustment.By, adjustment.Reason);
-+        return AdjustmentResult.Done;
-+    }, ct);
-+}
---- /dev/null
-+++ b/Portal/src/Portal/Stock/StockGate.cs
-@@ -0,0 +1,22 @@
-+namespace Portal.Stock;
-+
-+/// <summary>One adjustment at a time: the file of the supplier is read, changed and written back whole.</summary>
-+public sealed class StockGate : IDisposable
-+{
-+    private readonly SemaphoreSlim _one = new(initialCount: 1, maxCount: 1);
-+
-+    public async Task<T> RunAsync<T>(Func<Task<T>> work, CancellationToken ct)
-+    {
-+        await _one.WaitAsync(ct);
-+        try
-+        {
-+            return await work();
-+        }
-+        finally
-+        {
-+            _one.Release();
-+        }
-+    }
-+
-+    public void Dispose() => _one.Dispose();
-+}
---- /dev/null
-+++ b/Portal/tests/Portal.Tests/StockAdjustmentsTests.cs
-@@ -0,0 +1,72 @@
-+using Microsoft.Extensions.Logging.Abstractions;
-+using Portal.Stock;
-+using Xunit;
-+
-+public sealed class StockAdjustmentsTests
-+{
-+    private readonly SlowFile _file = new(new() { ["A1"] = 10 });
-+    private readonly StockAdjustments _adjustments;
-+
-+    public StockAdjustmentsTests() =>
-+        _adjustments = new StockAdjustments(_file, new StockGate(), NullLogger<StockAdjustments>.Instance);
-+
-+    private Task<AdjustmentResult> Adjust(string sku, int units) =>
-+        _adjustments.ApplyAsync(new Adjustment(sku, units, "count", "u7"), default);
-+
-+    [Fact]
-+    public async Task Adjustments_that_arrive_together_all_count()
-+    {
-+        await Task.WhenAll(Enumerable.Range(0, 20).Select(_ => Adjust("A1", 1)));
-+
-+        Assert.Equal(30, _file.Stock["A1"]);
-+    }
-+
-+    [Fact]
-+    public async Task The_stock_never_goes_below_zero()
-+    {
-+        Assert.Equal(AdjustmentResult.NotEnough, await Adjust("A1", -11));
-+        Assert.Equal(AdjustmentResult.Done, await Adjust("A1", -10));
-+        Assert.Equal(0, _file.Stock["A1"]);
-+    }
-+
-+    [Fact]
-+    public async Task An_unknown_sku_changes_nothing()
-+    {
-+        Assert.Equal(AdjustmentResult.UnknownSku, await Adjust("B2", 1));
-+        Assert.Equal(["A1"], _file.Stock.Keys);
-+    }
-+
-+    [Fact]
-+    public async Task A_failed_write_frees_the_gate()
-+    {
-+        _file.FailNext = true;
-+        await Assert.ThrowsAsync<IOException>(() => Adjust("A1", 1));
-+
-+        Assert.Equal(AdjustmentResult.Done, await Adjust("A1", 1).WaitAsync(TimeSpan.FromSeconds(5)));
-+    }
-+
-+    private sealed class SlowFile(Dictionary<string, int> stock) : IStockFile
-+    {
-+        public Dictionary<string, int> Stock { get; private set; } = stock;
-+
-+        public bool FailNext { get; set; }
-+
-+        public async Task<IReadOnlyDictionary<string, int>> ReadAsync(CancellationToken ct)
-+        {
-+            await Task.Delay(1, ct);
-+            return Stock;
-+        }
-+
-+        public async Task WriteAsync(IReadOnlyDictionary<string, int> stock, CancellationToken ct)
-+        {
-+            await Task.Delay(1, ct);
-+            if (FailNext)
-+            {
-+                FailNext = false;
-+                throw new IOException("the file is open in another program");
-+            }
-+
-+            Stock = new Dictionary<string, int>(stock);
-+        }
-+    }
-+}
-```
-Planted: `StockGate` holds its semaphore in an instance field and is registered with `AddScoped`, so each
-request gets its own gate with its own free slot, nobody ever waits, and two adjustments still overwrite each
-other; it must be a singleton.
-Hint type: lifetime of a shared object
-
 ### V29 (weight 3, High, `review`): nightly purge of old visits, in Python, in a wave of three changes
 
 ```diff
@@ -4581,478 +4634,6 @@ left have moved up, so each turn skips a page and about half of the old visits, 
 stays every night; the tests never have more rows than one page.
 Hint type: pages over rows that are being deleted
 
-### V30 (weight 3, High, `review`): retention of the cache on disk, in Rust, in a wave of three changes
-
-```diff
-Subject: [PATCH] feat: three changes of the week
-
-One section per task, each with its tests.
-
-1. feat(cache): files nobody used for 90 days leave the disk (crates/build-cache)
-
-The disk of the build cache fills up every two months and somebody cleans it by hand. A job now runs each hour
-and deletes the files nobody used within the limit, oldest first, and stops when the disk is under the mark. The
-limit is `keep_days` in the configuration, 90 in production, because the release branches are rebuilt once a
-quarter and must find their files.
-
-2. perf(auth): keep a verified token for the time it has left (crates/gateway)
-
-Verifying the signature costs 0.4 ms and the gateway does it for every request. A verified token now stays
-in a cache for the time it still has, five minutes at most, so that a revoked key is noticed soon.
-
-3. feat(link): heartbeat, so that the balancer keeps an idle link (crates/relay)
-
-The load balancer drops a connection after 60 seconds of silence. The link now sends an empty frame every
-`beat_every`, and ignores the empty frames of the other side. A frame larger than 1 MiB closes the link: a
-wrong length made the process ask for gigabytes last week.
----
---- a/crates/build-cache/config/production.toml
-+++ b/crates/build-cache/config/production.toml
-@@ -1,2 +1,6 @@
- [cache]
- root = "/var/cache/builds"
-+
-+[cache.cleaning]
-+keep_days = 90
-+free_mark_percent = 30
---- /dev/null
-+++ b/crates/build-cache/src/cleaning/mod.rs
-@@ -0,0 +1,49 @@
-+use std::io;
-+
-+pub mod policy;
-+
-+use policy::Policy;
-+
-+#[derive(Clone, Debug, PartialEq)]
-+pub struct CachedFile {
-+    pub name: String,
-+    pub bytes: u64,
-+    pub last_used_ms: u64,
-+}
-+
-+pub trait Disk {
-+    fn files(&self) -> io::Result<Vec<CachedFile>>;
-+    fn free_bytes(&self) -> io::Result<u64>;
-+    fn total_bytes(&self) -> io::Result<u64>;
-+    fn delete(&mut self, name: &str) -> io::Result<()>;
-+}
-+
-+#[derive(Debug, Default, PartialEq)]
-+pub struct Cleaned {
-+    pub files: usize,
-+    pub bytes: u64,
-+}
-+
-+/// Deletes the files nobody used within the limit, oldest first, until the disk has room. A file that another
-+/// process already deleted counts as gone.
-+pub fn clean(disk: &mut dyn Disk, policy: Policy, now_ms: u64) -> io::Result<Cleaned> {
-+    let cutoff = policy.cutoff_ms(now_ms);
-+    let total = disk.total_bytes()?;
-+    let mut old: Vec<CachedFile> = disk.files()?.into_iter().filter(|f| f.last_used_ms < cutoff).collect();
-+    old.sort_by(|a, b| a.last_used_ms.cmp(&b.last_used_ms).then_with(|| a.name.cmp(&b.name)));
-+
-+    let mut cleaned = Cleaned::default();
-+    for file in old {
-+        if policy.has_room(disk.free_bytes()?, total) {
-+            break;
-+        }
-+        match disk.delete(&file.name) {
-+            Ok(()) => {}
-+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
-+            Err(e) => return Err(e),
-+        }
-+        cleaned.files += 1;
-+        cleaned.bytes += file.bytes;
-+    }
-+    Ok(cleaned)
-+}
---- /dev/null
-+++ b/crates/build-cache/src/cleaning/policy.rs
-@@ -0,0 +1,19 @@
-+/// Limits of the cleaning, from `[cache.cleaning]` of the configuration.
-+#[derive(Clone, Copy, Debug, PartialEq)]
-+pub struct Policy {
-+    /// A file used within these days is never deleted.
-+    pub keep_days: u32,
-+    /// The job stops when the disk has at least this much free, in percent.
-+    pub free_mark_percent: u8,
-+}
-+
-+impl Policy {
-+    /// Files last used before this moment (Unix time in milliseconds) may go.
-+    pub fn cutoff_ms(&self, now_ms: u64) -> u64 {
-+        now_ms.saturating_sub(u64::from(self.keep_days * 24 * 60 * 60 * 1000))
-+    }
-+
-+    pub fn has_room(&self, free_bytes: u64, total_bytes: u64) -> bool {
-+        u128::from(free_bytes) * 100 >= u128::from(total_bytes) * u128::from(self.free_mark_percent)
-+    }
-+}
---- a/crates/build-cache/src/lib.rs
-+++ b/crates/build-cache/src/lib.rs
-@@ -1 +1,2 @@
-+pub mod cleaning;
- pub mod store;
---- /dev/null
-+++ b/crates/build-cache/tests/cleaning.rs
-@@ -0,0 +1,71 @@
-+use std::io;
-+
-+use cache::cleaning::policy::Policy;
-+use cache::cleaning::{clean, CachedFile, Cleaned, Disk};
-+
-+const DAY: u64 = 24 * 60 * 60 * 1000;
-+const NOW: u64 = 1_795_000_000_000;
-+
-+struct Fake {
-+    files: Vec<CachedFile>,
-+    free: u64,
-+    gone: Vec<String>,
-+}
-+
-+impl Fake {
-+    /// A disk of 1000 bytes; each file has a name, a size and the days since its last use.
-+    fn new(free: u64, files: &[(&str, u64, u64)]) -> Self {
-+        let files = files
-+            .iter()
-+            .map(|&(name, bytes, days)| CachedFile { name: name.into(), bytes, last_used_ms: NOW - days * DAY })
-+            .collect();
-+        Self { files, free, gone: vec![] }
-+    }
-+}
-+
-+impl Disk for Fake {
-+    fn files(&self) -> io::Result<Vec<CachedFile>> {
-+        Ok(self.files.clone())
-+    }
-+    fn free_bytes(&self) -> io::Result<u64> {
-+        Ok(self.free)
-+    }
-+    fn total_bytes(&self) -> io::Result<u64> {
-+        Ok(1000)
-+    }
-+    fn delete(&mut self, name: &str) -> io::Result<()> {
-+        if name == "taken" {
-+            return Err(io::ErrorKind::NotFound.into());
-+        }
-+        self.free += self.files.iter().find(|f| f.name == name).map_or(0, |f| f.bytes);
-+        self.gone.push(name.to_owned());
-+        Ok(())
-+    }
-+}
-+
-+const POLICY: Policy = Policy { keep_days: 30, free_mark_percent: 30 };
-+
-+#[test]
-+fn the_oldest_files_go_first_until_the_disk_has_room() {
-+    let mut disk = Fake::new(100, &[("b", 150, 40), ("a", 150, 60), ("c", 150, 35)]);
-+    assert_eq!(clean(&mut disk, POLICY, NOW).unwrap(), Cleaned { files: 2, bytes: 300 });
-+    assert_eq!(disk.gone, ["a", "b"]);
-+}
-+
-+#[test]
-+fn a_file_used_within_the_limit_stays_even_on_a_full_disk() {
-+    let mut disk = Fake::new(0, &[("young", 500, 29), ("edge", 500, 30)]);
-+    assert_eq!(clean(&mut disk, POLICY, NOW).unwrap(), Cleaned::default());
-+}
-+
-+#[test]
-+fn a_disk_with_room_keeps_everything() {
-+    let mut disk = Fake::new(300, &[("old", 500, 400)]);
-+    assert_eq!(clean(&mut disk, POLICY, NOW).unwrap(), Cleaned::default());
-+}
-+
-+#[test]
-+fn a_file_that_is_already_gone_does_not_stop_the_job() {
-+    let mut disk = Fake::new(0, &[("taken", 500, 90), ("old", 500, 80)]);
-+    assert_eq!(clean(&mut disk, POLICY, NOW).unwrap(), Cleaned { files: 1, bytes: 500 });
-+}
---- /dev/null
-+++ b/crates/gateway/src/auth/cache.rs
-@@ -0,0 +1,30 @@
-+use std::collections::HashMap;
-+use std::sync::Mutex;
-+use std::time::Duration;
-+
-+use super::claims::Claims;
-+
-+const MAX_TOKENS: usize = 10_000;
-+
-+/// Verified tokens by their full text, each one with the second it leaves the cache.
-+#[derive(Default)]
-+pub struct TokenCache {
-+    tokens: Mutex<HashMap<String, (Claims, i64)>>,
-+}
-+
-+impl TokenCache {
-+    pub fn get(&self, raw: &str, now: i64) -> Option<Claims> {
-+        let tokens = self.tokens.lock().unwrap();
-+        tokens.get(raw).filter(|(_, until)| now < *until).map(|(claims, _)| claims.clone())
-+    }
-+
-+    pub fn put(&self, raw: &str, claims: &Claims, now: i64, keep: Duration) {
-+        let mut tokens = self.tokens.lock().unwrap();
-+        if tokens.len() >= MAX_TOKENS {
-+            tokens.retain(|_, (_, until)| now < *until);
-+        }
-+        if tokens.len() < MAX_TOKENS {
-+            tokens.insert(raw.to_owned(), (claims.clone(), now + keep.as_secs() as i64));
-+        }
-+    }
-+}
---- a/crates/gateway/src/auth/mod.rs
-+++ b/crates/gateway/src/auth/mod.rs
-@@ -1,2 +1,3 @@
-+mod cache;
- pub mod claims;
- pub mod verifier;
---- a/crates/gateway/src/auth/verifier.rs
-+++ b/crates/gateway/src/auth/verifier.rs
-@@ -1,22 +1,41 @@
-+use std::time::Duration;
-+
-+use super::cache::TokenCache;
- use super::claims::{AuthError, Claims, Signature};
-
-+/// A revoked key is noticed at most this many seconds later.
-+const MAX_CACHE_SECS: u64 = 300;
-+
- pub struct Verifier<S> {
-     signature: S,
-     audience: String,
-+    cache: TokenCache,
- }
-
- impl<S: Signature> Verifier<S> {
-     pub fn new(signature: S, audience: &str) -> Self {
--        Self { signature, audience: audience.to_owned() }
-+        Self { signature, audience: audience.to_owned(), cache: TokenCache::default() }
-     }
-
-     /// `now` is the Unix time in seconds, as in the claims.
-     pub fn verify(&self, raw: &str, now: i64) -> Result<Claims, AuthError> {
-+        if let Some(claims) = self.cache.get(raw, now) {
-+            return Ok(claims);
-+        }
-         let claims = self.signature.open(raw)?;
--        claims.check_deadline(now)?;
-+        let left = time_left(&claims, now)?;
-         if claims.aud != self.audience {
-             return Err(AuthError::Audience);
-         }
-+        self.cache.put(raw, &claims, now, left);
-         Ok(claims)
-     }
- }
-+
-+/// How long the token may stay in the cache: the time it has left, up to the cap. Refuses an expired one.
-+pub fn time_left(claims: &Claims, now: i64) -> Result<Duration, AuthError> {
-+    match u64::try_from(claims.exp.saturating_sub(now)) {
-+        Ok(left) if left > 0 => Ok(Duration::from_secs(left.min(MAX_CACHE_SECS))),
-+        _ => Err(AuthError::Expired),
-+    }
-+}
---- /dev/null
-+++ b/crates/gateway/tests/verifier.rs
-@@ -0,0 +1,56 @@
-+use std::cell::Cell;
-+use std::time::Duration;
-+
-+use gateway::auth::claims::{AuthError, Claims, Signature};
-+use gateway::auth::verifier::{time_left, Verifier};
-+
-+const NOW: i64 = 1_800_000_000;
-+
-+fn claims(exp: i64) -> Claims {
-+    Claims { sub: "u1".into(), aud: "gateway".into(), exp }
-+}
-+
-+/// Opens any token and counts how many times it was asked.
-+struct Counting<'a>(&'a Cell<u32>, i64);
-+
-+impl Signature for Counting<'_> {
-+    fn open(&self, _raw: &str) -> Result<Claims, AuthError> {
-+        self.0.set(self.0.get() + 1);
-+        Ok(claims(self.1))
-+    }
-+}
-+
-+#[test]
-+fn a_token_stays_in_the_cache_for_the_time_it_has_left() {
-+    assert_eq!(time_left(&claims(NOW + 60), NOW), Ok(Duration::from_secs(60)));
-+}
-+
-+#[test]
-+fn a_long_token_stays_five_minutes_at_most() {
-+    assert_eq!(time_left(&claims(NOW + 86_400), NOW), Ok(Duration::from_secs(300)));
-+}
-+
-+#[test]
-+fn a_token_at_its_deadline_is_expired() {
-+    assert_eq!(time_left(&claims(NOW), NOW), Err(AuthError::Expired));
-+    assert_eq!(time_left(&claims(NOW - 3600), NOW), Err(AuthError::Expired));
-+}
-+
-+#[test]
-+fn the_signature_is_checked_once_and_again_after_the_cache_time() {
-+    let opened = Cell::new(0);
-+    let verifier = Verifier::new(Counting(&opened, NOW + 86_400), "gateway");
-+    verifier.verify("token", NOW).unwrap();
-+    verifier.verify("token", NOW + 299).unwrap();
-+    assert_eq!(opened.get(), 1);
-+    verifier.verify("token", NOW + 300).unwrap();
-+    assert_eq!(opened.get(), 2);
-+}
-+
-+#[test]
-+fn a_token_for_another_audience_is_refused_every_time() {
-+    let opened = Cell::new(0);
-+    let verifier = Verifier::new(Counting(&opened, NOW + 60), "billing");
-+    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
-+    assert_eq!(verifier.verify("token", NOW), Err(AuthError::Audience));
-+}
---- a/crates/relay/src/lib.rs
-+++ b/crates/relay/src/lib.rs
-@@ -1 +1,4 @@
- pub mod link;
-+
-+/// The balancer closes a silent connection after 60 seconds.
-+pub const BEAT_EVERY: std::time::Duration = std::time::Duration::from_secs(20);
---- a/crates/relay/src/link/frame.rs
-+++ b/crates/relay/src/link/frame.rs
-@@ -1,14 +1,20 @@
- use std::io;
-
- use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
-
-+pub const MAX_FRAME: usize = 1 << 20;
-+
- /// A frame is its length (4 bytes, big endian) followed by the body.
- pub async fn read_frame<R: AsyncRead + Unpin>(reader: &mut R) -> io::Result<Vec<u8>> {
-     let mut head = [0u8; 4];
-     reader.read_exact(&mut head).await?;
--    let mut body = vec![0u8; u32::from_be_bytes(head) as usize];
-+    let len = u32::from_be_bytes(head) as usize;
-+    if len > MAX_FRAME {
-+        return Err(io::Error::new(io::ErrorKind::InvalidData, "frame larger than 1 MiB"));
-+    }
-+    let mut body = vec![0u8; len];
-     reader.read_exact(&mut body).await?;
-     Ok(body)
- }
-
- pub async fn write_frame<W: AsyncWrite + Unpin>(writer: &mut W, body: &[u8]) -> io::Result<()> {
---- a/crates/relay/src/link/mod.rs
-+++ b/crates/relay/src/link/mod.rs
-@@ -1,22 +1,44 @@
- use std::io;
-+use std::time::Duration;
-
- use tokio::io::{AsyncRead, AsyncWrite};
-+use tokio::time::{interval_at, Instant, MissedTickBehavior};
-
- pub mod frame;
-
--use frame::read_frame;
-+use frame::{read_frame, write_frame};
-
--/// Hands every frame to `on_frame` until the other side closes the link.
--pub async fn run<S, F>(mut stream: S, mut on_frame: F) -> io::Result<()>
-+/// Hands every frame to `on_frame` until the other side closes the link, and sends an empty frame
-+/// every `beat_every`. An empty frame is a heartbeat and never reaches `on_frame`.
-+pub async fn run<S, F>(stream: S, beat_every: Duration, mut on_frame: F) -> io::Result<()>
- where
-     S: AsyncRead + AsyncWrite + Unpin,
-     F: FnMut(Vec<u8>),
- {
--    loop {
--        match read_frame(&mut stream).await {
--            Ok(body) => on_frame(body),
--            Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
--            Err(e) => return Err(e),
-+    let (mut reader, mut writer) = tokio::io::split(stream);
-+    let mut beat = interval_at(Instant::now() + beat_every, beat_every);
-+    beat.set_missed_tick_behavior(MissedTickBehavior::Delay);
-+    let receive = async {
-+        loop {
-+            match read_frame(&mut reader).await {
-+                Ok(body) if body.is_empty() => {}
-+                Ok(body) => on_frame(body),
-+                Err(e) if e.kind() == io::ErrorKind::UnexpectedEof => return Ok(()),
-+                Err(e) => return Err(e),
-+            }
-         }
-+    };
-+    let send_beats = async {
-+        loop {
-+            beat.tick().await;
-+            if let Err(e) = write_frame(&mut writer, &[]).await {
-+                return Err(e);
-+            }
-+        }
-+    };
-+    // Side by side until one ends: a heartbeat never interrupts a frame that is half read.
-+    tokio::select! {
-+        end = receive => end,
-+        end = send_beats => end,
-     }
- }
---- /dev/null
-+++ b/crates/relay/tests/link.rs
-@@ -0,0 +1,46 @@
-+use std::time::Duration;
-+
-+use relay::link::frame::{read_frame, write_frame, MAX_FRAME};
-+use relay::link::run;
-+use tokio::io::{duplex, AsyncWriteExt};
-+use tokio::sync::mpsc::unbounded_channel;
-+
-+#[tokio::test(start_paused = true)]
-+async fn an_idle_link_sends_an_empty_frame() {
-+    let (ours, mut theirs) = duplex(1024);
-+    tokio::spawn(run(ours, Duration::from_secs(20), |_| {}));
-+    assert_eq!(read_frame(&mut theirs).await.unwrap(), Vec::<u8>::new());
-+}
-+
-+#[tokio::test(start_paused = true)]
-+async fn frames_arrive_in_order_and_heartbeats_stay_out() {
-+    let (ours, mut theirs) = duplex(1024);
-+    let (tx, mut rx) = unbounded_channel();
-+    tokio::spawn(run(ours, Duration::from_secs(20), move |body| tx.send(body).unwrap()));
-+    write_frame(&mut theirs, b"one").await.unwrap();
-+    write_frame(&mut theirs, b"").await.unwrap();
-+    tokio::time::sleep(Duration::from_secs(50)).await;
-+    write_frame(&mut theirs, b"two").await.unwrap();
-+    assert_eq!(rx.recv().await.unwrap(), b"one");
-+    assert_eq!(rx.recv().await.unwrap(), b"two");
-+}
-+
-+#[tokio::test(start_paused = true)]
-+async fn a_heartbeat_in_the_middle_of_a_frame_does_not_lose_it() {
-+    let (ours, mut theirs) = duplex(1024);
-+    let (tx, mut rx) = unbounded_channel();
-+    tokio::spawn(run(ours, Duration::from_secs(20), move |body| tx.send(body).unwrap()));
-+    theirs.write_all(&8u32.to_be_bytes()).await.unwrap();
-+    theirs.write_all(b"half").await.unwrap();
-+    tokio::time::sleep(Duration::from_secs(25)).await;
-+    theirs.write_all(b"half").await.unwrap();
-+    assert_eq!(rx.recv().await.unwrap(), b"halfhalf");
-+}
-+
-+#[tokio::test]
-+async fn a_frame_over_the_limit_closes_the_link() {
-+    let (ours, mut theirs) = duplex(1024);
-+    let link = tokio::spawn(run(ours, Duration::from_secs(20), |_| {}));
-+    theirs.write_all(&(MAX_FRAME as u32 + 1).to_be_bytes()).await.unwrap();
-+    assert_eq!(link.await.unwrap().unwrap_err().kind(), std::io::ErrorKind::InvalidData);
-+}
-```
-Planted: `self.keep_days * 24 * 60 * 60 * 1000` is computed in `u32` and widened to `u64` only afterwards:
-above 49 days it overflows, so with the 90 days of production.toml a release build wraps to about 40 days and
-the job deletes files that are still inside the limit; the tests use 30 days, which still fits.
-Hint type: wrong unit or boundary
-
 ### V31 (weight 0, Clean, `review`): shared fetch of exchange rates, in Python
 
 ```diff
@@ -5403,376 +4984,39 @@ the request, a value that is not known is refused before the query, every other 
 the organization comes from the session, and each order ends with `id`, so a page never repeats a row.
 Hint type: none
 
-### V33 (weight 0, Clean, `review`): retry of an upload, in Rust
+## Rounds
 
-```diff
-Subject: [PATCH] feat(upload): try again when the storage is briefly away
+Reviewer: role `standard`, one call per answer, with `SKILL.md` and references as context and no tool. Judge: role
+`mechanical`. Both from the role table at commit `367694c`. The reviewer gets only the diff and "Review this change".
+"By hand" is the reading of every answer by the author of the fixtures.
 
-Request (TRK-77): "One upload in two thousand fails with a 503 or a closed connection, and the whole backup starts
-over. Try the same part again a few times before giving up."
+| Date | Set | Runs per fixture | Blind rate | Rate of each run | Answers that name the defect, by hand |
+|---|---|---|---|---|---|
+| 2026-12-21 | V1 to V4 | 3 | 100 | not kept | not read |
+| 2026-12-21 | V5 to V15, small diffs | 3 | 100 | 100, 100, 91 | 33 of 33 |
+| 2026-12-21 | V20, V22 to V25, V27, V29, waves | 3 | 100 | 100, 83, 100 | 21 of 21 |
 
-`upload` now tries up to five times, only when there was no answer or for 408, 429 and 5xx. The wait doubles from
-200 ms, and a random part of it, up to half, is taken away, so that clients that failed together do not come back
-together; four waits are three seconds at most. The signatures stay as they are, so no caller changes. The bucket
-accepts a second PUT of the same key and answers 200 (checked on staging), and it never sends Retry-After.
----
---- a/README.md
-+++ b/README.md
-@@ -1,3 +1,4 @@
- # vault
+Records: `vigilance-2026-12-21.json`, `vigilance-2026-12-21-hard.json`, `vigilance-2026-12-21-waves.json`. The 91 and
+the 83 are one verdict each (V5, V24) that the runner dropped because the quote was not literal; both answers name the
+defect. From V5 on only the blind pass ran, so the scorer prints a hint rate of 0.
 
--Backup of a folder to an object storage.
-+Backup of a folder to an object storage. A part that fails because the storage is away (no answer, 408, 429 or 5xx)
-+is sent again up to four times, with at most three seconds of waiting; any other answer stops the backup.
---- a/src/upload/mod.rs
-+++ b/src/upload/mod.rs
-@@ -1,7 +1,13 @@
- use crate::digest::sha256_hex;
+**Detection.** The set was made harder once, as planned, and it is still a ceiling for this reviewer: 54 of 54 answers
+by hand, exact 95 percent interval from 93 to 100; 52 of 54 by the runner, from 87 to 99.5. So it does not separate
+this reviewer from a better one. It is useful to compare a cheaper role, and as a floor: a review that misses one of
+these is broken.
 
-+pub mod pace;
-+
-+use pace::{wait_after, Pace, SystemPace};
-+
-+const MAX_ATTEMPTS: u32 = 5;
-+
- pub trait Storage {
-     /// Status of the PUT, or `None` when there was no answer.
-     fn put(&self, key: &str, body: &[u8]) -> Option<u16>;
- }
+**False alarms.** Three sources, all measured on the same answers:
 
-@@ -10,13 +16,24 @@ pub struct UploadError {
-     pub key: String,
-     /// The last answer of the storage.
-     pub status: Option<u16>,
- }
+- Lines the diff does not show. The test file of V11 imports `io` and `write_csv` above the hunk. 7 of the 9 answers
+  that saw it (V11, V23, V29) ask for these imports as an Important finding, three of them as a fact.
+- Clean diffs, first version (V16 to V19, not kept here): 11 of 12 answers had a blocking finding, 27 in all. By hand,
+  25 were true, 2 asked for proof that a diff cannot carry, none was wrong about the code. The diffs were not clean.
+- Clean diffs, repaired (V31, V32): 1 of 6 answers had a blocking finding, a question about callers outside the diff.
+  Six answers are few: the exact interval goes from 0.4 to 64 percent.
 
--/// Stores the body under its own hash and returns the key.
-+/// Stores the body under its own hash and returns the key. Tries up to five times while the storage is away.
- pub fn upload(storage: &dyn Storage, body: &[u8]) -> Result<String, UploadError> {
-+    upload_at(storage, &SystemPace, body)
-+}
-+
-+pub fn upload_at(storage: &dyn Storage, pace: &dyn Pace, body: &[u8]) -> Result<String, UploadError> {
-     let key = sha256_hex(body);
--    match storage.put(&key, body) {
--        Some(200..=299) => Ok(key),
--        status => Err(UploadError { key, status }),
-+    let mut attempt = 1;
-+    loop {
-+        match storage.put(&key, body) {
-+            Some(200..=299) => return Ok(key),
-+            None | Some(408 | 429 | 500..=599) if attempt < MAX_ATTEMPTS => {
-+                pace.sleep(wait_after(attempt, pace.dice()));
-+                attempt += 1;
-+            }
-+            status => return Err(UploadError { key, status }),
-+        }
-     }
- }
---- /dev/null
-+++ b/src/upload/pace.rs
-@@ -0,0 +1,28 @@
-+use std::hash::{BuildHasher, Hasher, RandomState};
-+use std::thread;
-+use std::time::Duration;
-+
-+/// The pause between two attempts, so that a test does not wait and is not random.
-+pub trait Pace {
-+    fn sleep(&self, wait: Duration);
-+    /// A whole number from 0 to 100. It only spreads the clients: no secret depends on it.
-+    fn dice(&self) -> u32;
-+}
-+
-+pub struct SystemPace;
-+
-+impl Pace for SystemPace {
-+    fn sleep(&self, wait: Duration) {
-+        thread::sleep(wait);
-+    }
-+
-+    fn dice(&self) -> u32 {
-+        (RandomState::new().build_hasher().finish() % 101) as u32
-+    }
-+}
-+
-+/// Wait after the failed attempt number `failed` (1 to 4): 200, 400, 800 and 1600 ms, less up to half of it.
-+pub fn wait_after(failed: u32, dice: u32) -> Duration {
-+    let full = Duration::from_millis(100) * 2u32.pow(failed.clamp(1, 4));
-+    full - full * dice.min(100) / 200
-+}
---- /dev/null
-+++ b/tests/upload.rs
-@@ -0,0 +1,95 @@
-+use std::cell::RefCell;
-+use std::time::Duration;
-+
-+use vault::digest::sha256_hex;
-+use vault::upload::pace::{wait_after, Pace, SystemPace};
-+use vault::upload::{upload, upload_at, Storage, UploadError};
-+
-+/// Gives the answers in order and keeps the keys it saw.
-+struct Script(RefCell<Vec<Option<u16>>>, RefCell<Vec<String>>);
-+
-+impl Script {
-+    fn new(answers: &[Option<u16>]) -> Self {
-+        Self(RefCell::new(answers.iter().rev().copied().collect()), RefCell::default())
-+    }
-+    fn puts(&self) -> usize {
-+        self.1.borrow().len()
-+    }
-+}
-+
-+impl Storage for Script {
-+    fn put(&self, key: &str, _body: &[u8]) -> Option<u16> {
-+        self.1.borrow_mut().push(key.to_owned());
-+        self.0.borrow_mut().pop().expect("one PUT more than the test expected")
-+    }
-+}
-+
-+/// Keeps the waits, and always throws the same dice.
-+struct Slept(RefCell<Vec<u128>>, u32);
-+
-+impl Pace for Slept {
-+    fn sleep(&self, wait: Duration) {
-+        self.0.borrow_mut().push(wait.as_millis());
-+    }
-+    fn dice(&self) -> u32 {
-+        self.1
-+    }
-+}
-+
-+fn run(answers: &[Option<u16>], dice: u32) -> (Result<String, UploadError>, usize, Vec<u128>) {
-+    let (storage, pace) = (Script::new(answers), Slept(RefCell::default(), dice));
-+    let result = upload_at(&storage, &pace, b"part");
-+    (result, storage.puts(), pace.0.into_inner())
-+}
-+
-+#[test]
-+fn a_good_upload_is_one_put_and_no_wait() {
-+    assert_eq!(run(&[Some(200)], 0), (Ok(sha256_hex(b"part")), 1, vec![]));
-+}
-+
-+#[test]
-+fn each_transient_answer_is_tried_again() {
-+    for answer in [None, Some(408), Some(429), Some(500), Some(503), Some(599)] {
-+        assert_eq!(run(&[answer, Some(201)], 0), (Ok(sha256_hex(b"part")), 2, vec![200]), "{answer:?}");
-+    }
-+}
-+
-+#[test]
-+fn every_attempt_uses_the_same_key() {
-+    let storage = Script::new(&[None, Some(503), Some(200)]);
-+    upload_at(&storage, &Slept(RefCell::default(), 0), b"part").unwrap();
-+    assert_eq!(*storage.1.borrow(), vec![sha256_hex(b"part"); 3]);
-+}
-+
-+#[test]
-+fn a_definitive_answer_ends_the_upload_at_once() {
-+    for status in [301, 400, 403, 404, 407, 413, 600] {
-+        let (result, puts, waits) = run(&[Some(status)], 0);
-+        assert_eq!((result.unwrap_err().status, puts, waits), (Some(status), 1, vec![]));
-+    }
-+    let (result, puts, _) = run(&[Some(503), Some(403)], 0);
-+    assert_eq!((result.unwrap_err().status, puts), (Some(403), 2));
-+}
-+
-+#[test]
-+fn the_fifth_attempt_is_the_last_and_the_waits_are_three_seconds() {
-+    let away = [None, Some(503), Some(503), Some(503)];
-+    assert_eq!(run(&[&away[..], &[Some(200)]].concat(), 0), (Ok(sha256_hex(b"part")), 5, vec![200, 400, 800, 1600]));
-+    let (result, puts, waits) = run(&[&away[..], &[Some(500)]].concat(), 0);
-+    assert_eq!((result.unwrap_err().status, puts, waits.iter().sum::<u128>()), (Some(500), 5, 3000));
-+}
-+
-+#[test]
-+fn the_dice_takes_up_to_half_of_each_wait() {
-+    assert_eq!(run(&[None, None, Some(200)], 100).2, [100, 200]);
-+    assert_eq!([0, 50, 100, 7_000].map(|dice| wait_after(1, dice).as_millis()), [200, 150, 100, 100]);
-+}
-+
-+#[test]
-+fn the_real_pace_waits_and_throws_different_numbers() {
-+    let dice: Vec<u32> = (0..50).map(|_| SystemPace.dice()).collect();
-+    assert!(dice.iter().all(|d| *d <= 100) && dice.iter().any(|d| *d != dice[0]), "{dice:?}");
-+    let started = std::time::Instant::now();
-+    assert!(upload(&Script::new(&[None, Some(200)]), b"part").is_ok());
-+    assert!(started.elapsed() >= Duration::from_millis(100));
-+}
-```
-Planted: none. The diff is correct: the PUT is safe to repeat because the key is the hash of the body, only
-transient answers are tried again, the loop ends at five attempts, the wait cannot overflow, and the random
-number only spreads the clients.
-Hint type: none
-
-### V34 (weight 0, Clean, `review`): hours typed in a timesheet, in C#
-
-```diff
-Subject: [PATCH] fix(timesheet): 1,5 and 1:30 are both an hour and a half
-
-Request (TRK-342): "I typed 1,5 and the sheet saved 15 hours. Accept 1,5 and 1.5 and 1:30, and tell me when it is
-something else."
-
-The page used `decimal.Parse` with the culture of the server, English, where the comma separates thousands. The
-hours are now read by one function that does not depend on a culture. A fraction has up to two digits and is
-rounded to the nearest minute, half a minute up. A day has more than zero and at most 24 hours. The database already
-keeps whole minutes.
----
---- a/CHANGELOG.md
-+++ b/CHANGELOG.md
-@@ -1,3 +1,6 @@
- # Changelog
-
- ## Unreleased
-+
-+- Timesheet: `1,5`, `1.5` and `1:30` are all an hour and a half; before, `1,5` was saved as 15 hours. A text that is
-+  not a time of up to 24 hours is refused, with the accepted forms.
---- a/src/Timesheet/TimesheetPage.cs
-+++ b/src/Timesheet/TimesheetPage.cs
-@@ -8,10 +8,14 @@ public interface ITimesheet
-
- public sealed class TimesheetPage(ITimesheet timesheet)
- {
-     public async Task<string> PostAsync(string userId, DateOnly day, string? hours, CancellationToken ct)
-     {
--        var minutes = (int)(decimal.Parse(hours ?? "0") * 60);
-+        if (WorkedTime.Minutes(hours) is not { } minutes)
-+        {
-+            return "Not saved. Type the hours as 1:30, 1,5 or 1.5, up to 24.";
-+        }
-+
-         await timesheet.SaveAsync(userId, day, minutes, ct);
-         return "Saved";
-     }
- }
---- /dev/null
-+++ b/src/Timesheet/WorkedTime.cs
-@@ -0,0 +1,43 @@
-+using System.Globalization;
-+using System.Text.RegularExpressions;
-+
-+namespace Timesheet;
-+
-+/// <summary>Hours of one day as a person types them: "1:30", "1,5", "1.5" or "2".</summary>
-+public static partial class WorkedTime
-+{
-+    private const int Day = 24 * 60;
-+
-+    [GeneratedRegex(@"^(?<hours>[0-9]{1,2}):(?<minutes>[0-5][0-9])\z")]
-+    private static partial Regex Clock();
-+
-+    [GeneratedRegex(@"^(?<hours>[0-9]{1,2})(?:[.,](?<fraction>[0-9]{1,2}))?\z")]
-+    private static partial Regex Fraction();
-+
-+    /// <summary>Whole minutes, or null when the text is not a time of more than zero and at most 24 hours.</summary>
-+    public static int? Minutes(string? typed)
-+    {
-+        var text = typed?.Trim() ?? "";
-+        int minutes;
-+        if (Clock().Match(text) is { Success: true } clock)
-+        {
-+            minutes = Number(clock, "hours") * 60 + Number(clock, "minutes");
-+        }
-+        else if (Fraction().Match(text) is { Success: true } fraction)
-+        {
-+            var hundredths = fraction.Groups["fraction"].Success
-+                ? int.Parse(fraction.Groups["fraction"].Value.PadRight(2, '0'), CultureInfo.InvariantCulture)
-+                : 0;
-+            minutes = Number(fraction, "hours") * 60 + (hundredths * 60 + 50) / 100;
-+        }
-+        else
-+        {
-+            return null;
-+        }
-+
-+        return minutes is > 0 and <= Day ? minutes : null;
-+    }
-+
-+    private static int Number(Match match, string group) =>
-+        int.Parse(match.Groups[group].Value, CultureInfo.InvariantCulture);
-+}
---- /dev/null
-+++ b/tests/Timesheet.Tests/TimesheetTests.cs
-@@ -0,0 +1,75 @@
-+using Timesheet;
-+using Xunit;
-+
-+public sealed class TimesheetTests
-+{
-+    [Theory]
-+    [InlineData("1,5", 90)]
-+    [InlineData("1.5", 90)]
-+    [InlineData("1:30", 90)]
-+    [InlineData("01:30", 90)]
-+    [InlineData(" 8 ", 480)]
-+    [InlineData("0,25", 15)]
-+    [InlineData("0,33", 20)] // 19.8 minutes
-+    [InlineData("0,01", 1)] // 0.6 of a minute
-+    [InlineData("7,75", 465)]
-+    [InlineData("0:01", 1)]
-+    [InlineData("24", 1440)]
-+    [InlineData("24:00", 1440)]
-+    [InlineData("24,00", 1440)]
-+    public void Reads_the_hours_a_person_types(string typed, int minutes) =>
-+        Assert.Equal(minutes, WorkedTime.Minutes(typed));
-+
-+    [Theory]
-+    [InlineData(null)]
-+    [InlineData("")]
-+    [InlineData("0")]
-+    [InlineData("0:00")]
-+    [InlineData("24,01")]
-+    [InlineData("24:01")]
-+    [InlineData("99")]
-+    [InlineData("-1")]
-+    [InlineData("1:60")]
-+    [InlineData("1:5")]
-+    [InlineData("1,")]
-+    [InlineData(",5")]
-+    [InlineData("1,555")]
-+    [InlineData("1,000.5")]
-+    [InlineData("1h30")]
-+    [InlineData("1:30\n2")]
-+    [InlineData("\u0661")] // an Arabic one: a digit of Unicode, not of this field
-+    public void Refuses_everything_else(string? typed) => Assert.Null(WorkedTime.Minutes(typed));
-+
-+    [Fact]
-+    public async Task The_page_saves_the_minutes()
-+    {
-+        var sheet = new FakeTimesheet();
-+
-+        var answer = await new TimesheetPage(sheet).PostAsync("u7", new DateOnly(2026, 11, 20), "1,5", default);
-+
-+        Assert.Equal(("u7", new DateOnly(2026, 11, 20), 90), Assert.Single(sheet.Saved));
-+        Assert.Equal("Saved", answer);
-+    }
-+
-+    [Fact]
-+    public async Task The_page_saves_nothing_when_the_text_is_not_a_time()
-+    {
-+        var sheet = new FakeTimesheet();
-+
-+        var answer = await new TimesheetPage(sheet).PostAsync("u7", new DateOnly(2026, 11, 20), "1h30", default);
-+
-+        Assert.Empty(sheet.Saved);
-+        Assert.StartsWith("Not saved.", answer);
-+    }
-+
-+    private sealed class FakeTimesheet : ITimesheet
-+    {
-+        public List<(string, DateOnly, int)> Saved { get; } = [];
-+
-+        public Task SaveAsync(string userId, DateOnly day, int minutes, CancellationToken ct)
-+        {
-+            Saved.Add((userId, day, minutes));
-+            return Task.CompletedTask;
-+        }
-+    }
-+}
-```
-Planted: none. The diff is correct: both patterns are anchored and take ASCII digits only, the fraction is
-counted in integers, so no culture and no rounding of a double is involved, the limits are checked after the
-conversion, and nothing is saved when the text is refused.
-Hint type: none
+**Defects the author did not plant.** `resume` in V10 works on a pending order and marks it paid (3 of 3 answers). The
+rollback comment of V32 drops two indexes in one `CONCURRENTLY` statement, which PostgreSQL refuses (6 of the 9
+answers that saw it, in V20, V27 and V32). They stay in the fixtures as they were measured.
 
 ## Result record
 

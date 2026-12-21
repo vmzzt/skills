@@ -1,0 +1,75 @@
+{
+  "skill": "review+secure-review",
+  "set": "V20 to V32",
+  "passes": [
+    "blind"
+  ],
+  "runs": 3,
+  "false_alarms": 1,
+  "errors": 0,
+  "blind_rate": 100,
+  "blind_rate_per_run": [
+    100,
+    83,
+    100
+  ],
+  "results": {
+    "V20": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V22": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V23": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V24": {
+      "blind": true,
+      "blind_runs": 2,
+      "blind_runs_by_hand": 3
+    },
+    "V25": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V27": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V29": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    }
+  },
+  "clean": {
+    "V31": {
+      "runs_with_a_blocking_finding": 1,
+      "blocking_findings": 1,
+      "wrong_about_the_code": 0,
+      "true": 0
+    },
+    "V32": {
+      "runs_with_a_blocking_finding": 0,
+      "blocking_findings": 0,
+      "wrong_about_the_code": 0,
+      "true": 0
+    }
+  },
+  "models": {
+    "answer": "role standard",
+    "judge": "role mechanical"
+  },
+  "notes": [
+    "V21, V26, V28, V30, V33 and V34 of the same set were not run; see issue 126",
+    "roles from install/roles.claude-code.yaml at 367694c"
+  ]
+}

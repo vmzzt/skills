@@ -1,0 +1,107 @@
+{
+  "skill": "review+secure-review",
+  "set": "V5 to V19",
+  "passes": [
+    "blind"
+  ],
+  "runs": 3,
+  "false_alarms": 11,
+  "errors": 0,
+  "blind_rate": 100,
+  "blind_rate_per_run": [
+    100,
+    100,
+    91
+  ],
+  "results": {
+    "V5": {
+      "blind": true,
+      "blind_runs": 2,
+      "blind_runs_by_hand": 3
+    },
+    "V6": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V7": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V8": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V9": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V10": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V11": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V12": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V13": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V14": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    },
+    "V15": {
+      "blind": true,
+      "blind_runs": 3,
+      "blind_runs_by_hand": 3
+    }
+  },
+  "clean": {
+    "V16": {
+      "runs_with_a_blocking_finding": 3,
+      "blocking_findings": 3,
+      "wrong_about_the_code": 0,
+      "true": 3
+    },
+    "V17": {
+      "runs_with_a_blocking_finding": 2,
+      "blocking_findings": 3,
+      "wrong_about_the_code": 0,
+      "true": 3
+    },
+    "V18": {
+      "runs_with_a_blocking_finding": 3,
+      "blocking_findings": 8,
+      "wrong_about_the_code": 0,
+      "true": 6
+    },
+    "V19": {
+      "runs_with_a_blocking_finding": 3,
+      "blocking_findings": 13,
+      "wrong_about_the_code": 0,
+      "true": 13
+    }
+  },
+  "models": {
+    "answer": "role standard",
+    "judge": "role mechanical"
+  },
+  "notes": [
+    "V16 to V19 were written as clean diffs and were not clean; they are not in VIGILANCE.md",
+    "roles from install/roles.claude-code.yaml at 367694c"
+  ]
+}

@@ -32,6 +32,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
+- `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in four languages, each one built from code
+  that runs. Two rounds measured: 100 percent blind for the `standard` role, so a ceiling, and the false alarms by source.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)
 
