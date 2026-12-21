@@ -33,7 +33,7 @@ the table (20 identifiers, 300 escapes, 400 characters) are a reading guide, not
 | `NON_REGISTRY_DEP` | review | a dependency from git, a URL or a file path | none for production; vendor it or publish it |
 | `TYPOSQUAT` | review, block with `NEW_PACKAGE` or `INSTALL_SCRIPT` | one or two edits, separators only, or popular name plus a generic word | real forks: check the source repository and publisher |
 | `NEW_PACKAGE` | review | created less than 30 days ago | brand new tools by known organizations: check the publisher |
-| `FRESH_RELEASE` | review | the chosen version is younger than the cool-down (profile, default 7 days) | urgent security fix: take it, with the sandbox run and a review of the diff against the previous version |
+| `FRESH_RELEASE` | review | the chosen version is younger than the cool-down (`security.cooldown_days`, default 7 days) | urgent security fix: take it, with the sandbox run and a review of the diff against the previous version |
 | `NEW_MAINTAINER` | review | a maintainer added in the last 90 days (flat metadata) | handover announced in the repository |
 | `VERSION_JUMP` | block at major 90 or more after a low one; review at 2 majors | dependency confusion publishes a huge version to win resolution | none for the block; a scope or registry pin prevents it |
 | `SINGLE_MAINTAINER` | info | one maintainer | weighed in the tree audit |

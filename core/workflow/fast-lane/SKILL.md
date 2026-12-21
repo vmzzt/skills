@@ -25,7 +25,7 @@ Lane line: the first line of your first message, before any edit, and of the fin
    it (`git show <base>:<file>`; a private `.agent/` linked from outside the repository is read there):
    CI commands, tracker, PR pattern, `human_ok`. No profile: the CI workflow file gives the commands,
    the last merged PRs give the title pattern, and push, PR and tracker writes wait for the owner OK.
-   Ask only what these do not give.
+   Ask only what these do not give. A change that `review.risk_overrides` names goes to the slow lane.
 2. Write the task in 2 lines: what changes, how it is proven. Cannot write it in 2 lines: slow lane.
 
 ## Step 2. Triggers for the slow lane

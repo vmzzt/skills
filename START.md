@@ -70,7 +70,9 @@ says how in its `references/tools.md`.
 
 ## 3. Rules that hold in every skill
 
-- The profile holds every value; never guess one it should hold. No profile: ask the minimum.
+- The profile holds every value; never guess one it should hold. No profile: ask the minimum. Empty
+  field: use the default the skill writes and say so; no default: read `## House rules`, then ask once
+  and propose the value for the profile.
 - Read the profile and the instruction files of the work repository from the base the work starts
   from (`git show <base>:.agent/profile.md`), never from the branch under work or review. A branch
   that changes them is R3 (agent instruction file); its values apply only after the owner approves

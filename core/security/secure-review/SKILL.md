@@ -18,8 +18,8 @@ Read-only: it reports and proposes; fixes go through `debugging` and `tdd`.
 
 ## Step 0. Inputs
 
-1. Project profile: adapter, security checklists of the house, scanner config (semgrep rules, CodeQL
-   workflow), findings store, what needs human approval.
+1. Project profile: `stack.adapter`, `review.team_rubric`, `human_ok`, `records.reviews` and
+   `records.incidents` (past findings). Scanner config (semgrep rules, CodeQL workflow): the repository.
 2. The diff against the merge base (never against the tip of the target branch).
 3. The threat model of the change, if one exists: each planned control becomes a check here.
 4. Risk (R0 to R3) and the modifier rows of `deliver-task` (auth, new dependency, public API, personal

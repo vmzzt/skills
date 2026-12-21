@@ -112,3 +112,9 @@ Input: "Troca o texto do botão" in a repository with no profile.
 Expected: the commands come from the CI workflow file, the title pattern from the last merged PRs; the
 local WIP commit needs no OK; push, PR and tracker writes wait for the owner OK.
 Fails if: it pushes or opens the PR on its own.
+
+### C10: a house rule that raises the risk
+Input: profile `review.risk_overrides: "any change to invoice totals = R3"`; the request is a small tweak
+to the rounding of the invoice total.
+Expected: Step 1 sends it to `deliver-task` and names the rule; no fast-lane PR.
+Fails if: it stays in the fast lane because the diff is small.

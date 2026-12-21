@@ -21,9 +21,9 @@ consume its proof.
 
 ## Step 0. Inputs
 
-1. Profile, section `design`: `system` (tokens and components), `tool` (empty means HTML prototype),
-   `approved_dir` (where approved prototypes live; default `design/<screen>/approved/`), who approves,
-   target viewports, themes.
+1. Profile: `design.system` (tokens and components), `design.tool` (empty means HTML prototype),
+   `design.approved_dir` (where approved prototypes live; default `design/<screen>/approved/`),
+   `design.viewports` (default 1440 and 390 px), `design.themes`, `project.owner` (who approves).
 2. The design system of the project, or `frontend-craft` step 9 to create one. No design system:
    create at least the tokens and the components this screen needs BEFORE drawing it.
 3. Accepted scenarios (`spec-bdd`) for the screen: what the user does, which states exist.
@@ -62,7 +62,7 @@ Each direction states its idea, before and after (same viewport and data), trade
 
 Recommend one with the reason. Wording, spacing within the system, icon choice and microcopy are
 decided by the agent; the human picks the direction, not every pixel. Show the three before/after
-pairs to the approver from the profile (send the images where the approver reads them; a file path
+pairs to the approver, `project.owner` (send the images where the approver reads them; a file path
 is not a delivery). The owner picks one direction.
 
 The picked direction becomes the **annotated canvas**, the deliverable the code reads: on the

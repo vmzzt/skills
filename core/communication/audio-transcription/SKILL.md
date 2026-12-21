@@ -22,11 +22,11 @@ audio itself disproves.
 ## Step 0. Inputs
 
 1. The files (local paths only; a URL is refused: download it yourself first, with the owner's OK).
-2. The expected languages of the speakers (`--languages pt` or `pt,en`). Ask once when the request
-   does not say; never let detection pick from every language.
+2. The expected languages of the speakers (`--languages pt` or `pt,en`; profile
+   `transcription.languages`). Ask once when neither the profile nor the request says; never let detection pick from every language.
 3. Names, products and acronyms the speakers use, for `--prompt` (spelling help, not content).
 4. Profile, when one exists: `records.transcripts` (where outputs go; default a folder next to the
-   input, never inside a repository) and the retention rule for recordings.
+   input, never inside a repository). Retention of recordings: House rules, else ask once.
 
 Roles: `mechanical` runs the script and reads its output. A summary or minutes of a PRIVATE
 recording (client, personal, internal meeting) is written by a local model (the table `../_roles.local.yaml`, when

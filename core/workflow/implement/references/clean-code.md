@@ -10,7 +10,7 @@ green; `strong` decides a naming scheme or splits a module.
 
 ## 0. Inputs
 
-1. Project profile: adapter (language), lint and format command, area test command.
+1. Project profile: `stack.adapter` (language; its README has the lint and format commands), `gate.area_tests`.
 2. `../_adapters/<language>/README.md`: linter rules that already enforce part of this (complexity,
    length, unused). Never restate in review what the linter already fails on: run the linter.
 3. The diff, or the files in scope. Clean only what the task touches (scout rule: leave what you touch cleaner than you found it, never beyond the scope).

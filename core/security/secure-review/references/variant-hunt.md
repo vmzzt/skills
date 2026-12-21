@@ -10,7 +10,8 @@ the siblings in production. Called by `debugging` and `tdd` step 6 (guard the cl
 
 1. One confirmed instance: file:line, the scenario that reproduces it, the fix if it exists.
    Not confirmed yet: verify it first with `references/finding-gates.md`.
-2. Project profile: semgrep rules path, CodeQL setup, languages, findings store, baseline SARIF.
+2. Project profile: `stack.adapter`, `records.reviews`, `records.incidents` (past findings). Semgrep rules,
+   CodeQL setup and baseline SARIF: the repository; none there: `not covered: <tool>, no config`.
 3. The whole repository at the merge base and at HEAD (variants live outside the module of the bug).
 
 Roles: `strong` states the root cause and judges matches; `mechanical` runs the tools and collects

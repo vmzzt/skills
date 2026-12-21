@@ -299,9 +299,13 @@ def add_work_hours(start, hours, window):
     die("projected date is more than 10 years away")
 
 
+YES = ("true", "yes", "on")
+
+
 def profile_value(path, key):
-    """Value of a 'key:' line inside a top-level section of a YAML-like profile, e.g.
-    profile_value(p, 'estimates.history'). Simple reader: no YAML dependency."""
+    """Value of a key inside a top-level section of a YAML-like profile, in block style or in one line
+    (`output: {projected_dates: true}`), e.g. profile_value(p, 'estimates.history'). Simple reader: no
+    YAML dependency."""
     if not path or not os.path.isfile(path):
         return None
     sect, _, name = key.partition(".")
@@ -314,6 +318,13 @@ def profile_value(path, key):
         for line in lines:
             if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
                 cur = line.split(":")[0]
+                continue
+            one = re.match(r"^([A-Za-z_]+):\s*\{(.*)\}\s*(#.*)?$", line)
+            if one:
+                cur = None
+                m = re.search(r"(?:^|,)\s*" + re.escape(name) + r"\s*:\s*(\"[^\"]*\"|'[^']*'|[^,]*)", one.group(2))
+                if one.group(1) == sect and m:
+                    return m.group(1).strip().strip('"').strip("'")
                 continue
             m = re.match(r"^\s+([A-Za-z_]+):\s*(.*?)\s*(#.*)?$", line)
             if m and cur == sect and m.group(1) == name:
@@ -570,7 +581,11 @@ def run_estimate(a):
           f"compare done work with the plan; deviation above {int(stop * 100)}%: stop and re-estimate.")
     wh = a.work_hours if a.work_hours is not None else profile_value(a.profile, "output.work_hours")
     tz = a.time_zone or profile_value(a.profile, "output.time_zone") or ""
-    if a.start or wh:
+    # the owner sees a date only when the profile turns it on; with the key absent, --start asks for it
+    dates = (profile_value(a.profile, "output.projected_dates") or "").lower()
+    if a.start and dates and dates not in YES:
+        print("No date line: output.projected_dates is not true in the profile.")
+    elif dates in YES or a.start:
         try:
             from zoneinfo import ZoneInfo
             zone = ZoneInfo(tz) if tz else None

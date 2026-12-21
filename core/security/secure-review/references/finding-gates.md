@@ -79,7 +79,7 @@ The triager anchors on its own reasoning, so a second reader tries only to knock
   missing and who or what can supply it (a config in production, a log, a test). It does not count
   toward the verdict and does not become Important by default.
 - **Rejected:** one line per dropped candidate: `claim -> refutation (file:line)`. Keep the list in
-  the findings store of the profile (or `.agent/security-rejected.md`), read it at the start of the
+  `.agent/security-rejected.md`, read it at the start of the
   next round, and do not raise a listed claim again unless the code at that `file:line` changed.
 - **Boundaries without a finding:** a boundary reviewed with nothing found names the concrete evidence
   (the guard `file:line` and the test that exercises it), never "reviewed, ok".

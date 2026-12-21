@@ -14,8 +14,9 @@ inside a ceiling.
 
 ## Step 0. Load the profile
 
-Read `finish_line` (default line, driver, `max_rounds`, `max_cost`, `owner_channel`) and
-`environments` (where the build runs, how it is distributed, test accounts by env var name).
+Read `finish_line.default`, `finish_line.driver`, `finish_line.max_rounds`, `finish_line.max_cost`,
+`finish_line.owner_channel`, `environments.local`, `environments.staging` (where the build runs),
+`environments.distribution` and `environments.test_accounts_env` (test accounts by env var name).
 
 ## Step 1. Write the finish line (G0)
 

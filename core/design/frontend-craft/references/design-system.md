@@ -8,8 +8,8 @@ skill or a `DESIGN.md` in the product repo) and is the source for `design-first`
 
 ## 0. Inputs
 
-1. Project profile: product, surfaces (web, desktop, mobile), where the tokens file lives, design
-   tool library, who approves.
+1. Project profile: `project.name`, `design.system` (tokens file), `design.tool`, `design.viewports`,
+   `project.owner` (who approves). Surfaces (web, desktop, mobile): `stack.notes`, else ask once.
 2. Existing UI: screenshots of every main screen, the current CSS/theme files, the design tool library.
 3. For maintenance: the change that touches tokens or components.
 

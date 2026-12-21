@@ -24,8 +24,9 @@ skill owns how the change travels from code to the provider.
 
 ## Step 0. Inputs
 
-1. Project profile: IaC tool and version, backend of the state, environments and their accounts or
-   projects, who may apply where (`human_ok`), the pipeline that runs plan and apply, policy tools.
+1. Project profile: `cloud.provider`, `cloud.accounts`, `human_ok` (who may apply). Tool and version, state
+   backend, policy tools and the pipeline that runs plan and apply: the code and the workflows; not
+   there: the House rules of the profile, else ask once.
 2. The current code, the lock file (`.terraform.lock.hcl`) and the last plan or apply run of the
    target environment (read them; do not assume the state matches the code).
 3. Cloud adapter for the controls: `../_adapters/cloud/<provider>.md`.

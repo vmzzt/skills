@@ -228,8 +228,8 @@ stack are in the adapter `security.md`.
 ## Privacy
 
 Applies to every new or changed field, log, export, integration or retention rule that touches
-personal data. Sources: LGPD (Brazil, Law 13.709/2018) and GDPR (EU 2016/679); the profile names the
-law that applies and the data protection officer.
+personal data. Sources: LGPD (Brazil, Law 13.709/2018) and GDPR (EU 2016/679). Which one applies and
+who the data protection officer is: `incident.notification_law` and `incident.data_officer`; empty: ask once.
 
 | Duty | LGPD | GDPR | What the change must have |
 |---|---|---|---|
@@ -247,12 +247,12 @@ law that applies and the data protection officer.
 - Deletion has exceptions written in the code: a legal or regulatory retention (LGPD art. 16, GDPR
   art. 17(3)) keeps the record blocked for that purpose only, with its own period; everything else goes.
 - Personal data never goes to logs, analytics, error trackers or test fixtures in clear; use the
-  profile's mask list (Presidio scan of `observability`).
+  log mask list of the House rules, else of the code (Presidio scan of `observability`).
 - Test shape: the response of each role carries only the fields of its purpose; a record past
   retention is deleted by the job; a deletion request leaves no row, export or cache entry (a record
   under legal retention stays blocked, not readable by the product); a call to a provider abroad with a
   personal field fails when the transfer row is missing (config check); a new account's defaults are
-  the most private ones; a sign-up that declares an age under the profile's threshold cannot finish
+  the most private ones; a sign-up that declares an age under the limit of the law that applies (row above) cannot finish
   without the parental consent record.
 
 ## LLM features

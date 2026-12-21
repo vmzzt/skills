@@ -6,10 +6,10 @@
 |---|---|---|---|
 | `branch_coverage_pct` | higher | lcov (`BRF`/`BRH`) or Cobertura XML (`branch-rate` with `branches-valid` above 0), from the adapter coverage command with branches on | none (ratchet only) |
 | `coverage_pct` | higher | lcov (`LF`/`LH`) or Cobertura XML (`line-rate`), from the adapter coverage command | none (ratchet only) |
-| `max_ccn` | lower | `lizard --csv`, highest cyclomatic complexity of any function | `limits.ccn`: worse only above it |
-| `functions_over_ccn` | lower | `lizard --csv`, functions above `limits.ccn` | `limits.ccn` 10 |
-| `max_module_lines` | lower | `metrics.py`, non-blank lines of the biggest source file | `limits.module_lines`: worse only above it |
-| `modules_over_lines` | lower | `metrics.py`, files above `limits.module_lines` | `limits.module_lines` 300 |
+| `max_ccn` | lower | `lizard --csv`, highest cyclomatic complexity of any function | `quality.limits.ccn`: worse only above it |
+| `functions_over_ccn` | lower | `lizard --csv`, functions above `quality.limits.ccn` | 10 |
+| `max_module_lines` | lower | `metrics.py`, non-blank lines of the biggest source file | `quality.limits.module_lines`: worse only above it |
+| `modules_over_lines` | lower | `metrics.py`, files above `quality.limits.module_lines` | 300 |
 | `duplication_pct` | lower | `jscpd --reporters json`, `statistics.total.percentage` | none (ratchet only) |
 | `warnings` | lower | linter count from the adapter | none (ratchet only) |
 

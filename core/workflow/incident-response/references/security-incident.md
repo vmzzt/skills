@@ -54,7 +54,7 @@ copy and never waits for it.
 
 ## 4. The notification clock
 
-The lead and the data protection officer named in the profile decide; the agent computes the dates,
+The lead and the data protection officer (`incident.data_officer`) decide; the agent computes the dates,
 drafts the texts and records the decision. The agent never sends a notice.
 
 | | LGPD (Brazil) | GDPR (EU) |
@@ -74,15 +74,15 @@ Compute both deadlines from `[aware]`:
 - `gdpr_deadline`: `[aware]` + 72 hours, calendar hours.
 - All times in the zone of the timeline.
 
-When the law of the profile is another one, write its deadline in the profile and in the first
-update.
+When `incident.notification_law` is another one, write its deadline in that field and in the first
+update. Empty: ask the lead which law applies, never assume `none`.
 
 ## 5. Notice drafts
 
 To the authority (the lead fills and sends through the authority's form):
 
 ```text
-Controller and contact of the data protection officer: <from the profile>
+Controller and contact of the data protection officer: <incident.data_officer>
 What happened: <one sentence, the mechanism without exploit detail>
 When: started <start>, detected <detected>, confirmed <aware>
 Data affected: <categories, e.g. name, e-mail, document number; sensitive data yes/no>

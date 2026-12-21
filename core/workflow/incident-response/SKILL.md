@@ -26,10 +26,12 @@ record.
 
 ## Step 0. Load the profile
 
-Read `environments` (production access, config source), `human_ok` (production actions always need
+Read `environments.production`, `environments.config_source`, `human_ok` (production actions always need
 the owner OK, even when the profile is silent), `records.incidents` (folder for incident files and
-postmortems), the communication channel and the status page from the profile. No incidents folder:
-write the file next to the matrix folder and say so.
+postmortems), `communication.team_channel`, `incident.lead` (empty: `project.owner`),
+`incident.status_page`, `incident.data_officer`, `incident.notification_law`. No incidents folder: write
+the file next to the matrix folder and say so. An empty `incident` field never delays Step 2: ask for it
+once, in the first update, and propose the value for the profile.
 
 ## Step 1. Declare and size
 
@@ -48,7 +50,7 @@ our logs. Write `Security incident: yes` in the header and run Step 6 before any
 state.
 Doubt counts as yes until the lead decides.
 
-Roles: the **incident lead** is a human (the owner or whom the profile names). The agent is scribe and
+Roles: the **incident lead** is a human (`incident.lead`, else the owner). The agent is scribe and
 investigator: it proposes, records and runs only what the lead approved.
 
 ## Step 2. Stabilize first
@@ -77,7 +79,7 @@ with the lead OK.
 
 `[mitigated]` is written only when the **symptom** is back: the user-facing metric or the failing
 journey (`"$SKILLS_DIR/client-sim/scripts/run_journey.py" --all` or the finish-line script of the flow), not
-"the pod is up". Watch it for the window in the profile (default 15 min) before `[resolved]`.
+"the pod is up". Watch it for 15 min (or the window of a house rule) before `[resolved]`.
 
 ## Step 4. Communicate
 
@@ -91,7 +93,7 @@ of who made the change. The agent never posts to a customer or a public page by 
    incident.
 2. Regression test with `tdd` that fails on that version.
 3. Permanent fix as a task through `deliver-task`; the rollback stays until the fix ships.
-4. Postmortem in the same file, within the deadline of the profile (default 5 working days), blameless
+4. Postmortem in the same file, within 5 working days (or the deadline of a house rule), blameless
    (systems and decisions, not people), with action items that each have an owner (a role), a due
    date (YYYY-MM-DD) and a ticket key. The agent proposes a value for each field for the lead to
    confirm; never `?`, "next sprint" or an item without an owner. A postmortem is mandatory, whatever
@@ -138,7 +140,7 @@ decides by data where human review stays mandatory. Method and commands: `refere
    models of each stage come from the wave log of `ship-wave`; a PR outside it is still recorded.
 3. In the postmortem, one line: origin PR, its level, its review type, and which gate should have
    caught it (a missing test, a review seat, a scan).
-4. Periodic report, at the cadence of the profile (default monthly) or when the owner asks:
+4. Periodic report, at `escapes.cadence` (default monthly) or when the owner asks:
    `"$SKILLS_DIR/incident-response/scripts/escape_report.py" --escapes <records.escapes> --log <wave.log> --since <date> --until <date>`.
    It prints the escape rate per level and review type with its 95 percent Wilson interval. A cell
    recommends human review only when the lower bound passes the threshold (profile

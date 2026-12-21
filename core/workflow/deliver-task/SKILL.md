@@ -53,7 +53,7 @@ first line; without it this skill failed.
 2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
    the brief in 3 lines: what changes, for whom, how it is proven.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
-4. Size and risk by Step 2. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
+4. Size and risk by Step 2; `review.risk_overrides` raises a level, never lowers it. Two rows fit: take the higher and write `<row>: <fact>` in the matrix.
    Then compare the files the brief will change with the verified globs (rows 3, 4, 5 and 7) of
    `fast-lane/references/risk-paths.md`, minus `exclude_defaults` and plus `paths` of the base's
    `.agent/risk-paths.json`: the risk is at least what the row forces there (R3; `T11` is R2), now and

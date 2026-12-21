@@ -36,8 +36,8 @@ not here.
 
 ## Step 1. Inputs
 
-1. Project profile: stack and adapter, security checklists of the house, where threat models are
-   stored, known past findings (pentest, incidents, review history) and where they live.
+1. Project profile: `stack.adapter`, `review.team_rubric`, `records.threat_models` (default
+   `docs/threat-models/`), `records.incidents` and `records.reviews` (known past findings).
 2. The scenarios of the change (`spec-bdd`) and the impact map (`impact-map`).
 3. The code: route definitions, guards, validation, data access, logging and audit, config.
 
@@ -120,7 +120,7 @@ Route rows (BOLA, BFLA, mass assignment, rate limit, SSRF, race, idempotency, CS
 ## Step 8. Output and storage
 
 The table, the abuse cases and the list of tests go to: the plan of the change, the security section
-of the change description, and the threat model store in the profile (dated file
+of the change description, and `records.threat_models` (dated file
 `<date>-<repo>-<slug>.md`) when the change creates a route, sensitive data or an integration.
 
 When the repo keeps a living inventory of its security boundaries, update it in the same change from

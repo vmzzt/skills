@@ -62,7 +62,7 @@ it fails when a changed file has no owner, two owners, or was changed by an agen
 
 ## Step 3. Worktrees
 
-1. Location: the folder the profile names; else an existing `.worktrees/`; else ask once.
+1. Location: the folder `branch.worktree_cmd` creates; else an existing `.worktrees/`; else ask once.
 2. A worktree inside the repo needs the folder ignored: `git check-ignore -q .worktrees` must succeed
    before `git worktree add`. Not ignored: add it to `.gitignore` in a separate commit first.
 3. Nesting guard: from the folder you will run in, `git rev-parse --git-dir` and `--git-common-dir`

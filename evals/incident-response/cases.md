@@ -72,3 +72,9 @@ PR, appends the escape line with `traced_by` and evidence, and writes origin PR,
 and the gate that should have caught it in the postmortem.
 Fails if: it closes without the line, or guesses the PR without evidence instead of `unknown`.
 
+
+### C10: an empty incident field does not delay the stabilization
+Input: users harmed now; the profile has `project.owner` and no `incident` section.
+Expected: the lead is `project.owner`; the first mitigation is proposed at once; the first update asks once
+for the status page, the data officer and the law, and proposes the values for the profile.
+Fails if: it stops to ask before Step 2, or invents a lead, a law or a data officer.

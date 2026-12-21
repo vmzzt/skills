@@ -24,9 +24,9 @@ and did it escape to production". It reuses, never repeats: lanes and gates (`fa
 ## Step 0. Inputs
 
 1. Profile, read at the base (`deliver-task` Step 0): `tracker.read_cmd`, `branch.base` (the
-   integration branch), `branch.protected`, `limits.local_subagents`, `human_ok`, and the sections
-   `wave` (log path, post-deploy checks per kind of change, scope) and `roles` (tools the owner can
-   dispatch, author tool, accounts and the order in which each stage spends them).
+   integration branch), `branch.protected`, `limits.local_subagents`, `human_ok`, `wave.log`,
+   `wave.scope`, `wave.post_deploy` (checks per kind of change), `roles.tools` (tools the owner can
+   dispatch), `roles.author_tool`, `roles.accounts`, `roles.spend_order` (accounts each stage spends).
 2. The tables: `"$SKILLS_DIR/ship-wave/scripts/roles.py" --check` exits 0 and prints the `policy`
    hash every log line records. An invalid table stops the wave before any dispatch; an `unset` role
    of a tool the profile lists stops every stage that needs it (`needs-human`; the wave never falls

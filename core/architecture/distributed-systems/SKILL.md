@@ -21,7 +21,8 @@ Roles: `standard` writes the tests listed; `strong` designs the consistency mode
 
 ## Step 0. Inputs
 
-1. Project profile: adapter, broker or queue in use, database, environments with real broker.
+1. Project profile: `stack.adapter`, `stack.notes` (broker, database), `environments.local` and
+   `environments.staging` (which one has the real broker; not written: ask once).
 2. `impact-map` output: every producer and consumer of the call, event or table (file:line).
 3. The failure table of the spec, when there is one; else Step 1 writes it. No code before it exists.
 

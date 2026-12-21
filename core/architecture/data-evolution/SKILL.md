@@ -21,8 +21,9 @@ Destructive data operations need a human OK in the profile (`human_ok`), always.
 
 ## Step 0. Inputs
 
-1. Project profile: database engine and version, migration tool and command, environments, who
-   approves destructive operations, backup and restore procedure.
+1. Project profile: `stack.notes` (engine and version), `environments.config_source`, `human_ok` (who
+   approves destructive operations). Migration command, backup and restore procedure: the repository or
+   the House rules of the profile, else ask once.
 2. `impact-map`: every reader and writer of the table, collection or field (file:line, including
    jobs, reports, analytics exports, other repos).
 3. Size of the data (row count, table size) in production or a recent copy. Lock behavior depends on it.
