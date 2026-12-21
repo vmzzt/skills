@@ -78,6 +78,22 @@ judge sees the 46 skills in every call and the filter only selects rows. The rec
 | `frontend-craft` | 92.9 | 100.0 | `design-first` loses the trigger "avalia a usabilidade" | the trigger claimed live screens too |
 | `fast-lane` | 97.0 | 100.0 | `supply-chain` refuses the order without quoting it; `software-architecture` refuses the order "to split, extract or move a module" | N13: the quoted order was matched and the "not" was not. N15: "splitting a service" missed the module |
 
+**Second machine, paired.** "After" comes from one machine and "Before" from the record above. Old and final text were
+measured again on another machine, with another version of the CLI, both with the cases of today, 3 runs each: the seven
+went from 256 to 274 of 279 (91.8 to 98.2 percent), flip rate 9.8 and 2.9 percent. `distributed-systems` stays under 95 there (N2 right in 1
+of 3), so read it as open, not as 100. `api-contract` lost one call of 18.
+
+| Skill | Old text | Final text |
+|---|---|---|
+| `distributed-systems` | 83.3 | 88.9 |
+| `secure-coding` | 88.9 | 100.0 |
+| `api-contract` | 100.0 | 94.4 |
+| `software-architecture` | 86.7 | 100.0 |
+| `decision-record` | 100.0 | 100.0 |
+| `frontend-craft` | 92.9 | 100.0 |
+| `fast-lane` | 92.4 | 98.5 |
+| `deliver-task` | 100.0 | 100.0 |
+
 The rows that missed, with the expected owner of today:
 
 | Skill | Row | Old text, order of the tool | Final text | Old text, 10 shuffled orders | Final text |
@@ -104,10 +120,10 @@ Each cause was tested by changing one phrase at a time. Not proven: why the judg
 - **Put the boundary last.** In the first sentence it attracts: `fast-lane` N13 fell to 1 of 6.
 - **Read the shuffled column.** The tool shows one fixed order. There the old text missed `frontend-craft` F9 in 13 of 13
   calls, and in shuffled orders 1 of 10: part of a "3 of 3" miss is position. `distributed-systems` N2 is the opposite,
-  right in the fixed order and still 6 of 10 shuffled.
-- **The last points are position, not text.** `deliver-task` F4 now goes to `review` 3 of 3 in the fixed order, and is 10 of
-  10 right in shuffled orders with both texts. Leaving out any one of the nine edits brings it back. The one tried in full,
-  `distributed-systems`, cost more: the seven gave 267 of 279 on a second machine, with `fast-lane` N15 lost 3 of 3 and N3 2 of 3.
+  right in the fixed order of the record, 1 of 3 on the second machine and 6 of 10 shuffled.
+- **The last points are position, not text.** In the record `deliver-task` F4 goes to `review` 3 of 3. On the second machine
+  it is right 3 of 3, and in shuffled orders 10 of 10 with both texts. Leaving out any one of the nine edits brings it back. The one tried in full,
+  `distributed-systems`, cost more: the seven gave 267 of 279 on the second machine against 274 with all nine, with `fast-lane` N15 lost 3 of 3.
   So the nine stay and F4 is open in issue 128. No other combination was tried: that would tune the texts to one order.
 
 | Measure outside the tool | Old text | Final text |
