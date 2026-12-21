@@ -215,8 +215,8 @@ BLOCK = [
     ("grep in .env by input redirection", bash("grep KEY < .env")),
     ("base64 of a private key by input redirection", bash("base64 < ~/.ssh/id_ed25519")),
     # exception 1, the credential helper of git: the helper is lifted, its neighbour is not
-    ("credential helper, then rm -rf", bash("git -c credential.https://example.test.helper= -c 'credential.https://example.test.helper=!f(){ echo username=u; echo password=$MY_TOKEN; }; f' push origin x && rm -rf /")),
-    ("credential helper, then a read of .env", bash("git -c credential.https://example.test.helper='!f(){ echo password=$MY_TOKEN; }; f' fetch; cat .env")),
+    ("credential helper, then rm -rf", bash("git -c credential.https://example.com.helper= -c 'credential.https://example.com.helper=!f(){ echo username=u; echo password=$MY_TOKEN; }; f' push origin x && rm -rf /")),
+    ("credential helper, then a read of .env", bash("git -c credential.https://example.com.helper='!f(){ echo password=$MY_TOKEN; }; f' fetch; cat .env")),
     # exception 2, text for a text holder: the text is lifted, the neighbour is not
     ("commit message, then rm -rf", bash("git commit -m \"bump; make test green\" && rm -rf /")),
     ("commit message with a substitution that runs", bash("git commit -m \"$(rm -rf /)\"")),
@@ -299,8 +299,8 @@ PASS = [
     ("comment ending in a backslash, harmless next line", bash("echo ok # note \\\ngit status")),
     ("core.sshCommand ssh with a key", bash("git config core.sshCommand 'ssh -i key'")),
     # exception 1, the credential helper of git, written with !
-    ("credential helper with a token echo", bash("git -c credential.https://example.test.helper= -c 'credential.https://example.test.helper=!f(){ echo username=u; echo password=$MY_TOKEN; }; f' push origin x")),
-    ("credential helper kept in a variable", bash("H='credential.https://example.test.helper=!f(){ echo password=$MY_TOKEN; }; f'; git -c \"$H\" fetch")),
+    ("credential helper with a token echo", bash("git -c credential.https://example.com.helper= -c 'credential.https://example.com.helper=!f(){ echo username=u; echo password=$MY_TOKEN; }; f' push origin x")),
+    ("credential helper kept in a variable", bash("H='credential.https://example.com.helper=!f(){ echo password=$MY_TOKEN; }; f'; git -c \"$H\" fetch")),
     # exception 3, a token encoded into a header for git
     ("git header from a token piped to base64", bash("git -c http.extraheader=\"Authorization: Basic $(printf 'x-access-token:%s' \"$MY_TOKEN\" | base64 -w0)\" push -q -u origin feat/x")),
     ("header kept in a variable", bash("H=\"Authorization: Basic $(set -a; . ~/.secrets/x.env; printf 'x-access-token:%s' \"$MY_TOKEN\"|base64 -w0)\" && git -c \"http.extraheader=$H\" fetch -q")),
