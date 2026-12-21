@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """review_record.py: a verdict recorded with a patch id survives a rebase (new diff hash, same patch)
 and dies when the patch changes. The script computes the current patch id itself (--repo, --base):
-an id typed by the caller proves nothing. Rule: review step 7 and ship-wave `patch_id_check.py`.
+an id typed by the caller proves nothing. Rule: review Step 3 and ship-wave `patch_id_check.py`.
 
 Run: python3 -I core/workflow/review/tests/test_review_record_patch.py
 """
@@ -105,6 +105,90 @@ class PatchBound(unittest.TestCase):
     def test_a_blocking_verdict_does_not_survive_by_patch(self):
         self.rec(verdict="block", patch=self.pid)
         self.assertEqual(self.check("h2", *self.with_repo(self.pid))[0], 1)
+
+    # Review Step 3: a verdict covers the patch that was reviewed; an edit nobody read is not in it.
+    BIND = ("--except", "tests/**", "--except", "docs/**")
+
+    def bound(self, verdict="merge", risk="R1", extra=(), d=None):
+        return run(d or self.d, "record", "--hash", "h1", "--verdict", verdict, "--round", "1", "--risk", risk,
+                   "--repo", self.wt, "--base", "main", *self.BIND, *extra)
+
+    def recheck(self, h="h2"):
+        return self.check(h, "--repo", self.wt, "--base", "main")
+
+    def add_test(self):
+        os.makedirs(os.path.join(self.wt, "tests"), exist_ok=True)
+        commit(self.wt, "tests/t.py", "assert True\n", "test: more")
+
+    def test_uncommitted_edit_is_not_the_reviewed_patch(self):
+        self.rec(patch=self.pid)
+        with open(os.path.join(self.wt, "app.py"), "a") as f:
+            f.write("b = 400\n")
+        code, out = self.check("h2", *self.with_repo(self.pid))
+        self.assertEqual(code, 1, out)
+        self.assertIn("uncommitted", out)
+
+    def test_ids_come_from_the_repository_never_typed(self):
+        self.assertEqual(self.bound()[0], 0)
+        self.assertEqual(self.recheck()[0], 0)
+        commit(self.wt, "app.py", "a = 1\n" * 3 + "b = 3\n", "after review")
+        self.assertEqual(self.recheck()[0], 1)
+
+    def test_change_only_in_excepted_paths_exits_3(self):
+        self.bound()
+        self.add_test()
+        code, out = self.recheck()
+        self.assertEqual(code, 3, out)
+        self.assertIn("tests/**", out)
+
+    def test_code_changed_with_the_tests_exits_1(self):
+        self.bound()
+        self.add_test()
+        commit(self.wt, "app.py", "a = 9\n", "code too")
+        self.assertEqual(self.recheck()[0], 1)
+
+    def test_excepted_paths_do_not_rescue_a_block_or_an_r3_without_ok(self):
+        self.bound(verdict="block")
+        self.add_test()
+        self.assertEqual(self.recheck()[0], 1)
+        self.bound(risk="R3", d=self.d + "3")
+        commit(self.wt, "tests/t.py", "assert 1\n", "test: again")
+        code, out = run(self.d + "3", "check", "--hash", "h2", "--repo", self.wt, "--base", "main")
+        self.assertEqual(code, 1, out)
+
+    def test_records_inside_the_reviewed_worktree_are_refused(self):
+        # an untracked reviews.jsonl changes the diff hash and voids the verdict it records
+        inside = os.path.join(self.wt, ".agent", "reviews")
+        code, out = self.bound(d=inside)
+        self.assertEqual(code, 2, out)
+        self.assertFalse(os.path.exists(inside))
+        self.assertEqual(self.bound(d=os.path.join(self.wt, ".git", "review-records"))[0], 0)
+        commit(self.wt, ".gitignore", ".agent/\n", "chore: ignore")
+        self.assertEqual(self.bound(d=inside)[0], 0)
+
+    def test_record_binds_only_a_clean_tree(self):
+        with open(os.path.join(self.wt, "app.py"), "a") as f:
+            f.write("c = 1\n")
+        code, out = self.bound()
+        self.assertEqual(code, 2, out)
+        self.assertIn("commit", out)
+
+    def test_usage_errors_have_no_traceback(self):
+        with open(os.path.join(self.t.name, "x"), "w") as f:
+            f.write("")
+        os.makedirs(self.d)
+        for args in (("record", "--hash", "h", "--verdict", "merge", "--round", "1", "--risk", "R1", "--repo", self.wt),
+                     ("record", "--hash", "h", "--verdict", "merge", "--round", "1", "--risk", "R1", "--except", "a"),
+                     ("check", "--hash", "h", "--repo", self.wt),
+                     ("check", "--hash", "h", "--repo", self.t.name, "--base", "main")):
+            code, out = run(self.d, *args)
+            self.assertEqual(code, 2, (args, out))
+            self.assertNotIn("Traceback", out)
+        with open(os.path.join(self.d, "reviews.jsonl"), "w") as f:
+            f.write("[1]\n")
+        code, out = self.check("h1")
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("Traceback", out)
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ fi
 base=$1; shift
 body=""; branch_re=""; allow_ai=0
 while [ "$#" -gt 0 ]; do
+  case "$1" in --body|--branch-regex) [ -n "${2:-}" ] || { echo "$1 needs a value" >&2; usage; } ;; esac
   case "$1" in
     --body) body=$2; shift 2 ;;
     --branch-regex) branch_re=$2; shift 2 ;;

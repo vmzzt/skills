@@ -64,6 +64,12 @@ bad = write("bad.jsonl", "not json\n")
 code, _, err = run(bad)
 check("bad line exits 2", code == 2 and "Traceback" not in err, err)
 
+notutf = os.path.join(TMP, "notutf.jsonl")
+with open(notutf, "wb") as f:
+    f.write(b"\xff\xfe")
+code, _, err = run(notutf)
+check("a file that is not UTF-8 exits 2", code == 2 and "Traceback" not in err and "UTF-8" in err, err)
+
 nokey = write("nokey.jsonl", jl({"date": "2026-12-01"}))
 code, _, err = run(nokey)
 check("missing key exits 2", code == 2, err)

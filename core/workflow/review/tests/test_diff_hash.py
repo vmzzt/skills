@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """diff_hash.sh is the identity of the reviewed code state (review and ship records bind to it).
-Rule (CONTRACT section 1, review step 7): any change of what runs gives a new value, the value is bound
+Rule (CONTRACT section 1, review Step 3): any change of what runs gives a new value, the value is bound
 to the evaluated base, and a read error fails closed (exit 2), never a hash of partial input."""
 import os
 import subprocess

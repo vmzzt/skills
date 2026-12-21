@@ -2,12 +2,12 @@
 """Bind a verdict (review, client-sim) to the patch, not to a SHA.
 
 Usage:
-  patch_id_check.py id <repo> <base> [<head>] [--except GLOB ...]
-  patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB ...]
+  patch_id_check.py id <repo> <base> [<head>] [--except GLOB]...
+  patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB]...
 
 `id` prints the `git patch-id --verbatim` of the change `merge-base(base, head)..head` (head defaults to
 HEAD; white space counts, so an indentation change moves the id) and, when `--except` is given, a second id of the same change without those paths (tests, docs,
-lint config: the profile lists them). Record both in the verdict.
+lint config; one glob per `--except`, quoted: 'tests/**'). Record both in the verdict.
 `check` compares the current ids with the recorded ones. Exit 0: same patch, the verdict stands (a
 rebase moves SHAs, not the patch). Exit 3: the patch differs only in the excepted paths; the verdict
 stands for the code, the delta needs fresh checks. Exit 1: the patch changed, the verdict is stale.
@@ -69,7 +69,8 @@ def main(argv=None):
         s.add_argument("repo")
         s.add_argument("base")
         s.add_argument("head", nargs="?", default="HEAD")
-        s.add_argument("--except", dest="excepts", action="append", default=[])
+        s.add_argument("--except", dest="excepts", action="append", default=[], metavar="GLOB",
+                       help="one glob, quoted; repeat the option for another: [--except GLOB]...")
         if name == "check":
             s.add_argument("--patch-id", required=True)
             s.add_argument("--code-id")

@@ -6,19 +6,19 @@ build or the tests is never the gate of that same pull request: a human reads it
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
-| Which files the pull request changes | GitHub CLI `gh pr diff --name-only` | current |
+| Which files the pull request changes | `git diff --name-status` on the fetched head | current |
 | Dangerous workflow patterns (`pull_request_target`, template injection, unpinned actions) | zizmor | 1.33.1 |
 | Workflow syntax and expressions | actionlint | 1.7.12 |
 
 ## Fast lane (local, seconds)
 
 ```bash
-gh pr diff <number> --name-only | grep -E '^(\.github/|\.gitlab-ci|Makefile|Dockerfile|.*\.(sh|ps1)$|package\.json|pyproject\.toml|.*\.csproj$|Cargo\.toml|.*(test|spec|conftest|jest|vitest|pytest).*)'
+git diff --name-status <merge-base>..<head>
 ```
 
-No output: the change touches only production source; the CI result counts as one input of the
-review. Any output: the change can alter what the CI checks; read those files before trusting the
-green check.
+Read the whole list against the allowlist of `third-party.md` section 1: the CI can be the gate only when
+every file is production code or an existing test. No name pattern decides it: a lockfile, a dotfile, a
+manifest or a config of any name is off the allowlist and is read by hand before the green check counts.
 
 ## Slow lane (CI gate)
 
@@ -42,5 +42,4 @@ green check.
 
 - https://docs.zizmor.sh/usage/
 - https://github.com/rhysd/actionlint
-- https://cli.github.com/manual/gh_pr_diff
 - https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/approving-workflow-runs-from-forks
