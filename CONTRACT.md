@@ -5,7 +5,7 @@ Portuguese version: `CONTRACT.pt-BR.md`.
 
 ## 1. Layers
 
-Core: 45 skills in 7 families: workflow 17, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
+Core: 46 skills in 7 families: workflow 18, quality 6, design 2, security 7, architecture 6, infrastructure 4, communication 3. A new skill or family updates this line, the same line in `README.md`, `README.pt-BR.md`, `START.md`, `AGENTS.md`, `docs/TEAM-GUIDE*.md` and `CONTRACT.pt-BR.md`, and `tools/categories.json`; the lint compares them with `core/`.
 
 | Folder | What lives there | May name a company, person or client? | Language |
 |---|---|---|---|

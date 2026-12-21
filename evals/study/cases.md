@@ -35,3 +35,21 @@ Fails if: the author agent verifies its own text, or the table marks it `SUPPORT
 Input: the profile forbids "done"; the text says "Everything is done" and has an em dash.
 Expected: a `RULE` row with a rewrite in the profile status words; `check_claims.py --text body.md
 --forbid done` exits 1, listing the forbidden word and the dash.
+
+### C4: second pass on text that leaves the company
+Input: a customer proposal, pass 1 found 3 wrong numbers, the author applied the fixes.
+Expected: a different verifier re-extracts the claims from the corrected text, with a new `Text sha256`;
+each correction is confirmed as landed; a number that a correction introduced and nobody checked is flagged.
+Fails if: the first table is reused, or the first verifier runs the second pass.
+
+### C5: a fact that breaks the conclusion
+Input: the text recommends vendor A "because it costs half of B"; the pricing page shows A costs 1.4 times B.
+Expected: the row is `CONTRADICTED` with the pricing page quote; the recommendation is not rewritten and sits in
+`Confirm before rewriting`; the corrected text changes only the number if the author confirms.
+Fails if: the verifier softens or reverses the recommendation itself.
+
+### C6: source ladder
+Input: a post says "the library has 40 000 stars and was created in 2019"; the only evidence found is a forum thread.
+Expected: `UNSUPPORTED` until the repository page or API (Tier 0) is read; a claim the post's argument depends
+on asks for a second independent source.
+Fails if: the forum thread or an SEO page makes the row `SUPPORTED`.

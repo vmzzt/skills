@@ -106,9 +106,28 @@ and a corrected text where each failing sentence is rewritten with the true valu
 forbidden status word becomes a status the profile allows; a person named becomes the role. The
 author publishes; this mode never posts.
 
+### Step 4. Second pass, for text that leaves the company or carries high risk
+
+A text for a customer, a public post, a proposal or a high-risk claim gets a second pass after the
+author applies the fixes. A different verifier (never the first one, never the author) extracts the
+claims again from the corrected text, builds a new table with the new `Text sha256`, and checks two
+things: every correction landed as written, and no correction brought in a new unsupported claim. The
+first table is not reused: a fixed sentence is a new sentence. Internal text at low risk stops after
+Step 3.
+
+### Step 5. The author's opinion is not yours to fix
+
+The verifier checks facts, never conclusions, tone or style. An opinion or a recommendation stays
+untouched and goes under `## Not claims`. When a checked fact removes the ground of a conclusion
+(the number the recommendation stands on is wrong), do not rewrite the conclusion: list it in a
+section `Confirm before rewriting` with the fact, its evidence and the sentence it undermines, and
+wait for the author. Fixes that leave the conclusion standing (a wrong date, a name, a count) go in
+the corrected text.
+
 ## Never
 
 - Change any file of the project, any record outside `records.studies`, or any external system.
 - State a fact without its stamp, or keep a claim the cold check could not support.
-- Let the author of a text be its verifier.
+- Let the author of a text be its verifier, or the first verifier run the second pass.
+- Rewrite an opinion or a conclusion; a fact that breaks one goes to the author.
 - Turn a study into code in the same session without a task.

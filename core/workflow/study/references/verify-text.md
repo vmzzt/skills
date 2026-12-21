@@ -50,3 +50,29 @@ is a row or is listed there; a sentence in neither place fails the check.
 | `CONTRADICTED` | the evidence says otherwise; cite it and write the true value |
 | `UNSUPPORTED` | no evidence found in the sources |
 | `RULE` | the sentence breaks a rule of the profile: forbidden status word, person or customer data, secret, AI mark, em dash, wrong language. The rewrite keeps the meaning and is final text, never a placeholder: a status word becomes one of the profile states written out, a name the profile does not allow becomes the role ("the on-call dev"), never a plain cut |
+
+## Source ladder (a claim about the outside world)
+
+For a fact that comes from outside the repository (a number, a quote, a date, a statement about a
+product or a person), the evidence has a rank. A claim is `SUPPORTED` only at the rank it needs.
+
+| Tier | Source | Use |
+|---|---|---|
+| 0 | the primary: the official doc, spec or RFC, the paper, the filing, the release note or changelog, the original post, talk or transcript, the repository or its code | enough alone |
+| 1 | established technical press, an engineering blog of the companies involved, a maintainer on their own project | corroborates Tier 0; alone only for a soft fact |
+| 2 | an encyclopedia, a discussion thread, a conference video | never alone: follow its citation to a Tier 0 source |
+| none | content farms, SEO sites, summaries written by a model, social posts as a summary, anonymous blogs, forum guesses | not evidence |
+
+Rules:
+
+1. A hard fact that rests on Tier 2 or lower is `UNSUPPORTED`, not `SUPPORTED` with a caveat.
+2. A claim the argument depends on (remove it and the conclusion falls) needs two independent
+   sources: two pages that copy one origin count as one.
+3. Write the literal passage from each source in the evidence cell, with the URL and the date read.
+   A source you could not open is named as unread, never counted.
+4. A number comes from its primary (the pricing page, the paper, the release notes), never from an
+   article about the number. A dead page: try an archived copy and say so.
+5. "X said Y" needs X's own words (transcript, original post), not a retelling.
+
+A claim and its evidence are checked again in the second pass of Step 4 of `SKILL.md` when the text
+leaves the company.
