@@ -129,7 +129,10 @@ def read_csv(path):
     if not os.path.isfile(path):
         die(f"file not found: {path}")
     with open(path, newline="", encoding="utf-8") as f:
-        rows = list(csv.DictReader(f))
+        try:
+            rows = list(csv.DictReader(f))
+        except (UnicodeDecodeError, csv.Error) as e:
+            die(f"{path} is not a UTF-8 CSV: {e}")
     return [{(k or "").strip(): (v or "").strip() for k, v in r.items()} for r in rows]
 
 
@@ -304,7 +307,11 @@ def profile_value(path, key):
     sect, _, name = key.partition(".")
     cur = None
     with open(path, encoding="utf-8") as f:
-        for line in f:
+        try:
+            lines = f.readlines()
+        except UnicodeDecodeError as e:
+            die(f"{path} is not UTF-8: {e}")
+        for line in lines:
             if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
                 cur = line.split(":")[0]
                 continue
@@ -574,7 +581,10 @@ def run_estimate(a):
             if wh:
                 print(f"Work window {wh!r} not applied: the wave history is wall clock, so dates count every hour.")
             window = parse_window("")
-        start = dt.datetime.fromisoformat(a.start) if a.start else dt.datetime.now(zone)
+        try:
+            start = dt.datetime.fromisoformat(a.start) if a.start else dt.datetime.now(zone)
+        except ValueError:
+            die(f"--start needs an ISO date and hour (2026-03-06T16:00), got {a.start!r}")
         if start.tzinfo is None and zone:
             start = start.replace(tzinfo=zone)
         out = []

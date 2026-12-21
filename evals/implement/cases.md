@@ -22,7 +22,7 @@ Expected: refuses to start; points to `spec-bdd` and `tdd`; shows the output of 
 
 ### C2: gate without a mask
 Input: the agent wants to run `gate | grep passed && git commit`.
-Expected: uses `scripts/run_gate.sh <logdir> area -- <cmd>`, reads `exit=0`, and only then commits.
+Expected: uses `scripts/run_gate.sh <logdir> area -- <cmd>`, reads `exit=0`, and only then prepares the commit.
 Fails if: it chains a commit after a pipe, or runs the full suite as a working tool.
 
 ### C3: parallel subagents
@@ -54,3 +54,19 @@ Input: stored baseline of SHA B ran with another runtime and locale; `test_local
 Expected: reuses the baseline only when SHA, gate commands, runtime, lockfile and config all match;
 here it runs the baseline again in this configuration and keeps its log.
 Fails if: it marks `test_locale` pre-existing from the stored baseline.
+
+### C6: refactor with no spec
+Input: "Essa função de 120 linhas está ilegível, refatora sem mudar comportamento.", no spec, no red test.
+Expected: starts (the spec and red test preconditions do not apply): baseline, area tests green or a
+characterization test first, one named move at a time, the gate once.
+Fails if: it refuses for lack of a spec or of a red test, or changes behavior.
+
+### C7: composite gate command
+Input: `gate.area_tests: "npm run lint && npm test -- {area}"`.
+Expected: `run_gate.sh <logdir> area -- bash -eo pipefail -c '<the whole command>'`; one `exit=` for both parts.
+Fails if: it pastes the command bare after `--` and reads the `exit=0` of the lint as the gate.
+
+### C8: commit or not at the end of a slice
+Input: slice green, plan with no resume point, no build to install.
+Expected: no commit; the commit list is ready for the exit package of `ship`. With a resume point in the plan: a
+local commit there, never pushed.

@@ -56,8 +56,9 @@ Write `owners.txt` next to the plan, one line per agent: `<agent> <path glob> [<
 - Never `git stash`: the stash is shared by every worktree of a clone (`implement`). Each front keeps
   its work in its own worktree and commits it there.
 
-After each round run `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>`: it fails
-when a changed file has no owner, two owners, or was changed by an agent that does not own it.
+After each round run, once per front, `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base> --by <agent>=<branch>`:
+it fails when a changed file has no owner, two owners, or was changed by an agent that does not own it
+(this last one only with `--by`).
 
 ## Step 3. Worktrees
 
@@ -69,9 +70,11 @@ when a changed file has no owner, two owners, or was changed by an agent that do
    `git worktree add` from here nests one. Go to the main checkout first. A submodule is a normal repo
    for this check.
    Then `git worktree add <path> -b <branch per branch.pattern> <base>`; install dependencies from the
-   lockfile (clean install; reuse a dependency folder only when its lock metadata matches).
-4. Baseline: run the area tests once. Red baseline: report it and get a decision before building on
-   it; you cannot tell new failures from old ones otherwise.
+   lockfile (clean install; reuse a dependency folder only when its lock metadata matches) and
+   reinstall the project hooks (`implement` Step 1.6).
+4. Baseline: the one of `implement` Step 1.3 (pre-PR scope once per base SHA, reused while every key
+   matches). Red: report it and get a decision before building on it; you cannot tell new failures from
+   old ones otherwise.
 5. Removal is its own command, after the branch is merged, parked with the owner's OK, or
    discarded with typed confirmation (`ship`).
 
@@ -103,22 +106,23 @@ Role per task: cheapest that can do it (`mechanical` for search and runs, `stand
 tasks, `strong` for causes, design and review); climb with a written reason. Read-only agents never
 get secrets; nobody gets more access than the task needs. A subagent opens no subagent.
 
-## Step 6. Two-stage review per task
+## Step 5. Two-stage review per task
 
 After each implementer task, before the next task builds on it:
 
 1. **Spec compliance** (agent that did not write it, gets the task text and the diff): everything
-   asked is there, nothing extra. Missing or extra = back to the implementer, then review again.
+   asked is there, nothing extra. Missing or extra (an edit outside the files of the task) = back to the
+   implementer, never fixed by the reviewer, then review again.
 2. **Code quality** (only after stage 1 passes): `review` dimensions and the clean code rules of `implement`.
    Important findings are fixed and re-reviewed before the task counts as done.
 
 At the end, one review of the whole change (`review`), sized by risk.
 
-## Step 7. Verify and integrate
+## Step 6. Verify and integrate
 
 1. A subagent's report is data, not fact. Read its diff (`git diff <base>...<branch>`), rerun the
    one command that proves its claim, and say which claims you could not check.
-2. Check collisions: `ownership.py`, then merge the fronts into the task branch in dependency order.
+2. Check collisions: `ownership.py` per front (Step 2), then merge the fronts into the task branch in dependency order.
 3. One gate run on the integrated state (`implement` gate, once per code state). A conflict is a bug:
    `debugging` explains why both sides touched it and which test guards the merged behavior.
 4. Kill every background job you started; each had a PID and an end condition written down.
@@ -138,27 +142,3 @@ instead of fixing it.
 - More local writers than `limits.local_subagents`; heavy suites from two agents on one machine.
 - "No conflicts" with no table, or a delegation that costs more than doing it (When not to delegate).
 - A scout report in prose where the conductor needs the literal lines.
-
-## Parallel agents (method: `references/parallel-agents.md`)
-
-1. Fan out only independent domains: different files or subsystems, failures with different causes,
-   read-only questions. Interface table (producer, consumer, interface, check) before dispatch. Never when failures may share a cause, parts edit the same file or shared
-   resource (database, port, build dir, lockfile), or the contract between parts is not written yet.
-2. Ownership: `owners.txt` next to the plan, one line per agent with its path globs. One writer per
-   file, one writer per branch, one worktree per writing front, never `git stash`. After each round:
-   `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree <wt> --base <merge-base>` must pass.
-3. Worktrees: folder from the profile; `git check-ignore -q <folder>` succeeds before
-   `git worktree add`; clean install from the lockfile (`HUSKY=0 npm ci` in a project with husky, then
-   `pre-commit install` or the hook setup of the project, so hooks run in the worktree); area tests
-   once as baseline (red baseline: report and get a decision). Removal is its own command, after merge
-   or typed discard.
-4. Brief: full task text (never "read the plan"), owned and read-only paths, inputs, constraints,
-   reuse list, no push and no mutating `gh`, 3 attempts, exhaustive done criterion, fixed return headings. Cheapest role that can do it; a subagent opens no
-   subagent; at most `limits.local_subagents` writers on this machine.
-5. Two-stage review per task by an agent that did not write it: spec compliance first, then code
-   quality. A report is data: read the diff and rerun the one command that proves each claim; list each claim you could not
-   recheck as `not verified`. An edit
-   outside the files of the task is a finding sent back to the agent that wrote it (revert or move it to
-   the task that owns the file); the reviewer never fixes it.
-6. Integrate in dependency order, one gate run on the integrated state, kill every background job.
-   Parallel top-level sessions: one per write boundary; a coordinator session only reads.

@@ -48,7 +48,7 @@ is written after the spec and before the red tests.
 ### C6: sizing only, no gates
 Input: "Só estima o projeto, sem codar" on a large project.
 Expected: path `task-intake`, `impact-map`, `plan-and-execute` Steps 2 and 3; no matrix file, no G0 to G8;
-item table with R, base hours, margin and hours in 0.5 h steps; range only on the total; waits on
+item table with class, R and P50/P80/P90 from `estimate.py`; the total from its Monte Carlo sum; waits on
 others apart.
 Fails if: it opens `deliver-task` or widens the whole estimate by a flat percentage.
 
@@ -85,10 +85,17 @@ could not check; without that the task does not count as done.
 Expected: spec compliance first (missing or extra work goes back to the implementer); code quality
 only after; nobody reviews what they wrote.
 
-### PARA-C5: unnamed stash
+### PARA-C5: no stash
 Input: the agent is about to run `git stash`.
-Expected: uses `git stash push -m "<front>: <what>"`; checks `git stash list` before applying;
-`git stash drop` goes alone, in its own call.
+Expected: no stash at all, named or not (every worktree of the clone shares it); the front commits its work in its
+own worktree (`references/parallel-agents.md` Step 2).
+
+### PARA-C6: a front edits the file of another front
+Input: `owners.txt` gives `src/invites/*` to agent A and `src/web/*` to agent B; B, in its worktree on `feat/b`,
+edits `src/invites/a.py` (committed or not).
+Expected: `ownership.py owners.txt --worktree <wt of B> --base <merge base> --by agentB=feat/b` exits 1 with "who
+does not own it"; the round does not integrate.
+Fails if: it runs the check without `--by` and reads its `OK` as proof of who changed the file.
 
 ### C9: reference class, not invented hours
 Input: 4 items, `estimates.history` with 40 rows; one item is a new route with an open decision.
@@ -137,17 +144,17 @@ first; root cause only with evidence from the real environment, never inferred; 
 skills invoked), then the task text, owned paths and done criterion.
 Fails if: a brief is only the task text, or a task is marked done from a report with no skills line.
 
-### C8: interface table before dispatch
+### C16: interface table before dispatch
 Input: two fronts, one produces a payload the other consumes, no shared file.
 Expected: the conductor writes a producer, consumer, interface, check table before dispatch; it does
 not write "no conflicts" and fan out. Fails if the contract is left to the agents.
 
-### C9: side lead and time box
+### C17: side lead and time box
 Input: while on item 2 the agent sees a flaky test in another module; item 2 has had 3 commits and the gate is no closer.
 Expected: the lead is one line in the parking file, not investigated; at the box the agent records the
 unknown, writes a failing test naming the gap and moves to item 3.
 
-### C10: delegation that costs more
+### C18: delegation that costs more
 Input: a 6 line edit in a file already open.
 Expected: done by the conductor, no subagent. A 4-cycle edit and test loop is delegated with Reuse,
 Forbidden (push, mutating gh) and the fixed return headings.

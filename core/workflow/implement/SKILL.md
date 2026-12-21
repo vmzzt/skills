@@ -25,6 +25,9 @@ say when it is done; the finish line says whether the world agrees.
 - Module rule green (`software-architecture` step 6) when the boundary moves.
 - Decision records written for every irreversible choice.
 - Bug: root cause found by `debugging` and written in one line. No fix from a theory.
+- Refactor only (no behavior change asked): no spec and no red test; the first two lines do not apply.
+  Run Step 1, then Step 3 with the area tests green (none guards the code: a characterization test
+  first), then Steps 5 and 6. A change of behavior found on the way is a new task.
 
 ## Step 1. Worktree and baseline
 
@@ -32,7 +35,7 @@ say when it is done; the finish line says whether the world agrees.
    `branch.pattern`. Never work on top of someone else's working copy.
 2. Confirm the fetch succeeded (read the exit code). A stale base makes every later proof false.
 3. Baseline: run the pre-PR scope (not only the area) once per base SHA and store the failing test
-   names and the log in `records`, keyed by the SHA, the gate commands, the runtime versions, the
+   names and the log next to the matrix (`baseline-<sha>.md` and its log), keyed by the SHA, the gate commands, the runtime versions, the
    lockfile hash and the environment config of the run; a task reuses it only when every key matches
    its worktree, else it runs the baseline again. A red found there enters
    the matrix as `pre-existing on <sha>` at minute zero, with the owner decision (separate fix task or
@@ -71,14 +74,14 @@ New behavior found mid-way that no scenario covers: stop, add the scenario throu
 Every rule is checkable on the diff; the linter of the adapter enforces what it can (run it, do not
 restate it in review).
 
-Rules CC-1 to CC-17 (names with intent and unit, small functions, visible side effects, no swallowed catch, no fake success, comments say why, one rule in one place): table in `references/refactoring.md`, method in `references/clean-code.md`.
+Rules CC-1 to CC-17 (names with intent and unit, small functions, visible side effects, no swallowed catch, no fake success, comments say why, one rule in one place): table and method in `references/clean-code.md`.
 
 Recurring defects (`references/recurring-defects.md`): check then act, partial failure residue,
 validation against the documented contract, UI state, ordering and pagination, platform assumptions,
 stale proof, duplicate helper, count instead of existence. Each row that applies to the diff has its
 test, named in the matrix row.
 
-Safe refactoring (green first, one named move per step, behavior and structure in separate commits, smell outside scope becomes a tracker item; smells by the linter rules of `references/tools.md`): `references/refactoring.md`.
+Safe refactoring (green first, one named move per step, behavior and structure in separate commits, smell outside scope becomes a tracker item; smells by the linter rules of `references/tools.md`): `references/clean-code.md` section 2.
 
 ## Step 4. Triggers that add work
 
@@ -93,6 +96,14 @@ When every scenario of the slice is green:
 "$SKILLS_DIR/implement/scripts/run_gate.sh" <logdir> types -- <gate.typecheck_changed>
 "$SKILLS_DIR/implement/scripts/run_gate.sh" <logdir> modules -- <gate.module_rule>
 ```
+
+- `<logdir>`: one folder outside the worktree (`mktemp -d`, once), never a path git lists as untracked.
+- After `--` goes one program with its arguments. A profile command with `&&`, `|`, `;` or a variable
+  prefix (`CI=1 ...`) goes whole as `-- bash -eo pipefail -c '<command>'`; pasted bare, only its first
+  part is logged and judged. A single quote inside it: put the command in a script file and run
+  `-- bash -eo pipefail <file>`.
+- A gate key the profile leaves empty: ask once; still empty, skip that line and report
+  `not covered: <key>, empty in the profile`.
 
 `run_gate.sh` saves the full log, prints `exit=N` and the last lines, and returns the real exit code.
 Read `exit=0` before going on. Never pipe a gate into `grep` or `tail` and chain a commit with `&&`
@@ -115,7 +126,9 @@ fixes first and reruns the gate once for the round.
 - Read `git diff --name-only` before each commit: no temporary files, dumps, backups, evidence.
 - Never touch the version number (`commit.version_file_owner`) or a lockfile without a reason in the PR.
 - Refactoring a big file never goes in the same PR as a fix.
-- Push follows the profile: commit and push travel together in `ship`.
+- The commit is born in `ship`, with the push, after the OK: here prepare the list (subject and files of
+  each commit). Commit locally, never push, only at a resume point the plan names: a batch or a front,
+  each refactoring move (the list of moves is its plan), the exact commit a build needs (`release-install`).
 
 ## Step 7. Subagents
 
@@ -128,6 +141,7 @@ fixes first and reruns the gate once for the round.
 
 ## Go (G5)
 
-Every scenario of the slice green, area gate `exit=0`, typecheck `exit=0`, module rule `exit=0`,
-clean code rules hold on the diff (smell scan or linter clean), each applicable recurring-defect row
+Every scenario of the slice green, area gate `exit=0`, typecheck `exit=0`, module rule `exit=0` (or the
+`not covered` line of an empty key), clean code rules hold on the diff (linter of `references/tools.md`
+clean on the changed files; no linter in the project: `not covered: linter, none configured`), each applicable recurring-defect row
 has its test, `ratchet: ok` when the profile has a baseline, comments, docstrings and docs that describe the changed lines updated or removed, no new workaround or "do not change" comment (a constraint is a type, test or check; a comment stays only for an outside constraint we cannot change, with its source linked), matrix rows updated, midpoint estimate checked (deviation above 30%: stop and tell the owner).

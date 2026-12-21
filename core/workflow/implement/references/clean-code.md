@@ -5,7 +5,7 @@ Method loaded on demand by `implement` (refactor step and review readability dim
 Code is read far more than it is written. The goal is not beauty: it is that the next person (or
 agent) changes it correctly on the first try. Every rule below is checkable on a diff.
 
-Roles: `mechanical` runs the smell scan and the linter; `standard` applies a listed refactoring under
+Roles: `mechanical` runs the linter; `standard` applies a listed refactoring under
 green; `strong` decides a naming scheme or splits a module.
 
 ## 0. Inputs
@@ -19,7 +19,7 @@ green; `strong` decides a naming scheme or splits a module.
 
 | # | Rule | Check |
 |---|---|---|
-| CC-1 | Names say intent and unit: `timeoutMs`, `totalCents`, `isExpired`, `fetchActiveOrders` | No `data`, `info`, `tmp`, `obj`, `handle`, `manager` alone; numeric names carry the unit |
+| CC-1 | Names say intent and unit: `timeoutMs`, `totalCents`, `isExpired`, `fetchActiveOrders` | No `data`, `info`, `tmp`, `obj`, `handle`, `manager` alone; numeric names carry the unit. Money: integer minor units, one named rounding mode, rounded once at the end (`../tdd/references/money.md`) |
 | CC-2 | One word per concept across the codebase (`fetch` vs `get` vs `load`: pick one) | grep the verb: one meaning |
 | CC-3 | Booleans read as predicates; no negative names (`isNotValid`) | `if (!isNotX)` absent |
 | CC-4 | A function does one thing at one level of abstraction | Its body reads as steps with the same altitude; no mix of HTTP parsing and business rule |
@@ -34,7 +34,7 @@ green; `strong` decides a naming scheme or splits a module.
 | CC-13 | Fail fast at the boundary: validate input once where it enters, trust it inside | No defensive re-validation scattered in the core |
 | CC-14 | Comments say why (source, trade-off, an outside constraint we cannot change), never what the next line does. A constraint we can enforce ("do not remove", "keep in sync") becomes a type, test or check and the comment is deleted | Delete any comment the code already says; a constraint comment with no outside source is encode or delete (review 9c) |
 | CC-15 | No commented-out code, no TODO without a tracker reference | grep `TODO` without id fails review |
-| CC-16 | No duplicated knowledge: the same rule in two places becomes one function | But tolerate similar code until the third copy (rule of three) |
+| CC-16 | No duplicated knowledge: the same rule in two places becomes one function | But tolerate similar code until the third copy (rule of three). A format the repository already validates (e-mail, phone, URL, date) uses that validator |
 | CC-17 | Magic values become named constants with unit and source | `86400` becomes `SECONDS_PER_DAY` |
 
 ## 2. Refactoring safely (Fowler)
@@ -44,7 +44,7 @@ the same commit.
 
 1. **Green first.** Run the area tests. Not green: stop; you are debugging, not refactoring.
 2. **No test guards the code:** write a characterization test that pins the narrow observable
-   behavior you are about to touch (not the whole output blob). Then refactor.
+   behavior you are about to touch (not the whole output blob), in its own commit. Then refactor.
 3. **One named move at a time** (Rename, Extract Function, Inline, Move Function, Introduce
    Parameter Object, Replace Conditional with Polymorphism, Split Phase). Run the area tests after
    each move. Red: undo the move (`git checkout -p` or editor undo), never "fix forward".
@@ -76,7 +76,7 @@ Full catalog with examples: `references/smells.md`. The ones that appear most in
 
 ## 4. Review checklist (while reviewing)
 
-- [ ] Linter and formatter ran clean (last line read). Smell scan output attached for changed files.
+- [ ] Linter and formatter ran clean on the changed files (last line read).
 - [ ] Every new name passes CC-1 to CC-3; no generic name alone.
 - [ ] No function in the diff above the length and nesting limits without a written reason.
 - [ ] Every catch in the diff: rethrow, typed mapping or tested handling. Zero empty catch.

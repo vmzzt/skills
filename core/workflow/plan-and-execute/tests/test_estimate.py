@@ -450,6 +450,22 @@ class Record(unittest.TestCase):
         self.assertEqual(run(REC, "--history", self.h, "--id", "X", "--class", "bugfix", "--risk", "R1",
                              "--transcripts", os.path.join(self.d, "none.jsonl"))[0], 2)
 
+    def test_a_file_that_is_not_utf8_or_a_bad_start_exits_2_without_traceback(self):
+        bad = os.path.join(self.d, "utf16.csv")
+        with open(bad, "wb") as f:
+            f.write("id,class,risk\nA,bugfix,R1\n".encode("utf-16"))
+        it = items(self.d, [{"id": "A", "class": "bugfix", "risk": "R1", "wave": "w1"}])
+        w = os.path.join(self.d, "w.csv")
+        write_csv(w, WAVE_COLS, [{"id": f"w{i}", "closed": "2026-01-01", "waves": "1", "items": "3", "agents": "1",
+                                  "clock_h": "9"} for i in range(3)])
+        none = ["--profile", os.path.join(self.d, "none.md")]
+        for args in ([EST, bad, *none], [EST, it, "--profile", bad],
+                     [EST, it, "--wave-history", w, "--start", "garbage", *none],
+                     [REC, "--history", bad, "--id", "X", "--class", "bugfix", "--risk", "R1", "--agent-h", "1"]):
+            code, out, err = run(*args)
+            self.assertEqual(code, 2, err[-300:])
+            self.assertNotIn("Traceback", err)
+
 
 if __name__ == "__main__":
     unittest.main()
