@@ -70,6 +70,12 @@ linha. Teste sem mexer nas suas pastas: `bash install/install.sh --root "$(mktem
 nomes: `--prefix sk-`. Só Codex: `--tool codex`. Qualquer pasta: `--target DIR`. Todas as opções:
 `install.sh --help`.
 
+Confira se o Claude Code recebe as skills: `python3 ~/src/skills/tools/skill-listing.py check --run` abre uma
+sessão curta e sai com 1 quando uma descrição do core falta ou está cortada. A ferramenta lista o nome de toda
+skill, mas tira a descrição das menos usadas quando a lista passa de um limite. Uma skill nova chega só com o
+nome, e o agente nunca a escolhe. Se a conferência falhar, escreva um arquivo de camadas para as suas outras
+skills e rode `plan`, depois `apply`: eles gravam os dois ajustes que mantêm o core inteiro (`skill-listing.py --help`).
+
 ## Estrutura
 
 ```text

@@ -12,6 +12,13 @@ which single skill to use (or "none"). Prints accuracy per skill and the misses.
 Usage:
   trigger-eval.py [--root <repo>] [--layer core] [--skills a,b] [--judge auto|jev|claude] [--model <id>]
                   [--jobs 3] [--timeout 120] [--runs 3] [--json out.json] [--dry-run] [--fingerprint]
+                  [--listing FILE]
+--listing FILE: the judge chooses from the list a session really shows (a transcript, or a file saved by
+  `skill-listing.py check --save`): every name of that session, with a description only where the list has one.
+  Without it the judge sees the descriptions of the layer and nothing else, which no session shows. The
+  cases and the expected answers are the same, so the two numbers compare. A pick outside the layer is a
+  miss and is counted by name. The list holds the names of your other skills: it goes only to the local
+  judge, and the output and the record name them, so keep both out of a public repository.
 --judge jev (used by `auto` only with the opt-in SKILLS_EXTERNAL_JUDGE=jev plus TYPESAFE_API_KEY; the key
   alone never enables it): one TypeSafe System One request per case,
   a Choice question whose options are the skill names with their descriptions, plus `none`. Jev is
@@ -42,9 +49,11 @@ Cost: one call per case, at most --jobs in parallel. The model runs with no tool
 settings hooks and a classifier system prompt, from a neutral working directory.
 """
 import argparse
+import collections
 import concurrent.futures as cf
 import glob
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -57,6 +66,12 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import jev  # noqa: E402
 import eval_support as support  # noqa: E402
 from markdown_fences import fenced_lines  # noqa: E402
+
+# one reader of a session listing for both tools; the hyphen in the file name rules out a plain import
+_spec = importlib.util.spec_from_file_location(
+    "skill_listing", os.path.join(os.path.dirname(os.path.abspath(__file__)), "skill-listing.py"))
+skill_listing = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(skill_listing)
 
 ROW = re.compile(r'^\|\s*([DFN])(\d+)\s*\|\s*(.+?)\s*\|\s*(.+?)\s*\|\s*$')
 SYSTEM = ("You route requests to skills. You receive a catalog of skills (name and description) and one "
@@ -157,9 +172,28 @@ def cases(root, skill, names):
     return out
 
 
-def ask(model, cat, request, timeout):
-    lines = [f"- {n}: {d}" for n, d in cat.items()]
-    prompt = ("Catalog:\n" + "\n".join(lines) + "\n\nRequest:\n" + request +
+def load_listing(path):
+    listing, _ = skill_listing.load(path)
+    if listing is None:
+        raise support.InputError(f"{path} shows no skill listing")
+    return listing
+
+
+def listing_record(listing, cat):
+    """What a result has to say about the list it was measured on."""
+    whole = {n for n, e in listing.entries.items() if skill_listing.state(e) == skill_listing.WHOLE}
+    return {"sha256": hashlib.sha256(listing.text.encode("utf-8")).hexdigest()[:12], "names": len(listing.entries),
+            "with_description": len(whole), "core_with_description": len(whole & set(cat)),
+            "characters": len(listing.text)}
+
+
+def ask(model, cat, request, timeout, listing=None):
+    """One call: the name the judge picked. With a listing the judge reads its text byte for byte."""
+    if listing is None:
+        body, known = "\n".join(f"- {n}: {d}" for n, d in cat.items()), {n: n for n in cat}
+    else:
+        body, known = listing.text, {k.lower(): n for n, e in listing.entries.items() for k in (n, e.label)}
+    prompt = ("Catalog:\n" + body + "\n\nRequest:\n" + request +
               "\n\nWhich single skill should handle this request? Answer with the name only, or none.")
     cmd = ["claude", "-p", "--model", model, "--setting-sources", "", "--tools", "",
            "--strict-mcp-config", "--no-session-persistence", "--system-prompt", SYSTEM]
@@ -181,8 +215,8 @@ def ask(model, cat, request, timeout):
     # the whole reply must be one name (quotes, backticks, bold and a final period are tolerated): a
     # sentence that mentions skills ("do not use a, use b") is not a choice
     reply = re.sub(r"^[\s`*'\"]+|[\s`*'\".]+$", "", r.stdout).lower()
-    if reply in cat or reply == "none":
-        return reply
+    if reply in known or reply == "none":
+        return known.get(reply, reply)
     return "UNPARSED:" + r.stdout.strip()[:60]
 
 
@@ -205,6 +239,13 @@ def ask_jev(model, cat, request, timeout):
 def is_failure(got):
     """A call error, an empty reply or an unparsed reply names no skill: never a pass."""
     return not got or got.startswith("ERROR") or got.startswith("UNPARSED")
+
+
+def print_picks_outside(results, cat, layer):
+    """Which skills of the listing took a call away from the layer, or answered where none should."""
+    picks = collections.Counter(r["got"] for r in results if not is_failure(r["got"]) and r["got"] not in (*cat, "none"))
+    names = ", ".join(f"{name} {n}" for name, n in sorted(picks.items(), key=lambda x: (-x[1], x[0])))
+    print(f"\nPicks outside the {layer}: {sum(picks.values())} of {len(results)}" + (f" ({names})" if names else ""))
 
 
 def judge(case, got):
@@ -313,6 +354,7 @@ def run(argv):
     ap.add_argument("--min", type=float, default=0.98, help="minimum average accuracy (CONTRACT.md target)")
     ap.add_argument("--runs", type=int, default=1, help="call every case N times; the result is the average")
     ap.add_argument("--json")
+    ap.add_argument("--listing", metavar="FILE", help="show the judge the skill listing of a session (local judge)")
     ap.add_argument("--compare", nargs=2, metavar=("BASE.json", "CURRENT.json"),
                     help="compare two --json records per skill against the noise band; calls nothing")
     ap.add_argument("--dry-run", action="store_true", help="list the cases, call nothing")
@@ -331,10 +373,13 @@ def run(argv):
             print(f"{name}: {st['runs']} run(s), judge flip rate {flip}")
         return 0
     if a.judge == "auto":
-        a.judge = "jev" if jev.auto_enabled() else "claude"
+        a.judge = "jev" if jev.auto_enabled() and not a.listing else "claude"
     if a.fingerprint:
         print(fingerprint(a.root, a.layer))
         return 0
+    if a.judge == "jev" and a.listing:
+        print("--listing holds the names of your other skills: it goes only to the local judge", file=sys.stderr)
+        return 2
     if a.judge == "jev" and jev.disabled():
         print(f"--judge jev is off: {jev.OPT_OUT}=off forbids the outside service", file=sys.stderr)
         return 2
@@ -376,6 +421,7 @@ def run(argv):
         support.validate_output(a.json)
     if a.judge == "claude":
         support.endpoint_override()
+    listing = load_listing(a.listing) if a.listing else None
     a.model = a.model or (jev.DEFAULT_MODEL if a.judge == "jev" else support.read_roles(a.root).get("mechanical"))
     if not a.model:
         raise support.InputError("no --model and no mechanical role in the role table")
@@ -386,7 +432,8 @@ def run(argv):
     results = []
     with cf.ThreadPoolExecutor(max_workers=a.jobs) as ex:
         fn = ask_jev if a.judge == "jev" else ask
-        futs = {ex.submit(fn, a.model, cat, c["request"], a.timeout): (s, c, run)
+        shown = [listing] if listing else []
+        futs = {ex.submit(fn, a.model, cat, c["request"], a.timeout, *shown): (s, c, run)
                 for run in range(1, a.runs + 1) for s, c in work}
         for f in cf.as_completed(futs):
             s, c, run = futs[f]
@@ -409,7 +456,13 @@ def run(argv):
         print("\nMisses:")
         for r in misses:
             print(f"  {r['skill']} {r['id']} run {r['run']}: expected {r['expect']}, got {r['got']} | {r['request'][:90]}")
+    if listing:
+        print_picks_outside(results, cat, a.layer)
     _SNAPSHOT = None  # read the disk again: a tree that moved during the run publishes nothing
+    if listing and load_listing(a.listing) != listing:
+        print(f"trigger-eval: {a.listing} changed during the run; the result is not published: run again",
+              file=sys.stderr)
+        return 1
     fp_end = fingerprint(a.root, a.layer)
     if fp_end != fp_start:
         print(f"trigger-eval: descriptions or cases changed during the run ({fp_start} -> {fp_end}); "
@@ -422,6 +475,10 @@ def run(argv):
     print(f"\nTOTAL {total_ok}/{len(results)} = {acc:.1%} over {a.runs} run(s) (per run: "
           f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
           f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fp_start}")
+    shown_as = listing_record(listing, cat) if listing else {}
+    if listing:
+        print("listing {sha256}: {names} names, {with_description} with description, {core_with_description} of "
+              "{total} {layer}, {characters} characters".format(**shown_as, total=len(cat), layer=a.layer))
     st = noise_stats(results)
     if st["flip_rate"] is not None:
         print(f"judge flip rate {st['flip_rate']:.1%} of cases changed verdict between runs; "
@@ -429,6 +486,8 @@ def run(argv):
     if a.json:
         data = {"fingerprint": fp_start, "noise": {"flip_rate": st["flip_rate"], "floor": NOISE_FLOOR}, "judge": a.judge, "model": a.model, "runs": a.runs,
                 "cases": len(work), "per_run": per_run, "accuracy": acc, "results": results}
+        if listing:
+            data["listing"] = shown_as
         support.write_output(a.json, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return 0 if acc >= a.min and not errors and not missing else 1
 

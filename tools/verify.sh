@@ -106,5 +106,11 @@ if command -v gitleaks >/dev/null; then
 else
   echo "warn gitleaks not installed; secret scan NOT run"
 fi
+# listing: tools/test-skill-listing.py (synthetic transcripts, tier and settings files, a fake CLI; no model call).
+# trigger-eval.py reads a listing with the same reader, so with --changed a change of the reader runs its test too.
+if want '^tools/(skill-listing|test-skill-listing|eval_support)'; then
+  step "skill listing: check, plan, apply (fake CLI)" python3 -I tools/test-skill-listing.py
+  [ $changed = 0 ] || step "trigger eval on the listing reader" python3 -I tools/test-trigger-eval.py
+fi
 echo "time: $(( $(date +%s) - start )) s"
 [ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }
