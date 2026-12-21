@@ -11,8 +11,8 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | `FAIL: module no longer measured` | the file is still in the tree but left the measurement |
 | `FAIL: measurement scope changed` | root, extensions or excludes differ from the baseline |
 | `FAIL: measured with a looser or no limit` | measure again with the limits of the baseline |
-| `FAIL: baseline loosened in this change` | the change edited `baseline.json` toward worse (metric, limit, module or scope), or the branch is behind a target that tightened (`SKILL.md` step 3 item 2) |
-| `FAIL: added to the baseline looser than the measurement` | a new entry was written by hand; run `ratchet.py tighten` |
+| `FAIL: baseline loosened in this change` | the change edited `baseline.json` toward worse (metric, limit, module or scope), or the branch is behind a target that tightened (`SKILL.md` step 3 item 4) |
+| `FAIL: added to the baseline looser than the measurement` | a new entry was written by hand, or the code improved after the `tighten`; run `ratchet.py tighten` again |
 
 | Row | Move |
 |---|---|

@@ -147,9 +147,12 @@ def load(a):
             entries = info if isinstance(info, list) else [info]   # a list: one entry per workspace
             if not entries or not all(isinstance(e, dict) for e in entries):
                 raise ValueError(f"{name}: expected an object or a list of objects")
-            pairs = {(e.get("current"), e.get(a.to)) for e in entries}
-            items += [(name, cur, tgt) for cur, tgt in sorted(pairs, key=str)]
-        if items and all(tgt and not cur for _, cur, tgt in items):
+            users = {}                                   # (current, target) -> the workspaces that use it
+            for e in entries:
+                users.setdefault((e.get("current"), e.get(a.to)), set()).add(str(e.get("dependent") or ""))
+            for (cur, tgt), by in sorted(users.items(), key=lambda u: str(u[0])):
+                items.append((name, cur, tgt, "used by " + ", ".join(sorted(by - {""})) if len(entries) > 1 and by - {""} else ""))
+        if items and all(tgt and not cur for _, cur, tgt, _ in items):
             raise ValueError("no package has a current version: run the install, then list again")
     elif a.pip:
         data = json.load(open(a.pip, encoding="utf-8"))
@@ -166,7 +169,7 @@ def load(a):
             if len(parts) != 3:
                 raise ValueError(f"line {n}: expected '<name> <current> <target>'")
             items.append(tuple(parts))
-    for name, cur, tgt in items:
+    for name, cur, tgt, *_ in items:
         if not tgt or not (cur or a.npm):
             raise ValueError(f"{name}: missing current or target version")
     return items
@@ -174,9 +177,10 @@ def load(a):
 
 def plan(items, first, eco="semver"):
     rows, skipped, manual = [], [], []
-    for name, cur, tgt in items:
+    for name, cur, tgt, *by in items:
         k, note = kind(cur, tgt, eco) if cur else ("manual", "not installed here: run the install and list again; "
                                                    "an optional package of another platform stays out")
+        note = "; ".join(filter(None, [note, *by]))
         if k is None:
             skipped.append({"name": name, "current": cur, "target": tgt, "note": note})
             continue
