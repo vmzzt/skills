@@ -1,0 +1,131 @@
+"""What each agent did, for the skill gates: one small append-only file per (session, agent).
+
+`<state>/agents/<session>.<agent>.jsonl` (agent "main" for the main session), mode 0600, one JSON
+record per line: skill (name, and the risk and review-round words of its arguments), edit, commit,
+denied, gave_up, exit_block. Fixed words only: never a path, a command or a text. A record is one
+O_APPEND write, so parallel hooks of an agent need no lock. <state> is $SKILLS_STATE_DIR, else
+$XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness, as in prompt_log.py. A file with no
+new record for 7 days is deleted when another agent starts its own.
+"""
+import json
+import os
+import re
+import sys
+import time
+
+ENTRY = ("deliver-task", "fast-lane", "ship-wave")
+SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9:_-]{0,63}")
+RISK = re.compile(r"\bR([0-3])\b")
+NEEDS = {"skill": "name", "denied": "at"}  # the field a record of this kind is useless without
+KEEP_SECONDS = 7 * 86400
+ROUND = re.compile(r"review round|rodada de revis", re.I)
+
+
+def state_dir():
+    root = os.environ.get("XDG_STATE_HOME") or os.path.join(os.path.expanduser("~"), ".local", "state")
+    return os.environ.get("SKILLS_STATE_DIR") or os.path.join(root, "skills-harness")
+
+
+def path(session, agent):
+    safe = [re.sub(r"[^A-Za-z0-9_-]", "_", str(x))[:80] for x in (session, agent or "main")]
+    return os.path.join(state_dir(), "agents", ".".join(safe) + ".jsonl")
+
+
+def read(session, agent):
+    """The records of an agent. A line that is not a whole record is skipped: it neither opens nor closes a gate."""
+    out = []
+    try:
+        with open(path(session, agent), encoding="utf-8", errors="replace") as fh:
+            for line in fh:
+                try:
+                    r = json.loads(line)
+                    if NEEDS.get(r["kind"], "kind") in r:
+                        out.append(r)
+                except (ValueError, KeyError, TypeError):
+                    pass
+    except FileNotFoundError:
+        pass
+    return out
+
+
+def delete_old(folder):
+    for name in os.listdir(folder):
+        file = os.path.join(folder, name)
+        try:
+            if name.endswith(".jsonl") and time.time() - os.path.getmtime(file) > KEEP_SECONDS:
+                os.unlink(file)
+        except OSError:
+            pass  # another agent deleted it first
+
+
+def add(session, agent, kind, **facts):
+    file = path(session, agent)
+    os.makedirs(os.path.dirname(file), mode=0o700, exist_ok=True)
+    if not os.path.exists(file):
+        delete_old(os.path.dirname(file))
+    fd = os.open(file, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+    try:
+        os.write(fd, (json.dumps({"kind": kind, **facts}) + "\n").encode())
+    finally:
+        os.close(fd)
+
+
+def add_skill(session, agent, name, args):
+    name = name.strip()
+    if not SKILL_NAME.fullmatch(name):
+        return
+    facts, args = {}, args if isinstance(args, str) else ""
+    risks = RISK.findall(args)
+    if risks:
+        facts["risk"] = "R" + max(risks)
+    if ROUND.search(args):
+        facts["round"] = True
+    add(session, agent, "skill", name=name.rsplit(":", 1)[-1], **facts)
+
+
+def installed(name, folder):
+    """True when the skill is in the profile, or in the .claude folder of the project that holds `folder`."""
+    profile = os.environ.get("CLAUDE_CONFIG_DIR") or os.path.expanduser("~/.claude")
+    parents = [folder]
+    while os.path.dirname(parents[-1]) != parents[-1]:
+        parents.append(os.path.dirname(parents[-1]))
+    return bool(SKILL_NAME.fullmatch(name)) and any(
+        os.path.isfile(os.path.join(root, "skills", name, "SKILL.md"))
+        for root in [profile] + [os.path.join(p, ".claude") for p in parents])
+
+
+def folder_rules(*targets):
+    """(installed house entry skills, ignored) of a folder, given as each of its real paths (itself and,
+    for a worktree, its repository), from the local file $SKILLS_GATE_CONFIG or
+    ~/.config/skills-repo/skill-gate.json (format: harness/skill-gate.example.json)."""
+    file = os.environ.get("SKILLS_GATE_CONFIG") or os.path.expanduser("~/.config/skills-repo/skill-gate.json")
+    if not os.path.isfile(file):
+        return [], False
+    names, ignored = [], False
+    try:
+        with open(file, encoding="utf-8") as fh:
+            for rule in json.load(fh)["folders"]:
+                base = os.path.realpath(os.path.expanduser(rule["path"]))
+                if any(t == base or t.startswith(base.rstrip(os.sep) + os.sep) for t in targets):
+                    names += [n for n in rule.get("entry", []) if installed(n, targets[0])]
+                    ignored = ignored or bool(rule.get("ignore"))
+    except (ValueError, KeyError, TypeError, AttributeError) as e:
+        raise RuntimeError(f"{file} is not a valid gate configuration ({type(e).__name__})") from None
+    return names, ignored
+
+
+def run_hook(handle):
+    """Main of every gate: a broken event, state or configuration never stops an agent, and says so where
+    a person sees it (stderr of an exit 0 is not shown, systemMessage is)."""
+    if os.environ.get("SKILLS_GATE") == "off":
+        return 0
+    try:
+        out = handle(json.loads(sys.stdin.read()))
+        if out:
+            sys.stdout.write(json.dumps(out))
+    except Exception as e:
+        name = os.path.basename(sys.argv[0])
+        print(f"{name}: not checked ({type(e).__name__}: {str(e)[:200]})", file=sys.stderr)
+        sys.stdout.write(json.dumps({"systemMessage": f"{name}: not checked ({type(e).__name__}). The skill gate let "
+                                                      "this pass. See harness/README.md, When a gate is not checking."}))
+    return 0

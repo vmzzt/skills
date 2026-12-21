@@ -1,6 +1,7 @@
 # Harness
 
-Um hook opcional do Claude Code, `guard.py`. Ele para um deslize óbvio antes de rodar.
+Hooks opcionais do Claude Code. `guard.py` para um deslize óbvio antes de rodar; o registro de pedidos e
+as travas de skill estão abaixo.
 
 Como decide. `guard_floor.py` é a decisão do guarda como estava na main (367694c), mantida como estava. É o piso: o guarda bloqueia quando uma regra nova bloqueia, ou quando o piso bloqueia e o comando não cai numa exceção com nome. Assim nada que o guarda antigo bloqueava passa fora das exceções. Falso positivo do piso que não está na lista abaixo fica, como no guarda antigo; um caso entra na lista só quando o replay de comandos reais o mostra.
 
@@ -45,10 +46,37 @@ repositório (`$SKILLS_STATE_DIR`, ou `$XDG_STATE_HOME/skills-harness`, ou `~/.l
 sem depender do agente. Depois de uma compactação de contexto, o agente relê esse arquivo e confia nos
 pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
 
+## Travas de skill (opcional)
+
+As travas agem na primeira mudança, quando o agente ainda pode fazer o trabalho na ordem certa. Nenhuma
+lê transcript.
+
+| Peça | Evento | O que faz |
+|---|---|---|
+| `skill_reminder.py` | UserPromptSubmit, SubagentStart | põe um lembrete de até 400 caracteres: qual skill abre a tarefa |
+| `entry_gate.py` | PreToolUse em Skill, UserPromptExpansion | registra cada skill chamada por agente |
+| `entry_gate.py` | PreToolUse em Write, Edit, NotebookEdit, Bash | nega a primeira edição ou `git commit` dentro de repositório git até o agente chamar `deliver-task`, `fast-lane` ou `ship-wave`; depois de 2 rodadas negadas libera e registra `gave_up` |
+| `exit_gate.py` | SubagentStop | o autor que pulou skill da pista ouve a lista uma vez e depois para |
+| `merge_gate.py` | PreToolUse em Bash | recusa `gh pr merge` e `gh api .../merge` crus e aponta `tools/merge-pr.py` |
+
+Passam: arquivo fora de repositório git, clone em pasta temporária, texto ou heredoc que cita um comando.
+Na parada, nunca são bloqueados: revisor, estudo, busca e sessão principal. `review`, `secure-review`,
+`post-wave-audit` e `study` não abrem a porta de edição.
+
+Skills de outros fluxos e pastas ignoradas ficam num arquivo local, por pasta:
+`~/.config/skills-repo/skill-gate.json` (formato em `harness/skill-gate.example.json`). `SKILLS_GATE=off`
+desliga as travas numa execução. Evento, estado ou configuração quebrada deixa o agente seguir e mostra
+`not checked` na sessão. Skill de casa só vale se estiver instalada. `"ignore": true` desliga tudo numa pasta e
+nas worktrees dos repositórios dela. O que passa pelas travas está em `harness/README.md`.
+
+O merge passa por `tools/merge-pr.py --repo DONO/REPO --pr N`: CI verde no head, última review com a linha
+`APROVADO` e `Head: <sha>` atual, e revisor local que não é autor. As saídas `--revisor-externo` e
+`--ok-dono` ficam gravadas em `<state>/merge-exceptions.md`. Regras completas e limites: `harness/README.md`.
+
 ## Instalação
 
 ```bash
-install/install.sh --tool claude-code --hooks --confirm   # liga guard.py em ~/.claude/hooks
+install/install.sh --tool claude-code --hooks --confirm   # liga todos os hooks em ~/.claude/hooks
 ```
 
 Depois junte `harness/settings.example.json` ao `~/.claude/settings.json` à mão (o instalador nunca

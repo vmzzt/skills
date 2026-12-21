@@ -4,6 +4,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (skill gates)
+
+- `harness/entry_gate.py`: records the skills each agent calls and denies its first edit or `git commit` in a
+  git repository until an entry skill was called; lets go after 2 denied rounds. House skills and ignored
+  folders come from a local file (`harness/skill-gate.example.json`).
+- `harness/exit_gate.py`: an author subagent hears once which skills of its lane it skipped.
+- `harness/skill_reminder.py`: a short reminder at each prompt and subagent start.
+- `tools/merge-pr.py`: merges the checked head only with a green CI, a last review `APROVADO` for that head and
+  an independent local reviewer; two logged exits. `harness/merge_gate.py` refuses the raw merge commands.
+- `tools/brief.py`: prints and checks the subagent brief of a lane.
+- `tools/skill-adherence.py`: lane `round`, with the chain of `deliver-task/references/review-round.md`.
+
 ### Fixed (cold audit of the 46 skills, one wave: 114 to 122, 124, 125, 127)
 
 Each skill was followed to the letter by an agent with no context. Every fix was reproduced first, has a test that was
@@ -95,6 +107,7 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
 - `evals/VIGILANCE.md`: hard set of 18 planted defects and 2 clean diffs in four languages, each one built from code
   that runs. Two rounds measured: 100 percent blind for the `standard` role, so a ceiling, and the false alarms by source.
+- `tools/skill-listing.py`: `check` exits 1 when a real session does not receive every core description, `plan` and `apply` set the two settings that fix it; `tools/trigger-eval.py --listing` measures the choice on that real list.
 
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)
 
