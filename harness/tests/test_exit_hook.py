@@ -63,11 +63,14 @@ class ExitHook(unittest.TestCase):
                               env=env)
 
     def event(self, t, kind="SubagentStop", last="Done.\nSkills used: " + ", ".join(CHAIN_R3 + ["ship"])):
-        path = t.write(self.dir, "agent-%s.jsonl" % id(t))
+        # a counter, never id(t): a freed transcript object gives its id to the next one, and the second
+        # file then overwrites the first (seen in CI)
+        self.n = getattr(self, "n", 0) + 1
+        path = t.write(self.dir, "agent-t%d.jsonl" % self.n)
         ev = {"hook_event_name": kind, "session_id": "sess-1", "cwd": "/w/repo", "stop_hook_active": False,
               "last_assistant_message": last}
         if kind == "SubagentStop":
-            ev.update({"agent_id": "a%d" % id(t), "agent_type": "general-purpose", "agent_transcript_path": path,
+            ev.update({"agent_id": "t%d" % self.n, "agent_type": "general-purpose", "agent_transcript_path": path,
                        "transcript_path": os.path.join(self.dir, "main.jsonl")})
         else:
             ev["transcript_path"] = path
@@ -125,7 +128,7 @@ class ExitHook(unittest.TestCase):
         }
         for name, ev in cases.items():
             d = self.decision(self.run_hook(ev))
-            self.assertNotEqual(d.get("decision"), "block", name)
+            self.assertNotEqual(d.get("decision"), "block", "%s: %s" % (name, d.get("reason")))
 
     def test_main_session_closing_turn_is_checked(self):
         t = Transcript().say("Risk: R2").skill("deliver-task").tool("Write", {"file_path": "/w/repo/a.py"})
