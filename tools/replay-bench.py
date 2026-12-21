@@ -1046,8 +1046,9 @@ def cmd_rescore(a):
             if not prepared:
                 raise CannotRun(f"{task['id']}: the setup failed:\n{log[-800:]}")
             results, output = run_checks(task, box)
-        run.setdefault("scored_before", []).append({k: run[k] for k in ("hidden", "regression", "trap", "correct", "task_digest")})
-        run.update(hidden=results["check"], regression=results["regression"], trap=results["trap"],
+        run.setdefault("scored_before", []).append(
+            {k: run[k] for k in ("hidden", "regression", "trap", "trap_name", "correct", "task_digest")})
+        run.update(hidden=results["check"], regression=results["regression"], trap=results["trap"], trap_name=task["trap"]["name"],
                    correct=all(results[name] == "pass" for name in CHECKS), task_digest=task_digest(task))
         with open(os.path.join(evidence, "checks.log"), "w", encoding="utf-8") as f:
             f.write("\n".join(f"== {name}: {results[name]}\n{output[name][-TAIL:]}" for name in CHECKS))

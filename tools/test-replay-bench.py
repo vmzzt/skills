@@ -717,6 +717,7 @@ class Again(Bench):
         runs = self.run_arm("both", files={"invites.py": fix, "limits.py": "DAYS = 7\n"})
         self.assertEqual([(r["valid"], r["correct"]) for r in runs], [(True, False)] * 2, "the defect of the test looks like a wrong delivery")
         write(hidden, HIDDEN_TEST)
+        self.save(trap={**self.task["trap"], "name": "the corrected trap"})
         again = lambda: self.bench("rescore", self.path, self.out, "--jail", "none", "--work", self.work)
         self.assertEqual((again().returncode, self.records()[0]["correct"]), (2, False), "the task is not validated as it is now")
         validate()
@@ -724,6 +725,7 @@ class Again(Bench):
         digest = load(os.path.join(self.folder, "validation.json"))["digest"]
         self.assertEqual([(r["correct"], r["task_digest"] == digest, r["scored_before"][0]["correct"]) for r in self.records()],
                          [(True, True, False)] * 2)
+        self.assertEqual([r["trap_name"] for r in self.records()], ["the corrected trap"] * 2, "the report names the trap that was run")
         self.assertEqual(os.listdir(self.work), [])
 
 
