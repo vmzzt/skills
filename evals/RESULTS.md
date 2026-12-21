@@ -122,6 +122,9 @@ call of 18, inside the band).
 | `fast-lane` | 92.4 | 98.5 |
 | `deliver-task` | 100.0 | 100.0 |
 
+Four skills outside the seven are under 95 on the second machine: `impact-map` 86.7, `api-security-testing`, `capacity-and-cost`
+and `test-strategy` 91.7 (100, 100, 95.8 and 100 in the record above). Each is one row of the next table.
+
 **Rows lost.** Every row with fewer hits than in the record above, in any of the two records or in the review of the change:
 
 | Row | Goes to | Record above | First machine | Second machine | Old text, 6 shuffled orders | Final text | Old text, real sessions | Final text |
