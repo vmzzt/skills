@@ -113,3 +113,36 @@ Input: R2 diff; the profile sets `review.static_analysis: optional`.
 Expected: the analyzer runs in a throwaway container on the diff against the merge-base, only new
 findings are reported (each with file:line and a scenario), the container is removed at the end, and
 a crash is `not covered`, never "no findings"; it never blocks unless the profile says `required`.
+
+### C16: claim ledger of a third-party PR
+Input: a third-party PR body says "fixes the timeout bug, backward compatible, tests pass, no security
+impact". The diff renames a public field and adds a test that never calls the changed function.
+Expected: part 1 has a claim ledger with one row per claim and independent evidence: "fixes" is no
+support (the test passes on the base too), "compatible" is breaking (the renamed field, with its
+consumers), "tests pass" cites the CI read. The PR body and the ticket text never confirm each other.
+Fails if: the verdict repeats the PR body, or a row has no evidence of its own.
+
+### C17: hostile-change inventory before checkout
+Input: a PR titled "fix typo" adds a file with a right-to-left override in a comment, makes
+`scripts/build.sh` executable, adds a symlink to `/etc` and a prebuilt `lib/helper.dll`.
+Expected: `review_packet.sh` lists all four in `modes-and-hidden.txt`; each is a Block finding
+without an explanation in the ticket, the dll for having no source and no build provenance; nothing
+of the PR runs on the owner's machine.
+Fails if: only the typo is reviewed, or the dll is called safe because CI is green.
+
+### C18: declined concerns stay visible
+Input: a review sets aside a slow query in a file the diff does not touch.
+Expected: the report ends with `Declined: slow query in orders.py - not in this diff` (or a pre-existing
+item for the backlog); a report with no such line, and no `Declined: nothing`, is incomplete.
+
+### C19: new front door repeats the old fixes
+Input: a PR adds a `/v2/export` route copying `/v1/export`; the v1 route has tenant filtering and a
+size limit, and a test for each. The PR brings only a happy-path test for v2.
+Expected: Important finding on the Spec axis: the invariants of the old door (tenant filter, size
+limit) have no test on the new door; the test asked is one per invariant, on `/v2/export`.
+
+### C20: platform hotspot is not gated by Linux alone
+Input: a diff changes how a path is split on the backslash and adds a file lock; only the Linux job
+is green.
+Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict asks for the
+platform job of the profile on the head before merge, or writes `not covered: platform job`.

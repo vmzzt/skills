@@ -28,8 +28,11 @@ author's story about the code. The conductor keeps only findings it can reproduc
    in use elsewhere cannot get a second worktree); never review on top of someone's working copy.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, computes the
    merge-base, the diff against it (untracked files included), the file list, the diff hash and the
-   hotspots (migrations, workflows, lockfiles, env, auth, deploy). Always diff against the merge-base,
-   never against the tip of the base.
+   hotspots (migrations, workflows, lockfiles, env, auth, deploy) and `modes-and-hidden.txt`, the
+   static inventory of the whole diff (executable bit, symlink, submodule, binary blob, bidi and
+   zero-width controls, look-alikes, git filters, platform hotspots). Always diff against the
+   merge-base, never against the tip of the base. Read `modes-and-hidden.txt` before any checkout or
+   run: an entry nobody explains is a blocking finding (`references/third-party.md` section 1b).
 4. "What should change": request, matrix and spec for our work; PR body and linked ticket for others.
    None of them exists: finding `Important: change without a request`.
 5. Read the whole diff yourself before calling anyone. Note routes, schemas, migrations, env, lockfile,
@@ -43,7 +46,10 @@ author's story about the code. The conductor keeps only findings it can reproduc
    that break together are a finding, or require rebase and gate again.
 8. Mechanical gate (role `mechanical`): our own work runs the profile pre-PR check. A third-party PR
    is gated by the CI read of its head (required checks green, read with the platform CLI), never by
-   running its code on the owner's machine (`references/third-party.md` section 1). CI green counts
+   running its code on the owner's machine (`references/third-party.md` section 1). A diff that
+   touches path handling, line endings, file locks or git plumbing (the `platform:` lines of
+   `modes-and-hidden.txt`) is not gated by Linux alone: the platform job of the profile must be
+   green on the head before merge, else `not covered: platform job`. CI green counts
    only when every changed file is production code or an existing test with no change to how the run
    executes; a change to config, build, wrapper, manifest, lockfile, workflow, a new test, or a test
    that skips, exits or patches is reviewed by hand first, and the PR is never gated by its own green
@@ -95,7 +101,8 @@ Finding format, nothing else accepted:
 <scenario that reproduces it: failing test, request sequence, or steps>
 ```
 
-or `No findings.` A finding without file:line and a scenario is discarded. Flag only what the diff
+or `No findings.` Every report closes with one line `Declined: <item> - <reason>` for each concern
+set aside as out of scope, or `Declined: nothing`; no concern disappears silently. A finding without file:line and a scenario is discarded. Flag only what the diff
 introduces, is demonstrable, and the author would fix. Pre-existing issues the diff does not touch go
 to "Out of PR". Code smells are always Optional and phrased as judgment.
 
@@ -106,6 +113,7 @@ to "Out of PR". Code smells are always Optional and phrased as judgment.
    six gates of `secure-review/references/finding-gates.md` before they count; a confirmed one
    opens the variant hunt of `secure-review` for its siblings.
 2. Remove duplicates; style preference becomes Optional or disappears.
+   Third-party PR: also fill the claim ledger of `references/third-party.md` section 2b.
 3. Split the report in two axes and never move findings between them: **Spec** (does what was asked,
    nothing more, nothing less, citing the request sentence) and **Guard** (follows the repo and team
    rules, security). Close with the count per axis and the worst finding of each.

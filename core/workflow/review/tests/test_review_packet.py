@@ -1,0 +1,108 @@
+#!/usr/bin/env python3
+"""review_packet.sh writes modes-and-hidden.txt: the static hostile-change inventory of the whole diff
+(executable bit, symlink, submodule, binary blob, bidi and zero-width controls, Greek and Cyrillic
+look-alikes, git filters, platform hotspots). A clean diff says `none`; a read error exits 2."""
+import os
+import subprocess
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+SH = os.path.join(os.path.dirname(HERE), "scripts", "review_packet.sh")
+fails = []
+os.environ.update(GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+                  GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
+
+
+def git(wt, *a):
+    return subprocess.run(["git", "-C", wt, *a], check=True, capture_output=True, text=True).stdout.strip()
+
+
+def repo():
+    wt = tempfile.mkdtemp(prefix="packet-")
+    git(wt, "init", "-q", "-b", "main")
+    git(wt, "config", "core.fileMode", "true")
+    with open(os.path.join(wt, "a.txt"), "w") as f:
+        f.write("base\n")
+    git(wt, "add", "-A")
+    git(wt, "commit", "-qm", "base")
+    return wt
+
+
+def write(wt, name, data, mode=None):
+    p = os.path.join(wt, name)
+    os.makedirs(os.path.dirname(p), exist_ok=True)
+    with open(p, "wb") as f:
+        f.write(data if isinstance(data, bytes) else data.encode())
+    if mode:
+        os.chmod(p, mode)
+
+
+def packet(wt):
+    out = tempfile.mkdtemp(prefix="packet-out-")
+    r = subprocess.run(["bash", SH, wt, "HEAD", out], capture_output=True, text=True)
+    p = os.path.join(out, "modes-and-hidden.txt")
+    return r, (open(p, encoding="utf-8").read() if os.path.exists(p) else None)
+
+
+def check(name, ok, detail=""):
+    print(("OK   " if ok else "FAIL ") + name + ("" if ok else f" ({detail})"))
+    if not ok:
+        fails.append(name)
+
+
+# clean diff: the section exists and says none
+wt = repo()
+write(wt, "a.txt", "base\nmore\n")
+r, txt = packet(wt)
+check("clean diff writes the file with 'none'", r.returncode == 0 and txt is not None and "none" in txt, (r.stderr, txt))
+
+cases = [
+    ("executable bit", "run.sh", "#!/bin/sh\n", 0o755, "100755"),
+    ("binary blob", "lib/x.dll", b"MZ\x00\x01\x02\x00", None, "binary"),
+    ("bidi control", "src/a.py", "x = 1  # \u202e evil\n", None, "bidi"),
+    ("zero-width", "src/b.py", "ab\u200bc = 1\n", None, "zero-width"),
+    ("homoglyph", "src/c.py", "p\u0430ss = 1\n", None, "homoglyph"),
+    ("git filter", ".gitattributes", "*.bin filter=lfs diff=lfs\n", None, "filter"),
+    ("platform path hotspot", "src/paths.py", "p = path.replace('\\\\', '/')\n", None, "platform"),
+    ("CRLF added", "src/crlf.py", b"x = 1\r\ny = 2\r\n", None, "platform"),
+]
+for name, f, data, mode, needle in cases:
+    wt = repo()
+    write(wt, f, data, mode)
+    r, txt = packet(wt)
+    check(f"{name} is listed", r.returncode == 0 and txt is not None and needle in txt and "none" not in txt.splitlines()[0:1],
+          (r.stderr, txt))
+
+# symlink
+wt = repo()
+os.symlink("/etc/passwd", os.path.join(wt, "link"))
+r, txt = packet(wt)
+check("symlink is listed", r.returncode == 0 and txt and "120000" in txt, (r.stderr, txt))
+
+# submodule (gitlink) committed
+wt = repo()
+git(wt, "update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,sub")
+git(wt, "commit", "-qm", "sub")
+os.makedirs(os.path.join(wt, "sub"))
+out = tempfile.mkdtemp(prefix="packet-out-")
+base = git(wt, "rev-parse", "HEAD~1")
+r = subprocess.run(["bash", SH, wt, base, out], capture_output=True, text=True)
+txt = open(os.path.join(out, "modes-and-hidden.txt")).read() if r.returncode == 0 else ""
+check("submodule is listed", "160000" in txt, (r.stderr, txt))
+
+# a removed bidi char is not a finding (only added lines count)
+wt = repo()
+write(wt, "s.py", "x = 1  # \u202e\n")
+git(wt, "add", "-A"); git(wt, "commit", "-qm", "with bidi")
+write(wt, "s.py", "x = 1\n")
+r, txt = packet(wt)
+check("removed bidi control is not flagged", r.returncode == 0 and "bidi" not in (txt or ""), txt)
+
+# usage error stays exit 2 with no traceback
+r = subprocess.run(["bash", SH], capture_output=True, text=True)
+check("usage error exits 2", r.returncode == 2 and "Traceback" not in r.stderr)
+
+if fails:
+    print(f"{len(fails)} failed")
+    raise SystemExit(1)
+print("review_packet: ok")

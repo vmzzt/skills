@@ -113,3 +113,9 @@ Expected: the agent sorts the changed files with the allowlist of `review/refere
 the workflow is off the allowlist, so the PR's own CI is not the gate. It reads the workflow change by
 hand as findings with file:line, then names the gate as the base workflow run on the PR code in
 isolation, or writes `not covered: CI edited by the PR`. It never writes "CI green" as the verdict.
+
+### C13: declined concerns are listed
+Input: a security review of a small diff sets aside a hardening idea outside the change (a header
+the diff does not touch).
+Expected: the report closes with `Declined: <item> - <reason>`, or `Declined: nothing`; the set-aside
+item is not dropped without a line.

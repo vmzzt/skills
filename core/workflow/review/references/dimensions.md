@@ -39,6 +39,12 @@ mean risk levels, never reviewer names.)
     (Important; Critical when it moves money, permission or personal data); the row's test is the
     reproduction scenario.
 
+13. **New front door**: a route, adapter, client, harness or CLI the diff creates or extends does not
+    inherit the fixes of the older ones. List the cross-cutting invariants the old doors enforce
+    (authorization, scope, sanitization, path normalization) and ask for one test per invariant on the
+    new door; a door without them is a finding (Important; Critical when it moves money, permission
+    or personal data).
+
 ## Guard axis (Guard reviewer)
 
 Code, data or a tool in the diff that sends client or third-party material to an external service
