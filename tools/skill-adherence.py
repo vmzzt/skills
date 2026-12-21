@@ -42,6 +42,7 @@ from __future__ import annotations
 
 import argparse
 import glob
+import hashlib
 import json
 import os
 import re
@@ -116,6 +117,10 @@ FAIL_OUT = re.compile(
     r"(\b[1-9]\d*\s+(?:failed|failing|failures?|errors?)\b|\bFAILED\b|^FAIL\b|verify: FAILED|"
     r"AssertionError|Traceback \(most recent call last\))", re.M)
 PR_OPEN_CMD = re.compile(r"gh\s+pr\s+create\b")
+PR_URL = re.compile(r"/pull/\d+")
+# a skill name as the core writes it; anything else (free text an agent put in the field) never prints
+SKILL_NAME = re.compile(r"^[a-z0-9][a-z0-9:_-]{0,63}$")
+INVALID = "<invalid>"
 PROOF_CMD = re.compile(r"(finish[-_]line|gh\s+pr\s+checks|gh\s+run\s+(?:watch|view)|--stage\s+close)")
 REVIEW_DESC = re.compile(r"(review|revis|audit)", re.I)
 SLASH = re.compile(r"<command-name>/?([A-Za-z0-9:_-]+)</command-name>")
@@ -133,6 +138,8 @@ class UsageError(Exception):
 
 
 def canon(name: str) -> str:
+    if not SKILL_NAME.match(name):
+        return INVALID
     base = name.split(":", 1)[1] if ":" in name else name
     return ALIASES.get(base, base)
 
@@ -151,8 +158,12 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
     if not os.path.isfile(path):
         raise UsageError(f"transcript not found: {path}")
     facts = {"skills": [], "agents_review": 0, "runs": [], "proof": False, "calls": {}, "bad": 0,
-             "first": None, "last": None, "claim_text": None, "lines": 0, "brief": None, "pr_opened": False}
-    pending = {}  # tool_use id -> kind of run ("test" or "proof")
+             "first": None, "last": None, "claim_text": None, "lines": 0, "brief": None, "pr_opened": False,
+             "ids": None, "sha": None}
+    with open(path, "rb") as fh:
+        facts["sha"] = hashlib.sha256(fh.read()).hexdigest()
+    pending = {}  # tool_use id of a test run -> its index in runs
+    pending_pr = set()  # tool_use ids of gh pr create
     with open(path, encoding="utf-8", errors="replace") as fh:
         for raw in fh:
             raw = raw.strip()
@@ -170,6 +181,8 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
             if isinstance(ts, str) and ((since and ts < since) or (until and ts > until)):
                 continue
             facts["lines"] += 1
+            if facts["ids"] is None and o.get("sessionId"):
+                facts["ids"] = (o.get("sessionId"), o.get("agentId"))
             if isinstance(ts, str):
                 facts["first"] = min(facts["first"] or ts, ts)
                 facts["last"] = max(facts["last"] or ts, ts)
@@ -179,8 +192,11 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
                 brief = text_of(content)
                 if brief.strip() and "tool_result" not in json.dumps(content)[:200]:
                     facts["brief"] = sum(1 for rx in BRIEF_LINES if rx.search(brief))
-            if o.get("type") == "user" and not (isinstance(content, list) and any(
-                    isinstance(c, dict) and c.get("type") == "tool_result" for c in content)):
+            # a slash command is typed by the user in the main session; a subagent's user entry is the
+            # parent's brief (isSidechain) and a meta entry is the harness, neither was typed
+            if o.get("type") == "user" and o.get("isSidechain") is False and not o.get("isMeta") and not (
+                    isinstance(content, list) and any(
+                        isinstance(c, dict) and c.get("type") == "tool_result" for c in content)):
                 for name in SLASH.findall(text_of(content)):
                     facts["skills"].append((ts, canon(name)))
             if o.get("type") == "assistant":
@@ -210,12 +226,16 @@ def read_transcript(path: str, since: str | None = None, until: str | None = Non
                         if PROOF_CMD.search(cmd):
                             facts["proof"] = True
                         if PR_OPEN_CMD.search(cmd):
-                            facts["pr_opened"] = True
+                            pending_pr.add(c.get("id"))
                         if TEST_CMD.search(cmd):
                             pending[c.get("id")] = len(facts["runs"])
                             facts["runs"].append([ts or "", None])
             elif o.get("type") == "user" and isinstance(content, list):
                 for c in content:
+                    if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending_pr:
+                        # the PR is open only when the command succeeded and answered with its URL
+                        if not c.get("is_error") and PR_URL.search(text_of(c.get("content"))):
+                            facts["pr_opened"] = True
                     if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending:
                         idx = pending.pop(c["tool_use_id"])
                         failed = bool(c.get("is_error")) or bool(FAIL_OUT.search(text_of(c.get("content"))))
@@ -231,10 +251,12 @@ def score_task(task: dict, escapes: list) -> dict:
     expected, mandatory = chain_for(task)
     win = (task.get("since"), task.get("until"))
     authors = [read_transcript(p, *win) for p in task.get("transcripts", [])]
-    author_paths = {os.path.realpath(p) for p in task.get("transcripts", [])}
-    # a reviewer seat is another transcript: the author file given again is not a review
-    reviewers = [read_transcript(p, *win) for p in task.get("reviewers", [])
-                 if os.path.realpath(p) not in author_paths]
+    # a reviewer seat is another agent: the author file again, a copy of it (same content) or a file with
+    # the author's session and agent id is the author
+    author_shas = {f["sha"] for f in authors}
+    author_ids = {f["ids"] for f in authors if f["ids"]}
+    reviewers = [f for f in (read_transcript(p, *win) for p in task.get("reviewers", []))
+                 if f["sha"] not in author_shas and (not f["ids"] or f["ids"] not in author_ids)]
     if not authors:
         raise UsageError(f"task {task.get('task')!r} has no transcript")
     every = authors + reviewers
@@ -265,7 +287,7 @@ def score_task(task: dict, escapes: list) -> dict:
     runs = [r for _, r in sorted((tr for f in authors for tr in f["runs"]), key=lambda tr: tr[0])]
     gates = {
         "red": "fail" in runs and "pass" in runs[runs.index("fail"):],
-        "review": bool(reviewers),
+        "review": bool(by_reviewer & REVIEW_SLOTS),  # the same rule as the review slot
         "verify": bool(runs) and runs[-1] == "pass",
         "proof": any(f["proof"] for f in every) or "finish-line" in invoked,
     }

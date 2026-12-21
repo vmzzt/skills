@@ -23,8 +23,15 @@ SECRET_OUT = "password=test-hunter2-not-real"
 class Transcript:
     """Builds a synthetic transcript: assistant tool calls and the matching tool results."""
 
-    def __init__(self, hour=12, minute=0):
+    _count = 0
+
+    def __init__(self, hour=12, minute=0, sid=None, aid=None, sidechain=False):
         self.lines, self.n, self.minute, self.hour = [], 0, minute, hour
+        Transcript._count += 1
+        # each transcript is its own session unless the test says otherwise, as in Claude Code
+        self.ids = {"sessionId": sid or "sess-%d" % Transcript._count, "isSidechain": sidechain}
+        if aid:
+            self.ids["agentId"] = aid
 
     def _ts(self):
         self.minute += 1
@@ -55,11 +62,15 @@ class Transcript:
         self._assistant([{"type": "text", "text": text}])
         return self
 
+    def user(self, text):
+        self.lines.append({"type": "user", "timestamp": self._ts(), "message": {"role": "user", "content": text}})
+        return self
+
     def write(self, folder, name):
         p = os.path.join(folder, name)
         with open(p, "w") as f:
             for line in self.lines:
-                f.write(json.dumps(line) + "\n")
+                f.write(json.dumps({**self.ids, **line}) + "\n")
         return p
 
 
@@ -220,6 +231,75 @@ class Adherence(unittest.TestCase):
         self.assertIn("ship", row["missing"])
         row = run_json("--lane", "fast", p, "--reviewer", reviewer(self.d, "bh3.jsonl"))["tasks"][0]
         self.assertIn("ship", row["missing"])  # without the flag the skill itself is owed
+
+    def test_review_gate_needs_the_reviewer_to_have_reviewed(self):
+        # round 2 finding 1: gate and slot follow one rule; a reviewer that only answered comments is no seat
+        author = Transcript().skill("fast-lane").bash("pytest", "3 passed").skill("ship")
+        rev = Transcript().skill("receiving-code-review")
+        row = run_json("--lane", "fast", author.write(self.d, "g1.jsonl"), "--reviewer", rev.write(self.d, "g1r.jsonl"))
+        row = row["tasks"][0]
+        self.assertIn("review", row["missing"])
+        self.assertIn("review", row["gates_skipped"])
+
+    def test_a_copy_of_the_author_transcript_is_not_a_reviewer(self):
+        # round 2 finding 2: identity by session and agent id and by content, never by path only
+        author = Transcript(sid="sess-same", aid="a1").skill("fast-lane").skill("review").bash("pytest", "1 passed")
+        author.skill("ship")
+        p = author.write(self.d, "a1.jsonl")
+        copy = author.write(self.d, "a1copy.jsonl")
+        row = run_json("--lane", "fast", p, "--reviewer", copy)["tasks"][0]
+        self.assertIn("review", row["missing"])
+        self.assertNotEqual(row["verdict"], "green")
+        # same session and agent id with other content: still the author
+        twin = Transcript(sid="sess-same", aid="a1").skill("review").write(self.d, "a1twin.jsonl")
+        row = run_json("--lane", "fast", p, "--reviewer", twin)["tasks"][0]
+        self.assertIn("review", row["missing"])
+        # a subagent of the same session (other agent id) is a real seat
+        sub = Transcript(sid="sess-same", aid="r9", sidechain=True).skill("review").write(self.d, "r9.jsonl")
+        row = run_json("--lane", "fast", p, "--reviewer", sub)["tasks"][0]
+        self.assertNotIn("review", row["missing"])
+
+    def test_a_command_tag_in_a_subagent_brief_is_not_a_typed_command(self):
+        # round 2 finding 3: the first user entry of a subagent is the parent's brief (isSidechain true)
+        rev = Transcript(sidechain=True, aid="r1").user("Revise o diff. <command-name>/review</command-name>")
+        rev.bash("git diff", "diff")
+        author = Transcript().skill("fast-lane").bash("pytest", "1 passed").skill("ship")
+        row = run_json("--lane", "fast", author.write(self.d, "cb.jsonl"),
+                       "--reviewer", rev.write(self.d, "cbr.jsonl"))["tasks"][0]
+        self.assertIn("review", row["missing"])
+        self.assertIn("review", row["gates_skipped"])
+
+    def test_a_command_tag_in_an_entry_without_the_sidechain_flag_is_not_typed(self):
+        # a typed command is proven by isSidechain false; an entry with no flag proves nothing
+        path = os.path.join(self.d, "noflag.jsonl")
+        with open(path, "w") as f:
+            f.write(json.dumps({"type": "user", "timestamp": "2026-12-21T10:05:00Z",
+                                "message": {"content": "Revise o diff. <command-name>/review</command-name>"}}) + "\n")
+        author = Transcript().skill("fast-lane").bash("pytest", "1 passed").skill("ship")
+        row = run_json("--lane", "fast", author.write(self.d, "nf.jsonl"), "--reviewer", path)["tasks"][0]
+        self.assertIn("review", row["missing"])
+
+    def test_ship_by_hand_needs_a_pr_url_from_a_command_that_succeeded(self):
+        # round 2 finding 4: the result decides, not the command text
+        echo = Transcript().skill("fast-lane").bash("echo 'depois: gh pr create'", "depois: gh pr create")
+        fail = Transcript().skill("fast-lane").bash("gh pr create --title t", "No commits between main and feat", True)
+        for t, name in ((echo, "echo.jsonl"), (fail, "fail.jsonl")):
+            row = run_json("--lane", "fast", "--ship-by-hand", t.write(self.d, name),
+                           "--reviewer", reviewer(self.d, "r-" + name))["tasks"][0]
+            self.assertIn("ship", row["missing"], name)
+
+    def test_a_free_text_skill_name_prints_as_invalid(self):
+        # round 2 finding 5: only names that look like a skill leave the transcript
+        t = Transcript().skill("senha do cliente ACME: hunter2").skill("Deliver Task|x").skill("deliver-task")
+        p = t.write(self.d, "leak.jsonl")
+        for fmt in ("md", "json"):
+            code, out, err = run("--lane", "slow", "--risk", "R2", p, "--format", fmt)
+            self.assertEqual(code, 0, err)
+            self.assertNotIn("hunter2", out)
+            self.assertNotIn("ACME", out)
+            self.assertNotIn("Deliver Task", out)
+        row = self.slow(p)
+        self.assertEqual(row["invoked"], ["<invalid>", "deliver-task"])
 
     def test_a_slash_command_inside_tool_output_is_not_an_invocation(self):
         # a grep over transcripts prints <command-name> lines: that is data the agent read, not a command
