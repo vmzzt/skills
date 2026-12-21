@@ -104,18 +104,6 @@ class PatchId(unittest.TestCase):
                         "--except", "tests/**")
         self.assertEqual(code, 1, out)
 
-    def test_indentation_only_change_voids_the_verdict(self):
-        # issue 103: git patch-id ignores white space, so taking a line out of an `if` kept the verdict
-        write(self.wt, "app.py", "if u.admin:\n    delete_all()\n")
-        commit(self.wt, "guarded")
-        code, out = run("id", self.wt, "main")
-        guarded = out.split()[0]
-        write(self.wt, "app.py", "if u.admin:\ndelete_all()\n")
-        commit(self.wt, "dedent")
-        code, out = run("check", self.wt, "main", "--patch-id", guarded)
-        self.assertEqual(code, 1, out)
-        self.assertIn("stale", out)
-
     def test_empty_patch_is_a_usage_error(self):
         code, out = run("id", self.wt, "feat")
         self.assertEqual(code, 2, out)

@@ -144,8 +144,8 @@ Record the verdict bound to the diff: `"$SKILLS_DIR/review/scripts/review_record
 --verdict <v> --round <1|2> --risk <R> --patch-id <id>`, with the id from
 `"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" id <wt> <base> --except <tests, docs, lint config of the profile>`.
 A verdict covers the patch, not the branch name or the SHA: a rebase moves the commits and changes the
-diff hash, not the patch, so `review_record.py <records-dir> check --hash <current hash> --patch-id <id> --repo <wt> --base <base>`
-still finds the record (it computes the current patch id itself; without `--repo` and `--base` it refuses). Any change of the patch voids it; a change only in the excepted paths keeps the
+diff hash, not the patch, so `review_record.py <records-dir> check --hash <current hash> --patch-id <id>`
+still finds the record. Any change of the patch voids it; a change only in the excepted paths keeps the
 verdict on the code and the delta gets fresh checks (`patch_id_check.py check` exits 3). `ship` runs the check.
 
 ## Modes

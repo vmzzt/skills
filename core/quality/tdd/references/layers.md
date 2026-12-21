@@ -110,16 +110,15 @@ at-least-once delivery, replay with the same idempotency key, partial failure, p
 | # | Check | Evidence |
 |---|---|---|
 | 1 | Each new or changed rule has a test at the lowest layer that proves it | list `rule, layer, test` |
-| 2 | Class rule or reason: each fixed bug class has a static rule (or a scan test), or a written reason none fits | `class \| rule \| fixture`, or `class \| scan test \| reason no rule fits` |
-| 3 | Each fix has a regression proof, per part | table `reverted part, how it fails` |
-| 4 | No flaky: N/N green; zero `skip`, `only`, retry; no locked count lowered | `flaky.sh` output |
-| 5 | Fixtures synthetic; new sensitive field masked with test | diff of fixtures |
-| 6 | Error paths come from a state table, one test per row | the table |
-| 7 | Effects that leave the machine proven on the real resource | command and output, or "not covered" |
-| 8 | Mutation on changed files where the adapter has a tool; else manual mutation | report of step 8 |
-| 9 | Summary line read for area runs and for the single full run | the lines |
-| 10 | High-priority pure-logic pattern in the diff has a property or a written reason why not | property list |
-| 11 | Every assertion cites its source of truth; tests without one are marked characterization and listed; every red generated test triaged as a possible bug (`references/expected-values.md`) | source per assertion, characterization list, triage lines |
+| 2 | Each fix has a regression proof, per part | table `reverted part, how it fails` |
+| 3 | No flaky: N/N green; zero `skip`, `only`, retry; no locked count lowered | `flaky.sh` output |
+| 4 | Fixtures synthetic; new sensitive field masked with test | diff of fixtures |
+| 5 | Error paths come from a state table, one test per row | the table |
+| 6 | Effects that leave the machine proven on the real resource | command and output, or "not covered" |
+| 7 | Mutation on changed files where the adapter has a tool; else manual mutation | report of step 8 |
+| 8 | Summary line read for area runs and for the single full run | the lines |
+| 9 | High-priority pure-logic pattern in the diff has a property or a written reason why not | property list |
+| 10 | Every assertion cites its source of truth; tests without one are marked characterization and listed; every red generated test triaged as a possible bug (`references/expected-values.md`) | source per assertion, characterization list, triage lines |
 
 ## Run discipline
 

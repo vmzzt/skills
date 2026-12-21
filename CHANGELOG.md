@@ -24,24 +24,18 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   `evals/PROSE-AUDIT.md` (classification only, the blinded experiment is not run yet).
 - `client-sim` feature map (`references/feature-map.md`) and `scripts/check_feature_map.py`: standing checklist,
   proof per feature, maintenance run. `check_packet.py` accepts `features.txt`.
-- `tdd/references/class-rule.md` and `review` 9b: a bug class gets a static rule (or a scan test) with a positive
-  and a negative fixture, or a written reason none fits; a stale comment is a review finding (#95).
 - `ship-wave/scripts/patch_id_check.py` and `review_record.py --patch-id`: a verdict is bound to the patch, so a
   rebase with the same diff keeps it and any diff change voids it.
 
-### Fixed (post-wave review, issues 103 to 107)
+### Fixed (guard, issue 105)
 
-- `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
-- `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
 - `harness/guard.py` is a floor plus new rules plus named exceptions (#105). The floor, `harness/guard_floor.py`, is
   the guard of main, unchanged: nothing it blocked passes outside the exceptions. New rules: a gate before a push at
   any distance (`npx`, `uvx`, `uv run`, `poetry run`, `pnpm vitest`, behind `env`, `timeout`, `sh -c`), `git -c` and
   `git config` keys that make git run a program, and what the floor misses behind a wrapper. Exceptions, each with a
   test for the case it lifts and one for the dangerous neighbour: the credential helper of git, text handed to a
   program that only stores it (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
-  Optional alarm of 3 s: a guard that runs out of time or crashes answers exit 2.
-- `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
-- `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
+  The guard answers exit 2 when it runs out of time (3 s) or crashes.
 
 ### Added (measured eval rounds)
 
