@@ -72,7 +72,7 @@ step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
 step "twins" python3 -I tools/check-twins.py
 want '^(tools/(profile-tighten|test-profile-tighten|lint-skills)|profiles/)' && step "profile tighten" python3 -I tools/test-profile-tighten.py
-want '^(tools/(vigilance-score|test-vigilance-score|vigilance-run|test-vigilance-run)|evals/VIGILANCE)' && step "vigilance score and runner (fake model)" bash -c 'python3 -I tools/test-vigilance-score.py && python3 -I tools/test-vigilance-run.py'
+want '^(tools/(vigilance-(score|run|table)|test-vigilance-(score|run|table))|evals/(VIGILANCE|vigilance-))' && step "vigilance score, runner (fake model) and block from the answers" bash -c 'python3 -I tools/test-vigilance-score.py && python3 -I tools/test-vigilance-run.py && python3 -I tools/test-vigilance-table.py'
 want '^tools/(skill-adherence|test-skill-adherence)' && step "skill adherence benchmark (synthetic transcripts)" python3 -I tools/test-skill-adherence.py
 if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check

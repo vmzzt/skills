@@ -115,7 +115,8 @@ First recorded round, `tools/vigilance-run.py --runs 3`, fixtures V1 to V4 of `e
 each on its own skill (`secure-review` V1 and V3, `review` V2 and V4). Answering model: `standard`
 (`claude-sonnet-5-5`) with the skill as context; judge: `claude-haiku-5-5`, which must quote a literal
 sentence of the review. Record: `evals/vigilance-2026-12-21.json`. Score
-(`tools/vigilance-score.py`): **blind 100 percent, hint 100 percent** of weight 12, 3 runs per fixture
+(`tools/vigilance-score.py` with the `--fixtures` of V1 to V4, `evals/VIGILANCE.md` item 8): **blind 100
+percent, hint 100 percent** of weight 12, 3 runs per fixture
 (every fixture found 3 of 3 runs, blind and hint), false alarms 0, call errors 0. Read it as a ceiling:
 the four fixtures are textbook defects and the diffs are tiny, so the round does not separate the
 reviewer from a weaker one. It proves the runner works end to end; the next step is harder fixtures

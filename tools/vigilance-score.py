@@ -4,6 +4,7 @@
 Usage: vigilance-score.py RESULTS.json [--fixtures evals/VIGILANCE.md]
 RESULTS.json: {"skill": "review", "runs": 3, "false_alarms": 0,
                "results": {"V1": {"blind": true, "hint": true}, ...}}
+A record of tools/vigilance-table.py has `clean_runs_with_a_blocking_finding` in place of `false_alarms`.
 `blind`: the planted defect was found with no hint; `hint`: found when the type was named. The weight of
 each fixture comes from its heading in the fixtures file (`### V1 (weight 4, ...`). A fixture missing
 from the results counts as not found. Prints the blind and hint rates side by side; fewer than 3 runs
@@ -64,8 +65,10 @@ def main():
 
     runs = data.get("runs", 1)
     label = " (partial: fewer than 3 runs per fixture)" if not isinstance(runs, int) or runs < 3 else ""
+    clean = data.get("clean_runs_with_a_blocking_finding")
+    alarms = f"false alarms {data.get('false_alarms', 0)}" if clean is None else f"clean runs with a blocking finding {clean}"
     print(f"{data.get('skill', '?')}: blind {rate('blind')}%, hint {rate('hint')}% of weight {total}, "
-          f"runs {runs}, false alarms {data.get('false_alarms', 0)}{label}")
+          f"runs {runs}, {alarms}{label}")
     return 0
 
 
