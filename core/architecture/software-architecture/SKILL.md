@@ -25,8 +25,9 @@ boundaries and styles; `frontier` only when `strong` failed twice on the same bo
 
 1. Project profile: adapter, where modules live, deploy units, team ownership.
 2. Current dependency graph from the adapter tool (step 6). Never from memory.
-3. Change coupling: files that change together. `"$SKILLS_DIR/software-architecture/scripts/change_coupling.sh" <since> [min_count]`
-   lists pairs of top-level modules co-changed in the same commit. High coupling across a proposed
+3. Change coupling: files that change together. `"$SKILLS_DIR/software-architecture/scripts/change_coupling.sh" <since> [min_count] [depth]`
+   (depth 3 for `src/modules/<name>`, default 2) lists pairs of modules co-changed in the same commit;
+   exit 2 is `not covered`, never "no coupling". High coupling across a proposed
    boundary means the boundary is wrong.
 4. `impact-map` output for the task: current state, all consumers (file:line), target state.
 5. Existing decision records (`records.decisions`). A new decision that contradicts one supersedes it

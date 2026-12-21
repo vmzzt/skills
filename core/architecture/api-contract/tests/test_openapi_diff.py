@@ -181,5 +181,169 @@ class EveryMediaType(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+def body(schema):
+    return spec(schema=schema)
+
+
+def reply(schema, **extra):
+    s = spec()
+    s["paths"]["/notes"]["post"]["responses"]["200"] = dict(
+        {"description": "OK", "content": {"application/json": {"schema": schema}}}, **extra)
+    return s
+
+
+def obj(**props):
+    return {"type": "object", "properties": props}
+
+
+def diff(base, head):
+    d = tempfile.mkdtemp(prefix="oad-d-")
+    return run(write(d, "b.json", base), write(d, "h.json", head))
+
+
+class StepThreeRules(unittest.TestCase):
+    """SKILL.md step 3: "change a type or format; narrow accepted values; change default behavior;
+    remove a field" are breaking. Each row is one of them."""
+
+    def check(self, rows, code, text):
+        for name, base, head in rows:
+            with self.subTest(name=name):
+                got, out = diff(base, head)
+                self.assertEqual(got, code, out)
+                self.assertIn(text, out)
+
+    def test_narrowed_request_values_are_breaking(self):
+        s = {"type": "string"}
+        self.check([
+            ("maxLength", body(obj(v=dict(s, maxLength=100))), body(obj(v=dict(s, maxLength=10)))),
+            ("new maxLength", body(obj(v=s)), body(obj(v=dict(s, maxLength=10)))),
+            ("new minimum", body(obj(v={"type": "integer"})), body(obj(v={"type": "integer", "minimum": 1}))),
+            ("new pattern", body(obj(v=s)), body(obj(v=dict(s, pattern="^a")))),
+            ("new enum", body(obj(v=s)), body(obj(v=dict(s, enum=["a"])))),
+            ("exclusiveMaximum 3.0", body(obj(v={"type": "integer", "maximum": 9, "exclusiveMaximum": False})),
+             body(obj(v={"type": "integer", "maximum": 9, "exclusiveMaximum": True}))),
+            ("null refused", body(obj(v=dict(s, nullable=True))), body(obj(v=s))),
+            ("format", body(obj(v=s)), body(obj(v=dict(s, format="date")))),
+            ("default", body(obj(v=dict(s, default="a"))), body(obj(v=dict(s, default="b")))),
+            ("extra fields refused", body(obj(v=s)), body(dict(obj(v=s), additionalProperties=False))),
+            ("field removed from a strict body", body(dict(obj(v=s, w=s), additionalProperties=False)),
+             body(dict(obj(v=s), additionalProperties=False))),
+            ("through allOf", body(obj(v={"allOf": [dict(s, maxLength=100)]})),
+             body(obj(v={"allOf": [dict(s, maxLength=10)]}))),
+            ("type through allOf", body(obj(v={"allOf": [s]})), body(obj(v={"allOf": [{"type": "integer"}]}))),
+        ], 1, "BREAKING")
+
+    def test_new_enum_in_a_parameter_is_breaking(self):
+        docs = []
+        for schema in ({"type": "string"}, {"type": "string", "enum": ["a"]}):
+            s = spec()
+            s["paths"]["/notes"]["post"]["parameters"] = [{"in": "query", "name": "q", "schema": schema}]
+            docs.append(s)
+        code, out = diff(*docs)
+        self.assertEqual(code, 1, out)
+        self.assertIn("BREAKING", out)
+
+    def test_response_that_guarantees_less_is_breaking(self):
+        s = {"type": "string"}
+        self.check([
+            ("format", reply(obj(v=dict(s, format="date-time"))), reply(obj(v=dict(s, format="date")))),
+            ("null returned", reply(obj(v=s)), reply(obj(v=dict(s, nullable=True)))),
+            ("enum dropped", reply(obj(v=dict(s, enum=["a"]))), reply(obj(v=s))),
+            ("map value retyped", reply({"type": "object", "additionalProperties": s}),
+             reply({"type": "object", "additionalProperties": {"type": "integer"}})),
+            ("header removed", reply(obj(v=s), headers={"X-Next": {"schema": s}}), reply(obj(v=s))),
+        ], 1, "BREAKING")
+
+    def test_compatible_changes_stay_green(self):
+        s = {"type": "string"}
+        self.check([
+            ("request limit raised", body(obj(v=dict(s, maxLength=10))), body(obj(v=dict(s, maxLength=100)))),
+            ("request limit dropped", body(obj(v=dict(s, maxLength=10))), body(obj(v=s))),
+            ("response field added", reply(obj(v=s)), reply(obj(v=s, w=s))),
+            ("open enum grows", reply(obj(v=dict(s, enum=["a"], **{"x-extensible-enum": True}))),
+             reply(obj(v=dict(s, enum=["a", "b"], **{"x-extensible-enum": True})))),
+            ("prose", body(dict(obj(v=s), description="old")), body(dict(obj(v=dict(s, example="z")), description="new"))),
+            ("response header added", reply(obj(v=s)), reply(obj(v=s), headers={"X-Next": {"schema": s}})),
+            ("object type made explicit", body({"properties": {"v": s}}), body(obj(v=s))),
+        ], 0, "0 breaking")
+
+    def test_open_enum_marker_is_written_in_the_rules(self):
+        rules = os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "references", "rules.md")
+        with open(rules, encoding="utf-8") as f:
+            self.assertIn("x-extensible-enum: true", f.read())
+
+
+class NothingReadIsNeverClean(unittest.TestCase):
+    """CONTRACT.md section 8 (a) and AGENTS.md (bad input: short message, exit 2, no traceback)."""
+
+    def test_documents_without_operations_are_not_covered(self):
+        code, out = diff({}, {})
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered", out)
+
+    def test_changed_keyword_the_script_does_not_compare_is_not_covered(self):
+        a = {"type": "array", "items": {"type": "string"}}
+        code, out = diff(body(obj(v=a)), body(obj(v=dict(a, uniqueItems=True))))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered", out)
+
+    def test_change_behind_a_ref_inside_one_of_is_not_covered(self):
+        docs = []
+        for t in ("string", "integer"):
+            s = body({"oneOf": [{"$ref": "#/components/schemas/A"}]})
+            s["components"] = {"schemas": {"A": obj(v={"type": t})}}
+            docs.append(s)
+        code, out = diff(*docs)
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered", out)
+
+    def test_unchanged_alias_inside_one_of_is_clean(self):
+        s = body({"oneOf": [{"$ref": "#/components/schemas/Alias"}]})
+        s["components"] = {"schemas": {"Alias": {"$ref": "#/components/schemas/A"}, "A": obj(v={"type": "string"})}}
+        code, out = diff(s, s)
+        self.assertEqual(code, 0, out)
+
+    def hook(self, schema, **more):
+        s = spec()
+        s["webhooks"] = dict({"paid": {"post": {
+            "requestBody": {"content": {"application/json": {"schema": {"$ref": "#/components/schemas/E"}}}},
+            "responses": {"200": {"description": "OK"}}}}}, **more)
+        s["components"] = {"schemas": {"E": schema}}
+        return s
+
+    def test_webhook_field_removed_is_breaking_and_a_new_webhook_is_not(self):
+        s = {"type": "string"}
+        code, out = diff(self.hook(obj(v=s, w=s)), self.hook(obj(v=s)))
+        self.assertEqual(code, 1, out)
+        self.assertIn("BREAKING", out)
+        # OpenAPI 3.0 has no webhooks key; large public specs write x-webhooks with the same shape
+        old, new = self.hook(obj(v=s, w=s)), self.hook(obj(v=s))
+        for d in (old, new):
+            d["x-webhooks"] = d.pop("webhooks")
+        code, out = diff(old, new)
+        self.assertEqual(code, 1, out)
+        code, out = diff(self.hook(obj(v=s)), self.hook(obj(v=s, w=s), voided={"post": {"responses": {}}}))
+        self.assertEqual(code, 0, out)
+
+    def test_bad_documents_exit_2_without_traceback(self):
+        good = spec()
+        for name, bad in (("paths list", {"paths": []}), ("path item list", {"paths": {"/notes": []}}),
+                          ("operation text", {"paths": {"/notes": {"post": "x"}}})):
+            with self.subTest(name=name):
+                for pair in ((bad, good), (bad, bad)):
+                    code, out = diff(*pair)
+                    self.assertEqual(code, 2, out)
+                    self.assertNotIn("Traceback", out)
+
+    def test_malformed_yaml_exits_2_without_traceback(self):
+        d = tempfile.mkdtemp(prefix="oad-y-")
+        p = os.path.join(d, "b.yaml")
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("a: [1\nb: }")
+        code, out = run(p, p)
+        self.assertEqual(code, 2, out)
+        self.assertNotIn("Traceback", out)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

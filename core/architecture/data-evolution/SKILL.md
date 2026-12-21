@@ -37,7 +37,7 @@ Never change a structure in one step that old code cannot read or write. Split i
 | 2 Dual write | (none) | Writes old and new; reads old | yes |
 | 3 Backfill | (none) | Job copies old to new, idempotent, in batches | yes |
 | 4 Switch reads | (none) | Reads new (behind a flag); still writes both | yes, and rollback is flipping the flag |
-| 5 Stop old writes | (none) | Writes only new | old code gone from all instances |
+| 5 Stop old writes | First, in its own deploy: old column accepts absence (`DROP NOT NULL`, or a default no constraint refuses) | Then writes only new | old code gone from all instances; the flag of phase 4 no longer goes back (old column is stale) |
 | 6 Contract | Drop old column, add NOT NULL or constraint after validation | Unchanged | n/a |
 
 Rename = add new + dual write + backfill + switch + drop old. Type change = same. Never `RENAME
@@ -50,7 +50,7 @@ before the schema drops it. Never both in one deploy unless the migration is pur
 
 Know which statements take a strong lock on the engine (`references/locks.md`): on large tables build
 indexes concurrently, add constraints not validated then validate, avoid rewrites; set lock and
-statement timeouts in the migration session; one index per migration, an invalid index dropped before
+statement timeouts in the migration session (a concurrent index build and `VALIDATE` are exceptions); one index per migration, an invalid index dropped before
 a retry; prove a new query uses its index (`EXPLAIN` before and after).
 
 Lint every migration with Squawk (PostgreSQL; `references/tools.md`); every finding is fixed or
@@ -60,9 +60,10 @@ migration whose SQL was not linted is `Lint: not covered (<tool>)`, never OK.
 
 ## Step 3. Backfill
 
-Idempotent (upsert or `where new is null`), batched by key range with a measured size, resumable
-from the last key, observable without personal data, closed by a verification query (missing rows =
-0), dry run first on a production-like copy, and a separate job for large tables
+Starts after every instance dual-writes. Idempotent (`where new is distinct from f(old)`), batched by
+key range with a measured size, resumable from the last key, observable without personal data, closed
+by a verification query (divergent rows, `new is distinct from f(old)`, = 0) run again right before the
+read switch, dry run first on a production-like copy, and a separate job for large tables
 (`references/backfill.md`).
 
 ## Step 4. Rollback (written before the first commit)

@@ -162,5 +162,6 @@ Sources: `references/performance-sources.md`.
    open model for user-facing services; never against production without plan, window and owner OK.
    The profile (average, stress, spike, soak, breakpoint) follows the risk the test answers
    (`test-strategy/references/performance-tests.md`); the pass criterion comes from the SLO.
-5. Gate: k6 thresholds (baseline plus 10% tolerance) exit non-zero on regression;
+5. Gate: k6 thresholds equal the budget; the comparison with the baseline (10% tolerance) is a second
+   check (section 5);
    the baseline changes only in a reviewed commit with the reason.
