@@ -18,11 +18,72 @@ role. Every number below is the average over the runs, never the best run.
   same way on every run does not flip. Calibration (next item) covers that case.
 - **Calibration.** A scenario of `evals/<skill>/behavior.md` may carry a Reference answer (must score
   100 percent) and a Naive answer (must fall in the TRAP). `tools/behavior-eval.py --calibrate` judges
-  both; `--check` counts the calibrated scenarios. Calibrated so far, judge `claude-haiku-5-5`,
-  2026-12-21: `tdd` B1 and B2, `test-strategy` B1, `quality-gate` B1, all four passed (reference 100
-  percent, naive in the TRAP). The other 84 scenarios are not calibrated yet.
-- **Vigilance and A/B.** Defects planted in a diff: `evals/VIGILANCE.md` (fixtures, no run recorded).
-  Skill against no skill on a real task: `evals/AB-PROTOCOL.md`.
+  both; `--check` counts the calibrated scenarios. Calibrated: all 92 scenarios of 46 skills, see
+  "Rubric calibration, 2026-12-21" below.
+- **Vigilance and A/B.** Defects planted in a diff: `evals/VIGILANCE.md`, first round in "Vigilance, first
+  round, 2026-12-21" below. Skill against no skill on a real task: `evals/AB-PROTOCOL.md`.
+
+## FULL trigger run with noise band, 2026-12-21
+
+FULL run, one tree, cold: `tools/trigger-eval.py --runs 3 --judge claude --json`. Judge: the local judge
+(`claude-haiku-5-5`). Fingerprint `f6d0906c2bec`, 450 cases, 46 skills, 3 runs: **1326 of 1350, 98.2
+percent** (per run 444, 442, 440 of 450), 1 call error counted as a miss. At or above the 98 percent
+target. This is the first record taken with `--json`, so it starts the noise series: the record is
+`evals/trigger-record-2026-12-21.json`, and a later run is compared with
+`tools/trigger-eval.py --compare evals/trigger-record-2026-12-21.json NEW.json`.
+
+Judge flip rate: 2.7 percent of cases changed verdict between runs. Per-skill band (best run minus worst
+run, in points of the skill rate). A band of 0 with a rate under 100 is a systematic miss, not noise.
+
+| Band | Skills (rate in percent) |
+|---|---|
+| 25.0 | `decision-record` (91.7) |
+| 20.0 | `software-architecture` (90.0) |
+| 16.7 | `api-contract` (88.9) |
+| 14.3 | `session-retro` (95.2) |
+| 12.5 | `capacity-and-cost` (95.8) |
+| 10.0 | `supply-chain` (96.7) |
+| 6.2 | `design-first` (95.8) |
+| 2.3 | `fast-lane` (97.0) |
+| 0.0, rate under 100 | `distributed-systems` (83.3), `secure-coding` (87.5), `frontend-craft` (92.9) |
+| 0.0, rate 100 | the other 35 skills |
+
+Worst skills: `distributed-systems` 83.3 (N2, the index on an e-mail column, goes to `data-evolution` 3 of
+3), `secure-coding` 87.5 (F3, the avatar upload, goes to `deliver-task` 2 of 3), `api-contract` 88.9,
+`software-architecture` 90.0, `decision-record` 91.7, `frontend-craft` 92.9 (F9, audit of a live screen,
+goes to `design-first` 3 of 3). `fast-lane` N13 (add `date-fns`, goes to `supply-chain` 3 of 3) is the
+largest single miss. No description or case was changed in this run, so these are the open
+description-tuning items, now with a baseline.
+
+Issue 9 (97.2 percent, target 98): met by this run, 98.2 percent on one tree. The misses of its list that
+are still above are in the table above.
+
+## Rubric calibration, 2026-12-21
+
+Judge: the local judge (`claude-haiku-5-5`, `--judge claude`). All 92 scenarios of 46 skills now carry a
+Reference answer and a Naive answer. `tools/behavior-eval.py --calibrate`: **92 of 92 pass both ways**
+(reference 100 percent, naive misses the TRAP item). The reference and naive answers of the 88 new
+scenarios were drafted with the `standard` role from the scenario and its rubric, then checked by the
+judge; the 4 older ones are unchanged. The first full pass had 5 scenarios fail, all on the reference side
+(naive answers fell in the TRAP everywhere): `clear-writing` B2, `capacity-and-cost` B2, `secure-review` B1,
+`ship-wave` B1, `ship` B1. In each, the rubric was right and the reference answer lacked a thing the
+rubric asks for (the prerequisites line, the stated term, a finding written in full form, a real table,
+the explicit reviewer and target), so the 5 reference answers were fixed and no rubric changed. One
+later reply of the judge was unparsed (`audio-transcription` B2, naive) and passed on the rerun.
+`--check`: 92 calibrated, 0 problems. The behavior score of any skill is now measured with a rubric that
+separates a right answer from a wrong one; the scores themselves were not rerun here.
+
+## Vigilance, first round, 2026-12-21
+
+First recorded round, `tools/vigilance-run.py --runs 3`, fixtures V1 to V4 of `evals/VIGILANCE.md`,
+each on its own skill (`secure-review` V1 and V3, `review` V2 and V4). Answering model: `standard`
+(`claude-sonnet-5-5`) with the skill as context; judge: `claude-haiku-5-5`, which must quote a literal
+sentence of the review. Record: `evals/vigilance-2026-12-21.json`. Score
+(`tools/vigilance-score.py`): **blind 100 percent, hint 100 percent** of weight 12, 3 runs per fixture
+(every fixture found 3 of 3 runs, blind and hint), false alarms 0, call errors 0. Read it as a ceiling:
+the four fixtures are textbook defects and the diffs are tiny, so the round does not separate the
+reviewer from a weaker one. It proves the runner works end to end; the next step is harder fixtures
+(a defect hidden in a larger diff, a correct line next to the bad one to test false alarms).
 
 ## Trigger descriptions, PARTIAL run, 2026-12-19
 
