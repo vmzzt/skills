@@ -55,8 +55,9 @@ first run; the results section below it was not.
 - **Body sentences.** 2 tasks per sentence, 5 runs per task and arm (10 per arm). The agent gets the `SKILL.md`
   alone, not its references: the most favorable case for the sentence, since nothing else repeats it.
 - **`AGENTS.md` rows.** A real agent with tools works in a throwaway clone of the base commit with no history, no
-  audit file and its own local bare remote. 1 task per row, 6 runs per arm. The clone is scored by a
-  script that reads git state and files.
+  audit file and its own local bare remote. 1 task per row, 10 runs per arm (6 in the first commit of this
+  protocol; raised after 3 runs, before any score was joined with its arm). The clone is scored by a script
+  that reads git state and files.
 - **Blind scoring.** Runs are saved under random ids; the file that maps an id to its arm is read only by the
   report. The scorer of the texts (role `mechanical`) gets the request, the answer and one yes or no question,
   votes 3 times, and a quote that is not literal in the answer drops the vote.
