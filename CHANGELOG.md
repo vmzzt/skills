@@ -23,19 +23,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - `patch_id_check.py` uses `git patch-id --verbatim`: an indentation-only change no longer keeps the verdict (#103).
 - `review_record.py check --patch-id` needs `--repo` and `--base` and computes the current patch id itself (#104).
-- `harness/guard.py`: separators inside quotes, `git stash push`, reads of `.git/config` and `.gitmodules` pass;
-  `npx`, `uvx`, `uv run`, `poetry run` gates, a gate before a push at any distance (also behind `env`, `timeout`,
-  `sh -c`), `$(...)` inside double quotes, comments and heredocs (an open quote fails closed) and the config keys
-  that run a program (`core.hooksPath`, `core.pager`, `alias.*` with `!`, `include.path`, `filter.*` ...) are
-  checked (#105). Round 2: heredoc delimiters read like bash, a script fed to a shell is checked, nesting is
-  linear with a depth and size limit that fails closed, `git -c` only guards `core.hooksPath`, pager and editor
-  are judged by value, shell keywords and `sudo` options are looked through. Round 3: a raw-text backstop on the
-  whole command that the parser can only make stricter, a heredoc belongs to the statement that holds `<<`, a
-  backslash at the end of a comment or a quoted heredoc body joins nothing, the here-string scan is linear and an
-  alarm answers exit 2 before the hook timeout. Round 4: redirection words are never a destination, a heredoc
-  handed to `ssh`, `su` or an interactive `sudo` is read as a script, a push before a gate is not a chained gate,
-  `echo` no longer counts a variable used inside `$(...)`, the alarm is not eaten by the branch lookup, and the
-  text of a quoted heredoc inside `$(...)` (a commit message) is literal.
+- `harness/guard.py` is a floor plus new rules plus named exceptions (#105). The floor, `harness/guard_floor.py`, is
+  the guard of main, unchanged: nothing it blocked passes outside the exceptions. New rules: a gate before a push at
+  any distance (`npx`, `uvx`, `uv run`, `poetry run`, `pnpm vitest`, behind `env`, `timeout`, `sh -c`), `git -c` and
+  `git config` keys that make git run a program, and what the floor misses behind a wrapper. Exceptions, each with a
+  test for the case it lifts and one for the dangerous neighbour: the credential helper of git, text handed to a
+  program that only stores it (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
+  Optional alarm of 3 s: a guard that runs out of time or crashes answers exit 2.
 - `THIRD_PARTY.md` credits pstack; the `class-rule` line of #95 enters this changelog (#106).
 - `tdd` definition of done: "Checks 1 to 11" and the class rule row in the evidence table (#107).
 

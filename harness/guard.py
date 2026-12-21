@@ -2,73 +2,58 @@
 """Optional Claude Code PreToolUse hook: block an obvious destructive command or a secret read.
 
 Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
-  - rm with recursive and force flags on /, /*, ~, ~/, $HOME or with --no-preserve-root
-  - git push with --force, -f or a +refspec to main or master (also when the current branch is one)
-  - a read of a real .env file (not .example, .sample, .template, .dist), an SSH private key,
-    ~/.aws/credentials or ~/.netrc, by a shell command or by the Read tool
-  - printenv or env with no argument (dumps every variable), and printenv, echo or printf of a
-    variable whose name has TOKEN, SECRET, PASSWORD, PASSWD, API_KEY, PRIVATE_KEY or CREDENTIAL
-  - a test or gate command (also behind npx, uvx, uv run, poetry run, pnpm exec, pnpm vitest ...) followed
-    anywhere later in the same command line by git push or gh pr merge (&&, ;, &, || or a new line, in a
-    sub-shell or inside sh -c, bash -c, eval; env, timeout, nice, command and sudo are looked through).
-    Run the gate in its own step, read its exit code, then push or merge in a separate action. Separators
-    inside quotes (a commit message with ;) do not count, and only the git subcommand push is a push
-  - a raw-text backstop: the whole command string is searched for a force push to main or master, rm -rf of
-    the root, the home or a top-level system folder, a write of core.hooksPath, a write into .git/hooks,
-    and a gate before a push, whatever the parser made of the text. Only text the parser proved literal is
-    skipped: a comment, the body of a quoted heredoc that no shell reads, or a quoted argument of a command
-    line where no shell, eval or source runs. The parser can make the verdict stricter, never looser
-  - $(...) and backticks are commands everywhere, also inside double quotes and unquoted heredocs; comments
-    and quoted heredoc bodies are ignored, except a body that a shell reads (bash <<EOF, ssh host bash
-    <<EOF, cat <<EOF | bash, bash <<< text), which is a script and is checked; a heredoc delimiter is read
-    the way bash reads it (<<\\EOF, <<'E'OF); a quote or a heredoc that never closes is split on every
-    separator (fail closed); a command nested deeper than 32 levels or longer than 100000 characters, or
-    any internal error, is blocked (exit 2), never let through
-  - a heredoc or here-string handed to ssh (with no remote command), su or sudo -i or -s is a script and is
-    checked; redirection words (2>&1, > file) are dropped before any destination is read
-  - a write to .git/hooks, .git/config or config.worktree, by Write, Edit, NotebookEdit or a shell
-    command (redirect, tee, cp, install or ln with the guarded path as destination (also -t DIR), mv,
-    sed -i, chmod ...); a read such as cp .git/config /tmp/x passes, and so does .gitmodules (a tracked
-    file that git does not run)
-  - git -c or git --config-env that sets core.hooksPath (the other keys of -c do not persist)
-  - git config that stores a key that makes git run a program: core.hooksPath, include.path,
-    includeIf.*.path, diff.*.textconv, filter.* always; core.pager, core.editor, sequence.editor,
-    core.fsmonitor, core.sshCommand only when the value runs a shell, a path or a pipe (vim, less and
-    code --wait pass); alias.* when the value starts with !
-  - an event it cannot read (not JSON, truncated, no tool_name or a blank or padded one, tool_input
-    not an object): it fails closed, so a malformed event never passes unchecked
-Everything else passes (exit 0), including a well-formed event of a tool it has no rule for (the
-hook matcher of settings.example.json sends it Bash, Read, Edit, Write and NotebookEdit). This is a seat belt for slips, not a sandbox: a determined command
-can avoid it. Install: harness/README.md.
+  - everything the guard of main blocked (harness/guard_floor.py, kept as it was: rm -rf of the root or the
+    home, force push to main or master, a read of a real .env, an SSH private key, ~/.aws/credentials or
+    ~/.netrc, printenv with no argument or of a secret variable, a gate chained to a push or merge, a write to
+    .git/hooks, .git/config, config.worktree or .gitmodules), except the named exceptions below
+  - new rules, which block on their own:
+      a test or gate command (also behind npx, uvx, uv run, poetry run, pnpm exec, pnpm vitest ...) followed
+      anywhere later in the same command line by git push or gh pr merge (&&, ;, &, || or a new line, in a
+      sub-shell or inside sh -c or eval; env, timeout, nice, command and sudo are looked through); a push or a
+      merge BEFORE the gate is not chained
+      git -c or git --config-env that sets core.hooksPath; git config that stores a key that makes git run a
+      program (core.hooksPath, include.path, diff.*.textconv, filter.* always; core.pager, core.editor,
+      sequence.editor, core.fsmonitor, core.sshCommand when the value is not a plain known program; alias.*
+      with !)
+      what the floor misses behind a wrapper: the command left after env, timeout, nice, sudo options, shell
+      keywords (if, then, !) and the script text of sh -c or eval is judged by the floor again
+  - an event it cannot read (not JSON, truncated, no tool_name, tool_input not an object): fail closed
+  - a guard that runs out of time (3 s) or crashes answers exit 2, never a pass
+
+Named exceptions. They only lift a block of the floor, never a block of a new rule. Each removes the excepted
+piece of the command and asks the floor again about the rest, so a dangerous neighbour still blocks:
+  1. the credential helper of git, `-c credential.<url>.helper=!...`
+  2. text handed to a program that only stores it: the quoted arguments of git commit and of gh pr or issue
+     create, edit, comment, review, close, and the body of a heredoc read by cat, tee, git commit or gh. Only
+     when nothing on the line hands text to a shell (a shell, eval, source, ssh, su, sudo -i or -s, docker or
+     kubectl exec, xargs), by pipe or by variable, and the line parses
+  3. a token printed into base64 inside a substitution that is not itself printed, the way git is given a
+     header: `-c http.extraheader="Authorization: Basic $(printf ... "$T" | base64)"`
+Every other block of the floor stays, false positive or not: that is the behaviour of main.
+A command nested deeper than 32 levels or longer than 100000 characters is left to the floor.
+This is a seat belt for slips, not a sandbox: a determined command can avoid it. Install: harness/README.md.
 
 Usage: guard.py   (reads the hook JSON on stdin)
 """
+import importlib.util
 import json
 import os
 import re
 import shlex
 import signal
-import subprocess
 import sys
 
-TEMPLATE_ENV = re.compile(r"\.env\.(example|sample|template|dist)$")
-REAL_ENV = re.compile(r"(^|/)\.env(\.[\w.-]+)?$")
-SECRET_FILE = re.compile(r"(^|/)(id_(rsa|dsa|ecdsa|ed25519)|\.aws/credentials|\.netrc)$")
-SECRET_VAR = re.compile(r"TOKEN|SECRET|PASSWORD|PASSWD|API_?KEY|PRIVATE_?KEY|CREDENTIAL", re.I)
-READERS = {"cat", "less", "more", "head", "tail", "bat", "batcat", "grep", "rg", "sed", "awk", "strings",
-           "xxd", "od", "hexdump", "base64", "cp", "scp", "curl", "nl", "tac", "sort", "uniq", "diff"}
-DANGER_RM = {"/", "/*", "~", "~/", "~/*", "$HOME", "$HOME/", "${HOME}", "/home", "/root", "/etc", "/usr", "/var",
-             "/bin", "/sbin", "/lib", "/boot", "/opt", "/srv", "/dev", "/proc", "/sys", "/mnt"}
+
+def load_floor():
+    here = os.path.dirname(os.path.realpath(__file__))  # realpath: the hook is installed as a link
+    spec = importlib.util.spec_from_file_location("guard_floor", os.path.join(here, "guard_floor.py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
 
 
-GIT_GUARDED = re.compile(r"(^|/)\.git/(.*/)?(hooks(/.*)?|config|config\.worktree)$")
-WRITERS = {"tee", "cp", "mv", "install", "ln", "touch", "chmod", "chown", "dd", "truncate", "rsync",
-           "rm", "unlink", "patch", "ex", "vi", "vim", "nano"}
-DEST_ONLY = {"cp", "install", "rsync", "scp", "ln"}  # a read of the source is not a write
-TARGET_T = {"cp", "install", "ln"}  # -t DIR names the destination
-GUARDED_MSG = "write to .git/hooks, .git/config or config.worktree"
-REDIRECT_GIT = re.compile(
-    r">>?\s*['\"]?[^\s;&|'\"]*(\.git/(.*/)?(hooks(/[^\s;&|'\"]*)?|config|config\.worktree))(?=$|[\s;&|'\"])")
+FLOOR = load_floor()
+
 GATE_HEAD = re.compile(
     r"^(pytest|py\.test|tox|nox|jest|vitest|mocha|phpunit|rspec|tsc|eslint|ruff|mypy|"
     r"verify\.sh|(\./)?gate(\.sh)?)$")
@@ -76,33 +61,43 @@ GATE_TOOLS = {"npm", "pnpm", "yarn", "bun", "make", "cargo", "go", "dotnet", "mv
               "./gradlew", "mix", "bundle", "rake"}
 GATE_SUBS = {"test", "tests", "check", "verify", "lint", "build", "ci", "gate", "vet", "clippy"}
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
-MAX_DEPTH = 32  # nesting of $( ), backticks, sh -c; deeper is refused (fail closed)
-MAX_SIZE = 100_000  # characters of one command; the scan is linear per level, so size times depth stays small
+MAX_DEPTH = 32  # nesting of $( ), backticks, sh -c; deeper is left to the floor
+MAX_SIZE = 100_000  # characters of one command; longer is left to the floor
 KEYWORDS = {"if", "then", "else", "elif", "do", "while", "until", "{", "!"}
 SUDO_VALUE_OPTS = {"-u", "-g", "-h", "-p", "-C", "-D", "-R", "-T", "-U", "-r", "-t", "--user", "--group", "--host",
                    "--prompt", "--chdir", "--role", "--type"}
 SUDO_VALUE_LETTERS = "ughpCDRTUrt"
 SAFE_PROGRAMS = {"vim", "nvim", "vi", "nano", "emacs", "code", "less", "more", "cat", "true", "delta", "bat", "most",
                  "micro", "subl", "mate", "ed", "ssh"}
+SHELLISH = SHELLS | {"eval", "source", "ssh", "su", "xargs"}  # a word that may hand text to a shell
 
 
-def secret_path(arg):
-    arg = arg.split("=", 1)[-1] if arg.startswith("-") else arg
-    if REAL_ENV.search(arg) and not TEMPLATE_ENV.search(arg):
-        return True
-    return bool(SECRET_FILE.search(arg))
+# printf or echo of a variable piped to base64 and nothing else: how git is given a token in a header
+ENCODED_TOKEN = re.compile(r"^\s*(?:set -a;\s*\.\s+\S+;\s*)?(?:printf|echo)\s[^;&|`()<>]*\|\s*base64(?:\s+-\w+)*\s*$")
+
+
+class GuardTimeout(BaseException):
+    """The alarm. A BaseException, so no `except OSError` or `except Exception` can eat it."""
 
 
 class Unbalanced(Exception):
     """A quote, a substitution or a heredoc the scanner could not close."""
 
 
-class GuardTimeout(BaseException):
-    """The alarm. A BaseException, so no `except OSError` or `except Exception` in the guard can eat it."""
-
-
 class TooComplex(Exception):
-    """Nesting deeper than MAX_DEPTH or a command longer than MAX_SIZE: refused, never guessed."""
+    """Nesting deeper than MAX_DEPTH or a command longer than MAX_SIZE: left to the floor."""
+
+
+class Meta:
+    """What a scan learned besides the statements."""
+
+    def __init__(self):
+        self.shellish = False   # something on the line may hand text to a shell
+        self.wrapped = []       # commands left after a wrapper or a keyword was removed
+        self.payloads = []      # the script text of sh -c and eval
+        self.text_spans = []    # (start, end) of text that only a text holder reads
+        self.safe_spans = []    # (start, end) of a substitution that only encodes a token for a header
+        self.ok = True          # false when the text did not parse and the scan fell back
 
 
 def words_of(text):
@@ -110,46 +105,6 @@ def words_of(text):
         return shlex.split(text)
     except ValueError:
         return text.split()
-
-
-REDIRECT_WORD = re.compile(r"^(\d*|&)(>>?|<<?<?)(.*)$")
-
-
-def strip_redirections(words):
-    """Drop redirection words and their targets (2>/dev/null, 2>&1, > file, >> file, &> file, < file): a
-    redirection is never an operand, so it is never a destination."""
-    out, skip = [], False
-    for w in words:
-        if skip:
-            skip = False
-            continue
-        m = REDIRECT_WORD.match(w)
-        if not m:
-            out.append(w)
-        elif not m.group(3):
-            skip = True  # the operator stands alone: its target is the next word
-    return out
-
-
-def stdin_shell(words):
-    """ssh, su and an interactive sudo (-i, -s) run what arrives on stdin as a script."""
-    i = 0
-    while i < len(words) and re.fullmatch(r"\w+=.*", words[i]):
-        i += 1
-    if i >= len(words):
-        return False
-    name = os.path.basename(words[i])
-    if name == "ssh":
-        # a remote command takes the stdin as its own input; without one, a shell reads it
-        k, value_opts = i + 1, ("-p", "-i", "-l", "-o", "-F", "-J", "-L", "-R", "-D", "-b", "-c", "-e", "-m", "-S", "-W", "-w")
-        while k < len(words) and words[k].startswith("-"):
-            k += 2 if words[k] in value_opts else 1
-        return k + 1 >= len(words)
-    if name == "su":
-        return "-c" not in words[i + 1:] and "--command" not in words[i + 1:]
-    return name == "sudo" and any(
-        a in ("--login", "--shell") or (a.startswith("-") and not a.startswith("--") and set(a[1:]) & set("is"))
-        for a in words[i + 1:] if a.startswith("-"))
 
 
 def strip_prefix(words):
@@ -179,7 +134,7 @@ def strip_prefix(words):
             while rest and (rest[0].startswith("-") or re.fullmatch(r"\w+=.*", rest[0])):
                 rest = rest[2:] if rest[0] in ("-u", "-C", "-S") else rest[1:]
             if not rest:
-                break  # env with no command prints every variable: check_words judges it
+                break  # env with no command prints every variable: the floor judges it
             words = rest
         elif name == "timeout":
             while rest and rest[0].startswith("-"):
@@ -233,7 +188,7 @@ def match_paren(text, k, depth):
     raise Unbalanced("substitution")
 
 
-def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, spans=None, base=0):
+def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, meta=None, base=0):
     """Walk text from k (inside double quotes or a heredoc body) and find the $(...) and `...`
     commands. Returns (index after the closing quote or the end of text, [statements]); the
     statements are collected only when collect is true."""
@@ -248,7 +203,7 @@ def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, sp
         if text.startswith("$(", k):
             j = match_paren(text, k + 1, depth + 1)
             if collect:
-                found.extend(split_statements(text[k + 2:j], depth + 1, spans, base + k + 2))
+                found.extend(split_statements(text[k + 2:j], depth + 1, meta, base + k + 2))
             if ranges is not None:
                 ranges.append((k, j + 1))
             k = j + 1
@@ -260,7 +215,7 @@ def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, sp
             if j >= len(text):
                 raise Unbalanced("backtick")
             if collect:
-                found.extend(split_statements(text[k + 1:j], depth + 1, spans, base + k + 1))
+                found.extend(split_statements(text[k + 1:j], depth + 1, meta, base + k + 1))
             if ranges is not None:
                 ranges.append((k, j + 1))
             k = j + 1
@@ -271,41 +226,62 @@ def scan_expansions(text, k, stop_at_quote, depth, collect=True, ranges=None, sp
     return k, found
 
 
-def raw_split(command, depth):
+def raw_split(command, depth, meta):
     """Fail closed: split on every separator, quotes ignored, the way a hostile shell could read it."""
     out = []
     command = command.replace("\\\n", "")
     for part in re.split(r"\|\||&&|[;|&\n]|\$\(|`|\)|\(", command):
         words, payload = strip_prefix(words_of(part))
         if payload is not None:
-            out.extend(split_statements(payload, depth + 1))
+            out.extend(split_statements(payload, depth + 1, meta, 0, False))
         elif words:
             out.append([words])
     return out
 
 
-def split_statements(command, depth=0, spans=None, base=0):
+def split_statements(command, depth=0, meta=None, base=0, exact=True):
     """Split a command line into statements (separated by && || ; & or a new line, outside quotes);
     each statement is a list of pipe segments, each segment a list of words. Substitutions $(..) and
-    `..` (also inside double quotes and unquoted heredocs), sub-shells and the payload of `sh -c` or
-    `eval` become statements of their own. Comments and quoted heredoc bodies are dropped. A quote
-    the scanner cannot close falls back to raw_split, which never merges commands. When spans is a
-    list, the scan of the top level fills it with (start, end, kind) of the text it proved to be
-    literal: kind "q" a quoted argument, "c" a comment or the body of a quoted heredoc."""
+    `..`, sub-shells and the payload of `sh -c` or `eval` become statements of their own. A text the
+    scanner cannot close falls back to raw_split, which never merges commands. meta, when given,
+    collects what the exceptions and the wrapper rule need; exact tells that base is the offset of this
+    text in the whole command, so the spans it notes are spans of the command."""
     if depth > MAX_DEPTH or len(command) > MAX_SIZE:
         raise TooComplex("nesting or size")
     try:
-        return scan_statements(command, depth, spans, base)
+        return scan_statements(command, depth, meta, base, exact)
     except Unbalanced:
-        if spans is not None:
-            spans.clear()  # nothing is proven literal when the text does not parse
-        return raw_split(command, depth)
+        if meta is not None:
+            meta.ok = False
+            meta.text_spans.clear()
+        return raw_split(command, depth, meta)
 
 
-def is_shell(words):
-    """True when a shell reads a script from this command: bash, sh -s, ssh -p 22 host bash,
-    docker exec -i c bash, busybox sh, xargs sh. Every word counts, so a false alarm costs a block, not a miss."""
-    return any(os.path.basename(x) in SHELLS for x in words) or bool(words) and words[0] in ("source", ".", "eval")
+def is_holder(words):
+    """A command that only stores the text it is given: git commit, gh pr or issue create and the like,
+    cat, tee."""
+    if not words:
+        return False
+    name = os.path.basename(words[0])
+    if name in ("cat", "tee"):
+        return True
+    if name == "git":
+        return git_sub(words)[0] == "commit"
+    return name == "gh" and len(words) > 2 and words[1] in ("pr", "issue") and words[2] in (
+        "create", "edit", "comment", "review", "close")
+
+
+def hands_to_shell(bare, words):
+    """True when the segment may hand text to a shell: a shell word anywhere, eval, source, ssh, su, xargs,
+    docker or kubectl exec, an interactive sudo."""
+    names = [os.path.basename(w) for w in bare]
+    if any(n in SHELLISH for n in names):
+        return True
+    if words and (words[0] == "." or (os.path.basename(words[0]) in ("docker", "kubectl") and "exec" in words)):
+        return True
+    return bool(bare) and os.path.basename(bare[0]) == "sudo" and any(
+        a in ("--login", "--shell") or (a.startswith("-") and not a.startswith("--") and set(a[1:]) & set("is"))
+        for a in bare[1:] if a.startswith("-"))
 
 
 def read_word(text, j):
@@ -348,43 +324,52 @@ def read_word(text, j):
     return "".join(out), quoted, j
 
 
-def scan_statements(command, depth, spans=None, base=0):
-    statements, pipes, buf, pending, here_strings = [], [], [], [], []
-    cur = {"shell": False}  # the statement being built: does a shell read from it?
-    seg = {"word_done": False, "seen": False}  # the segment being built: a first word is complete
-    top = spans is not None
+def scan_statements(command, depth, meta=None, base=0, exact=True):
+    statements, pipes, buf, pending = [], [], [], []
+    cur = {"holder": False}  # the statement being built: does a text holder read it?
+    seg = {"word_done": False, "seen": False}  # the segment being built: its first word is complete
+    seg_spans = []  # quoted text of the segment, kept when the segment turns out to be a text holder
+    seg_safe = []   # substitutions of the segment that only encode a token, kept unless the segment prints
     i, n = 0, len(command)
 
-    def note(kind, a, b):
-        if top and b > a:
-            spans.append((base + a, base + b, kind))
+    def note_quoted(a, b):
+        if meta is not None and exact and b > a:
+            seg_spans.append((base + a, base + b))
 
     def flush_statement():
         nonlocal pipes, cur
-        for word, owner in here_strings:
-            if owner is cur and cur["shell"]:
-                statements.extend(split_statements(word, depth + 1))
-        here_strings.clear()
         if pipes:
             statements.append(pipes)
         pipes = []
-        cur = {"shell": False}
+        cur = {"holder": False}
 
     def flush_segment():
-        raw = strip_redirections(words_of("".join(buf)))
-        words, payload = strip_prefix(raw)
-        if stdin_shell(raw):
-            cur["shell"] = True
+        raw = words_of("".join(buf))
         buf.clear()
         seg["word_done"] = seg["seen"] = False
+        words, payload = strip_prefix(raw)
+        if meta is not None:
+            bare = raw
+            while bare and re.fullmatch(r"\w+=.*", bare[0]):
+                bare = bare[1:]
+            if hands_to_shell(bare, words):
+                meta.shellish = True
+            if payload is not None:
+                meta.shellish = True
+                meta.payloads.append(payload)
+            elif words and words != bare:
+                meta.wrapped.append(shlex.join(words))
+            if is_holder(words):
+                cur["holder"] = True
+                meta.text_spans.extend(seg_spans)
+            if not words or os.path.basename(words[0]) not in ("echo", "printf", "cat", "tee"):
+                meta.safe_spans.extend(seg_safe)
+        seg_spans.clear()
+        seg_safe.clear()
         if payload is not None:
-            cur["shell"] = True
             flush_statement()
-            statements.append([["sh"]])  # marker: a shell ran something here, quotes prove nothing
-            statements.extend(split_statements(payload, depth + 1))
+            statements.extend(split_statements(payload, depth + 1, meta, 0, False))
         elif words:
-            if is_shell(words):
-                cur["shell"] = True
             pipes.append(words)
 
     def append_text(text):
@@ -396,10 +381,8 @@ def scan_statements(command, depth, spans=None, base=0):
             seg["word_done"] = True
 
     def read_heredocs(start):
-        """Consume the bodies of the pending heredocs that start after the new line at start-1.
-        A body is a script when a shell reads it (bash <<EOF, ssh host bash <<EOF, cat <<EOF | bash,
-        also with more commands on the line); else its $(...) count when the delimiter was unquoted.
-        A delimiter that never appears: refused."""
+        """Consume the bodies of the pending heredocs that start after the new line at start-1. The body
+        is text for the exception only when a text holder reads it. A delimiter that never appears: refused."""
         k = start
 
         def take_line():
@@ -425,19 +408,18 @@ def scan_statements(command, depth, spans=None, base=0):
             if not closed:
                 raise Unbalanced("heredoc delimiter never appears")
             text = "\n".join(body)
-            if owner["shell"]:
-                statements.extend(split_statements(text, depth + 1))
+            if quoted:
+                if meta is not None and exact and owner["holder"]:
+                    meta.text_spans.append((base + body_start, base + body_end))
             else:
-                if quoted:
-                    note("c", body_start, body_end)
-                else:
-                    ranges = []
-                    statements.extend(scan_expansions(text, 0, False, depth, True, ranges)[1])
-                    if not joined:  # offsets of the text are the offsets of the command
-                        cut = body_start
-                        for ra, rb in ranges + [(len(text), len(text))]:
-                            note("c", cut, body_start + ra)
-                            cut = body_start + rb
+                ranges = []
+                statements.extend(scan_expansions(text, 0, False, depth, True, ranges)[1])
+                if meta is not None and exact and owner["holder"] and not joined:
+                    cut = body_start  # offsets of the text are offsets of the command
+                    for ra, rb in ranges + [(len(text), len(text))]:
+                        if body_start + ra > cut:
+                            meta.text_spans.append((base + cut, base + body_start + ra))
+                        cut = body_start + rb
         pending.clear()
         return k
 
@@ -449,9 +431,7 @@ def scan_statements(command, depth, spans=None, base=0):
             i += 2
         elif c == "#" and (not buf or buf[-1][-1:] in " \t"):
             j = command.find("\n", i)
-            j = n if j < 0 else j
-            note("c", i, j)  # a comment ends at its first new line, a backslash or not
-            i = j
+            i = n if j < 0 else j  # a comment ends at its first new line, a backslash or not
         elif command.startswith("$'", i):
             j = i + 2
             while j < n and command[j] != "'":
@@ -466,17 +446,21 @@ def scan_statements(command, depth, spans=None, base=0):
             if j < 0:
                 raise Unbalanced("single quote")
             if seg["word_done"]:
-                note("q", i + 1, j)
+                note_quoted(i + 1, j)
             append_text(command[i:j + 1])
             i = j + 1
         elif c == '"':
             ranges = []
-            j, found = scan_expansions(command, i + 1, True, depth, True, ranges, spans, base + 0)
+            j, found = scan_expansions(command, i + 1, True, depth, True, ranges, meta, base)
             statements.extend(found)
-            if top and seg["word_done"]:
+            if meta is not None and exact:
+                for ra, rb in ranges:
+                    if command.startswith("$(", ra) and ENCODED_TOKEN.match(command[ra + 2:rb - 1]):
+                        seg_safe.append((base + ra, base + rb))
+            if seg["word_done"]:
                 cut = i + 1
-                for ra, rb in ranges + [(j - 1, j)]:  # the text between the substitutions is literal
-                    note("q", cut, ra)
+                for ra, rb in ranges + [(j - 1, j)]:  # the text between the substitutions is quoted text
+                    note_quoted(cut, ra)
                     cut = rb
             text, cut = [], i  # the words read the quoted text without the commands inside it
             for ra, rb in ranges:
@@ -487,7 +471,9 @@ def scan_statements(command, depth, spans=None, base=0):
             i = j
         elif command.startswith("$(", i):
             j = match_paren(command, i + 1, depth + 1)
-            statements.extend(split_statements(command[i + 2:j], depth + 1, spans, base + i + 2))
+            statements.extend(split_statements(command[i + 2:j], depth + 1, meta, base + i + 2, exact))
+            if meta is not None and exact and ENCODED_TOKEN.match(command[i + 2:j]):
+                seg_safe.append((base + i, base + j + 1))
             i = j + 1
         elif c == "`":
             j = i + 1
@@ -495,11 +481,9 @@ def scan_statements(command, depth, spans=None, base=0):
                 j += 2 if command[j] == "\\" else 1
             if j >= n:
                 raise Unbalanced("backtick")
-            statements.extend(split_statements(command[i + 1:j], depth + 1, spans, base + i + 1))
+            statements.extend(split_statements(command[i + 1:j], depth + 1, meta, base + i + 1, exact))
             i = j + 1
         elif command.startswith("<<<", i):
-            word, _, _ = read_word(command, i + 3)  # decided when the statement ends: linear
-            here_strings.append((word, cur))
             append_text("<<<")
             i += 3
         elif command.startswith("<<", i):
@@ -543,8 +527,12 @@ def scan_statements(command, depth, spans=None, base=0):
 
 
 RUNNERS = {"npx", "bunx", "pnpx", "uvx"}
+
+
 RUN_SUB = {"uv": {"run"}, "poetry": {"run"}, "pipenv": {"run"}, "pdm": {"run"}, "hatch": {"run"},
            "pnpm": {"exec", "dlx"}, "npm": {"exec"}, "yarn": {"exec", "dlx"}, "bun": {"x"}}
+
+
 VALUE_OPTS = {"--with", "--with-editable", "--with-requirements", "--python", "-p", "--project", "--directory",
               "--extra", "--group", "--env-file", "--package", "--from", "--index", "-c", "--call", "-w",
               "--workspace", "--prefix"}
@@ -633,6 +621,8 @@ def risky_config(key, value):
 
 
 CONFIG_VALUE_OPTS = {"-f", "--file", "--blob", "--type", "--default", "--comment"}
+
+
 CONFIG_READ_FLAGS = ("--get", "--list", "-l", "--unset", "--remove-section", "--rename-section", "--show",
                      "--name-only", "--edit", "-e")
 
@@ -674,215 +664,109 @@ def chained_gate(statements):
     return ""
 
 
-def git_guarded(arg):
-    arg = arg.split("=", 1)[-1] if arg.startswith("-") else arg
-    return bool(GIT_GUARDED.search(arg.strip("'\"")))
-
-
-def dest_args(name, args):
-    """The destination operands of cp, install, ln, rsync or scp (-t DIR, grouped -vt DIR,
-    --target-directory DIR or =DIR, else the last operand)."""
-    dest, operands, i = [], [], 0
-    while i < len(args):
-        a = args[i]
-        if a.startswith("--target-directory="):
-            dest.append(a.split("=", 1)[1])
-        elif a == "--target-directory":
-            dest.extend(args[i + 1:i + 2])
-            i += 1
-        elif name in TARGET_T and a.startswith("-") and not a.startswith("--") and "t" in a[1:]:
-            j = a.index("t", 1)
-            if a[j + 1:]:
-                dest.append(a[j + 1:])
-            else:
-                dest.extend(args[i + 1:i + 2])
-                i += 1
-        elif not a.startswith("-"):
-            operands.append(a)
-        i += 1
-    return dest or operands[-1:]
-
-
-def git_write(command, words):
-    """A shell command that writes to a guarded git path."""
-    name = os.path.basename(words[0])
-    args = words[1:]
-    if name in DEST_ONLY:
-        return any(git_guarded(a) for a in dest_args(name, args))
-    if not any(git_guarded(a) for a in args):
-        return False
-    if name in WRITERS:
-        return True
-    if name in ("sed", "perl") and any(a.startswith("-") and not a.startswith("--") and "i" in a or a == "--in-place" for a in args):
-        return True
-    return False
-
-
-BRANCH = {}
-
-
-def current_branch(cwd):
-    """The branch of cwd, asked of git once per event; None when git does not answer in time."""
-    if cwd not in BRANCH:
-        try:
-            r = subprocess.run(["git", "-C", cwd or ".", "symbolic-ref", "--short", "-q", "HEAD"],
-                               capture_output=True, text=True, timeout=1)
-            BRANCH[cwd] = r.stdout.strip()
-        except (OSError, subprocess.SubprocessError):
-            BRANCH[cwd] = None
-    return BRANCH[cwd]
-
-
-def check_words(w, cwd):
-    name = os.path.basename(w[0])
-    args = w[1:]
-    if name == "rm":
-        flags = "".join(a.lstrip("-") for a in args if a.startswith("-") and not a.startswith("--"))
-        recursive = "r" in flags.lower() or "--recursive" in args
-        force = "f" in flags or "--force" in args
-        if "--no-preserve-root" in args or (recursive and force and any(a.rstrip() in DANGER_RM for a in args)):
-            return "rm -rf on the root or the home folder"
-    sub, sub_args = git_sub(w)
-    if name == "git":
-        if any(k.lower() == "core.hookspath" for k, _ in git_globals(w)):
-            return "git -c or --config-env points core.hooksPath somewhere else"
-        if sub == "config":
-            written = config_write(sub_args)
-            if written and risky_config(*written):
-                return "git config stores a key that makes git run a program (hooksPath, include, filter, textconv, or a pager, editor, fsmonitor, ssh command or alias that runs a shell or a path)"
-    if sub == "push":
-        rest = sub_args
-        force = any(a in ("-f", "--force") or a.startswith("--force-with-lease") or
-                    (a.startswith("-") and not a.startswith("--") and "f" in a) for a in rest)
-        refs = [a for a in rest if not a.startswith("-")]
-        plus = [r for r in refs if r.startswith("+")]
-        targets = [r.lstrip("+").split(":")[-1] for r in refs[1:]] if len(refs) > 1 else []
-        protected = {"main", "master", "refs/heads/main", "refs/heads/master"}
-        if plus and any(r.lstrip("+").split(":")[-1] in protected for r in plus):
-            return "force push to main or master"
-        if force and any(t in protected for t in targets):
-            return "force push to main or master"
-        if force and not targets:
-            branch = current_branch(cwd)
-            if branch is None or branch in ("main", "master"):
-                return "force push to main or master, or to a branch that could not be read"
-    if git_write("", w):
-        return GUARDED_MSG
-    if name in READERS and any(secret_path(a) for a in args):
-        return "read of a secret file (.env, private key, credentials)"
-    if name in ("printenv", "env") and not [a for a in args if not a.startswith("-")]:
-        return f"{name} with no argument prints every variable, tokens included"
-    if name in ("printenv", "echo", "printf") and any(
-            SECRET_VAR.search(a if name == "printenv" else " ".join(re.findall(r"\$\{?(\w+)", a))) for a in args):
-        return "print of a secret variable"
+def config_rule(words):
+    """git -c, --config-env and git config that make git run a program."""
+    if os.path.basename(words[0]) != "git":
+        return ""
+    if any(k.lower() == "core.hookspath" for k, _ in git_globals(words)):
+        return "git -c or --config-env points core.hooksPath somewhere else"
+    sub, args = git_sub(words)
+    if sub == "config":
+        written = config_write(args)
+        if written and risky_config(*written):
+            return "git config stores a key that makes git run a program (hooksPath, include, filter, textconv, or a pager, editor, fsmonitor, ssh command or alias that runs a shell or a path)"
     return ""
 
 
-def mask_literals(command, spans, statements):
-    """The command text with the proven literal text blanked: comments, bodies of quoted heredocs read by
-    no shell, and quoted arguments (kind q) of a command line where no shell, eval or source runs. Anything
-    the parser did not prove stays visible."""
-    shellish = any(is_shell(w) for st in statements for w in st)
+def ask_floor(event, command):
+    """The floor's answer for the same event with another command text."""
+    return FLOOR.verdict(dict(event, tool_input=dict(event.get("tool_input") or {}, command=command)))
+
+
+def new_rule(event, command):
+    """What blocks on its own, whatever the floor says: a gate before a push, a config key that makes git run
+    a program, and what the floor misses behind a wrapper or a keyword or inside sh -c."""
+    meta = Meta()
+    try:
+        statements = split_statements(command, meta=meta)
+    except TooComplex:
+        return ""  # too deep or too long to read: the floor decides
+    why = chained_gate(statements)
+    if why:
+        return why
+    for statement in statements:
+        for words in statement:
+            why = config_rule(words)
+            if why:
+                return why
+    for text in meta.wrapped + meta.payloads:
+        if not text.strip():
+            continue  # a script that was only a substitution has no text of its own to judge
+        why = ask_floor(event, text)
+        if why:
+            return why
+    return ""
+
+
+HELPER = re.compile(r"""-c\s+(['"])credential[^'"]*?\.helper=!.*?\1|\b\w+=(['"])credential[^'"]*?\.helper=!.*?\2""", re.S)
+
+
+def except_credential_helper(command):
+    """Exception 1: the credential helper of git written with !. The helper is cut out of the command; the
+    floor judges what is left."""
+    return HELPER.sub(" ", command)
+
+
+def except_text_holders(command):
+    """Exception 2: text handed to a program that only stores it. The text is blanked out, the floor judges
+    the rest. Nothing is blanked when any piece of the line may hand text to a shell, or the line did not parse."""
+    meta = Meta()
+    try:
+        split_statements(command, meta=meta)
+    except TooComplex:
+        return command
+    if not meta.ok or meta.shellish or not meta.text_spans:
+        return command
     chars = list(command)
-    for a, b, kind in spans:
-        if kind == "c" or not shellish:
-            for k in range(a, b):
-                if chars[k] != "\n":
-                    chars[k] = "_"
+    for a, b in meta.text_spans:
+        for k in range(a, min(b, len(chars))):
+            if chars[k] != "\n":
+                chars[k] = "_"
     return "".join(chars)
 
 
-PROTECTED = {"main", "master", "refs/heads/main", "refs/heads/master"}
-CONFIG_READ = ("--get", "--list", "-l", "--unset", "--show", "--name-only")
-
-
-def backstop(command, statements=None, spans=None):
-    """A check on the raw text of the whole command, whatever the parser made of it. It sees a dangerous
-    verb anywhere (also in a region the parser could not read) and looks past it only where the parser
-    proved the text is a quoted argument or a comment. The parser can make the verdict stricter, never
-    looser than this."""
-    if statements is None:
-        spans = []
-        statements = split_statements(command, spans=spans)
-    text = mask_literals(command, spans or [], statements)
-    if REDIRECT_GIT.search(text):
-        return GUARDED_MSG
-    for variant in dict.fromkeys((text, text.replace("\\\n", ""))):
-        seen_gate = False
-        for region in re.split(r"\|\||&&|[;|&\n()`]|\$\(", variant):
-            plain = re.sub(r"['\"]", " ", region)
-            toks = strip_redirections(re.sub(r"[=\\]", " ", plain).split())
-            why = backstop_region(toks)
-            if why:
-                return why
-            words = strip_prefix(strip_redirections(plain.split()))[0]
-            if words:
-                if seen_gate and is_publish(words):
-                    return "a gate chained with git push or gh pr merge: run the gate alone, read its exit code, then push or merge as a separate action"
-                seen_gate = seen_gate or is_gate(words)
-    return ""
-
-
-def backstop_region(toks):
-    for i, t in enumerate(toks):
-        name = os.path.basename(t)
-        rest = toks[i + 1:]
-        if name == "git" and "push" in rest:
-            args = rest[rest.index("push") + 1:]
-            force = any(a in ("-f", "--force") or a.startswith("--force") or a.startswith("+") or
-                        (a.startswith("-") and not a.startswith("--") and "f" in a) for a in args)
-            if force and any(a.lstrip("+").split(":")[-1] in PROTECTED for a in args):
-                return "force push to main or master"
-        if name == "rm":
-            flags = "".join(a.lstrip("-") for a in rest if a.startswith("-") and not a.startswith("--"))
-            recursive = "r" in flags.lower() or "--recursive" in rest
-            force = "f" in flags or "--force" in rest
-            if "--no-preserve-root" in rest or (recursive and force and any(a.rstrip() in DANGER_RM for a in rest)):
-                return "rm -rf on the root or the home folder"
-        if t.lower() == "core.hookspath" and "git" in map(os.path.basename, toks[:i]):
-            if i + 1 < len(toks) and not any(a.startswith(CONFIG_READ) for a in toks):
-                return "git points core.hooksPath somewhere else"
-        if name in WRITERS or name in ("sed", "perl", "scp"):
-            if name in DEST_ONLY:
-                if any(git_guarded(a) for a in dest_args(name, rest)):
-                    return GUARDED_MSG
-            elif any(git_guarded(a) for a in rest):
-                return GUARDED_MSG
-    return ""
-
-
-REQUIRED = {"Bash": "command", "Read": "file_path", "Edit": "file_path", "Write": "file_path",
-            "NotebookEdit": "notebook_path"}
+def except_encoded_token(command):
+    """Exception 3: a token printed into base64 inside a substitution that is not itself printed, the way git
+    is given a header (`-c http.extraheader="Authorization: Basic $(printf ... "$T" | base64)"`). The
+    substitution is blanked out, the floor judges the rest."""
+    meta = Meta()
+    try:
+        split_statements(command, meta=meta)
+    except TooComplex:
+        return command
+    if not meta.ok or not meta.safe_spans:
+        return command
+    chars = list(command)
+    for a, b in meta.safe_spans:
+        for k in range(a, min(b, len(chars))):
+            chars[k] = "_"
+    return "".join(chars)
 
 
 def verdict(event):
-    tool = event.get("tool_name", "")
+    """Block (a reason) or pass (empty): a new rule blocks; else the floor blocks unless an exception lifts it."""
+    floor_why = FLOOR.verdict(event)
     data = event.get("tool_input") or {}
-    field = REQUIRED.get(tool)
-    if field and (not isinstance(data.get(field), str) or not data[field].strip()):
-        return f"the {tool} event has no {field} text to judge"
-    if tool == "Grep" and "path" in data and not isinstance(data["path"], str):
-        return "the Grep event has a path that is not text"
-    if tool == "Bash":
-        if REDIRECT_GIT.search(data["command"]):
-            return GUARDED_MSG
-        spans = []
-        statements = split_statements(data["command"], spans=spans)
-        why = backstop(data["command"], statements, spans) or chained_gate(statements)
+    command = data.get("command") if event.get("tool_name") == "Bash" else None
+    if isinstance(command, str) and command.strip():
+        why = new_rule(event, command)
         if why:
             return why
-        for statement in statements:
-            for words in statement:
-                why = check_words(words, event.get("cwd", ""))
-                if why:
-                    return why
-    elif tool in ("Read", "Edit", "Write", "Grep", "NotebookEdit"):
-        path = str(data.get("file_path") or data.get("path") or data.get("notebook_path") or "")
-        if tool == "Read" and path and secret_path(path):
-            return "read of a secret file (.env, private key, credentials)"
-        if tool in ("Edit", "Write", "NotebookEdit") and path and git_guarded(path):
-            return GUARDED_MSG
-    return ""
+        if floor_why:
+            rest = except_encoded_token(except_text_holders(except_credential_helper(command)))
+            if rest != command and not ask_floor(event, rest):
+                return ""
+    return floor_why
 
 
 def main():
@@ -910,12 +794,13 @@ def main():
             signal.alarm(3)  # the hook has a 5 s timeout and only exit 2 blocks: answer before it
         try:
             why = verdict(event)
-        except TooComplex:
-            why = f"the command is nested deeper than {MAX_DEPTH} levels or longer than {MAX_SIZE} characters, too much to inspect"
         except GuardTimeout:
             why = "the guard ran out of time reading the command"
         except Exception as e:  # RecursionError too: only exit 2 blocks, so a guard that crashes fails closed
             why = f"the guard could not inspect the command ({type(e).__name__})"
+        finally:
+            if hasattr(signal, "SIGALRM"):
+                signal.alarm(0)
     if why:
         print(f"blocked by harness/guard.py: {why}. Ask the owner to run it by hand if it is intended.",
               file=sys.stderr)
