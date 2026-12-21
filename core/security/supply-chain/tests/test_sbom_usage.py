@@ -50,7 +50,7 @@ class Usage(unittest.TestCase):
 
 
 class Coverage(unittest.TestCase):
-    def scan(self, sbom, fmt="cyclonedx-json"):
+    def scan(self, sbom, fmt="cyclonedx-json", out="o.json"):
         """Run sbom.sh with a fake syft that writes `sbom` (None: no syft and no docker on PATH)."""
         with tempfile.TemporaryDirectory(prefix="sbom-") as d:
             bindir = os.path.join(d, "bin")
@@ -64,8 +64,8 @@ class Coverage(unittest.TestCase):
                 with open(fake, "w", encoding="utf-8") as f:
                     f.write(f'#!/bin/sh\nfor a in "$@"; do case "$a" in *-json=*) cat "{d}/fixture.json" > "${{a#*=}}";; esac; done\n')
                 os.chmod(fake, 0o755)
-            return subprocess.run([os.path.join(bindir, "bash"), SCRIPT, d, "--format", fmt, "--out", os.path.join(d, "o.json")],
-                                  capture_output=True, text=True, timeout=5, env={"PATH": bindir})
+            return subprocess.run([os.path.join(bindir, "bash"), SCRIPT, d, "--format", fmt, *(["--out", out] if out else [])],
+                                  cwd=d, capture_output=True, text=True, timeout=5, env={"PATH": bindir})
 
     def test_sbom_with_a_package_exits_0(self):
         for fmt, body in (("cyclonedx-json", '{"components":[{"purl":"pkg:npm/left-pad@1.3.0"}]}'),
@@ -78,6 +78,20 @@ class Coverage(unittest.TestCase):
         r = self.scan('{"bomFormat":"CycloneDX","metadata":{"component":{"type":"file","name":"/src"}}}')
         self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
         self.assertIn("NOT COVERED", r.stderr)
+
+    def test_sbom_with_only_ci_actions_is_not_covered(self):
+        # syft lists the actions of .github/workflows even when it read no lockfile of the project
+        r = self.scan('{"components":[{"purl":"pkg:github/actions/checkout@v4"}]}')
+        self.assertEqual(r.returncode, 4, r.stdout + r.stderr)
+        self.assertIn("NOT COVERED", r.stderr)
+
+    def test_default_name_follows_the_format(self):
+        # osv-scanner -L picks the parser by the file name: *.cdx.json or *.spdx.json
+        for fmt, name in (("cyclonedx-json", "sbom.cdx.json"), ("spdx-json", "sbom.spdx.json")):
+            with self.subTest(fmt=fmt):
+                r = self.scan('{"x":[{"purl":"pkg:npm/left-pad@1.3.0"}]}', fmt, out=None)
+                self.assertEqual(r.returncode, 0, r.stderr)
+                self.assertIn(f"sbom: {name} ", r.stdout)
 
     def test_no_generator_is_not_covered_on_stderr(self):
         r = self.scan(None)

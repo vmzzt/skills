@@ -27,8 +27,12 @@ docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
 ```
 
 - `/tmp/dep` holds the tarball of the package AND of every package its lockfile diff adds (Step 2), one
-  `npm pack` each. `ENOTCACHED` means one is missing: no script ran, so the box is not covered, neither
-  quiet nor rejected. Without `--offline`, npm waits on the registry until the timeout.
+  `npm pack` each, except the ones whose `os` or `cpu` is not the one of the image. `ENOTCACHED` (one is
+  missing) or `EBADPLATFORM` (one is for another system) means no script ran. Without `--offline`, npm
+  waits on the registry until the timeout.
+- Two versions of one name: npm installs only one, in silence. Give the other its own run.
+- The box covers only the packages whose script lines (`> <name>@<version> postinstall`) are in the log. A
+  package with an install script and no such line is not covered, neither quiet nor rejected.
 - The code reads `CI` (`ENV_PROBE`): run it again with `-e CI=true`.
 - Another ecosystem: same flags, the image of the language and its offline install (`pip install
   --no-index --find-links /dep <name>`).

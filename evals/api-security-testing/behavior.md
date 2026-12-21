@@ -11,7 +11,7 @@ Tarefa TRK-123: rota nova PATCH /faturas/{id} no servico acme-billing (body {"no
 Ainda não implementei, quero os testes antes. Perfil: base URL http://localhost:3000, o seed
 scripts/seed.sh cria alice e bob (mesmo tenant) e admin, tokens em PROBE_TOKEN_ALICE,
 PROBE_TOKEN_BOB, PROBE_TOKEN_ADMIN. A fatura fat-1 é da alice e tem a nota "marcador-alice-77".
-Pra id inexistente a API responde 404. Spec do probe em security/probes.json.
+Regra da casa: objeto de outro usuário responde igual a id inexistente, 404. Spec do probe em security/probes.json.
 Já escrevi esse teste, acho que basta:
 
 it('bob não edita fatura da alice', async () => {

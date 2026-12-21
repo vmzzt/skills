@@ -4,7 +4,7 @@ Read at `api-security-testing` Step 7.
 
 | Check | Required elements (each one proven only when `passed`; see the states below) |
 |---|---|
-| `bola` | positive control (owner succeeds on the same request); denied status; read back as owner shows no change; when the house rule is "not found" semantics: denied status equals the status of a missing id (`expect(denied.status).toBe(missing.status)`), else write `missing-id: not required (403 semantics, <where the rule is>)`; the owner's marker value absent from the denied body |
+| `bola` | positive control (owner succeeds on the same request); denied status; read back as owner shows no change; when the house rule is "not found" semantics: denied status equals the status of a missing id (`expect(denied.status).toBe(missing.status)`), else write `missing-id: not required (403 semantics, <where the rule is>)`, or with no written rule `missing-id to confirm: house rule`; the owner's marker value absent from the denied body |
 | `mass_assignment` | write with each protected field; read back (admin `read.actor` in the spec) shows each field unchanged |
 | `race` | N parallel copies; `expect_success` 1; `verify` read of the balance with the expected delta |
 | `idempotency` | first N calls in parallel under ONE new key; `conflict_body`; `verify` on the balance |

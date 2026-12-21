@@ -49,9 +49,11 @@ Never install or import an unvetted package on the host. Commands: `references/s
 
 A package not yet in the lockfile: resolve it in a throwaway copy of the manifest and lockfile, without
 installing or building (`npm install <name>@<version> --package-lock-only --ignore-scripts`, `uv add
---no-sync --no-build <name>==<version>`, `cargo add <name>@=<version>` then `cargo update --workspace`),
-and diff that lockfile against the merge base. Every package the diff adds or moves, direct or
+--no-sync --no-build <name>==<version>`, `cargo add <name>@=<version>` then `cargo update --workspace`; cargo also needs
+every member manifest and an empty `src/lib.rs`), and diff that lockfile against the merge base. Every package the diff adds or moves, direct or
 transitive, goes through Steps 3, 5 and 6: the diff is the list, not the name in the request.
+A resolve that fails (`--no-build` with a package that has only an sdist) is not covered: read the sdist,
+never drop the flag on the host.
 
 ## Step 3. Malice signals, read by a person
 

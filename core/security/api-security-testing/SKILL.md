@@ -83,8 +83,9 @@ authenticated responses, no version banner; session cookies `Secure`, `HttpOnly`
 ## Step 5. DAST baseline (OWASP ZAP)
 
 ZAP baseline scan and, with an OpenAPI document, the ZAP API scan in safe mode (`-S`; without it the
-API scan is active), image pinned by digest (commands and exit codes: `references/tools.md`). Passive
-only, safe for a shared test environment. A scan that
+API scan is active), image pinned by digest (commands and exit codes: `references/tools.md`). `-S` sends no
+attack but still calls every operation of the document, writes included: on a shared environment the API
+scan gets a GET-only copy of the document. A scan that
 crashes, or that ran with no credential on routes that answer 401, is NOT COVERED, never PASS. Each WARN or FAIL gets a fix or a line in the rules file (`IGNORE`
 with the reason and the date); the rules file lives in the repository and is reviewed like code. An
 active scan sends attack payloads that write data: a separate decision of the owner, in writing, on
