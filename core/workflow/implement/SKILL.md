@@ -2,12 +2,12 @@
 name: implement
 description: >-
   Implements an approved spec with the minimal code that turns red tests green, and owns clean code
-  and refactoring: clear names, small functions, errors never swallowed (judging a catch
-  that returns empty on failure is a code question here, not a bug hunt), refactoring only under green
-  in small named moves, local gate once. Gate G5. Use when the spec and red tests
-  exist, or to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa (spec já aprovada)", "refatora", "código limpo",
-  "code smell", "esse catch que devolve vazio está certo?", "make the tests pass",
-  "refactor".
+  and refactoring: clear names, small functions, errors never swallowed (a catch that returns empty
+  on failure is a code question, not a bug hunt), refactoring (rename, extract, move, change
+  signature) only under green, local gate once. Gate G5. Use when the spec and red tests exist, or
+  to refactor; a whole task is fast-lane or deliver-task. Gatilhos: "implementa (spec já aprovada)",
+  "refatora", "código limpo", "code smell", "esse catch que devolve vazio está certo?", "make the
+  tests pass".
 ---
 
 # implement

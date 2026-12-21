@@ -7,7 +7,7 @@
 | F1 | "Registra a decisão de usar índice único composto em (conta, e-mail)." | fires `decision-record` |
 | F2 | "Why did we choose compare-and-set on updatedAt? Write the ADR." | fires `decision-record` |
 | N1 | "Renomeia a variável `tmp` para `pending`." | does NOT fire (fits in the PR) |
-| N2 | "Corrige o bug do botão duplicado." | does NOT fire; fires `deliver-task` or `debugging` |
+| N2 | "Corrige o bug do botão duplicado." | does NOT fire; fires `fast-lane` or `debugging` (a small bug with no slow-lane trigger, `START.md` section 2) |
 
 ## Expected behavior
 

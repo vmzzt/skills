@@ -106,6 +106,9 @@ red before when a script is involved, and was reviewed by another agent. Two mov
 
 ### Added (measured eval rounds)
 
+- Trigger descriptions: nine skills edited, and five of them now state the order they refuse as a class. Two cases (`secure-coding` F3,
+  `decision-record` N2) follow `START.md`. Old against new text on one machine, four of the seven weak skills are better beyond the
+  noise band and none is worse; `distributed-systems` stays open (`evals/RESULTS.md`).
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
   round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
   full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
