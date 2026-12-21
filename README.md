@@ -80,7 +80,7 @@ core/          46 skills in 7 families, each SKILL.md with references/ and scrip
 adapters/      typescript, python, rust, csharp: test per area, module rule, mutation, lint
 profiles/      _template (minimal.md, profile.md) and example (fictitious company, walkthrough)
 templates/     ci/security.yml, pre-commit-config.yaml, ADR, threat model, requirements matrix
-harness/       guard.py, an optional hook that blocks obvious slips (force push, printed secret)
+harness/       optional hooks: guard.py (force push, printed secret), prompt log, skill gates
 evals/         trigger and behavior cases per skill, RESULTS.md, BEHAVIOR.md
 tools/         verify.sh (the repository gate), lint, trigger-eval, behavior-eval
 install/       install.sh, the role-to-model tables (roles.*.yaml), the speech model table (speech.yaml) and the stage x risk policy (stages.yaml)

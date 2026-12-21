@@ -9,10 +9,12 @@ Usage:
   skill-adherence.py --tasks TASKS.json [--escapes FILE] [--format md|json]
   skill-adherence.py --list DIR [--since ISO] [--until ISO]
 
-  LANE      fast, slow, wave, study, review, audit (chain_for below)
+  LANE      fast, slow, wave, round (fixing the review comments of our open PR), study, review, audit
+            (chain_for below)
   --risk      R0 to R3, required for slow: the gate table of deliver-task Step 2 picks the chain
   --tickets   number of tickets, required for wave: above 3 the wave owes post-wave-audit
-  --bug       the task fixes a bug: a fast-lane task owes the red run (fast-lane Step 4 item 3)
+  --bug       the task fixes a bug: a fast-lane task owes the red run (fast-lane Step 4 item 3), a review
+              round owes tdd and the red run (review-round.md step 2)
   --screen, --build  slow modifiers: a screen owes design-first (G3); a shipped build at R2 or R3
               owes client-sim (G6)
   --ship-by-hand  the ship slot is filled when the author opened the PR (gh pr create): for an agent
@@ -57,7 +59,7 @@ SIMPLE_LANES = {
     "audit": {"skills": ["secure-review|vulnerability-management|cloud-security|threat-model|post-wave-audit"],
               "gates": []},
 }
-LANE_NAMES = ["fast", "slow", "wave", *SIMPLE_LANES]
+LANE_NAMES = ["fast", "slow", "wave", "round", *SIMPLE_LANES]
 RISKS = ["R0", "R1", "R2", "R3"]
 
 
@@ -96,7 +98,22 @@ def chain_for(task: dict) -> tuple[list, list]:
             raise UsageError("the wave lane needs the number of tickets (--tickets or \"tickets\")")
         # ship-wave Step 5 (review seats on every PR), Step 6 (post-wave-audit above 3 tickets)
         return ["ship-wave", "review"] + (["post-wave-audit"] if tickets > 3 else []), ["review", "verify", "proof"]
+    if lane == "round":
+        # deliver-task/references/review-round.md: no new intake; step 2 (a fix that is a bug is written
+        # red with tdd), step 4 (one review on the delta, one run of the gate command)
+        bug = bool(task.get("bug"))
+        return ["deliver-task"] + ["tdd"] * bug + ["review"], ["red"] * bug + ["review", "verify"]
     raise UsageError(f"unknown lane {lane!r}; one of: {', '.join(LANE_NAMES)}")
+
+
+# The entry skill of each lane (plan-and-execute/references/subagent-brief.md).
+ENTRY_SKILL = {"slow": "deliver-task", "fast": "fast-lane", "wave": "ship-wave", "round": "deliver-task", "study": "study",
+               "review": "review", "audit": "secure-review"}
+
+
+def author_chain(task: dict) -> list:
+    """The skills the author owes: every slot but the review seats, which another agent fills."""
+    return [s for s in chain_for(task)[0] if s not in REVIEW_SLOTS]
 
 
 # Third-party or older names that fulfill a core skill.

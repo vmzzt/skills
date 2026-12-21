@@ -1,0 +1,6 @@
+{
+  "folders": [
+    {"path": "/srv/example/house-app", "entry": ["house-delivery", "house-hotfix"]},
+    {"path": "/srv/example/scratch-clones", "ignore": true}
+  ]
+}
