@@ -268,6 +268,13 @@ class PythonRenamedOption(unittest.TestCase):
                 code, out = py_check(HEAD + "ignored_imports = [\n" + self.ENTRY + note + "\n]\n")
                 self.assertEqual(code, want, out)
 
+    def test_contract_that_silences_unused_exceptions_fails_ex3(self):
+        for option in ("unmatched_ignored_imports_alerting", "unmatched_ignore_imports_alerting"):
+            for level, want in (("none", 1), ("warn", 1), ("error", 0)):
+                with self.subTest(option=option, level=level):
+                    code, out = py_check(HEAD + f'{option} = "{level}"\n')
+                    self.assertEqual(code, want, out)
+
     def test_file_without_contracts_is_not_covered(self):
         code, out = py_check('[project]\nname = "x"\n')
         self.assertEqual(code, 2, out)

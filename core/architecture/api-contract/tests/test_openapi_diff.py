@@ -75,14 +75,14 @@ class ExternalRef(unittest.TestCase):
             with self.subTest(ref=ref):
                 code, out = self.pair("string", "string", ref=ref)
                 self.assertNotEqual(code, 0, out)
-                self.assertIn("not covered", out)
+                self.assertIn("not covered: ", out)
 
     def test_missing_local_pointer_is_not_covered(self):
         d = tempfile.mkdtemp(prefix="oad-")
         s = spec(schema={"$ref": "#/components/schemas/Nope"})
         code, out = run(write(d, "b.json", s), write(d, "h.json", s))
         self.assertNotEqual(code, 0, out)
-        self.assertIn("not covered", out)
+        self.assertIn("not covered: ", out)
 
 
 class ResolvedPerRevision(unittest.TestCase):
@@ -144,11 +144,11 @@ class ResolvedPerRevision(unittest.TestCase):
 
     def test_changed_one_of_is_not_covered(self):
         d = tempfile.mkdtemp(prefix="oad-oneof-")
-        b = spec(schema={"oneOf": [{"type": "string"}]})
-        h = spec(schema={"oneOf": [{"type": "integer"}]})
+        b = spec(schema={"oneOf": [{"type": "string"}, {"type": "boolean"}]})
+        h = spec(schema={"oneOf": [{"type": "integer"}, {"type": "boolean"}]})
         code, out = run(write(d, "b.json", b), write(d, "h.json", h))
         self.assertEqual(code, 1, out)
-        self.assertIn("not covered", out)
+        self.assertIn("not covered: ", out)
 
 
 class EveryMediaType(unittest.TestCase):
@@ -279,26 +279,26 @@ class NothingReadIsNeverClean(unittest.TestCase):
     def test_documents_without_operations_are_not_covered(self):
         code, out = diff({}, {})
         self.assertEqual(code, 1, out)
-        self.assertIn("not covered", out)
+        self.assertIn("not covered: ", out)
 
     def test_changed_keyword_the_script_does_not_compare_is_not_covered(self):
         a = {"type": "array", "items": {"type": "string"}}
         code, out = diff(body(obj(v=a)), body(obj(v=dict(a, uniqueItems=True))))
         self.assertEqual(code, 1, out)
-        self.assertIn("not covered", out)
+        self.assertIn("not covered: ", out)
 
     def test_change_behind_a_ref_inside_one_of_is_not_covered(self):
         docs = []
         for t in ("string", "integer"):
-            s = body({"oneOf": [{"$ref": "#/components/schemas/A"}]})
+            s = body({"oneOf": [{"$ref": "#/components/schemas/A"}, {"type": "boolean"}]})
             s["components"] = {"schemas": {"A": obj(v={"type": t})}}
             docs.append(s)
         code, out = diff(*docs)
         self.assertEqual(code, 1, out)
-        self.assertIn("not covered", out)
+        self.assertIn("not covered: ", out)
 
     def test_unchanged_alias_inside_one_of_is_clean(self):
-        s = body({"oneOf": [{"$ref": "#/components/schemas/Alias"}]})
+        s = body({"oneOf": [{"$ref": "#/components/schemas/Alias"}, {"type": "boolean"}]})
         s["components"] = {"schemas": {"Alias": {"$ref": "#/components/schemas/A"}, "A": obj(v={"type": "string"})}}
         code, out = diff(s, s)
         self.assertEqual(code, 0, out)
@@ -343,6 +343,74 @@ class NothingReadIsNeverClean(unittest.TestCase):
         code, out = run(p, p)
         self.assertEqual(code, 2, out)
         self.assertNotIn("Traceback", out)
+
+
+class ReviewFindings(unittest.TestCase):
+    """A nullable wrapper is no real choice; a header that stops being guaranteed breaks its readers."""
+
+    def docs(self, customer):
+        d = reply({"$ref": "#/components/schemas/Order"})
+        d["components"] = {"schemas": {
+            "Order": obj(id={"type": "string"}, customer={"anyOf": [{"$ref": "#/components/schemas/Customer"},
+                                                                    {"type": "null"}]}),
+            "Customer": customer}}
+        return d
+
+    def test_optional_field_added_behind_a_nullable_any_of_is_clean(self):
+        code, out = diff(self.docs(obj(id={"type": "string"})),
+                         self.docs(obj(id={"type": "string"}, nickname={"type": "string"})))
+        self.assertEqual(code, 0, out)
+        self.assertIn("customer.nickname: property added", out)
+
+    def test_field_removed_behind_a_nullable_any_of_is_breaking(self):
+        code, out = diff(self.docs(obj(id={"type": "string"}, nickname={"type": "string"})),
+                         self.docs(obj(id={"type": "string"})))
+        self.assertEqual(code, 1, out)
+        self.assertIn("BREAKING", out)
+        self.assertIn("customer.nickname: property removed", out)
+
+    def test_a_real_choice_stays_not_covered(self):
+        two = lambda t: reply(obj(v={"anyOf": [{"type": "string"}, {"type": t}]}))
+        code, out = diff(two("integer"), two("boolean"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered: ", out)
+
+    def test_response_header_no_longer_required_is_breaking(self):
+        head = lambda req: reply(obj(), headers={"ETag": {"required": req, "schema": {"type": "string"}}})
+        code, out = diff(head(True), head(False))
+        self.assertEqual(code, 1, out)
+        self.assertIn("header ETag no longer guaranteed", out)
+        code, out = diff(head(False), head(True))
+        self.assertEqual(code, 0, out)
+
+    def test_null_added_to_an_untyped_model_is_never_clean(self):
+        model = {"properties": {"id": {"type": "string"}}}
+        code, out = diff(reply(obj(c=model)), reply(obj(c={"anyOf": [model, {"type": "null", "title": "None"}]})))
+        self.assertEqual(code, 1, out)
+
+    def test_enum_marked_open_in_the_same_change_still_breaks_todays_clients(self):
+        s = {"type": "string"}
+        code, out = diff(reply(obj(v=dict(s, enum=["a"]))),
+                         reply(obj(v=dict(s, enum=["a", "b"], **{"x-extensible-enum": True}))))
+        self.assertEqual(code, 1, out)
+        self.assertIn("BREAKING", out)
+
+    def test_keyword_next_to_an_external_ref_is_not_dropped(self):
+        d = tempfile.mkdtemp(prefix="oad-sib-")
+        paths = []
+        for side, more in (("b", {}), ("h", {"multipleOf": 5})):
+            write(os.path.join(d, side), "n.json", {"type": "integer"})
+            paths.append(write(os.path.join(d, side), "api.json", body(obj(n=dict({"$ref": "./n.json"}, **more)))))
+        code, out = run(*paths)
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered: ", out)
+
+    def test_keyword_next_to_a_ref_is_not_dropped(self):
+        d = lambda **more: dict(body(obj(n=dict({"$ref": "#/components/schemas/N"}, **more))),
+                                components={"schemas": {"N": {"type": "integer"}}})
+        code, out = diff(d(), d(multipleOf=5))
+        self.assertEqual(code, 1, out)
+        self.assertIn("not covered: ", out)
 
 
 if __name__ == "__main__":

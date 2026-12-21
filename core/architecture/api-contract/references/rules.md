@@ -12,7 +12,7 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | AC-6 | Writes that clients may retry accept `Idempotency-Key` (see `distributed-systems`) | Test: same key twice gives one effect |
 | AC-7 | Concurrency on updates: `ETag` with `If-Match`, 412 on mismatch, when lost updates matter | Test with stale ETag |
 | AC-8 | Field names consistent case; timestamps RFC 3339 in UTC; money as integer minor units plus currency; ids as strings | Spec lint rule |
-| AC-9 | Enums documented as open with `x-extensible-enum: true` in the schema (the breaking diff reads it): clients must accept unknown values | Consumer test with unknown enum value |
+| AC-9 | Enums documented as open with `x-extensible-enum: true` in the schema (the breaking diff reads it in the base: mark it one release before the new value): clients must accept unknown values | Consumer test with unknown enum value |
 | AC-10 | Input validated against the spec at the boundary; unknown fields rejected or ignored by a written rule | Test with extra field and with missing required field |
 | AC-11 | Every route states its auth requirement and the scope or role it needs | Spec `security` present on every operation |
 

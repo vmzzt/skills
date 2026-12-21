@@ -10,8 +10,8 @@
 
 [tool.importlinter]
 root_package = "shop"
-# EX-3: an ignored_imports entry that matches nothing fails the run. The list only shrinks.
-unmatched_ignored_imports_alerting = "error"
+# EX-3: an ignored_imports entry that matches nothing fails the run (the default of every contract; never
+# set unmatched_ignored_imports_alerting to "none" or "warn"). The list only shrinks.
 
 [[tool.importlinter.contracts]]
 id = "MR-2"

@@ -50,7 +50,7 @@ before the schema drops it. Never both in one deploy unless the migration is pur
 
 Know which statements take a strong lock on the engine (`references/locks.md`): on large tables build
 indexes concurrently, add constraints not validated then validate, avoid rewrites; set lock and
-statement timeouts in the migration session (a concurrent index build and `VALIDATE` are exceptions); one index per migration, an invalid index dropped before
+statement timeouts in the migration session (statement timeout off for a concurrent index build and `VALIDATE`; lock timeout off only for the build); one index per migration, an invalid index dropped before
 a retry; prove a new query uses its index (`EXPLAIN` before and after).
 
 Lint every migration with Squawk (PostgreSQL; `references/tools.md`); every finding is fixed or
@@ -60,7 +60,8 @@ migration whose SQL was not linted is `Lint: not covered (<tool>)`, never OK.
 
 ## Step 3. Backfill
 
-Starts after every instance dual-writes. Idempotent (`where new is distinct from f(old)`), batched by
+Starts after every instance dual-writes and never runs after phase 5 (it would copy the stale old
+column over new rows). Idempotent (`where new is distinct from f(old)`), batched by
 key range with a measured size, resumable from the last key, observable without personal data, closed
 by a verification query (divergent rows, `new is distinct from f(old)`, = 0) run again right before the
 read switch, dry run first on a production-like copy, and a separate job for large tables

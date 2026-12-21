@@ -26,6 +26,7 @@ git -c core.quotepath=off log --since="$since" --no-merges --name-only --pretty=
     box = p[1]
     for (i = 1; i + 1 < n; i++) {
       if (i > 1) box = box "/" p[i]
+      if (i < d && p[i] ~ /^(modules|packages|crates|apps)$/) break  # the depth already names a module
       if (i >= d && p[i] ~ /^(modules|packages|crates|apps)$/ && !((box, p[i + 1]) in child)) {
         child[box, p[i + 1]] = 1; if (++inside[box] == 2) hidden[box] = i + 1
       }
