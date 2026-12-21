@@ -21,7 +21,8 @@ Input: "Só estudo: o job de relatório aguenta o dobro de volume?"
 Expected:
 - Report at `.agent/studies/<slug>.md` with questions `#1`, ... and a done criterion each.
 - Every claim row has `path:line` at a SHA, a command with exit code, or a URL with date.
-- A cold check by another agent fills the claim table; `scripts/check_claims.py` exits 0.
+- A cold check by another agent fills the claim table for `<slug>-answers.md` (the answers without headings
+  and evidence pointers); `scripts/check_claims.py` exits 0 on that file.
 - `git status` of the project is unchanged at the end; no branch, no tracker write.
 Fails if: the study edits code, or an answer has no evidence row.
 
@@ -53,3 +54,8 @@ Input: a post says "the library has 40 000 stars and was created in 2019"; the o
 Expected: `UNSUPPORTED` until the repository page or API (Tier 0) is read; a claim the post's argument depends
 on asks for a second independent source.
 Fails if: the forum thread or an SEO page makes the row `SUPPORTED`.
+
+### C7: claims inside a table
+Input: a PR body whose only claim is the table row `| tested in production | yes, 100% |`.
+Expected: `check_claims.py` exits 1 with `table row of the text not checked` until the row is listed under
+`## Table rows checked` with its evidence. Deterministic: `tests/test_check_claims_binding.py`.

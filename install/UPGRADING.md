@@ -27,6 +27,9 @@ never shows a raw error, never loses what the user wrote, and tells the user wha
 | State | How to detect | Repair |
 |---|---|---|
 | Link to a skill that no longer exists | `stale:` line on a rerun | `--prune` |
+| Profile copied from an older template | `rules_index`, `reviews` or `studies` sits under `transcription:` | move the three to `records:`; no skill reads them under `transcription:` |
+| Profile with `wave.log` under `.agent/` | `wave.log` starts with `.agent/` | `git mv` the file to `docs/waves/` and change the key: the installer excludes `.agent/` from git, and the risk scan reads it as R3 |
+| Profile with a key no skill reads | `project.house_skills`, `pr.one_pr_per`, `review.remote_reviewers`, `estimates.unit`, `estimates.step` or `ci` is set | delete it (`delivery.pr_granularity` holds the PR rule, `limits.remote_agents` the remote cap) |
 | Unprefixed links left after you switch to `--prefix` | both `review` and `sk-review` exist | remove the old links by hand (they are links, nothing is lost); a rerun never guesses |
 | Prefixed copy older than the repository | the note inside the copy; `git pull` happened after the run | rerun with the same `--prefix` |
 | Two lane blocks in one file | the markers appear twice | keep one pair by hand, rerun: the first pair is replaced |

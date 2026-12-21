@@ -6,6 +6,7 @@ import json
 import os
 import subprocess
 import sys
+import tempfile
 import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -14,7 +15,7 @@ CONTROLS = os.path.join(HERE, "scripts", "controls.json")
 
 
 def plan(*args):
-    r = subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True, timeout=30)
     if r.returncode:
         raise AssertionError(r.stderr)
     return {p["theme"]: p for p in json.loads(r.stdout)["plan"]}
@@ -64,13 +65,81 @@ class Themes(unittest.TestCase):
                 self.assertIn(t, data["themes"], f"trait {trait} names unknown theme {t}")
 
 
+class ControlsReference(unittest.TestCase):
+    """SKILL.md step 2 sends the agent to one row per theme and then to the section of the theme."""
+
+    def setUp(self):
+        with open(os.path.join(HERE, "references", "controls.md"), encoding="utf-8") as f:
+            self.text = f.read()
+
+    def section(self, title):
+        parts = self.text.split(f"\n## {title}\n")
+        self.assertEqual(len(parts), 2, f"controls.md needs one section '## {title}'")
+        return parts[1].split("\n## ")[0]
+
+    def test_rule_table_has_its_own_section_with_one_row_per_theme(self):
+        table = self.section("Rule per theme")
+        for name in json.load(open(CONTROLS, encoding="utf-8"))["themes"]:
+            self.assertEqual(table.count(f"(`{name}`) |"), 1, name)
+
+    def test_mobile_section_holds_no_theme_row(self):
+        self.assertNotIn("(`input`)", self.section("Mobile client"))
+
+    def test_samesite_is_never_the_only_csrf_defense(self):
+        self.assertNotIn("when `SameSite` is not enough", " ".join(self.text.split()))
+
+
+class BrokenControlsFile(unittest.TestCase):
+    """AGENTS.md: bad input prints a short message on stderr and exits 2, never a traceback."""
+
+    THEME = {"title": "t", "asvs": {}, "top10_2025": [], "top10_2021": [], "cwe": [], "test": "x"}
+
+    def test_incomplete_file_is_a_usage_error(self):
+        good = {"themes": {"x": self.THEME}, "levels": {"R1": 1}, "traits": {"a": ["x"]}}
+        cases = {"no levels": {**good, "levels": None}, "no traits": {**good, "traits": None},
+                 "only themes": {"themes": {}}, "not an object": [], "themes is a list": {**good, "themes": ["x"]},
+                 "theme without test": {**good, "themes": {"x": {"title": "t"}}},
+                 "asvs is a number": {**good, "themes": {"x": {**self.THEME, "asvs": {"1": 5}}}},
+                 "asvs is a string": {**good, "themes": {"x": {**self.THEME, "asvs": {"1": "2.2.1"}}}},
+                 "cwe holds a number": {**good, "themes": {"x": {**self.THEME, "cwe": [79]}}},
+                 "level too high": {**good, "levels": {"R1": 999999999999}},
+                 "level below zero": {**good, "levels": {"R1": -1}},
+                 "trait names an unknown theme": {**good, "traits": {"a": ["y"]}}}
+        for name, data in cases.items():
+            for args in (["--risk", "R1", "--themes", "x"], ["--list"]):
+                with self.subTest(name=name, args=args), tempfile.TemporaryDirectory() as d:
+                    path = os.path.join(d, "c.json")
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump(data, f)
+                    r = subprocess.run([sys.executable, "-I", SCRIPT, "--controls", path, *args],
+                                       capture_output=True, text=True, timeout=30)
+                    self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                    self.assertNotIn("Traceback", r.stderr)
+
+    def test_a_character_that_cannot_be_encoded_is_no_traceback(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"themes": {"x": {**self.THEME, "cwe": ["\ud800"]}}, "levels": {"R1": 1}, "traits": {}}, f)
+            r = subprocess.run([sys.executable, "-I", SCRIPT, "--controls", path, "--risk", "R1", "--themes", "x"],
+                               capture_output=True, text=True, timeout=30)
+            self.assertEqual((r.returncode, r.stderr), (0, ""))
+
+    def test_complete_file_still_plans(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "c.json")
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump({"themes": {"x": self.THEME}, "levels": {"R1": 1}, "traits": {"a": ["x"]}}, f)
+            self.assertEqual(list(plan("--controls", path, "--risk", "R1", "--traits", "a")), ["x"])
+
+
 class ConflictingInput(unittest.TestCase):
     """SKILL.md step 1: the ASVS level follows the risk of the change. Two values for one option are a
     conflict the script cannot resolve, so it is a usage error (AGENTS.md: exit 2, no traceback), never a
     silent pick of the last one (R3 then R1 used to plan ASVS level 1)."""
 
     def run_cli(self, *args):
-        return subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True)
+        return subprocess.run([sys.executable, "-I", SCRIPT, "--json", *args], capture_output=True, text=True, timeout=30)
 
     def test_repeated_risk_is_a_usage_error(self):
         r = self.run_cli("--risk", "R3", "--risk", "R1", "--themes", "input")

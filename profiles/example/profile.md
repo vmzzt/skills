@@ -8,7 +8,6 @@ project:
   name: "acme-ledger"
   repos: ["acme/ledger-api", "acme/ledger-web"]
   owner: "product owner"
-  house_skills: {deliver: acme-deliver}
 
 stack:
   adapter: "typescript"
@@ -54,7 +53,6 @@ pr:
   reviewers: ["acme-reviewer"]
   target: "dev"
   draft: never
-  one_pr_per: "repo per task"
   text_verifier: true
   merge_by: "R0-R2: reviewer; R3: owner"
   promotion: "weekly promotion PR dev -> main"
@@ -65,7 +63,7 @@ review:
   sizing: by_risk
   team_rubric: ["docs/review-rubric.md"]
   risk_overrides: "any change to invoice totals or tax rules = R3"
-  remote_reviewers: false
+  static_analysis: "off"
 
 environments:
   local: "docker compose up db api"
@@ -77,7 +75,7 @@ environments:
   load_check: "uptime"
 
 targets:
-  - {name: "lab-vm", kind: "vm", access_env: "ACME_LAB_SSH", install: "sudo dpkg -i {artifact}",
+  - {name: "lab-vm", kind: "vm", build: "pnpm run package:deb", access_env: "ACME_LAB_SSH", install: "sudo dpkg -i {artifact}",
      version_cmd: "ledger --version", rollback: "sudo dpkg -i {previous}", baseline: "debian 12, systemd",
      shared: false}
 
@@ -85,11 +83,25 @@ design:
   system: "packages/ui/tokens.json"
   tool: ""                 # empty: HTML prototype served on 127.0.0.1
   approved_dir: "docs/design/approved"
+  viewports: [1440, 390]
+  themes: [light, dark]
 
 quality:
   baseline: ".quality/baseline.json"
   limits: {ccn: 10, module_lines: 300}
   metrics: [branch_coverage_pct, coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
+
+incident:
+  lead: "engineering manager on call"
+  status_page: "https://status.ledger.example.com"
+  data_officer: "data protection officer, dpo@example.com"
+  notification_law: [LGPD]
+
+security:
+  licenses: {allow: [], deny: []}
+  scorecard_min: 5
+  cooldown_days: 7
+  exceptions_file: "security/exceptions.yaml"
 
 finish_line:
   default: "the staging route answers and the clicked journey passes with a screenshot per step"
@@ -114,6 +126,8 @@ records:
   rules_index: "docs/rules-index.md"
   reviews: "docs/reviews"
   studies: "docs/studies"
+  threat_models: "docs/threat-models"
+  friction: ".agent/friction.jsonl"
 
 limits:
   local_subagents: 2
@@ -142,8 +156,6 @@ estimates:
   deviation_stop: 0.30
   per_conflict_min: 30
   quote: P80
-  unit: agent_hours
-  step: 0.5
 
 delivery:
   pr_granularity: slice
@@ -152,10 +164,6 @@ output:
   projected_dates: true
   time_zone: "America/Sao_Paulo"
   work_hours: "Mon-Fri 09:00-18:00"
-
-ci:
-  security_workflow: ".github/workflows/security.yml"
-  pre_commit: ".pre-commit-config.yaml"
 ```
 
 ## House rules
@@ -163,6 +171,7 @@ ci:
 - Money is stored in integer minor units; a float in an amount field is a Critical finding.
 - A migration is applied in staging before the deploy that uses it; the PR states the deploy order.
 - Invoice PDFs are rendered only from stored data, never from request input.
+- API specs live in `apps/api/openapi.yaml`; spec lint: `pnpm spec:lint`; consumer: `acme/ledger-web`.
 - A new public route gets a rate limit and an audit log line in the same PR.
 
 ## Messages to the team

@@ -81,7 +81,8 @@ def render(folder, root):
            "and generate again. Any agent (Claude Code, Codex, other) reads this first.", "",
            "## Profile", "",
            f"- Profile: `.agent/profile.md` (source: {source_label(path, root)}). Every core skill reads it before acting.",
-           "- Missing value in the profile: ask the minimum and propose filling the profile. Never guess.", ""]
+           "- Empty field: use the default the skill writes and say so; no default: read `## House rules`, then ask once",
+           "  and propose the value for the profile. No profile: ask the minimum. Never guess.", ""]
     if val(p, "project", "rules_source"):
         out += [f"- Single source of rules: `{p['project']['rules_source']}`. In conflict it wins over this file,",
                 "  over the house skills and over the core.", ""]

@@ -35,7 +35,11 @@ export SKILLS_VERIFY_ACTIVE=1
 cd "$(dirname "$0")/.."
 start=$(date +%s)
 failed=0
-log="$(mktemp)"; trap 'rm -f "$log" "$log.t"' EXIT
+# the checks write to a temp folder of this run, removed at the end: many tests keep their throwaway
+# repositories, and a machine that runs the gate all day would run out of inodes in /tmp
+tmp="$(mktemp -d)" || exit 2
+trap 'chmod -R u+rwX "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"; log="$tmp/verify.log"
 step() { local name="$1"; shift; local t0=$(date +%s)
   if "$@" >"$log" 2>&1; then echo "ok   $name ($(( $(date +%s) - t0 )) s)"; else echo "FAIL $name"; tail -25 "$log"; failed=1; fi; }
 

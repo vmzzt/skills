@@ -98,7 +98,7 @@ install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tab
 | `implement` | Código mínimo que deixa os testes vermelhos verdes; código limpo e refatoração no verde. |
 | `client-sim` | Um agente separado usa o build distribuído como usuário e reporta bugs. |
 | `review` | Revisão independente pelo risco; PR de terceiros; a rodada que corrige os achados. |
-| `ship` | Pacote de saída para o OK do dono, commit e push juntos, PR, tracker, vigia do PR. |
+| `ship` | Pacote de saída para o OK do dono, commit local, push depois do OK, PR, tracker, vigia do PR. |
 | `ship-wave` | Lote de tickets prontos em ondas: uma aprovação do dono, papel por etapa e risco, portões no mesmo head, merge só na integração, uma linha de log por ticket. |
 | `release-install` | Um build, hash conferido no alvo, versão lida de volta. |
 | `study` | Estudo só leitura de um tema ou código; confere as afirmações de um texto. |
@@ -203,7 +203,6 @@ Regras para escrever skills: [CONTRACT.pt-BR.md](CONTRACT.pt-BR.md). Princípios
 | `W` | W1 a W11 | regras de workflow de CI | secure-review |
 | `AC-` | AC-1 a AC-11 | regras de contrato de API | api-contract |
 | `EV-` | EV-1 a EV-6 | regras de contrato de evento | api-contract |
-| `M` | M1 a M11 | regras do lint de migração | data-evolution |
 | `FM-` | FM-1 a FM-11 | modos de falha de chamada remota ou mensagem | distributed-systems |
 | `L` | L1 a L8 | regras de log | observability |
 | `MR-` | MR-0 a MR-6 | regras de módulo | software-architecture |

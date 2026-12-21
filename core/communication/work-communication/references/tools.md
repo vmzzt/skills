@@ -1,8 +1,8 @@
 # Tools: work-communication
 
 Text is checked by Vale (prose rules) and, for documentation, markdownlint and lychee (links). The
-house rules (short sentences, active voice, no em dash, no AI mark) live in a Vale style of the
-project. No in-house text checker.
+house rules (short sentences, active voice, no em dash, no AI mark) are the Vale style `House`, in
+`clear-writing/templates/vale/`. No in-house text checker.
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
@@ -17,24 +17,42 @@ brew install vale lychee
 npm install -g markdownlint-cli2
 ```
 
-A minimal `.vale.ini` at the root of the repository:
+The house style runs with no setup in the project (fast lane below). To gate the docs of a project, copy it:
+
+```bash
+mkdir -p styles && cp -r "$SKILLS_DIR/clear-writing/templates/vale/House" styles/
+```
+
+with a `.vale.ini` at the root of the repository:
 
 ```ini
 StylesPath = styles
 MinAlertLevel = suggestion
-Packages = Microsoft, write-good
 
 [*.md]
-BasedOnStyles = Vale, Microsoft, write-good
+BasedOnStyles = House
 ```
 
-Then `vale sync` downloads the packages. House rules go in `styles/House/` as Vale rules (for example
-an `existence` rule with the token of the em dash, a `substitution` rule for AI tells).
+- The style holds English and Portuguese together. Never add `Vale` to `BasedOnStyles` for a Portuguese
+  text: its spelling rule has an English dictionary and fails every line. An English-only project may add
+  `Packages = Microsoft, write-good`, list both after `House`, and run `vale sync`.
+- Without the `House` folder the house rules do not run: the text is "house style not run", never "Vale passed".
+- `communication.max_sentence_words` of the profile goes in `max` of `long-sentence.yml` of the copy.
+- `communication.terms` of the profile becomes `styles/House/term-drift.yml`, one line per synonym:
+
+```yaml
+extends: substitution
+message: "term-drift: use '%s' instead of '%s'"
+level: error
+ignorecase: true
+swap:
+  ticket: card
+```
 
 ## Fast lane (local, seconds)
 
 ```bash
-vale <file.md>                     # a PR body, a message or a changed document
+vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" <file.md>   # a PR body, a message, a document
 ```
 
 ## Slow lane (CI gate for docs)
@@ -42,12 +60,13 @@ vale <file.md>                     # a PR body, a message or a changed document
 ```bash
 vale docs/ README.md
 markdownlint-cli2 "**/*.md" "#node_modules"
-lychee --offline docs/ README.md     # --offline checks only local links; drop it for external ones
+lychee --offline --include-fragments docs/ README.md   # local links and #anchors; without --offline, external ones too
 ```
 
 ## Reading the result
 
-- Vale prints file:line:col, severity (error, warning, suggestion) and the rule. Exit 1 on an error.
+- Vale prints file:line:col, severity (error, warning) and the rule (`House.dash`). Exit 1 on an error, 0 with
+  warnings only, 2 when the config or a rule did not load (nothing was checked).
 - lychee lists each broken link with its status; exit 2 when any link fails.
 
 ## Only a human decides

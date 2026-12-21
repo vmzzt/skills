@@ -11,7 +11,7 @@ Same PR, same task: never a new PR, never a new task, no new intake.
 |---|---|
 | Opened in this lane (it has a matrix and a plan of gates) | this file, steps 1 to 7 |
 | Opened in the fast lane (no matrix) and no comment brings a trigger of `fast-lane` Step 2 | `fast-lane` Step 7, section "Review comments on a fast-lane PR" |
-| Opened in the fast lane and a comment brings a trigger | this file, first line `slow lane: review round on <PR>`; step 1 first runs `deliver-task` Step 1 items 4, 5, 7 and 8 for that comment (size and risk, plan of gates, matrix, check) on the same PR; no `task-intake` |
+| Opened in the fast lane and a comment brings a trigger | this file, first line `slow lane: review round on <PR>`; step 1 first runs `deliver-task` Step 1 items 4, 5, 7 and 8 for that comment (size and risk, plan of gates, matrix, check) on the same PR; no `task-intake`; G2 in that plan: `spec-bdd` through Step 6, spec OK included, before step 3 |
 
 ## Steps
 

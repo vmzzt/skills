@@ -332,5 +332,38 @@ class G2SkippedFollowsThePlan(unittest.TestCase):
         self.assertIn("R0 or R1", out)
 
 
+class SpecStageRecipe(unittest.TestCase):
+    """check_matrix.py --stage spec needs the scenarios of G2, so with G2 in the plan it runs at the
+    end of `spec-bdd`, before the owner OK; deliver-task Step 1 runs it only with --g2-skipped."""
+
+    def recipes(self, skill):
+        import re
+        text = open(os.path.join(os.path.dirname(HERE), skill, "SKILL.md"), encoding="utf-8").read()
+        return re.findall(r"`([^`]*check_matrix\.py[^`]*--stage spec[^`]*)`", text)
+
+    def test_intake_never_asks_for_scenarios_that_do_not_exist_yet(self):
+        rec = self.recipes("deliver-task")
+        self.assertTrue(rec)
+        for c in rec:
+            self.assertIn("--g2-skipped", c)
+
+    def test_spec_bdd_runs_it_before_the_owner_ok(self):
+        rec = self.recipes("spec-bdd")
+        self.assertEqual(len(rec), 1, rec)
+        self.assertNotIn("--g2-skipped", rec[0])
+        text = open(os.path.join(os.path.dirname(HERE), "spec-bdd", "SKILL.md"), encoding="utf-8").read()
+        self.assertLess(text.index("check_spec.py\" spec.md"), text.index(rec[0]))
+        self.assertLess(text.index(rec[0]), text.index("Send the owner: state"))
+
+    def test_intake_check_refuses_a_plan_that_needs_g2(self):
+        text, _ = matrix_text()
+        for risk, code in (("Size: S   Risk: R1   Gates: G0 G1 G4", 0), ("Size: S   Risk: R3   Gates: G0 G1 G4", 1),
+                           ("Size: S   Risk: R1   Gates: G0 G1 G2", 1)):
+            body = "\n".join(risk if l.startswith("Size:") else l for l in text.splitlines()) + "\n"
+            m = put(os.path.join(tempfile.mkdtemp(prefix="cm-spec-"), "req.md"), body)
+            got, out = run(m, "--stage", "spec", "--g2-skipped")
+            self.assertEqual(got, code, (risk, out))
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

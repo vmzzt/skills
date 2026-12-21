@@ -15,7 +15,7 @@ masked as `***` in the report. Never write a secret value in a journey.
     {"do": "fill", "target": "label=Password", "value": "${ENV:SIM_EDITOR_PASS}"},
     {"do": "click", "target": "role=button[name=Sign in]", "expect": "Dashboard", "stop_on_fail": true},
     {"do": "click", "target": "text=Upload"},
-    {"do": "upload", "target": "input[type=file]", "file": "fixtures/sample.pdf"},
+    {"do": "upload", "target": "input[type=file]", "file": "packet/fixtures/sample.pdf"},
     {"do": "expect_text", "text": "processed", "timeout_ms": 30000},
     {"do": "expect_url", "contains": "/files"},
     {"do": "http", "method": "GET", "url": "${ENV:SIM_API_URL}/health", "status": 200},
@@ -31,11 +31,11 @@ masked as `***` in the report. Never write a secret value in a journey.
 | `click` | `target`, optional `expect` | element clicked, `expect` visible |
 | `fill` | `target`, `value` | field filled |
 | `press` | `target`, `key` | key pressed |
-| `upload` | `target`, `file` | file set |
+| `upload` | `target`, `file` (path from the folder the script runs in, the sandbox) | file set |
 | `expect_text` | `text`, optional `timeout_ms` | text visible before timeout |
 | `expect_absent` | `text` | text not visible (role must not see it) |
 | `expect_url` | `contains` | current URL contains it |
-| `http` | `method`, `url`, `status`, optional `headers` (object; values may use `${ENV:NAME}`, for example `Authorization` or `Idempotency-Key`), `json` (request body), `body_contains` | status and body match |
+| `http` | `method`, `url`, `status`, optional `headers` (object; values may use `${ENV:NAME}`, for example `Authorization` or `Idempotency-Key`), `json` (request body), `body_contains`; with `--build` and a URL target, `url` is on the origin of the target (another host: its own packet) | status and body match |
 | `run` | `cmd` (list), `exit`, optional `stdout_contains` | exit code and output match |
 
 Any step may carry `"stop_on_fail": true`: with `--all` the run still stops there (use it on login or
@@ -46,7 +46,9 @@ Targets: `role=button[name=Save]`, `text=Upload`, `label=Email`, `placeholder=Se
 
 Every step gets a screenshot when a browser is open (`NN-<do>.png`). The report (`report.json`) has
 per step: status, duration, error, screenshot path; plus console errors and failed requests (status
->= 400 or network failure). Last line printed: `RESULT pass` or `RESULT fail step N: <error>`.
+>= 400 or network failure). Last lines printed: one
+`FAIL step N (<do>): <error>` per failing step, then `RESULT pass N steps on build <id>` or
+`RESULT fail K of N steps`.
 
 Web steps need Python Playwright (`pip install playwright && playwright install chromium`). Journeys
 with only `http` and `run` steps do not open a browser. Desktop apps with a web view: start the app

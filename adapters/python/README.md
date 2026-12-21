@@ -48,7 +48,8 @@ mypy <package>            # or: pyright, as the profile says
   (composition root; more roots via `--root-modules`).
 - Tool: import-linter. Config: paste `$SKILLS_DIR/_adapters/python/importlinter.example.toml` into
   `pyproject.toml` (`cat "$SKILLS_DIR/_adapters/python/importlinter.example.toml" >> pyproject.toml`).
-- Exceptions: `ignore_imports` entries in the MR-3 contract (or the contract they relax), each with the
+- Exceptions: `ignored_imports` entries (import-linter 2.18 or later; `ignore_imports` before it, and the
+  helper reads both) in the MR-3 contract (or the contract they relax), each with the
   trailing comment `# reason: <text>; until: YYYY-MM-DD`, one entry per line as a one-line string.
   The helper reads the values with the TOML parser, so an entry in another string form without its
   comment fails EX-1. Unused entries fail natively (EX-3).
@@ -108,7 +109,7 @@ Add to the same `metrics.py` call when the project has them:
 |---|---|---|
 | Coverage | `pytest --cov=<pkg> --cov-branch --cov-report=xml` writes `coverage.xml` (Cobertura) | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
-| Warnings | `ruff check src --exit-zero --output-format concise | grep -cE ':[0-9]+:[0-9]+:'` | `--warnings <n>` |
+| Warnings | `ruff check src --exit-zero --output-format concise > .quality/ruff.log && grep -cE ':[0-9]+:[0-9]+:' .quality/ruff.log`; no number printed is `not measured` | `--warnings <n>` |
 
 Alternative complexity tool: radon (`radon cc -s -j src`) if the project already uses it; convert to the lizard CSV columns.
 

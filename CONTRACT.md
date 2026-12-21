@@ -57,7 +57,8 @@ values apply only after the owner approves and they merge.
 
 A project profile (and any file of the work repository the agent did not get from its owner) may only
 tighten, never loosen: it may add `human_ok` points and forbidden words, lower a cap (`limits.*`,
-`finish_line.max_rounds`) and keep a guard on (`commit.ai_marks: forbidden`, `pr.stacking: false`,
+`finish_line.max_rounds`), raise a minimum (`security.scorecard_min`, `security.cooldown_days`), deny more
+licenses and keep a guard on (`commit.ai_marks: forbidden`, `pr.stacking: false`,
 `pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); permission is born in the trusted
 global layer, and widening one needs the owner. `tools/profile-tighten.py BASE PROJECT` checks it, and the
 lint runs it on every profile of `profiles/` against `profiles/_template/profile.md`.
@@ -65,6 +66,12 @@ lint runs it on every profile of `profiles/` against `profiles/_template/profile
 The profile follows `profiles/_template/profile.md`: stack and adapter, gate commands, tracker and
 card format, branch and PR, reviewers, environments, house rules, design system, default finish line,
 what needs a human OK. `profiles/example/` is a complete fictitious one.
+
+A skill names a field as `section.key`. The template holds every field a skill, reference or script
+reads, and only those; the lint checks both ways (`profile fields`). An empty or absent field is never
+guessed and never stops the work in silence: the skill uses the default written beside it and says so, or
+asks once and proposes the value for the profile. A house value with no field is one line of
+`## House rules`; the skill looks there before it asks.
 
 Set `knowledge.root` to a Markdown folder to enable the business rulebook. The default
 `knowledge.layout` is `<org>/<product>/<module>/<feature>`. With `knowledge.write: ask`
@@ -143,7 +150,6 @@ for a stage is profile data (`roles` in `profiles/_template/profile.md`), never 
 | `W` | W1 to W11 | CI workflow rules | secure-review |
 | `AC-` | AC-1 to AC-11 | API contract rules | api-contract |
 | `EV-` | EV-1 to EV-6 | event contract rules | api-contract |
-| `M` | M1 to M11 | migration lint rules | data-evolution |
 | `FM-` | FM-1 to FM-11 | failure modes of a remote call or message | distributed-systems |
 | `L` | L1 to L8 | log rules | observability |
 | `MR-` | MR-0 to MR-6 | module rules | software-architecture |

@@ -4,7 +4,10 @@
 
 ```bash
 docker run --rm -t drwetter/testssl.sh:3.2 --quiet --severity MEDIUM https://staging.example.test
-openssl s_client -connect staging.example.test:443 -tls1_1 </dev/null   # must fail to handshake
+openssl s_client -connect staging.example.test:443 -tls1_2 </dev/null   # positive control: connects (a server with only TLS 1.3: -tls1_3)
+for v in -tls1 -tls1_1; do openssl s_client -connect staging.example.test:443 $v -cipher 'DEFAULT:@SECLEVEL=0' </dev/null; done
+# both must fail with a TLS alert sent by the server ("alert protocol version"); "no protocols available"
+# means the CLIENT refused before asking the server: not covered
 curl -sI https://staging.example.test | grep -i strict-transport-security
 ```
 
@@ -47,10 +50,8 @@ generic message and a correlation id; no stack trace, SQL, file path, framework 
 
 | Item | Check | Pass |
 |---|---|---|
-| TLS | `testssl.sh` in a container, or `openssl s_client -tls1_1` refused | TLS 1.2 or 1.3 only, valid chain, HSTS with max-age |
+| TLS | `testssl.sh` in a container, or the two `openssl s_client` runs above refused by the server, with the control connecting | TLS 1.2 or 1.3 only, valid chain, HSTS with max-age |
 | CORS | black-box `cors` test | a foreign origin and `null` are not echoed; no `*` with credentials |
 | Headers | black-box `headers` test | `nosniff`, a content type on every body, CSP on HTML, `no-store` on authenticated responses, no version banner |
 | Cookies | black-box `cookies` test | session cookies `Secure`, `HttpOnly`, `SameSite`, `__Host-` prefix |
 | Outbound | code read and test | TLS verification on every client; no `verify=False` or `rejectUnauthorized: false` |
-
-Commands and rationale: `references/communication.md`.

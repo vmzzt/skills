@@ -23,11 +23,12 @@ its results at R2 and R3.
 
 ## Step 0. Inputs
 
-1. Project profile: base URL of the test environment, how test actors get credentials (seed script,
-   token endpoint), environment variable names that hold them, rate limit and page size policy,
-   allowed CORS origins, ZAP rules file path.
-2. Route inventory: the OpenAPI document or the route table of the framework (adapter
-   `security.md` says how to export it). A route missing from the inventory is a finding.
+1. Project profile: `environments.local` or `environments.staging` (base URL), `environments.test_accounts_env`
+   (NAME of the variable with the test actors). How actors get credentials (seed, token endpoint), rate
+   limit, page size and CORS origins: the code and its config; the policy behind them and a ZAP rules
+   file: House rules of the profile, else ask once.
+2. Route inventory: the OpenAPI document, or the route table printed by the framework itself (its
+   route-list command, or a test that walks the router). A route missing from the inventory is a finding.
 3. The threat model rows of the change (`threat-model`): each row with a test that is born lands here.
 
 Roles: `mechanical` exports the inventory, seeds actors, runs the black-box tests and ZAP; `standard` writes
@@ -62,10 +63,11 @@ in the project's framework, one check per route and risk; the design of each che
 1. Coverage first: every operation of the OpenAPI document has `auth` and `bfla`; a path with a
    parameter has `bola`; a secured write has `mass_assignment`. A money operation has `race` and
    `idempotency` (N first calls in parallel under ONE new key, plus `conflict_body`), both with a
-   `verify` read of the balance (they never run without it), `csrf` when a cookie authenticates
-   (look-alike origins refused by name), and the two matrix rows double spend and replay. Before any run, name both
-   REQUIRED rows by name with the check each one needs; a row missing in the matrix is added, not asked
-   about.
+   `verify` read of the balance (without it they prove nothing), `csrf` when a cookie authenticates
+   (look-alike origins refused by name), and the two REQUIRED rows double spend and replay of the
+   requirements matrix of `deliver-task`. Before any run, name both rows with the check each one needs; a
+   row missing in the matrix is added, not asked about. Run alone, with no matrix: name the two rows in
+   the report and write no file.
 2. Every denial has its positive control in the same run: the valid credential succeeds first, the
    normal read answers 2xx, the benign URL is accepted. A failed positive control means the run
    proved nothing: fix the environment.
@@ -82,9 +84,10 @@ authenticated responses, no version banner; session cookies `Secure`, `HttpOnly`
 ## Step 5. DAST baseline (OWASP ZAP)
 
 ZAP baseline scan and, with an OpenAPI document, the ZAP API scan in safe mode (`-S`; without it the
-API scan is active), image pinned by digest (commands and exit codes: `references/tools.md`). Passive
-only, safe for a shared test environment. A scan that
-crashes is NOT COVERED, never PASS. Each WARN or FAIL gets a fix or a line in the rules file (`IGNORE`
+API scan is active), image pinned by digest (commands and exit codes: `references/tools.md`). `-S` sends no
+attack but still calls every operation of the document, writes included: on a shared environment the API
+scan gets a GET-only copy of the document. A scan that
+crashes, or that ran with no credential on routes that answer 401, is NOT COVERED, never PASS. Each WARN or FAIL gets a fix or a line in the rules file (`IGNORE`
 with the reason and the date); the rules file lives in the repository and is reviewed like code. An
 active scan sends attack payloads that write data: a separate decision of the owner, in writing, on
 a disposable environment.
@@ -103,7 +106,7 @@ names what broke in the environment. Tools that did not run are written "not cov
 
 Each element of a check's row in `references/elements.md` is `declared` (spec field only),
 `asserted` (a test assertion not yet run on this build) or `passed` (ran green on the evaluated build,
-run id); a comment, TODO or prose is missing. A check is proven only when every element is `passed`.
+run id as `references/elements.md` defines it); a comment, TODO or prose is missing. A check is proven only when every element is `passed`.
 The answer ends with one line per check: `<check>: <element> <state> | ...`, and an element that
 cannot be written yet is named as `<element> to confirm: <what is missing>`.
 
@@ -116,6 +119,6 @@ cannot be written yet is named as `<element> to confirm: <what is missing>`.
 
 ## Go
 
-Every new or changed route has its row in step 2 as a test that was red first; every operation has
-its required checks; the black-box tests pass on the distributed build; ZAP baseline clean or every alert triaged; communication table
+Every new or changed route has the tests of `references/api-top10.md` for its risks, red first; every operation has
+its required checks; the black-box tests pass on the distributed build; ZAP baseline with a credential clean or every alert triaged; communication table
 filled with evidence.

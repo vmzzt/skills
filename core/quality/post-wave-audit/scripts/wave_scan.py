@@ -11,13 +11,15 @@ import re
 import subprocess
 import sys
 
-SENSITIVE = re.compile(r"(^|/)(migrations?|schema|db)/|\.sql$|(^|/)(package-lock\.json|pnpm-lock\.yaml|yarn\.lock|"
-                       r"Cargo\.lock|poetry\.lock|go\.sum|Gemfile\.lock)$|(^|/)\.github/workflows/|(^|/)\.agent/")
+SENSITIVE = re.compile(r"(^|/)(migrations?|schema|db)/|\.(sql|prisma|lock|lockb)$|(^|/)(package-lock\.json|npm-shrinkwrap\.json|"
+                       r"packages\.lock\.json|pnpm-lock\.yaml|go\.sum)$|(^|/)\.github/workflows/|(^|/)\.gitlab-ci\.yml$|"
+                       r"(^|/)\.agent/|(^|/)(AGENTS|CLAUDE)\.md$", re.I)
+REVERT = re.compile(r"^revert\b|^Merge .*\brevert-\d+", re.I)
 PR = re.compile(r"\(#(\d+)\)\s*$|^Merge pull request #(\d+)")
 
 
 def git(repo, *args):
-    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True)
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, encoding="utf-8", errors="replace")
     if r.returncode:
         print(f"wave_scan: git {' '.join(args[:2])} failed: {r.stderr.strip() or 'bad repo'}", file=sys.stderr)
         sys.exit(2)
@@ -35,36 +37,46 @@ def scan(repo, base, head):
     for line in filter(None, log.splitlines()):
         sha, subject = line.split("\t", 1)
         m = PR.search(subject)
-        pr = (m.group(1) or m.group(2)) if m else sha[:7]
-        files = [f for f in git(repo, "diff", "--name-only", f"{sha}^1", sha).splitlines() if f]
+        pr = (m.group(1) or m.group(2)) if m else f"commit:{sha[:7]}"
+        # -z: a name with an accent comes as is; --no-renames: the old name of a moved file stays in the list
+        files = [f for f in git(repo, "diff", "--name-only", "--no-renames", "-z", f"{sha}^1", sha).split("\0") if f]
         merges.append({"sha": sha[:12], "pr": pr, "subject": subject, "files": len(files)})
         for f in files:
             touched.setdefault(f, []).append(pr)
     shared = {f: p for f, p in sorted(touched.items()) if len(set(p)) > 1}
+    # "(#12)" makes every squash subject unique: compare without it; "Merge pull request #n" has no title
+    titles = [PR.sub("", m["subject"]).strip() for m in merges if not m["subject"].startswith("Merge ")]
     return {
         "range": f"{base}..{head}",
         "merges": merges,
         "shared": shared,
-        "reverts": [m["pr"] for m in merges if m["subject"].lower().startswith("revert")],
-        "duplicate_subjects": sorted({m["subject"] for m in merges if [x["subject"] for x in merges].count(m["subject"]) > 1}),
+        "reverts": [m["pr"] for m in merges if REVERT.search(m["subject"])],
+        "no_pr": [m["sha"] for m in merges if m["pr"].startswith("commit:")],
+        "duplicate_subjects": sorted({t for t in titles if titles.count(t) > 1}),
         "sensitive": {f: p for f, p in sorted(touched.items()) if SENSITIVE.search(f)},
         "changelog_prs": [p for f, ps in touched.items() if f.lower().endswith("changelog.md") for p in ps],
     }
+
+
+def ref(pr):
+    return pr if pr.startswith("commit:") else f"#{pr}"
 
 
 def text(d):
     out = [f"range {d['range']}: {len(d['merges'])} merge(s)"]
     if len(d["merges"]) > 3:
         out.append("batch over 3 tickets: audit mandatory before push")
-    out += [f"  #{m['pr']} {m['sha']} {m['subject']} ({m['files']} files)" for m in d["merges"]]
+    out += [f"  {ref(m['pr'])} {m['sha']} {m['subject']} ({m['files']} files)" for m in d["merges"]]
     out.append(f"files touched by more than one merge: {len(d['shared'])}")
-    out += [f"  {f}: " + " ".join(f"#{p}" for p in ps) for f, ps in d["shared"].items()]
+    out += [f"  {f}: " + " ".join(map(ref, ps)) for f, ps in d["shared"].items()]
+    if d["no_pr"]:
+        out.append("no PR number in the subject (trace each to a ticket): " + " ".join(d["no_pr"]))
     if d["reverts"]:
-        out.append("reverts: " + " ".join(f"#{p}" for p in d["reverts"]))
+        out.append("reverts: " + " ".join(map(ref, d["reverts"])))
     if d["duplicate_subjects"]:
         out.append("same subject twice: " + "; ".join(d["duplicate_subjects"]))
-    out.append("schema, lockfile, workflow or profile files touched: " + (", ".join(d["sensitive"]) or "none"))
-    out.append("changelog touched by: " + (" ".join(f"#{p}" for p in d["changelog_prs"]) or "no merge"))
+    out.append("schema, lockfile, workflow or profile files touched: " + (", ".join(d["sensitive"]) or "none of the known names"))
+    out.append("changelog touched by: " + (" ".join(map(ref, d["changelog_prs"])) or "no merge"))
     return "\n".join(out)
 
 

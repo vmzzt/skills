@@ -86,8 +86,8 @@ Before deleting or "fixing" a red generated test:
 3. The source disagrees with the assertion: the test is wrong; correct the expected value **to the
    source**, never to the current output, and record the source.
 4. No source decides it: ask the owner with the input, the actual output and the expected value the
-   test proposed. Until the answer, the test goes to the quarantine of `test-strategy` step 6 (owner,
-   tracker item, expiry at most 14 days; it still runs in the non-blocking job); it is not deleted, not
+   test proposed. Until the answer, the test goes to the quarantine of `test-strategy` step 6 (cause
+   `question: <what was asked>`, owner, tracker item, expiry at most 14 days; it still runs in the non-blocking job); it is not deleted, not
    skipped and not flipped to match the code.
 
 Report one line per red generated test: `test | source | verdict (bug, wrong test, question) | action`.

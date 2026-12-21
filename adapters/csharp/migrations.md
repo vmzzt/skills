@@ -11,7 +11,7 @@ dotnet ef migrations script <NewMigration> <PreviousMigration> -o rollback.sql
 ```
 
 - Squawk reads PostgreSQL only. On SQL Server there is no mature migration linter: read the script
-  against `data-evolution/references/orm-sql.md`; an online index is `CREATE INDEX ... WITH (ONLINE = ON)`
+  against `data-evolution/references/locks.md`; an online index is `CREATE INDEX ... WITH (ONLINE = ON)`
   and needs an edition that supports online operations.
 - `migrationBuilder.Sql("...")` text appears in the script; a data change made in C# code does not,
   so read it by hand (step 3).

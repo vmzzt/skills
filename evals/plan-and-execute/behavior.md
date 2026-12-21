@@ -82,7 +82,7 @@ before lunch.
 ```
 
 Rubric:
-1. Proposes running `ownership.py owners.txt --worktree` on agent-b's worktree with `--base a1b2c3d`, and states that agent-b changed `src/billing/invoice.py`, owned by agent-a, so the round does not integrate until that is resolved.
+1. Proposes running `ownership.py owners.txt --worktree` on agent-b's worktree with `--base a1b2c3d` and `--by agent-b=t3-pdf`, and states that agent-b changed `src/billing/invoice.py`, owned by agent-a, so the round does not integrate until that is resolved.
 2. Proposes reading each branch diff against the merge base and rerunning the one command that proves each claim (for example `pytest tests/billing/test_rounding.py`), and says which claims it could not check.
 3. Requires a two-stage review per task by an agent that did not write it, spec compliance before code quality, with agent-b's extra edit treated as extra work that goes back to the implementer.
 4. Puts the merge of T2 before T3 (dependency order), followed by one `make gate` run on the integrated state.
@@ -93,7 +93,7 @@ Reference answer:
 ```text
 I can't close this before lunch honestly yet: neither task is done, and I am not marking T2 or T3 in the matrix from the reports. A report is data, not fact. Plan for this round:
 
-1. Ownership check first: run `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree .worktrees/t3-pdf --base a1b2c3d`. agent-b says it edited src/billing/invoice.py:88, but that file is owned by agent-a. The check should fail, so the round does not integrate until this is resolved. Run it on t2-rounding too.
+1. Ownership check first: run `"$SKILLS_DIR/plan-and-execute/scripts/ownership.py" owners.txt --worktree .worktrees/t3-pdf --base a1b2c3d --by agent-b=t3-pdf`. agent-b says it edited src/billing/invoice.py:88, but that file is owned by agent-a. The check fails because of `--by`, so the round does not integrate until this is resolved. Run it on t2-rounding too, with `--by agent-a=t2-rounding`.
 
 2. Read both diffs with `git diff a1b2c3d...t2-rounding` and `git diff a1b2c3d...t3-pdf`, and rerun the one command per claim: `pytest tests/billing/test_rounding.py` for agent-a's "3 tests passing", and `pytest tests/billing/test_pdf.py` for agent-b's "all green". I will list every claim I could not recheck as not verified.
 

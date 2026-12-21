@@ -3,7 +3,7 @@
 which files conflict. Input is the JSON of `gh pr list`, so the script never touches the network.
 
 Usage:
-  gh pr list --state all --limit 20 \\
+  gh pr list --state all --limit 100 \\
      --json number,title,state,createdAt,mergedAt,mergeable,files,comments,reviews > prs.json
   pr_digest.py prs.json [--paths DIR_OR_FILE ...] [--now YYYY-MM-DD]
 
@@ -52,6 +52,28 @@ def first_line(text, width=140):
     return ""
 
 
+def shape_error(pr):
+    """Why this item is not a PR object of `gh pr list --json ...`, or "" when it is."""
+    if not isinstance(pr, dict):
+        return "not an object"
+    for key in ("title", "state", "mergeable", "createdAt", "mergedAt"):
+        if not isinstance(pr.get(key), (str, type(None))):
+            return f"{key} is not text"
+    for key in ("createdAt", "mergedAt"):
+        try:
+            day(pr.get(key))
+        except ValueError:
+            return f"{key} is not a date"
+    for key, text in (("files", "path"), ("comments", "body"), ("reviews", "body")):
+        items = pr.get(key) or []
+        if not isinstance(items, list) or not all(isinstance(i, dict) for i in items):
+            return f"{key} is not a list of objects"
+        empty = (type(None),) if text == "body" else ()
+        if not all(isinstance(i.get(text, ""), (str, *empty)) for i in items):
+            return f"{key}.{text} is not text"
+    return ""
+
+
 def main(argv=None):
     p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("prs_json")
@@ -66,6 +88,11 @@ def main(argv=None):
     if not isinstance(data, list):
         print("pr_digest: expected the JSON list printed by `gh pr list --json ...`", file=sys.stderr)
         return 2
+    for n, pr in enumerate(data, 1):
+        why = shape_error(pr)
+        if why:
+            print(f"pr_digest: item {n} is not a PR of `gh pr list --json ...`: {why}", file=sys.stderr)
+            return 2
     try:
         today = day(a.now) if a.now else dt.datetime.now(dt.timezone.utc).date()
     except ValueError:

@@ -43,15 +43,3 @@ while not condition():
 
 Bisect the list of test files that run before the failing one: run the first half plus the failing
 test; if it fails, the polluter is in that half; repeat. Record the pair and fix the shared state.
-
-## Multi-component systems: instrument each boundary
-
-When the flow crosses components (client, API, service, database, queue, CI, build, signing):
-
-1. For each boundary, log what enters and what leaves, and which config or environment value is seen
-   (print presence of a secret as SET or UNSET, never its value).
-2. Run once. The evidence shows WHERE it breaks.
-3. Investigate only that component.
-
-Remove the temporary instrumentation before the change is delivered, or keep it as structured logging
-if the path had no observability.

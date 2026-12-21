@@ -30,6 +30,16 @@ import crypto from 'node:crypto';
 import { createRequire } from 'node:module';
 
 const bad = (msg) => { console.error(`shot: ${msg}`); console.error(USAGE); process.exit(2); };
+const VALUED = ['url', 'name', 'build', 'build-url', 'out', 'themes', 'width', 'height', 'scale', 'storage-state', 'steps', 'wait-for', 'browser-path'];
+const FLAGS = ['full-page'];
+const given = new Set();
+for (let i = 0; i < argv.length; i += 1) {
+  const k = argv[i].replace(/^--/, '');
+  if (!argv[i].startsWith('--') || ![...VALUED, ...FLAGS].includes(k)) bad(`unknown option ${argv[i]}`);
+  if (given.has(k)) bad(`${argv[i]} given more than once`);
+  given.add(k);
+  if (VALUED.includes(k)) { if (argv[i + 1] === undefined) bad(`missing value for ${argv[i]}`); i += 1; }
+}
 const arg = (k, d) => { const i = argv.indexOf(`--${k}`); return i >= 0 ? argv[i + 1] : d; };
 const url = arg('url');
 const name = arg('name');
@@ -82,9 +92,20 @@ const manifestPath = path.join(out, 'shots.json');
 const manifest = fs.existsSync(manifestPath) ? readJson(manifestPath, 'manifest') : [];
 if (!Array.isArray(manifest)) bad(`${manifestPath} is not a list`);
 
+// a page that polls is never idle: wait for the load, then at most IDLE_MS for the network to go quiet, and
+// say when it did not
+const IDLE_MS = 10000;
+async function open(pg, address) {
+  await pg.goto(address);
+  try { await pg.waitForLoadState('networkidle', { timeout: IDLE_MS }); } catch (e) {
+    if (e.name !== 'TimeoutError') throw e;
+    console.error(`note: ${pg.url()} kept the network busy for ${IDLE_MS / 1000} s (polling or a slow request); pass --wait-for <css> for data that comes later`);
+  }
+}
+
 async function run(page, actions) {
   for (const a of actions || []) {
-    if (a.goto) await page.goto(new URL(a.goto, url).href, { waitUntil: 'networkidle' });
+    if (a.goto) await open(page, new URL(a.goto, url).href);
     else if (a.click) await page.click(a.click);
     else if (a.fill) await page.fill(a.fill, String(a.value ?? ''));
     else if (a.press) await page.keyboard.press(a.press);
@@ -115,7 +136,7 @@ try {
     if (moved) console.error(`shot: ${buildUrl} answered a redirect (${res.status()}); pass the page that prints the build`);
     if (buildObserved !== build) console.error(`shot: the app at ${buildUrl} does not report build ${build}`);
     const page = await ctx.newPage();
-    await page.goto(url, { waitUntil: 'networkidle' });
+    await open(page, url);
     await run(page, steps.common);
     await run(page, steps[theme]);
     if (waitFor) await page.waitForSelector(waitFor);

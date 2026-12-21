@@ -16,7 +16,9 @@ each one means on a phone. Commands of the stack come from the adapter and the p
 
 1. Device or emulator named by the profile (`targets`), at the lowest OS version the app supports and at
    the newest.
-2. Android: `adb install -r <file>`; read back `adb shell dumpsys package <id>` (versionName and
+2. Android: an `.apk` with `adb install -r <file>`; an `.aab` with `bundletool build-apks` and
+   `bundletool install-apks`, or the internal test track (the APKs made from it have other hashes than the
+   receipt, so the app prints the build id for `check`); read back `adb shell dumpsys package <id>` (versionName and
    versionCode). iOS: install on a simulator or through the internal test track; read the version on
    the About screen or with the device tooling of the adapter.
 3. Update path: install the PREVIOUS release from its track first, sign in, create data, then update to

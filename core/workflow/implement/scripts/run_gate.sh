@@ -3,7 +3,8 @@
 # Never masks the exit code behind a pipe.
 #
 # Usage: run_gate.sh <log-dir> <label> -- <command> [args...]
-# Exit:  the exit code of <command> (2 on usage error).
+#        <command> is one program: a shell line (&&, |, ;, VAR=x) goes as bash -eo pipefail -c '<line>'.
+# Exit:  the exit code of <command> (2 on usage error or a log that cannot be written: nothing ran).
 # Last line: `Active item: <id> <title>`, the item marked `- [>]` in QUEUE.md (or $QUEUE_FILE), when there is one.
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 set -u
@@ -12,8 +13,11 @@ if [ "$#" -lt 4 ] || [ "$3" != "--" ]; then
   exit 2
 fi
 logdir=$1; label=$2; shift 3
-mkdir -p "$logdir"
 log="$logdir/$label.log"
+if ! { mkdir -p "$logdir" && : >"$log"; } 2>/dev/null; then
+  echo "$0: cannot write $log; the command did not run" >&2
+  exit 2
+fi
 start=$(date +%s)
 {
   echo "# $(date '+%Y-%m-%d %H:%M:%S %z') $label"

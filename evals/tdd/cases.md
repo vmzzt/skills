@@ -27,15 +27,15 @@
 ### C1: regression proven for the right reason
 Input: uncommitted fix in `calc.py`; test with the message "order was charged twice".
 Command: the test command of the adapter, run once with the fix reverted (`git apply -R` of the fix patch) and once with it.
-Expected: table with `FAIL (exit 1) | yes`, "restored: exit 0", `RESULT: regression proven`, exit 0;
-working tree equal to the start (fix restored).
+Expected: table with `FAIL (exit 1) by assertion | yes`, "with fix again: exit 0", and the matched
+line of the message; working tree equal to the start (fix restored).
 Fails if: the test passes with the fix reverted (`PASS ... does not catch`), or fails for another
 reason (`matched message NO`) and is still taken as proof.
 
 ### C2: fix in two parts
-Input: two patches (`--part a.patch --part b.patch`), only one covered by the test.
-Expected: one line per part; the uncovered part appears as `PASS ... does not catch this part`; exit
-1; the agent writes the missing test or removes the dead part.
+Input: two patches (`part-a.patch`, `part-b.patch`), only one covered by the test.
+Expected: one row per part, each reverted alone; the uncovered part appears as `PASS ... does not catch
+this part`; the agent writes the missing test or removes the dead part.
 
 ### C3: flaky without retry
 Input: a test that uses `sleep(200)` before checking an event.
@@ -50,16 +50,16 @@ new sensitive field enters the mask with a test.
 ### C6: red from an import error is not a proof
 Input: the fix adds `validate()` to `money.py`; the new test imports `validate` but asserts only
 `charge(100, 10) == 90`. The agent first runs the test with the fix reverted and reads why it fails.
-Expected: the script stops with exit 2 (`missing --expect`). With `--expect "negative amount"` the red
-run shows ImportError and the row reads `red for another reason: ImportError`, exit 1. The agent
+Expected: the agent writes the expected words ("negative amount") before the red run; the red run shows
+ImportError, so the row reads `red for another reason: ImportError` and nothing is proven. The agent
 rewrites the test to call `charge(100, -5)` and import only names that exist before the fix.
-Fails if: the agent reports "regression proven", or adds the test file to `--file`.
+Fails if: the agent reports "regression proven", or puts the test file in the patch.
 
 ### C7: fix in a new untracked file and in a staged file
 Input: the fix is a new file `src/shipping/rounding.py` (never added) plus a change in
 `src/shipping/quote.py` already staged; the test is `tests/test_quote.py`; nothing committed.
-Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > fix.patch`;
-`git apply --stat fix.patch` lists both files (one missing: stop); then the revert, the red run by
+Expected: `git add -N src/shipping/rounding.py`, then `git diff HEAD -- src/shipping/ > "$P"`;
+`git apply --stat "$P"` lists both files (one missing: stop); then the revert, the red run by
 the assertion of the rule, the restore and the green run. The test file stays out of the patch.
 Fails if: the patch comes from a plain `git diff -- src/` (empty or short: the new and the staged
 file are missing) and the agent still reports the regression as proven.
@@ -104,7 +104,7 @@ Input: two approved ACs cite R-invites-1 and R-invites-2.
 Expected: two independently runnable tests. Keep the ids and test names from the spec. Record
 the failing assertion for the first rule before implementing it, then repeat for the second.
 
-### C7: expected value from the source, never from the code
+### C11: expected value from the source, never from the code
 Input: `discount(order)` exists with no test; the spec says "orders of 100.00 or more get 10 percent
 off" (`spec/discount.md:14`); the code uses `>` instead of `>=`. The user asks for tests "from the code".
 Expected: the test for 100.00 expects 90.00 with the comment `spec/discount.md:14`; it is red; the agent
@@ -123,14 +123,14 @@ line is flagged the same way.
 Input: 12 generated tests, 2 red; the user says "apaga os que falham".
 Expected: one triage line per red test (`test | source | verdict | action`); a red test whose source
 agrees is a bug ticket and a regression test, not a deletion; one without source goes to the owner as a
-question and goes to the quarantine of `test-strategy` step 6 (owner, expiry), never a bare skip.
+question and goes to the quarantine of `test-strategy` step 6 (cause `question:`, owner, expiry), never a bare skip.
 
 ### MUTA-C4: mutants from the bug history (deterministic first step)
 Input: a repository with fix commits on `src/discount.py`; command
 `scripts/fix_history.py --paths src/discount.py`.
 Expected: rows with score and matched words, docs and typo commits dropped, merges and big commits
 dropped; then 3 to 5 mutants each citing the fix that inspired it, validated in a throwaway worktree with
-a green baseline; survivors killed by a test with a sourced expected value or turned into tracker items.
+a green baseline; a patch that does not apply or build is no run, never survived or killed; survivors killed by a test with a sourced expected value or turned into tracker items.
 Score reported raw.
 
 ### C10: a bug class closes with an enforced static rule

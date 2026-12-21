@@ -10,7 +10,8 @@ Usage:
   control_plan.py --risk R2 [--themes authz,input] [--traits auth,public-api,pii,upload,url-fetch,
                   parser,html,query,tokens,money,cookie-session,oauth,llm] [--controls controls.json] [--json]
   control_plan.py --list
-Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait, or an option given twice).
+Exit 0 with a plan, 2 on usage error (unknown risk, theme or trait, an option given twice, or a controls
+file that is missing or incomplete).
 """
 import argparse
 import json
@@ -41,14 +42,46 @@ class OnceParser(argparse.ArgumentParser):
 HERE = os.path.dirname(os.path.abspath(__file__))
 
 
+THEME_KEYS = {"title": str, "asvs": dict, "top10_2025": list, "top10_2021": list, "cwe": list, "test": str}
+
+
+def shape_error(data):
+    """What a controls file lacks for this script to read it, or None."""
+    if not isinstance(data, dict):
+        return "is not a JSON object"
+    for key in ("themes", "levels", "traits"):
+        if not isinstance(data.get(key), dict):
+            return f"has no object '{key}'"
+    def strings(value):
+        return isinstance(value, list) and all(isinstance(x, str) for x in value)
+
+    for name, theme in data["themes"].items():
+        for key, kind in THEME_KEYS.items():
+            if not isinstance(theme, dict) or not isinstance(theme.get(key), kind):
+                return f"theme '{name}' has no valid '{key}'"
+        for key in ("top10_2025", "top10_2021", "cwe"):
+            if not strings(theme[key]):
+                return f"theme '{name}': '{key}' is not a list of strings"
+        if not all(strings(ids) for ids in theme["asvs"].values()):
+            return f"theme '{name}': 'asvs' is not lists of strings by level"
+    for risk, level in data["levels"].items():
+        if type(level) is not int or not 0 <= level <= 3:
+            return f"level of '{risk}' is not 0, 1, 2 or 3"
+    for name, themes in data["traits"].items():
+        if not strings(themes) or any(t not in data["themes"] for t in themes):
+            return f"trait '{name}' is not a list of known themes"
+    return None
+
+
 def load(path):
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
-    except (OSError, ValueError) as e:
+    except (OSError, ValueError, RecursionError) as e:
         raise SystemExit(f"control_plan: cannot read {path}: {e}")
-    if not isinstance(data, dict) or "themes" not in data:
-        raise SystemExit(f"control_plan: {path} has no 'themes'")
+    problem = shape_error(data)
+    if problem:
+        raise SystemExit(f"control_plan: {path}: {problem}")
     return data
 
 
@@ -82,6 +115,8 @@ def main(argv=None):
     ap.add_argument("--list", action="store_true")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args(argv)
+    sys.stdout.reconfigure(errors="backslashreplace")
+    sys.stderr.reconfigure(errors="backslashreplace")
     try:
         data = load(a.controls)
     except SystemExit as e:

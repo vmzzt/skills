@@ -86,5 +86,52 @@ class WaveScan(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
+class WaveFacts(unittest.TestCase):
+    """SKILL.md Step 1: the script lists the overlap, reverts, a same-subject duplicate, sensitive files
+    and commits with no PR; a fact it hides is read as "none" by the auditor."""
+
+    def setUp(self):
+        self.repo = tempfile.mkdtemp(prefix="wave-facts-")
+        git(self.repo, "init", "-q", "-b", "main")
+        commit(self.repo, "chore: start", {"a.py": "x\n" * 20})
+        self.base = git(self.repo, "rev-parse", "HEAD")
+
+    def data(self):
+        r = scan(self.repo, "--base", self.base, "--json")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        return json.loads(r.stdout)
+
+    def test_same_title_in_two_squash_merges_is_a_duplicate(self):
+        commit(self.repo, "feat: retry (#3)", {"b.py": "1"})
+        commit(self.repo, "feat: retry (#4)", {"c.py": "1"})
+        self.assertEqual(self.data()["duplicate_subjects"], ["feat: retry"])
+
+    def test_renamed_file_stays_in_the_overlap(self):
+        commit(self.repo, "feat: edit (#1)", {"a.py": "y"})
+        git(self.repo, "mv", "a.py", "b.py")
+        git(self.repo, "commit", "-q", "-m", "refactor: rename (#2)")
+        self.assertEqual(self.data()["shared"], {"a.py": ["1", "2"]})
+
+    def test_sensitive_files_of_other_stacks_are_listed(self):
+        files = ["src/Migrations/001_Init.cs", "migrações/001.sql", "uv.lock", "packages.lock.json", "bun.lock",
+                 "prisma/schema.prisma", "AGENTS.md", ".gitlab-ci.yml"]
+        commit(self.repo, "feat: many (#1)", {f: "x" for f in files + ["src/clock.py", "src/block.ts"]})
+        self.assertEqual(sorted(self.data()["sensitive"]), sorted(files))
+
+    def test_revert_by_merge_commit_is_listed(self):
+        git(self.repo, "checkout", "-q", "-b", "revert-13-x")
+        commit(self.repo, 'Revert "feat: x"', {"a.py": "z"})
+        git(self.repo, "checkout", "-q", "main")
+        git(self.repo, "merge", "-q", "--no-ff", "-m", "Merge pull request #14 from t/revert-13-x", "revert-13-x")
+        self.assertEqual(self.data()["reverts"], ["14"])
+
+    def test_commit_with_no_pr_is_named_and_never_shown_as_a_pr(self):
+        commit(self.repo, "fix: straight to main", {"a.py": "z"})
+        sha = git(self.repo, "rev-parse", "HEAD")
+        out = scan(self.repo, "--base", self.base).stdout
+        self.assertIn(f"no PR number in the subject (trace each to a ticket): {sha[:12]}", out)
+        self.assertNotIn("#" + sha[:7], out)
+
+
 if __name__ == "__main__":
     unittest.main()

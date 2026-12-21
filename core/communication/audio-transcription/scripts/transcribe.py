@@ -249,7 +249,7 @@ def main(argv=None):
     ap.add_argument("--outdir", required=True)
     ap.add_argument("--languages", required=True, help="expected languages, ISO 639-1, comma separated (pt,en)")
     ap.add_argument("--engine", choices=["faster-whisper", "whisper.cpp"], default="faster-whisper")
-    ap.add_argument("--model", help="model of faster-whisper (the reviewed default is in references/tools.md)")
+    ap.add_argument("--model", help="model of faster-whisper (the reviewed default is in $SKILLS_DIR/_speech.yaml)")
     ap.add_argument("--device", default="cpu")
     ap.add_argument("--compute-type", default="int8")
     ap.add_argument("--prompt", default="")
@@ -269,7 +269,7 @@ def main(argv=None):
         if not os.path.isfile(f):
             ap.error(f"file not found: {f}")
     if a.engine == "faster-whisper" and not a.model:
-        ap.error("--model is required with faster-whisper (the reviewed default is in references/tools.md)")
+        ap.error("--model is required with faster-whisper (the reviewed default is in $SKILLS_DIR/_speech.yaml)")
     stems = [os.path.splitext(os.path.basename(f))[0] for f in a.files]
     clash = sorted({x for x in stems if stems.count(x) > 1})
     if clash:
@@ -279,7 +279,10 @@ def main(argv=None):
     if a.offline:
         os.environ["HF_HUB_OFFLINE"] = "1"
     fillers = load_fillers(FILLERS, a.fillers)
-    os.makedirs(a.outdir, exist_ok=True)
+    try:
+        os.makedirs(a.outdir, exist_ok=True)
+    except OSError as e:
+        ap.error(f"--outdir {a.outdir}: {e.strerror}")
     failed = 0
     try:
         loaded = load_faster_whisper(a) if a.engine == "faster-whisper" else None
@@ -290,8 +293,10 @@ def main(argv=None):
         t0 = time.time()
         try:
             segs, meta = (run_whisper_cpp if a.engine == "whisper.cpp" else run_faster_whisper)(f, a, fillers, loaded)
-        except (subprocess.CalledProcessError, OSError, RuntimeError, ValueError, KeyError, json.JSONDecodeError, wave.Error) as e:
-            print(f"FAIL {f}: {type(e).__name__}: {e}", file=sys.stderr)
+        except Exception as e:  # the decoders raise their own types; one bad file never stops the others
+            said = (getattr(e, "stderr", None) or b"").decode("utf-8", "replace").strip()[-300:]
+            hint = " (no audio track, or a truncated file?)" if isinstance(e, (IndexError, EOFError)) else ""
+            print(f"FAIL {f}: {type(e).__name__}: {said or e}{hint}", file=sys.stderr)
             failed += 1
             continue
         segs = mark_suspects(segs)
@@ -308,7 +313,7 @@ def main(argv=None):
         dropped = sum(1 for s in segs if s.get("dropped"))
         suspect = sum(1 for s in segs if s.get("suspect"))
         speed = f", {took / meta['duration_s']:.2f}x real time without the model load" if meta.get("duration_s") else ""
-        print(f"ok   {f}: language {meta['language']}, {len(plain.split())} words, {dropped} dropped, {suspect} suspect{speed}")
+        print(f"ok   {f}: language {meta['language']}, duration {stamp(meta['duration_s'])}, {len(plain.split())} words, {dropped} dropped, {suspect} suspect{speed}")
         if meta.get("warning"):
             print(f"warn {f}: {meta['warning']}")
     return 1 if failed else 0

@@ -4,11 +4,14 @@
 Usage:
   gh pr view <N> --json number,state,mergeable,reviewDecision,statusCheckRollup,reviews,comments,headRefOid > pr.json
   pr_watch.py pr.json [--since YYYY-MM-DDTHH:MM:SSZ] [--required NAME,NAME] [--head SHA]
-              [--statuses statuses.json] [--check-runs check-runs.json]
+              [--statuses statuses.json] [--check-runs check-runs.json] [--inline inline.json]
   gh api repos/{owner}/{repo}/commits/<head>/statuses > statuses.json      # for a name@login pin
   gh api repos/{owner}/{repo}/commits/<head>/check-runs > check-runs.json  # for a name@app-slug pin
+  gh api "repos/{owner}/{repo}/pulls/<N>/comments?since=<last pass>&per_page=100" > inline.json
 
---since: the time of the last pass; reviews and comments after it are new.
+--since: the time of the last pass (UTC, exactly YYYY-MM-DDTHH:MM:SSZ); reviews and comments after it are
+         new. A review that only holds inline comments has an empty body and still counts.
+--inline: the inline comments; `gh pr view` never lists them, and an approval may carry some.
 --required: the required checks of the target branch (branch protection), by name or pinned to its
             producer as workflow/name or name@producer; every check that matches must be SUCCESS (a
             skipped or pending twin with the same name is not proven). A bare name proves only checks
@@ -27,6 +30,7 @@ Prints one line per action and a verdict:
 Exit 0 for WAIT, MERGE and DONE; 1 for ACT; 2 usage error.
 """
 import argparse
+import datetime as dt
 import json
 import sys
 
@@ -63,7 +67,14 @@ def main(argv=None):
     p.add_argument("--head", default="")
     p.add_argument("--statuses", default="")
     p.add_argument("--check-runs", default="")
+    p.add_argument("--inline", default="")
     a = p.parse_args(argv)
+    if a.since:
+        try:  # times are compared as text, so any other format would hide a new review
+            if dt.datetime.strptime(a.since, "%Y-%m-%dT%H:%M:%SZ").strftime("%Y-%m-%dT%H:%M:%SZ") != a.since:
+                raise ValueError
+        except ValueError:
+            p.error(f"--since must be YYYY-MM-DDTHH:MM:SSZ (UTC), got {a.since!r}")
     try:
         pr = json.load(open(a.pr_json, encoding="utf-8"))
     except (OSError, ValueError) as e:
@@ -73,7 +84,7 @@ def main(argv=None):
         print("pr_watch: expected the JSON object printed by `gh pr view --json ...`", file=sys.stderr)
         return 2
     producers = {}
-    for flag, path in (("--statuses", a.statuses), ("--check-runs", a.check_runs)):
+    for flag, path in (("--statuses", a.statuses), ("--check-runs", a.check_runs), ("--inline", a.inline)):
         if not path:
             continue
         try:
@@ -86,6 +97,10 @@ def main(argv=None):
             isinstance(cr, dict) and isinstance(cr.get("check_runs"), list)):
         print("pr_watch: --statuses is the list of `gh api .../commits/<head>/statuses`; --check-runs the "
               "object of `gh api .../commits/<head>/check-runs`", file=sys.stderr)
+        return 2
+    inline = producers.get("--inline", [])
+    if not isinstance(inline, list) or not all(isinstance(x, dict) for x in inline):
+        print("pr_watch: --inline is the list of `gh api .../pulls/<N>/comments`", file=sys.stderr)
         return 2
     state = pr.get("state", "")
     if state in ("MERGED", "CLOSED"):
@@ -107,14 +122,20 @@ def main(argv=None):
         elif concl and concl not in GREEN:
             running += 1
     if pr.get("mergeable") == "CONFLICTING":
-        acts.append("conflict with the base: run pr_drift.sh and update by ship step 1.5")
+        acts.append("conflict with the base: run pr_drift.sh and update by ship Step 1 \"Update on the base\"")
     if pr.get("reviewDecision") == "CHANGES_REQUESTED":
         acts.append("changes requested: answer in review mode 'answering review on our PR'")
     for kind in ("reviews", "comments"):
         for item in pr.get(kind) or []:
             when = item.get("submittedAt") or item.get("createdAt") or ""
-            if (item.get("body") or "").strip() and when > a.since:
+            wrote = (item.get("body") or "").strip() or (
+                kind == "reviews" and (item.get("state") or "").upper() in ("COMMENTED", "CHANGES_REQUESTED"))
+            if wrote and when > a.since:
                 acts.append(f"new {kind[:-1]} at {when}: read it and answer in the thread")
+    for item in inline:
+        when = item.get("created_at") or ""
+        if when > a.since:
+            acts.append(f"new inline comment at {when} on {item.get('path')}: read it and answer in the thread")
     for line in acts:
         print("  " + line)
     if acts:

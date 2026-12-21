@@ -7,7 +7,7 @@ verification command live there). "Test" is what proves the control on the real 
 |---|---|---|---|
 | `identity` | one role per workload, actions and resources by name, conditions | wildcard, NotAction, primitive role, shared identity, unused permission | Checkov or Trivy config on the policy code, and the provider policy validator, report no finding; provider analyzer shows no unused permission older than the profile limit |
 | `workload-credentials` | attached identity inside the cloud; OIDC federation from CI; federation from outside | user-managed key exists, key older than the limit, OIDC trust without pinned subject | key list empty for service identities; trust policy through the policy scan; a run from another branch is denied |
-| `network` | private subnets, no public IP, inbound only on the public entry, private endpoints, admin through session manager or proxy | rule from 0.0.0.0/0 to a port other than the public entry; public IP on a workload; store with public network access | provider query for open rules returns only the public entry; connection from outside to the store fails |
+| `network` | private subnets, no public IP, inbound only on the public entry, private endpoints, admin through session manager or proxy | rule from 0.0.0.0/0 or ::/0 to a port other than the public entry; public IP on a workload; store with public network access | provider query for open rules returns only the public entry; connection from outside to the store fails |
 | `egress` | deny by default for sensitive workloads; allowlist through endpoint, proxy or firewall; WAF on public HTTP | unrestricted egress where data is sensitive; public HTTP entry without WAF | request from the workload to a non-listed domain fails; WAF attached to the entry, logs show blocked requests |
 | `secrets` | provider vault, read at runtime by the workload identity, rotation on | secret in code, image, manifest, variables, CI log; secret without owner or rotation | secret scanner clean; vault shows rotation date; the workload has no secret in its environment definition |
 | `encryption` | at rest on everywhere; managed or customer key per data class; TLS 1.2 or later | store or snapshot unencrypted; listener without TLS; key without rotation | provider query per store; TLS scan of the listener shows no old protocol |
@@ -64,7 +64,7 @@ verification command live there). "Test" is what proves the control on the real 
 
 1. Private by default: workloads and stores in private subnets, no public IP; only the load balancer
    or the edge sits in a public subnet.
-2. Firewall rules name source, port and protocol. Inbound from `0.0.0.0/0` is allowed only on the
+2. Firewall rules name source, port and protocol. Inbound from `0.0.0.0/0` or `::/0` is allowed only on the
    public entry (443 on the load balancer or the edge). Administration (SSH, RDP, database ports)
    never from the internet: use the provider's session manager or identity-aware proxy.
 3. Managed services (storage, database, queue, secret vault, registry) through private endpoints;
@@ -84,5 +84,9 @@ verification command live there). "Test" is what proves the control on the real 
 The OIDC trust is a policy like any other: it pins the issuer, the audience and the **subject**
 (repository plus branch, tag or environment). A subject with a wildcard on the repository or the
 branch lets any branch or fork assume the role: a finding (`oidc-unscoped`).
+On github.com a repository created, renamed or transferred after 2026-07-15 has
+immutable ids in the default subject: `repo:<org>@<org-id>/<repo>@<repo-id>:environment:<env>`; an older one
+keeps the names until it opts in. Read the format the repository issues before writing the trust; a denied
+login is fixed with the exact subject, never with a wildcard.
 Existing long-lived keys: list them with their age (adapter command), plan their removal, rotate
 until then, and alert on use of any key older than the profile limit.

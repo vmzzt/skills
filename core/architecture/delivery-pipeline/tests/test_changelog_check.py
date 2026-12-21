@@ -112,5 +112,66 @@ class Changelog(unittest.TestCase):
         self.assertNotIn("Traceback", r.stderr)
 
 
+LINKS = "\n[Unreleased]: https://example.com/compare/v1.2.0...HEAD\n[1.2.0]: https://example.com/tag/v1.2.0\n"
+
+
+class FormatsTeamsWrite(unittest.TestCase):
+    """Keep a Changelog 1.1.0 ends with one compare link per version; versions also come without
+    brackets and entries with `*`. What was not read is never clean (CONTRACT.md section 8 (a))."""
+
+    def test_compare_links_at_the_end_belong_to_no_section(self):
+        cut = BASE.replace("## [Unreleased]\n", "## [Unreleased]\n\n## [1.3.0] - 2026-12-01\n")
+        links = LINKS.replace("v1.2.0...HEAD", "v1.3.0...HEAD") + "[1.3.0]: https://example.com/tag/v1.3.0\n"
+        code, out = run(cut + links, BASE + LINKS)
+        self.assertEqual(code, 0, out)
+
+    def test_heading_without_brackets_is_read(self):
+        plain = BASE.replace("[Unreleased]", "Unreleased").replace("[1.2.0]", "1.2.0")
+        code, out = run(plain, plain)
+        self.assertEqual(code, 0, out)
+        self.assertIn("bump: minor", out)
+        code, out = run(plain.replace("an old fix", "reworded"), plain)
+        self.assertEqual(code, 1, out)
+        code, out = run(plain + "\n## 1.2.0 - 2026-11-02\n")
+        self.assertEqual(code, 1, out)
+
+    def test_every_markdown_bullet_counts(self):
+        for mark in "*+":
+            code, out = run(BASE.replace("### Added\n\n- a new command", f"### Removed\n\n{mark} the old route"))
+            self.assertEqual(code, 0, out)
+            self.assertIn("bump: major", out)
+
+    def test_deprecated_is_minor_by_semver_item_7(self):
+        code, out = run(BASE.replace("### Added", "### Deprecated"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("bump: minor", out)
+
+    def test_breaking_heading_is_major(self):
+        code, out = run(BASE.replace("### Added", "### Breaking changes"))
+        self.assertEqual(code, 0, out)
+        self.assertIn("bump: major", out)
+
+    def test_category_written_as_a_table_counts(self):
+        for body in ("| Change | Migrate |\n|---|---|\n| a | b |", "1. a numbered entry", "some prose"):
+            code, out = run(BASE.replace("### Added\n\n- a new command", f"### Removed\n\n{body}"))
+            self.assertEqual(code, 0, out)
+            self.assertIn("bump: major", out)
+
+    def test_file_without_a_version_heading_is_not_covered(self):
+        for name, text in (("no version heading", "# Changelog\n\nsome text\n"), ("empty", "")):
+            with self.subTest(name=name):
+                code, out = run(text)
+                self.assertEqual(code, 1, out)
+                self.assertIn("not covered", out)
+
+    def test_file_that_is_not_utf8_is_bad_input(self):
+        p = os.path.join(tempfile.mkdtemp(prefix="chlog-"), "CHANGELOG.md")
+        with open(p, "wb") as f:
+            f.write(b"## [1.0.0]\n\xe7\xe3o\n")
+        r = subprocess.run([sys.executable, "-I", SCRIPT, p], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

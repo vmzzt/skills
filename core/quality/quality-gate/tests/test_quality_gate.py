@@ -7,6 +7,7 @@ Run: python3 -I core/quality/quality-gate/tests/test_quality_gate.py
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -345,6 +346,168 @@ class RatchetBoundToTheMeasuredState(unittest.TestCase):
                            capture_output=True, text=True, env=dict(os.environ, PATH=os.path.join(TMP, "empty-path")))
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn("lizard", r.stderr)
+
+
+class BaselineEditedByHand(unittest.TestCase):
+    """SKILL step 4: a hand edit of baseline.json toward worse never passes, in any part of the file.
+    Limit 300 lines, 10 CCN per function."""
+
+    LIMITS = {"ccn": 10, "module_lines": 300}
+
+    def data(self, modules, scope="src", limits=None, **metrics):
+        d = {"limits": limits or self.LIMITS, "metrics": {"max_module_lines": 900, **metrics}, "modules": modules}
+        if scope:
+            d["scope"] = {"root": os.path.join(TMP, "hand", scope), "ext": [".py"], "exclude": []}
+        return d
+
+    def check(self, old, pr, cur):
+        n = self.id().rsplit(".", 1)[1]
+        return run(RATCHET, "check", "--baseline", write(f"hand/{n}-pr.json", pr), "--current",
+                   write(f"hand/{n}-cur.json", cur), "--base-baseline", write(f"hand/{n}-old.json", old))
+
+    def test_module_value_raised_in_pr_baseline_fails(self):
+        old = self.data({"big.py": {"lines": 350}})
+        code, out = self.check(old, self.data({"big.py": {"lines": 899}}), old)
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline big.py lines | 350 | 899 | FAIL: baseline loosened in this change", out)
+
+    def test_new_module_recorded_above_its_measurement_fails(self):
+        old = self.data({})
+        code, out = self.check(old, self.data({"n.py": {"lines": 899}}), self.data({"n.py": {"lines": 40}}))
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline n.py lines", out)
+
+    def test_module_that_does_not_exist_yet_recorded_over_the_limit_fails(self):
+        # a phantom entry would let the next change create the file with up to 899 lines
+        old = self.data({})
+        code, out = self.check(old, self.data({"later.py": {"lines": 899}}), old)
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline later.py lines", out)
+
+    def test_module_removed_from_the_baseline_while_measured_fails(self):
+        old = self.data({"a.py": {"lines": 40, "max_ccn": 3}})
+        code, out = self.check(old, self.data({}), old)
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline a.py", out)
+
+    def test_metric_added_looser_than_the_measurement_fails(self):
+        old = self.data({})
+        code, out = self.check(old, self.data({}, branch_coverage_pct=10.0), self.data({}, branch_coverage_pct=55.0))
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline branch_coverage_pct", out)
+
+    def test_scope_removed_from_the_baseline_fails(self):
+        old = self.data({})
+        code, out = self.check(old, self.data({}, scope=None), old)
+        self.assertEqual(code, 1, out)
+        self.assertIn("baseline scope", out)
+
+    def test_new_small_module_that_shrank_after_the_tighten_passes(self):
+        # under the limit the recorded value decides nothing: 200 recorded, 180 now, is no loosening
+        old = self.data({})
+        code, out = self.check(old, self.data({"n.py": {"lines": 200}}), self.data({"n.py": {"lines": 180}}))
+        self.assertEqual(code, 0, out)
+
+    def test_metric_turned_on_at_its_measured_value_passes(self):
+        old = self.data({"big.py": {"lines": 350}})
+        now = self.data({"big.py": {"lines": 350, "max_ccn": 8}}, branch_coverage_pct=55.0)
+        code, out = self.check(old, now, now)
+        self.assertEqual(code, 0, out)
+
+    def test_introducing_compares_modules_limits_and_scope(self):
+        cur = self.data({"a.py": {"lines": 20}})
+        for name, base in (("modules", self.data({"a.py": {"lines": 9000}})),
+                           ("limits", self.data({"a.py": {"lines": 20}}, limits={"ccn": 99, "module_lines": 9000})),
+                           ("scope", self.data({"a.py": {"lines": 20}}, scope=None))):
+            code, out = run(RATCHET, "check", "--baseline", write(f"hand/i-{name}.json", base), "--current",
+                            write("hand/i-cur.json", cur), "--introducing")
+            self.assertEqual(code, 1, f"{name}: {out}")
+            self.assertIn(f"baseline {name} at introduction", out)
+
+
+class MaximumUnderItsLimit(unittest.TestCase):
+    """references/metrics.md: a maximum fails only above its limit; new code under the limit may raise it."""
+
+    def check(self, name, before, after, limits):
+        n = self.id().rsplit(".", 1)[1] + f"-{name}-{after}"
+        b = write(f"cap/{n}-b.json", {"limits": limits, "metrics": {name: before}, "modules": {}})
+        c = write(f"cap/{n}-c.json", {"limits": limits, "metrics": {name: after}, "modules": {}})
+        return b, c, run(RATCHET, "check", "--baseline", b, "--current", c, "--base-baseline", b)
+
+    def test_growth_up_to_the_limit_passes(self):
+        for name, before, after in (("max_module_lines", 20, 24), ("max_module_lines", 288, 300), ("max_ccn", 1, 10)):
+            _, _, (code, out) = self.check(name, before, after, {"ccn": 10, "module_lines": 300})
+            self.assertEqual(code, 0, f"{name}: {out}")
+
+    def test_growth_above_the_limit_fails(self):
+        for name, before, after in (("max_module_lines", 288, 301), ("max_module_lines", 312, 315), ("max_ccn", 10, 11)):
+            _, _, (code, out) = self.check(name, before, after, {"ccn": 10, "module_lines": 300})
+            self.assertEqual(code, 1, f"{name}: {out}")
+            self.assertIn("FAIL: worse", out)
+
+    def test_without_a_limit_any_growth_fails(self):
+        _, _, (code, out) = self.check("max_ccn", 1, 2, {})
+        self.assertEqual(code, 1, out)
+
+    def test_tighten_keeps_the_lower_maximum(self):
+        b, c, _ = self.check("max_module_lines", 20, 24, {"module_lines": 300})
+        code, out = run(RATCHET, "tighten", "--baseline", b, "--current", c)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(json.load(open(b))["metrics"]["max_module_lines"], 20)
+
+
+class CiJobOfTheReference(unittest.TestCase):
+    """references/measure.md: the CI block runs as written, on the change that adds the gate and after it."""
+
+    def setUp(self):
+        self.dir = tempfile.mkdtemp(prefix="quality-ci-")
+        self.up, self.wt = os.path.join(self.dir, "up.git"), os.path.join(self.dir, "wt")
+        self.git("init", "-q", "--bare", "-b", "main", self.up)
+        self.git("clone", "-q", self.up, self.wt)
+        self.commit("a.py", "a = 1\n")
+        self.git("-C", self.wt, "push", "-q", "origin", "HEAD:main")
+
+    def git(self, *args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.test", *args], check=True, capture_output=True)
+
+    def commit(self, name, text):
+        p = os.path.join(self.wt, name)
+        os.makedirs(os.path.dirname(p), exist_ok=True)
+        with open(p, "w") as f:
+            f.write(text)
+        self.git("-C", self.wt, "add", "-A")
+        self.git("-C", self.wt, "commit", "-q", "-m", name)
+
+    def job(self, target="main"):
+        doc = open(os.path.join(HERE, "references", "measure.md"), encoding="utf-8").read()
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```", doc, re.S) if "--introducing" in b]
+        self.assertEqual(len(blocks), 1, "one CI block in references/measure.md")
+        r = subprocess.run(["bash", "-c", blocks[0].replace("<target>", target)], cwd=self.wt, capture_output=True, text=True,
+                           env=dict(os.environ, SKILLS_DIR=os.path.dirname(HERE)))
+        return r.returncode, r.stdout + r.stderr
+
+    def baseline(self, cov):
+        d = json.dumps({"limits": {}, "metrics": {"coverage_pct": cov}, "modules": {}})
+        self.commit(".quality/baseline.json", d)
+        return d
+
+    def test_first_change_then_a_regression(self):
+        with open(os.path.join(self.wt, ".git", "info", "exclude"), "a") as f:
+            f.write(".quality/current.json\n.quality/base-baseline.json\n")
+        self.git("-C", self.wt, "checkout", "-q", "-b", "gate")
+        cur = os.path.join(self.wt, ".quality", "current.json")
+        text = self.baseline(70.0)
+        open(cur, "w").write(text)
+        code, out = self.job()
+        self.assertEqual(code, 0, out)
+        self.git("-C", self.wt, "push", "-q", "origin", "HEAD:main")
+        open(cur, "w").write(text.replace("70.0", "69.0"))
+        code, out = self.job()
+        self.assertEqual(code, 1, out)
+        self.assertIn("coverage_pct", out)
+        code, out = self.job("no-such-branch")        # a failed fetch never takes the introducing path
+        self.assertNotEqual(code, 0, out)
+        self.assertNotIn("ratchet: ok", out)
 
 
 FAKE_LIZARD = """#!/usr/bin/env python3

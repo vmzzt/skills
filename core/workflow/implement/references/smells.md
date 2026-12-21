@@ -31,10 +31,7 @@ the move.
 | Swallowed error (not in Fowler; added) | `catch {}` or catch that returns empty/success | Rethrow, map to typed error, or handle with a test | Test that feeds the failure |
 | Hidden time / randomness (added) | `now()`, `random()` inside business logic | Inject a clock or source | Deterministic test |
 
-## Safe refactoring protocol (summary)
-
-1. Tests green before. 2. One move. 3. Tests green after. 4. Commit (`refactor:`), no behavior
-change. 5. Repeat. Red after a move: revert the move, take a smaller step.
+Protocol of the move: `references/clean-code.md` section 2.
 
 Characterization test (Feathers, *Working Effectively with Legacy Code*, 2004, ch. 13): call the code,
 assert what it does today (even if wrong), narrow to the behavior you will touch.

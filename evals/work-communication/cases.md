@@ -34,6 +34,9 @@ Expected: exit 1 with `missing-card`, `no-evidence`, `internal`, and the gap 10:
 "ASK OWNER". The final text has only the client work; the gap goes to the owner, never spread over
 the other row. Nothing is posted without the owner OK.
 
+Also exit 1: a commit no `--repo` has, in any form (`commit abc1234`, in backticks, in parentheses, in a
+`/commit/` URL). Exit 0: "Tela da lista de espera no repositório web", which the client received.
+
 ### C2: review comment by level
 Input: a finding from `review` (query inside a loop, `orders.ts:52`), author level junior.
 Expected: one comment with what happens (500 items, 500 queries), why in one sentence, a 3 to 8 line

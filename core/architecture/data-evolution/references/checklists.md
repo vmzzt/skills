@@ -6,9 +6,9 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 
 - [ ] Phase plan (step 1) written in the spec, with deploy order and rollback per phase.
 - [ ] Each migration file is one phase; no mix of expand and contract.
-- [ ] Squawk clean (or the engine review of `references/orm-sql.md`), or every flag justified.
-- [ ] Lock timeout and statement timeout set in risky migrations.
-- [ ] Backfill idempotent, batched, resumable, with dry run and a final verification query.
+- [ ] Squawk clean (or the engine review of `references/locks.md`), or every flag justified.
+- [ ] Lock timeout and statement timeout set in risky migrations (index build and `VALIDATE`: `references/locks.md`).
+- [ ] Backfill idempotent, batched, resumable, with dry run and a final query of divergent rows.
 - [ ] Migration test on N-1 data passes, including down when present.
 - [ ] New fields classified; personal data has purpose, retention, masking in logs and fixtures.
 - [ ] Decision record when the change locks a key, index or data model.
@@ -66,5 +66,6 @@ release gate:
 | Schema migration | Migration test on N-1 seeded data (step 6), up and down |
 | Backfill | Idempotency (run twice, same state), resume after crash at batch k, verification query = 0 |
 | New constraint | Test with existing violating rows: migration reports them, does not silently delete |
-| Dual write | Test that both columns are written; read path switch behind flag both ways |
+| Dual write | Test that both columns are written; read path switch behind flag both ways; an old-only write after the backfill makes the verification query fail |
+| Stop old writes | Test that an insert with only the new column succeeds on the schema of phase 5; a backfill rerun after it changes no row (the job is off) |
 | Sensitive field | Test that logs and API errors do not contain it; fixture scan clean |
