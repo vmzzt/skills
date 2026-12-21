@@ -8,6 +8,7 @@
 #   harness        harness/tests/test_guard.py, test_prompt_log.py (the optional Claude Code hooks)
 #   adapters       adapters/tests/test_adapters.py (module rule helpers of the language adapters)
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
+#   adherence      tools/test-skill-adherence.py (real-work benchmark of skill adherence)
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
 #   install        tools/test-install.sh (throwaway folders, never the real HOME)
 #   gitleaks       secrets in the working tree, when gitleaks is installed (not installed = said so)
@@ -66,6 +67,7 @@ step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I
 step "twins" python3 -I tools/check-twins.py
 want '^(tools/(profile-tighten|test-profile-tighten|lint-skills)|profiles/)' && step "profile tighten" python3 -I tools/test-profile-tighten.py
 want '^(tools/(vigilance-score|test-vigilance-score|vigilance-run|test-vigilance-run)|evals/VIGILANCE)' && step "vigilance score and runner (fake model)" bash -c 'python3 -I tools/test-vigilance-score.py && python3 -I tools/test-vigilance-run.py'
+want '^tools/(skill-adherence|test-skill-adherence)' && step "skill adherence benchmark (synthetic transcripts)" python3 -I tools/test-skill-adherence.py
 if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
   step "behavior judge rejudge (fake judge)" python3 -I tools/test-behavior-eval.py
