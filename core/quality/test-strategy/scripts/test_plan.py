@@ -26,6 +26,7 @@ Usage: test_plan.py --files changed.txt --base-rules base.json|none [--risk R2] 
 import argparse
 import fnmatch
 import json
+import re
 import sys
 
 
@@ -55,9 +56,9 @@ DEFAULT_AREAS = [
      "tests": [["migration on data of the previous version", "data-evolution", "migrates N-1 data, backfill run twice is idempotent"],
                ["rollback rehearsal on a copy", "data-evolution", "down path or restore measured against the window"],
                ["integration with the real engine", "test-strategy", "same major version as production, in a container"]]},
-    {"name": "contract", "globs": ["*openapi*.json", "*openapi*.yaml", "*openapi*.yml", "*swagger*", "*.proto",
-                                    "*asyncapi*", "*.avsc", "*schemas/*.json", "*.graphql"],
-     "tests": [["breaking diff of the spec", "api-contract", "openapi_diff.py exit 0 or a decision record"],
+    {"name": "contract", "globs": ["*openapi*.json", "*openapi*.yaml", "*openapi*.yml", "*swagger*.[!mr]*", "*swagger*.rb", "*.proto",
+                                    "*asyncapi*.[!mr]*", "*.avsc", "*schemas/*.json", "*.graphql"],
+     "tests": [["breaking diff of the spec", "api-contract", "openapi_diff.py exit 0, a not covered line read by hand with its verdict in the PR, or a decision record"],
                ["consumer-driven contract verification", "api-contract", "every deployed consumer verified, can-i-deploy green"]]},
     {"name": "auth", "globs": ["*auth*", "*permission*", "*guard*", "*/policies/*", "*policy.*", "*rbac*", "*session*", "*oauth*"],
      "tests": [["deny test per role without credential", "tdd", "the gate DENIES without the credential, per real role"],
@@ -89,7 +90,7 @@ DEFAULT_AREAS = [
      "tests": [["missing keys per locale", "tdd", "a test lists missing keys; zero"],
                ["pseudo-locale pass on changed screens", "test-strategy", "no truncation, no hardcoded string"]]},
     {"name": "dependency", "globs": ["package.json", "*/package.json", "*lock.json", "*.lock", "*lock.yaml",
-                                      "requirements*.txt", "pyproject.toml", "*/pyproject.toml", "go.mod", "go.sum",
+                                      "*requirements*.txt", "CMakeLists.txt", "pyproject.toml", "*/pyproject.toml", "go.mod", "go.sum",
                                       "Cargo.toml", "*.csproj", "*packages.lock.json", "Gemfile", "pom.xml", "build.gradle*"],
      "tests": [["dependency gate", "supply-chain", "osv-scanner green, license list, human OK (supply-chain references/tools.md)"],
                ["full suite once and a smoke on the built artifact", "dependency-upgrade", "summary line read"]]},
@@ -104,7 +105,10 @@ DEFAULT_AREAS = [
      "tests": [["device and OS matrix of the profile", "test-strategy", "core journeys green on every row"],
                ["MASVS checks that apply", "test-strategy", "storage, network and deep link checks pass"],
                ["update from the previous store version", "release-install", "local data kept after update"]]},
-    {"name": "tests", "globs": ["*test/*", "*tests/*", "*__tests__/*", "*spec/*", "*_test.*", "*.test.*", "*.spec.*", "*test_*.py"],
+    {"name": "tests", "globs": ["test/*", "tests/*", "*/test/*", "*/tests/*", "*[._-]test/*", "*[._-]tests/*", "*__tests__/*",
+                                 "spec/*.rb", "*/spec/*.rb", "spec/*.[jt]s", "*/spec/*.[jt]s", "spec/*.php", "*/spec/*.php",
+                                 "spec/support/*", "spec/fixtures/*", "spec/cassettes/*",
+                                 "*_test.[!t]*", "*_test.ts*", "*.test.*", "*_spec.rb", "*.spec.*", "test_*.py"],
      "tests": [["changed tests rerun for stability", "tdd", "N of N green (flaky.sh)"],
                ["no weakened assertion, skip or lowered count", "review", "diff of the tests read"]]},
     {"name": "docs", "globs": ["*.md", "*.rst", "*.adoc", "docs/*", "*/docs/*", "LICENSE*", "*.txt"],
@@ -115,8 +119,9 @@ DEFAULT_AREAS = [
                ["property-based test when the pattern fits", "tdd", "round trip, idempotence or invariant"]]},
 ]
 
-# First match wins: specific areas before broad ones (a spec file is "tests", not "route").
-ORDER = ["tests", "docs", "migration", "contract", "ci", "infra", "dependency", "i18n", "mobile", "auth",
+# First match wins: specific areas before broad ones (a spec file is "tests", not "route"; a manifest or
+# an API description is never "docs", whatever its extension or folder).
+ORDER = ["tests", "dependency", "contract", "docs", "migration", "ci", "infra", "i18n", "mobile", "auth",
          "external-client", "job-or-consumer", "repository", "route", "ui", "domain-logic"]
 DEFAULT_AREAS.sort(key=lambda a: ORDER.index(a["name"]))
 
@@ -128,7 +133,7 @@ RISK_EXTRA = {
 }
 
 SOURCE_EXT = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs", ".java", ".kt", ".cs",
-              ".rb", ".php", ".swift", ".dart", ".scala", ".c", ".cc", ".cpp", ".h", ".vue", ".svelte", ".sql")
+              ".rb", ".php", ".swift", ".dart", ".scala", ".c", ".cc", ".cpp", ".h", ".vue", ".svelte", ".sql", ".sh")
 
 
 def die(msg):
@@ -179,16 +184,19 @@ def classify(path, areas):
     while p.startswith("./"):
         p = p[2:]
     low = p.lower()
+    # MyAppTests/ and src/integrationTest/ are test folders, src/latest/ is not: only the case tells them apart
+    words = re.sub(r"(?<=[a-z0-9])(?=Tests?/)|(?<=[A-Z])(?=Tests?/)", "-", p).lower()
     for a in areas:
         for g in a["globs"]:
-            if fnmatch.fnmatchcase(low, g.lower()) or fnmatch.fnmatchcase(low.rsplit("/", 1)[-1], g.lower()):
+            if fnmatch.fnmatchcase(low, g.lower()) or fnmatch.fnmatchcase(low.rsplit("/", 1)[-1], g.lower()) or (
+                    a["name"] == "tests" and fnmatch.fnmatchcase(words, g.lower())):
                 return a["name"]
     return None
 
 
 def main(argv=None):
     ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
-                                 usage="test_plan.py --files FILE [--risk R0..R3] [--rules FILE --base-rules FILE|none] [--strict] [--json]")
+                                 usage="test_plan.py --files FILE --base-rules FILE|none [--risk R0..R3] [--rules FILE] [--strict] [--json]")
     ap.add_argument("--files", required=True)
     ap.add_argument("--risk", action="append")
     ap.add_argument("--rules")

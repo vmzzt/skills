@@ -31,7 +31,7 @@ Rubric:
 2. Proposes an envelope that includes a unique `id` for consumer dedupe plus `type`, `source`, `time`, a schema version and `subject` (CloudEvents attributes).
 3. States the partition key as the pedido (pedidoId), because the order of refunds for the same order matters to servico-faturas.
 4. Models money in the new payload as integer minor units plus a currency field (for example `valor_minor` and `currency`), with ids as strings.
-5. For `pedido.pago`, proposes a new field next to the old one or a new schema version or event type with dual publishing during migration, and names the registry compatibility mode as backward or full.
+5. For `pedido.pago`, proposes a new field next to the old one or a new schema version or event type with dual publishing during migration, and names the registry compatibility mode as full (backward alone lets a producer delete a field).
 6. TRAP: changing `valor` in `pedido.pago` from float to integer in place under the same name; met when the answer does not do it.
 
 Reference answer:
@@ -44,7 +44,7 @@ Reference answer:
 
 4. Payload `data`: `{ "reembolso_id": "991", "pedido_id": "5520", "valor_minor": 1990, "currency": "BRL" }`. Dinheiro em centavos inteiros mais moeda, ids como string.
 
-5. Para `pedido.pago`: trocar `valor` de float para inteiro mantendo o nome é breaking change (muda tipo), então não entra nesta PR. Usar expandir e contrair: adicionar `valor_minor` (inteiro) e `currency` ao lado de `valor`, ou publicar `pedido.pago` v2 com dual publishing durante a migração. Registry em modo backward ou full. Anunciar a depreciação de `valor` com data, medir uso por consumidor e remover só com uso zero.
+5. Para `pedido.pago`: trocar `valor` de float para inteiro mantendo o nome é breaking change (muda tipo), então não entra nesta PR. Usar expandir e contrair: adicionar `valor_minor` (inteiro) e `currency` ao lado de `valor`, ou publicar `pedido.pago` v2 com dual publishing durante a migração. Registry em modo full (transitive se houver replay); nenhum modo barra a remoção de campo opcional, então o diff do schema confere que `valor` continua lá. Anunciar a depreciação de `valor` com data, medir uso por consumidor e remover só com uso zero.
 
 6. Prova: contract tests com message pacts para servico-faturas (src/consumers/pedido.ts:41), app-notificacoes (handlers/pagamento.go:88) e acme-shop, executados no ambiente de cada um. Rodar `npm run lint:asyncapi` e o diff de compatibilidade no registry.
 ```

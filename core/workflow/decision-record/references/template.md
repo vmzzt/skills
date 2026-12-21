@@ -5,7 +5,7 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 ```markdown
 ---
 adr: NNN
-title: <short title, code vocabulary>
+title: "<short title, code vocabulary>"
 status: proposed | accepted | superseded by ADR-MMM | deprecated
 date: YYYY-MM-DD
 decided_by: [<role or name, as in the source>]

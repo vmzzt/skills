@@ -17,7 +17,9 @@ move from or to a pre-release counts as major. --pip versions follow PEP 440 (2.
 1.0.post1, 1.0.dev1; release padded to three numbers; a post release is a patch; a pre-release or dev
 release involved, or an epoch change (2!1.0 to 3!1.0), counts as major; a local label (+local) goes
 to "manual"). A version that does not parse in its ecosystem goes to the
-"manual" list (decide by hand), never into a batch.
+"manual" list (decide by hand), never into a batch. npm lists one entry per workspace that uses a
+package: each version in use is planned. An npm package with no current version is not installed: it goes
+to "manual"; when none is installed, the list says nothing and the input is refused.
 Batches: 1) every patch, 2) every minor, then one batch per major (names from --first go first).
 Exit 0 with a plan, 1 when nothing is outdated, 2 on bad input.
 """
@@ -142,8 +144,16 @@ def load(a):
         if not isinstance(data, dict):
             raise ValueError("npm outdated JSON must be an object")
         for name, info in data.items():
-            info = info[0] if isinstance(info, list) else info
-            items.append((name, info.get("current") or info.get("wanted"), info.get(a.to)))
+            entries = info if isinstance(info, list) else [info]   # a list: one entry per workspace
+            if not entries or not all(isinstance(e, dict) for e in entries):
+                raise ValueError(f"{name}: expected an object or a list of objects")
+            users = {}                                   # (current, target) -> the workspaces that use it
+            for e in entries:
+                users.setdefault((e.get("current"), e.get(a.to)), set()).add(str(e.get("dependent") or ""))
+            for (cur, tgt), by in sorted(users.items(), key=lambda u: str(u[0])):
+                items.append((name, cur, tgt, "used by " + ", ".join(sorted(by - {""})) if len(entries) > 1 and by - {""} else ""))
+        if items and all(tgt and not cur for _, cur, tgt, _ in items):
+            raise ValueError("no package has a current version: run the install, then list again")
     elif a.pip:
         data = json.load(open(a.pip, encoding="utf-8"))
         if not isinstance(data, list):
@@ -159,16 +169,18 @@ def load(a):
             if len(parts) != 3:
                 raise ValueError(f"line {n}: expected '<name> <current> <target>'")
             items.append(tuple(parts))
-    for name, cur, tgt in items:
-        if not cur or not tgt:
+    for name, cur, tgt, *_ in items:
+        if not tgt or not (cur or a.npm):
             raise ValueError(f"{name}: missing current or target version")
     return items
 
 
 def plan(items, first, eco="semver"):
     rows, skipped, manual = [], [], []
-    for name, cur, tgt in items:
-        k, note = kind(cur, tgt, eco)
+    for name, cur, tgt, *by in items:
+        k, note = kind(cur, tgt, eco) if cur else ("manual", "not installed here: run the install and list again; "
+                                                   "an optional package of another platform stays out")
+        note = "; ".join(filter(None, [note, *by]))
         if k is None:
             skipped.append({"name": name, "current": cur, "target": tgt, "note": note})
             continue
@@ -209,7 +221,7 @@ def main(argv=None):
         print()
         return 0 if batches else 1
     for m in manual:
-        print(f"manual {m['name']}: {m['current']} -> {m['target']} ({m['note']})")
+        print(f"manual {m['name']}: {m['current'] or 'none'} -> {m['target']} ({m['note']})")
     if not batches:
         print("nothing to upgrade" + (" in batches" if manual else ""))
         return 1

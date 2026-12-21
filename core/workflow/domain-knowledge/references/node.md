@@ -28,6 +28,9 @@ wording and source to history. A retirement keeps its id and reason.
 | TRK-12 | 2026-10-02 | R-invites-3 | merged | Enforce expiry at 7 days. src/invites.py:42 and tests/invites.py::test_expired |
 | TRK-31 | 2026-12-11 | R-invites-4 | interview | Limit to 3 active invitations. Interview with product lead, 2026-12-11 |
 
+The history of the module node also gets the allocation when a child owns the rule:
+`| TRK-31 | 2026-12-11 | R-invites-4 | allocated | Owner node: group/portal/invites/create |`.
+
 Record the card even when it only relies on an existing rule. On a retry compare card, rule,
 event and evidence. Skip identical entries. Keep later corrections as new events. If a card
 has no tracker key, cite its stable brief reference. Use roles instead of names.

@@ -14,7 +14,8 @@ Each signal has an `origin`:
 Exit codes: 0 done, 2 the scan failed (counts as R3), 3 the scan is incomplete (counts as R3).
 Uncommitted tracked changes, untracked code, hidden index entries and binary diff content make the
 scan incomplete. Untracked docs only warn. A local work commit on the task branch is enough to scan; it
-is amended or squashed later.
+is amended or squashed later. The scan needs Python 3.11 or newer (`tomllib`): on an older one a diff
+that touches `pyproject.toml` or `Cargo.toml` exits 2.
 
 | Row | Forces | Scan |
 |---|---|---|
@@ -64,9 +65,9 @@ itself a row 7 signal.
 - `large_lines`: the row 10 line threshold (default 300), a positive integer.
 - `exclude_defaults`: default globs this repository does not treat as sensitive, written exactly as
   in the table below. A glob that is not a default fails the scan. Agent config can never be
-  excluded: `.github/**`, `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.agent-guard.json`,
-  `.agent/risk-paths.json`, `.agent/profile.md`, `scripts/agent_guard/**`, `**/SKILL.md`,
-  `.agents/**`, `.codex/**`, `GEMINI.md`.
+  excluded: `.github/**`, `**/CLAUDE.md`, `**/AGENTS.md`, `**/GEMINI.md`, `.claude/**`,
+  `.agent-guard.json`, `.agent/**`, `scripts/agent_guard/**`, `**/SKILL.md`, `.agents/**`, `.codex/**`,
+  `.cursor/**`, `.gemini/**`, `.vscode/**`, `.devcontainer/**`, `**/.mcp.json`.
 - `version`: 1. Any other key, a wrong type, or a glob with braces or a leading `/` or `./` fails the
   scan with exit 2. Globs support `**`, `*` and `?`; brackets are literal, so `app/[id]/**` works.
   List each path instead of `{a,b}`.
@@ -82,8 +83,8 @@ A glob matches a changed file when it matches the path or any folder above it, s
 | 3 | `**/migrations/**`, `**/migrate/**`, `**/alembic/**`, `**/*.sql`, `**/schema.prisma`, `**/models.py`, `**/models/**`, `**/entities/**` |
 | 4 | `**/auth/**`, `**/*auth*.*`, `**/security/**`, `**/permission*`, `**/polic*`, `**/guard*`, `**/session*`, `**/crypto*`, `**/rbac*`, `**/tenant*`, `**/secret*`, `**/.env*`, `**/vault*`, `**/*.pem`, `**/*.key` |
 | 5 | `**/billing/**` (verified); `**/payment*`, `**/invoice*`, `**/pricing*` (hint) |
-| 7 | `.github/**`, `**/Dockerfile*`, `**/docker-compose*`, `**/*.tf`, `**/terraform/**`, `**/k8s/**`, `**/helm/**`, `**/deploy/**`, `**/infra/**`, `.gitlab-ci.yml`, `CLAUDE.md`, `AGENTS.md`, `.claude/**`, `.agent-guard.json`, `.agent/risk-paths.json`, `.agent/profile.md`, `scripts/agent_guard/**`, `skills/**`, `**/SKILL.md`, `**/prompts/**`, `.agents/**`, `.codex/**`, `GEMINI.md` |
-| 8 | `package.json`, `pyproject.toml`, `requirements*.txt`, `go.mod`, `Cargo.toml`, `*.csproj`, `Gemfile`: a new name, a new major version, a changed spec that points to another source (an `npm:` alias, a git or URL source, `file:`, `workspace:`), a PEP 508 direct reference (`name @ url`) whose URL changes, or a changed `package.json` install script (`preinstall`, `install`, `postinstall`, `prepare`) is verified (Cargo also reads `[workspace.dependencies]` and `target.*` dependency tables); any other manifest change is a hint; a lockfile alone is nothing. A manifest that does not parse fails the scan |
+| 7 | `.github/**`, `**/Dockerfile*`, `**/docker-compose*`, `**/*.tf`, `**/terraform/**`, `**/k8s/**`, `**/helm/**`, `**/deploy/**`, `**/infra/**`, `.gitlab-ci.yml`, `**/CLAUDE.md`, `**/AGENTS.md`, `**/GEMINI.md`, `.claude/**`, `.agent-guard.json`, `.agent/**`, `scripts/agent_guard/**`, `skills/**`, `**/SKILL.md`, `**/prompts/**`, `.agents/**`, `.codex/**`, `.cursor/**`, `.gemini/**`, `.vscode/**`, `.devcontainer/**`, `**/.mcp.json` |
+| 8 | `**/package.json`, `**/pyproject.toml`, `**/requirements*.txt`, `**/go.mod`, `**/Cargo.toml`, `**/*.csproj`, `**/Gemfile`: a new name, a new major version, a changed spec that points to another source (an `npm:` alias, a git or URL source, `file:`, `workspace:`), a PEP 508 direct reference (`name @ url`) whose URL changes, or a changed `package.json` install script (`preinstall`, `install`, `postinstall`, `prepare`, `prepublish`) is verified (Cargo also reads `[workspace.dependencies]` and `target.*` dependency tables); any other manifest change is a hint; a lockfile alone is nothing. A manifest that does not parse fails the scan |
 | 11 | `**/webhook*`, `**/jobs/**`, `**/tasks/**`, `**/celery*`, `**/cron*`, `**/consumers/**` (hint) |
 | 13 | added lines with `DROP TABLE`, `DROP COLUMN`, `DROP SCHEMA`, `DROP DATABASE`, `TRUNCATE TABLE`, an upper-case `TRUNCATE <name>` right after a quote (SQL in a string), or a `TRUNCATE` statement in a `.sql` file (verified); any other upper-case `TRUNCATE <word>`, `--accept-data-loss`, `--force-reset`, `migrate reset` (verified); `DELETE FROM`, `.delete()`, `deleteMany(`, `delete_many(`, `.remove({})`, `.drop()`, `dropDatabase`, `dropCollection`, `drop_collection`, `op.drop_*`, `drop_column`, `drop_table`, `DROP INDEX`, `DROP CONSTRAINT`, `DROP VIEW`, `DROP TYPE`, `DROP SEQUENCE`, `rm -rf`, `FLUSHALL` (hint). The lower-case word truncate, as in a comment or a CSS class, is nothing |
 | 14 | removed files under `tests/`, `test/`, `__tests__/` or named `test_*.py`, `*_test.py`, `*.test.*`, `*.spec.*`, `*Tests.cs`, `*_test.go`; added lines with a skip, `xfail`, `.only`, `.todo`, focused test (`fit`, `fdescribe`), `@Disabled`, `[Ignore`, `[Skip`, `t.Skip`, `noqa`, `type: ignore`, `pragma: no cover`, `istanbul ignore`, `c8 ignore`, `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck` or `eslint-disable` (verified); a changed coverage threshold (`fail_under`, `--cov-fail-under`, `coverageThreshold`, `minimum_coverage`) and a test function removed from a test file that stays (hint: confirm it did not go down or was not dropped) |

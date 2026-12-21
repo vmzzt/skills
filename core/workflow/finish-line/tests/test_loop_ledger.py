@@ -64,4 +64,28 @@ check("status --json stays a single JSON object and the anchor goes to stderr", 
       and "Active item: T2" in r.stderr, r.stdout + r.stderr)
 r = subprocess.run([sys.executable, "-I", SCRIPT, led, "status"], capture_output=True, text=True, cwd=TMP)
 check("no queue prints no anchor", "Active item" not in r.stdout + r.stderr, r.stdout)
+
+# `record` exits with the decision, so the skill must name every code: an agent that reads "exit 10" as a
+# failed command records the round twice
+SKILL = open(os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "SKILL.md"), encoding="utf-8").read()
+seen = {}
+for name, steps in {"CONTINUE": [("fail", "x")], "PASS": [("pass", "")], "CEILING": [("fail", c) for c in "abcde"],
+                    "STUCK": [("fail", "x")] * 3, "FLAKY": [("fail", "x"), ("pass", "")]}.items():
+    led = os.path.join(TMP, f"code-{name}.json")
+    run(led, "init", "--max-rounds", "5", "--max-cost", "100")
+    for i, (res, sig) in enumerate(steps):
+        code, out = run(led, "record", "--build", "b1" if name == "FLAKY" else f"b{i}", "--result", res, "--cost", "1",
+                        "--signature", sig)
+    seen[name] = code
+    check(f"record exits with the code of {name} that the skill names", out.startswith(name)
+          and f"{code} `{name}`" in SKILL, f"{code} {out}")
+check("control: the five decisions have five codes", len(set(seen.values())) == 5, str(seen))
+
+# one record per round, after the evaluator: a disagree is a fail of that round, never FLAKY
+led = os.path.join(TMP, "evaluator.json")
+run(led, "init", "--max-rounds", "5", "--max-cost", "100")
+code, out = run(led, "record", "--build", "b2", "--result", "fail", "--cost", "5", "--signature", "disagree: old label")
+check("a disagree recorded once is CONTINUE", code == 0 and out.startswith("CONTINUE"), out)
+check("the skill puts the evaluator before the one record of the round", "Before `record`" in SKILL
+      and "ONE `record` per round" in SKILL)
 sys.exit(1 if fails else 0)

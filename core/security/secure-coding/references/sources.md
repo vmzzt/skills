@@ -22,10 +22,11 @@ Checked on 2026-12-08 against the primary page.
   (chapter 14). CSRF lives in 3.5 Browser Origin Separation, not in chapter 8 Authorization.
   https://github.com/OWASP/ASVS/tree/master/5.0/en .
 - OWASP API Security Top 10 2023, item 4 Unrestricted Resource Consumption. https://owasp.org/API-Security/ .
-- LGPD, Law 13.709/2018 (arts. 6, 7, 11, 15, 16, 18, 37, 38, 48).
+- LGPD, Law 13.709/2018 (arts. 6, 7, 11, 14, 15, 16, 18, 19, 33 to 38, 46, 48, 49);
+  Resolutions CD/ANPD 15/2024 and 19/2024.
   https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm .
-- GDPR, Regulation (EU) 2016/679, Official Journal of the EU L 119 of 4 May 2016 (arts. 5, 6, 9,
-  15 to 22, 30, 33 to 35). https://eur-lex.europa.eu/eli/reg/2016/679/oj .
+- GDPR, Regulation (EU) 2016/679, Official Journal of the EU L 119 of 4 May 2016 (arts. 5, 6, 8, 9,
+  12, 15 to 22, 25, 30, 33 to 35, 44 to 49). https://eur-lex.europa.eu/eli/reg/2016/679/oj .
 - 2025 CWE Top 25 Most Dangerous Software Weaknesses (page updated 29 January 2026).
   https://cwe.mitre.org/top25/archive/2025/2025_cwe_top25.html .
 - OWASP Cheat Sheet Series: Input Validation, Cross Site Scripting Prevention, SQL Injection

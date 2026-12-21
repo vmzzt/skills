@@ -37,7 +37,7 @@ design/<feature>/canvas/            # while drafting; approved/v<n>/ once approv
   c-<component>.html                # one sheet per component, every state side by side
   tokens.html  handoff.html         # token sheet and handoff checklist
   assets/before-<state>-<width>.png # the real page today (Step 1), for a screen that exists
-  index.html                        # the viewer (render), part of the digest
+  index.html                        # the viewer (render), part of the digest: render before the panel
 ```
 
 Screenshots of the panel, `approval.md` and critique traces stay outside the folder: the digest

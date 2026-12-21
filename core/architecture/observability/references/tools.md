@@ -37,7 +37,17 @@ export const options = {
 k6 run load.js        # exit 99 when a threshold fails; keep k6 the last command of the step
 ```
 
-For a log sample, run Presidio Analyzer on it and keep the report as evidence.
+For a log sample, run Presidio Analyzer with the built-in recognizers of the regions plus one for each
+missing id, and keep the report as evidence. Presidio 2.2.366 has none for Brazil (CPF, CNPJ):
+
+```python
+from presidio_analyzer import Pattern, PatternRecognizer
+cpf = PatternRecognizer(supported_entity="BR_CPF", supported_language="pt",
+    patterns=[Pattern("cpf", r"\b\d{3}\.?\d{3}\.?\d{3}-?\d{2}\b", 0.6)])
+print(cpf.analyze(open("log-sample/app.log", encoding="utf-8").read(), entities=["BR_CPF"]))
+```
+
+Positive control first: a planted fake id must be found. Without it the scan is `not covered`.
 
 ## Reading the result
 

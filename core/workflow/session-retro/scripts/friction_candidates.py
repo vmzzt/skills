@@ -52,6 +52,8 @@ def load(path, since):
             lines = f.read().splitlines()
     except OSError as e:
         fail(f"cannot read {path}: {e.strerror}")
+    except UnicodeDecodeError:
+        fail(f"cannot read {path}: not UTF-8")
     seen, rows = set(), []
     for n, line in enumerate(lines, 1):
         if not line.strip():

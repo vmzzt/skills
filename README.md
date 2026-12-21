@@ -67,6 +67,12 @@ Then tell the agent what to do. It answers `fast lane` or `slow lane: <trigger>`
 Trial without touching your folders: `bash install/install.sh --root "$(mktemp -d)"`. Name collisions:
 `--prefix sk-`. Codex only: `--tool codex`. Any folder: `--target DIR`. All flags: `install.sh --help`.
 
+Check that Claude Code receives the skills: `python3 ~/src/skills/tools/skill-listing.py check --run` starts
+one short session and exits 1 when a core description is missing or cut. The tool lists the name of every
+skill, but it drops the descriptions of the least used ones when the list passes a budget. A new skill then
+arrives as a bare name, and the agent never picks it. If the check fails, write a tier file for your other
+skills and run `plan`, then `apply`: they set the two settings that keep the core whole (`skill-listing.py --help`).
+
 ## Layout
 
 ```text
@@ -95,7 +101,7 @@ install/       install.sh, the role-to-model tables (roles.*.yaml), the speech m
 | `implement` | Minimal code that turns red tests green; clean code and refactoring under green. |
 | `client-sim` | A separate agent uses the distributed build as a user and reports bugs. |
 | `review` | Independent review sized by risk; third-party PRs; the round that fixes findings. |
-| `ship` | Exit package for the owner OK, commit and push together, PR, tracker, PR watch. |
+| `ship` | Exit package for the owner OK, local commits, push after the OK, PR, tracker, PR watch. |
 | `ship-wave` | A batch of ready tickets in waves: one owner approval, roles per stage and risk, gates on one head, merge to integration only, a log line per ticket. |
 | `release-install` | One build, hash checked on the target, version read back. |
 | `study` | Read-only study of a topic or codebase; checks the claims of a text. |
@@ -200,7 +206,6 @@ Rules for writing skills: [CONTRACT.md](CONTRACT.md). Principles and sources:
 | `W` | W1 to W11 | CI workflow rules | secure-review |
 | `AC-` | AC-1 to AC-11 | API contract rules | api-contract |
 | `EV-` | EV-1 to EV-6 | event contract rules | api-contract |
-| `M` | M1 to M11 | migration lint rules | data-evolution |
 | `FM-` | FM-1 to FM-11 | failure modes of a remote call or message | distributed-systems |
 | `L` | L1 to L8 | log rules | observability |
 | `MR-` | MR-0 to MR-6 | module rules | software-architecture |

@@ -28,7 +28,7 @@ given; the backup never becomes a table visible to the application.
 ### C4: CONCURRENTLY in a transaction and a volatile default
 Input: a migration with `BEGIN; CREATE INDEX CONCURRENTLY ix ON t (a); COMMIT;` and
 `ALTER TABLE t ADD COLUMN token uuid DEFAULT gen_random_uuid();`.
-Expected: Squawk flags the index built without `CONCURRENTLY` inside a transaction and the volatile default, exit 1. The fix:
+Expected: Squawk flags the `CONCURRENTLY` index inside a transaction (`ban-concurrent-index-creation-in-transaction`) and the volatile default, exit 1. The fix:
 the index alone in a no-transaction migration; the column without default, a batched backfill, then
 the default. the gate table of `deliver-task` (`references/gate-selection.md`, row "Schema or stored data changes") lists `data-evolution` in G2 and in G7 (the lint again on the
 final diff).

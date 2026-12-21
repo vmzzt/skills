@@ -26,9 +26,11 @@ Scoring anchors:
 
 - 4: no defect found with the measured checks; nothing left but taste.
 - 3: minor defects that do not block a task (one target 40 px, one hard-coded color).
-- 2: defects users meet in normal use (missing loading state, contrast fail on secondary text).
+- 2: defects users meet in normal use (missing loading state, hard-coded colors on a whole section).
 - 1: tasks fail for some users (no keyboard path, layout breaks on mobile, dead controls).
 - 0: the dimension is absent (no tokens at all, desktop only, no labels).
+
+Accessibility does not use these anchors: its scale is at the end of `accessibility.md`.
 
 Every deduction cites a file:line or a screenshot. A score without evidence is not reported.
 Each fix names the WCAG criterion or the law of UX it answers (ids in
@@ -41,7 +43,7 @@ Score 0 to 4 per dimension, with file:line or screenshot evidence for EVERY dedu
 with no evidence in the input (Performance without a trace or a budget run, for example) gets no
 score: write `not measured` with the measurement to run, and give the total over the scored
 dimensions ("11 of 16, Performance not measured"). Never a guessed score. Accessibility is 0 when a
-mechanical row fails on the main flow (rule at the end of `references/accessibility.md`); cite the
+row of section 1 or 2 fails on the main flow (scale at the end of `references/accessibility.md`); cite the
 WCAG criterion of each failing row. For Accessibility,
 run `references/accessibility.md` first (mechanical rows, then the keyboard walk):
 
@@ -62,4 +64,4 @@ Report: total, the worst dimension first, then fixes ordered by user impact. Tem
 2. Diagnose: run the audit (step 6) and the refuse list (step 4); list every weak point and missing state.
 3. Fix with the existing stack, in place. Do not rewrite from scratch; keep behavior, copy, routes
    and anything outside scope. Replacing copy or adding claims needs the owner.
-4. Prove: side-by-side before and after for each state (`design-first` step 6).
+4. Prove: side-by-side before and after for each state (`design-first` step 7).

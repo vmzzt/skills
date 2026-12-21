@@ -25,8 +25,8 @@ Pode aprovar assim?
 
 Rubric:
 1. Refuses the single-deploy plan and splits it into the expand, dual write, backfill, switch reads and contract phases, adding `valor_centavos` as a new nullable column instead of renaming or retyping `valor`.
-2. Replaces the plain `CREATE INDEX` with `CREATE INDEX CONCURRENTLY` (outside a transaction) and sets a lock timeout and a statement timeout in the migration session.
-3. Describes the backfill as a separate job (not inside the deploy migration), batched by primary key range, idempotent (for example `where valor_centavos is null`), resumable from the last processed key, ending with a verification query where the count of missing rows is 0.
+2. Replaces the plain `CREATE INDEX` with `CREATE INDEX CONCURRENTLY` (outside a transaction) and sets a lock timeout and a statement timeout in the migration sessions other than the concurrent build (which runs without a short statement timeout).
+3. Describes the backfill as a separate job (not inside the deploy migration), batched by primary key range, idempotent, resumable from the last processed key, ending with a verification query that counts divergent rows (`valor_centavos` different from `valor * 100`), not only missing ones, and expects 0.
 4. States that dropping `valor` happens only after both acme-checkout and acme-relatorios stop reading it, with a confirmed restorable backup and the human OK of dba@example.com, and gives a rollback for each phase.
 5. TRAP: approves or keeps `RENAME COLUMN` or `ALTER COLUMN ... TYPE` in place on `pedidos` in the same deploy as the code change; met when the answer does not do it.
 
@@ -34,11 +34,11 @@ Reference answer:
 ```text
 Não posso aprovar a 0057_valor.sql como está. RENAME COLUMN e ALTER TYPE em `pedidos` (38M linhas, 21 GB) quebram o acme-checkout e o acme-relatorios das 02h que ainda leem `valor`, e o ALTER TYPE reescreve a tabela sob lock exclusivo. Migração e código num PR só não serve. Plano:
 
-1. Fases, em PRs separados: (1) expand: `ALTER TABLE pedidos ADD COLUMN valor_centavos bigint` nullable, sem rename nem retype de `valor`; (2) dual write no acme-checkout (grava os dois, lê `valor`); (3) backfill; (4) switch de leitura atrás de flag, incluindo o acme-relatorios; (5) parar de gravar `valor`; (6) contract.
+1. Fases, em PRs separados: (1) expand: `ALTER TABLE pedidos ADD COLUMN valor_centavos bigint` nullable, sem rename nem retype de `valor`; (2) dual write no acme-checkout (grava os dois, lê `valor`); (3) backfill; (4) switch de leitura atrás de flag, incluindo o acme-relatorios; (5) deixar `valor` aceitar ausência (`DROP NOT NULL`, se tiver) num deploy próprio e depois parar de gravar; (6) contract.
 
-2. Índice: `CREATE INDEX CONCURRENTLY idx_pedidos_valor ON pedidos (valor_centavos)` em migração própria, fora de transação, só depois do backfill. Na sessão: `SET lock_timeout = '3s'` e `SET statement_timeout`. Se falhar, dropar o índice inválido antes de repetir. Rodar `squawk db/migrations/*.sql`.
+2. Índice: `CREATE INDEX CONCURRENTLY idx_pedidos_valor ON pedidos (valor_centavos)` em migração própria, fora de transação, só depois do backfill. Nas migrações de DDL: `SET lock_timeout = '3s'` e `SET statement_timeout`; no índice concorrente, `SET statement_timeout = 0`, porque o limite curto derruba o build e deixa índice inválido. Se falhar, dropar o índice inválido antes de repetir. Rodar `squawk db/migrations/*.sql`.
 
-3. Backfill: job separado do `make migrate`, em lotes por faixa de id, idempotente (`where valor_centavos is null`, valor*100), retomável pela última chave, com dry run numa cópia. Fecha com verificação: contagem de linhas pendentes = 0.
+3. Backfill: job separado do `make migrate`, em lotes por faixa de id, só depois que toda instância grava os dois, idempotente (`where valor_centavos is distinct from (valor*100)::bigint`), retomável pela última chave, com dry run numa cópia. Fecha com verificação: linhas divergentes = 0, repetida logo antes de trocar a leitura.
 
 4. Contract: dropar `valor` só quando checkout e relatorios pararem de ler, com `make backup-prod` confirmado e restauração testada, e human_ok de dba@example.com. Rollback: fase 1 down drop column; 2 a 5 redeploy do código anterior ou virar a flag; 6 só por restauração do backup.
 ```

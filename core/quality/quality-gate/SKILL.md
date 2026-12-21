@@ -12,7 +12,8 @@ description: >-
 
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
-A change may add code; it may not make any metric worse, not by 0.01. The baseline is what the code
+A change may add code; it may not make any metric worse, not by 0.01. Only the two maximums (`max_ccn`,
+`max_module_lines`) may rise, up to their limit. The baseline is what the code
 is today, recorded in the repository, and it only moves toward better. The gate costs seconds in CI
 and removes a whole class of review comments ("this file is too big", "coverage dropped").
 
@@ -22,8 +23,8 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 
 ## Step 0. Inputs
 
-1. Profile, section `quality` (defaults in parentheses): `baseline` path (`.quality/baseline.json`),
-   `limits.ccn` (10 per function), `limits.module_lines` (300 non-blank lines per file), the metrics
+1. Profile (defaults in parentheses): `quality.baseline` (`.quality/baseline.json`), `quality.limits.ccn`
+   (10 per function), `quality.limits.module_lines` (300 non-blank lines per file), `quality.metrics`
    the project measures (all seven by default: `branch_coverage_pct`, `coverage_pct`, `max_ccn`,
    `functions_over_ccn`, `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when
    the linter counts). Branch coverage is the coverage metric the gate stands on: it tracks real bug
@@ -45,8 +46,8 @@ and excludes as the baseline. Commands: `references/measure.md`.
 
 ## Step 2. Introduce the gate (its own change)
 
-Its own change, with no other code: measure the target head, `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init`, add the CI job that runs
-steps 1 and 3 on every PR, prove `ratchet.py check --introducing` exits 0, and ship only baseline, CI
+Its own change, with no other code: measure the target head, `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" init`, add the CI job of
+`references/measure.md` (step 1, then its check block), prove `ratchet.py check --introducing` exits 0, and ship only baseline, CI
 job, ignore rule and one docs line. The baseline never holds a target; targets come one tightening
 change at a time (step 4). Commands: `references/measure.md`.
 
@@ -57,6 +58,9 @@ change at a time (step 4). Commands: `references/measure.md`.
 3. `"$SKILLS_DIR/quality-gate/scripts/ratchet.py" check --baseline .quality/baseline.json --current .quality/current.json
    --base-baseline .quality/base-baseline.json`.
 4. Read the last line. `ratchet: ok` is the only pass. Each `FAIL` row names the metric or the file.
+   A `baseline loosened` row while `git diff origin/<target>...HEAD -- .quality/baseline.json` is empty means
+   the branch is behind a target that tightened, not a hand edit: update the branch by the rule of `ship`
+   ("Update on the base"), measure and check again before any verdict.
 5. Performance: when the profile declares `performance.hot_paths` and the diff touches one, the
    benchmark gate of `observability` Step 6 runs on the same head (`bench_budget.py --head <sha>
    --base-budget <budget at the base>`); `bench: ok` is its only pass and its FAIL or UNSTABLE fails
@@ -68,17 +72,13 @@ change at a time (step 4). Commands: `references/measure.md`.
    fixture, a new `nosemgrep` or ignore entry, a lower severity, a wider path exclude) is a loosened
    baseline: same Critical finding, same refusal.
 
-The check fails when:
-
-Measure with the limits of the baseline (or stricter): a count over a looser limit fails as `FAIL: measured with a looser or no limit`.
-
-Rows `FAIL: worse`, `FAIL: metric no longer measured`, `FAIL: over the limit and grew`, `FAIL: crosses the limit`, `FAIL: baseline loosened in this change`: meanings in `references/rows.md`.
+The check fails on every `FAIL` row; the meaning of each is in `references/rows.md`. Measure with the
+limits of the baseline or stricter.
 
 ## Step 4. Fix a regression or tighten
 
-Fix in the code, with the move that matches the row (moves from `implement` step 3):
-
-Move per row (coverage down, complexity, module size, duplication, warnings): table in `references/rows.md`.
+Fix in the code, with the move that matches the row (table in `references/rows.md`, moves from
+`implement` step 3).
 
 Forbidden ways to turn the gate green: excluding a file or folder from measurement, raising a limit,
 lowering a threshold in a tool config, removing or loosening a class rule, deleting a test, editing `baseline.json` by hand. Each one is a

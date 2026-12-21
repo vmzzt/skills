@@ -112,7 +112,7 @@ case("check_spec one rule shared by two requirements",
 # plan-and-execute
 CP = [PY, script("workflow/plan-and-execute/scripts/check_plan.py")]
 case("check_plan walkthrough", CP + ["plan.md", "--spec", "spec.md"], 0, "OK", cwd=WALK)
-plan = open(os.path.join(WALK, "plan.md"), encoding="utf-8").read().replace("Lands at:", "Day 1: backend. Lands at:")
+plan = open(os.path.join(WALK, "plan.md"), encoding="utf-8").read().replace("Critical path:", "Day 1: backend. Critical path:")
 case("check_plan refuses calendar days", CP + [write("plan/plan.md", plan)], 1, "calendar")
 
 # client-sim: whole journey with --all
@@ -264,14 +264,15 @@ write("shipnames/core/workflow/fast-lane/SKILL.md", "item: `ship` Step 1 item 2 
       "bad: `ship` Step 1 \"Matrix ready\"\n`ship` Step 1 applies with these changes:\nitem 7 becomes the commands\n"
       "`ship` Step 1 applies with these changes: \"Finish line\" becomes the commands;\n"
       "   \"Matrix ready\" becomes the body lines; \"answering review\" is not an item name\n\n"
-      "\"Other Name\" after a blank line is another paragraph\n")
+      "\"Other Name\" after a blank line is another paragraph\n\n"
+      "update the branch (`ship`\nStep 1 item 3) and send the reviewer one line\n")
 SHIP_LINT = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('l', sys.argv[1]); "
              "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); r = m.Report(); "
              "m.check_ship_items(r, sys.argv[2]); [print(*i) for i in r.items]")
 case("lint refuses a ship item cited by number or by a name that is not an item",
      [PY, "-c", SHIP_LINT, os.path.join(ROOT, "tools", "lint-skills.py"), os.path.join(TMP, "shipnames")], 0,
      "fast-lane/SKILL.md:1 ship items: cite", "fast-lane/SKILL.md:3 ship items: \"Matrix ready\" is not an item", "fast-lane/SKILL.md:5 ship items: cite",
-     "fast-lane/SKILL.md:7 ship items: \"Matrix ready\" is not an item",
+     "fast-lane/SKILL.md:7 ship items: \"Matrix ready\" is not an item", "fast-lane/SKILL.md:12 ship items: cite",
      absent=("SKILL.md:2 ", "SKILL.md:6 ", "SKILL.md:9 ", "answering review"))
 
 # verify.sh --changed: a git command that fails never shrinks the set of checks (fail closed)
@@ -296,6 +297,14 @@ case("verify --changed stops when git diff fails instead of skipping checks",
 # verify.sh never runs inside its own run: a nested call exits 2 at once (an archive tree once looped forever)
 case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "tools", "verify.sh")], 2,
      "already running", absent=("ok   lint",), env={"SKILLS_VERIFY_ACTIVE": "1"})
+# the checks write to a temp folder of the run, removed at the end, read-only folders included: tests that keep
+# their throwaway repositories left a shared machine with no free inode in /tmp
+write("verifytmp/tools/check-twins.py", "import os, tempfile\nd = tempfile.mkdtemp()\nopen(d + '/x', 'w').close()\nos.chmod(d, 0o500)\n")
+__import__("shutil").copy(os.path.join(ROOT, "tools", "verify.sh"), os.path.join(TMP, "verifytmp", "tools", "verify.sh"))
+case("verify removes what the checks left in the temp folder",
+     ["bash", "-c", 'mkdir "$1" && TMPDIR="$1" bash "$2"; echo "left: $(ls -A "$1" | wc -l)"', "_",
+      os.path.join(TMP, "verifyleft"), os.path.join(TMP, "verifytmp", "tools", "verify.sh")], 0, "ok   twins", "left: 0",
+     env={"SKILLS_VERIFY_ACTIVE": ""})
 
 # an option given twice is a usage error in every script, never "the last one wins" (a repeated --envs
 # replaced the gate list of environments and let a registry without staging pass)

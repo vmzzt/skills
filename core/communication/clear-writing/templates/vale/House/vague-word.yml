@@ -1,0 +1,10 @@
+extends: existence
+message: "vague-word: '%s'; give the number, the name or the date"
+level: warning
+ignorecase: true
+nonword: true
+tokens:
+  - '\b(some|several|many|various) (users|errors|files|times|cases|clients|customers|people)\b'
+  - '\b(soon|asap|properly|very (slow|fast|large|small))\b'
+  - '\b(algun|alguma|v[áa]ri[oa]|muit[oa]|divers[oa])s (usu[áa]rios|erros|arquivos|vezes|casos|clientes|pessoas)\b'
+  - '\b(em breve|adequadamente|muito (lent|r[áa]pid|grande|pequen)[oae]?s?)\b'

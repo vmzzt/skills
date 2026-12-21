@@ -4,6 +4,7 @@ git bisect converged (references/bisect.md: exit 125 means "cannot test", never 
 Run: python3 -I core/quality/debugging/tests/test_bisect_tags.py
 """
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -31,6 +32,14 @@ def repo(states):
         git("commit", "-qm", f"c{i}")
         shas.append(subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True,
                                    env=ENV).stdout.strip())
+    return d, shas
+
+
+def tagged(states):
+    """repo() with a tag v1.0.<i> on each commit."""
+    d, shas = repo(states)
+    for i, sha in enumerate(shas):
+        subprocess.run(["git", "-C", d, "tag", f"v1.0.{i}", sha], check=True, env=ENV)
     return d, shas
 
 
@@ -103,6 +112,63 @@ exec {real} "$@"
                            env=dict(ENV, PATH=shim + os.pathsep + ENV.get("PATH", "")))
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("first bad commit: " + s[1][:7], r.stdout)
+
+    def test_usage_errors_exit_2_with_a_message(self):
+        d, _ = repo([0, 1])
+        for args, words in ((["--test"], "missing value for --test"),
+                            (["--test", "false", "--max-tags"], "missing value for --max-tags"),
+                            (["--test", "false", "--max-tags", "abc"], "--max-tags must be a positive integer"),
+                            (["--test", "false", "--max-tags", "0"], "--max-tags must be a positive integer")):
+            with self.subTest(args=args):
+                r = subprocess.run(["bash", BISECT, *args], cwd=d, capture_output=True, text=True, env=ENV)
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertIn(words, r.stderr)
+                self.assertNotIn("worktree:", r.stdout)  # refused before the worktree exists
+
+    def test_every_tag_bad_shows_why_and_where_the_log_is(self):
+        # the new test is not committed: it fails at every ref by a missing module, not by the bug
+        d, _ = tagged([0, 1, 1])
+        os.mkdir(os.path.join(d, "tests"))
+        with open(os.path.join(d, "tests", "test_new.py"), "w") as f:
+            f.write("import unittest\n")
+        r = subprocess.run(["bash", BISECT, "--test", "python3 -m unittest tests.test_new", "--pattern", "v*"],
+                           cwd=d, capture_output=True, text=True, env=ENV)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("No module named", r.stdout)       # the output at --bad is shown, not only its exit code
+        self.assertIn("missing at the old commits", r.stdout)
+        log = re.search(r"test output: (\S+)", r.stdout)
+        self.assertTrue(log and os.path.isfile(log.group(1)), r.stdout)
+
+    def test_a_command_that_rewrites_a_tracked_file_does_not_block_the_next_checkout(self):
+        # an install that rewrites the lockfile, a build that leaves an untracked file
+        d, s = tagged([0, 0, 1, 1])
+        r = subprocess.run(["bash", BISECT, "--test", 'c="$(cat state.txt)"; echo x > n.txt; echo x > new.txt; exit "$c"',
+                            "--pattern", "v*"], cwd=d, capture_output=True, text=True, env=ENV)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertNotIn("| skip |", r.stdout)
+        self.assertIn("first bad commit: " + s[2][:7], r.stdout)
+
+    def test_the_wrapper_of_the_reference_finds_the_commit_with_an_uncommitted_test(self):
+        # references/bisect.md step 1, run as written: the new test exists in no commit
+        doc = open(os.path.join(HERE, "references", "bisect.md"), encoding="utf-8").read()
+        wrapper = re.search(r"### 1\..*?```bash\n(.*?)```", doc, re.S).group(1)
+        d, s = tagged([0, 0, 1, 1])
+        out = tempfile.mkdtemp(prefix="bisect-out-")
+        with open(os.path.join(out, "test_new.py"), "w") as f:
+            f.write("import unittest\n\n\nclass T(unittest.TestCase):\n    def test_state(self):\n"
+                    "        self.assertEqual(open('state.txt').read(), '0')\n")
+        for k, v in {"<install from the lockfile>": "true", "<build command>": "true",
+                     "<folder of the new test>": "tests/unit", "/abs/path/<new test file>": os.path.join(out, "test_new.py"),
+                     "<run the single test>": "python3 -m unittest discover -s tests/unit"}.items():
+            self.assertIn(k, wrapper)
+            wrapper = wrapper.replace(k, v)
+        sh = os.path.join(out, "repro.sh")
+        with open(sh, "w") as f:
+            f.write(wrapper)
+        r = subprocess.run(["bash", BISECT, "--test", "bash " + sh, "--pattern", "v*"], cwd=d, capture_output=True,
+                           text=True, env=ENV)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("first bad commit: " + s[2][:7], r.stdout)
 
 
 if __name__ == "__main__":

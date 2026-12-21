@@ -33,7 +33,11 @@ export SKILLS_VERIFY_ACTIVE=1
 cd "$(dirname "$0")/.."
 start=$(date +%s)
 failed=0
-log="$(mktemp)"; trap 'rm -f "$log" "$log.t"' EXIT
+# the checks write to a temp folder of this run, removed at the end: many tests keep their throwaway
+# repositories, and a machine that runs the gate all day would run out of inodes in /tmp
+tmp="$(mktemp -d)" || exit 2
+trap 'chmod -R u+rwX "$tmp" 2>/dev/null; rm -rf "$tmp"' EXIT
+export TMPDIR="$tmp"; log="$tmp/verify.log"
 step() { local name="$1"; shift; local t0=$(date +%s)
   if "$@" >"$log" 2>&1; then echo "ok   $name ($(( $(date +%s) - t0 )) s)"; else echo "FAIL $name"; tail -25 "$log"; failed=1; fi; }
 
@@ -101,6 +105,12 @@ if command -v gitleaks >/dev/null; then
   step "gitleaks" gitleaks dir . --no-banner --redact
 else
   echo "warn gitleaks not installed; secret scan NOT run"
+fi
+# listing: tools/test-skill-listing.py (synthetic transcripts, tier and settings files, a fake CLI; no model call).
+# trigger-eval.py reads a listing with the same reader, so with --changed a change of the reader runs its test too.
+if want '^tools/(skill-listing|test-skill-listing|eval_support)'; then
+  step "skill listing: check, plan, apply (fake CLI)" python3 -I tools/test-skill-listing.py
+  [ $changed = 0 ] || step "trigger eval on the listing reader" python3 -I tools/test-trigger-eval.py
 fi
 # replay benchmark: tools/replay-bench.py on a synthetic project with a fake agent (no model call, no network)
 want '^tools/(replay-bench|test-replay-bench|skill-adherence|eval_support)' && step "replay benchmark (synthetic project, fake agent)" python3 -I tools/test-replay-bench.py

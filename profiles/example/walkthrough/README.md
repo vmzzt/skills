@@ -30,8 +30,8 @@ What to notice:
 - `demo_server.py` stands in for the staging build. It binds to 127.0.0.1, keeps orders in memory and
   is not production code.
 
-A second case, a rounding bug in an invoice at risk R3 (no threat model, mutation and two reviewers
-stay), is in [`invoice-rounding/`](invoice-rounding/README.md); the same `regenerate.sh` writes it.
+A second case, a rounding bug in an invoice at risk R3 (no threat model, mutation and the three
+review seats stay), is in [`invoice-rounding/`](invoice-rounding/README.md); the same `regenerate.sh` writes it.
 
 Run it yourself from the repository root:
 

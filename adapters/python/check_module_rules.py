@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
 """Complements import-linter with the rules it does not have natively.
 
-EX-1/EX-2: every `ignore_imports` entry of each [[tool.importlinter.contracts]] (read with the TOML
+EX-1/EX-2: every `ignored_imports` entry (`ignore_imports` before import-linter 2.18) of each [[tool.importlinter.contracts]] (read with the TOML
        parser, so escapes and other string forms count) is a one-line string alone on its line, in
        that same contract, with a trailing comment `# reason: <text>; until: YYYY-MM-DD`, and the date
        is not in the past. A copy in another table or contract covers nothing.
 Runtime: Python 3.11 or later (tomllib); on an older Python, the tomli package.
 MR-0:    every package under <root>/modules/<name>/ is `api` or `impl` (plus __init__.py), and the
        top level of the root package only has `modules`, `kernel` and the composition root.
-(EX-3, unused exceptions, is native: `unmatched_ignore_imports_alerting = "error"`.)
+EX-3:    unused exceptions are native to import-linter; here, no contract may turn that failure off.
 
 Usage: check_module_rules.py --pyproject pyproject.toml --package-dir src/<root_package>
                              [--root-modules main,app] [--today YYYY-MM-DD]
-Exit 0 clean, 1 violations, 2 bad input.
+Exit 0 clean, 1 violations, 2 bad input or not covered (no contract in the file: nothing was read).
 """
 import argparse
 import datetime as dt
@@ -55,13 +55,21 @@ NOTE = re.compile(r"#\s*reason:\s*(?P<reason>[^;]+\S)\s*;\s*until:\s*(?P<until>\
 
 
 def toml_entries(data):
-    """Every ignore_imports value as import-linter reads it (decoded TOML), contract by contract."""
+    """Every ignored_imports value as import-linter reads it (decoded TOML), contract by contract."""
     out = []
     contracts = data.get("tool", {}).get("importlinter", {}).get("contracts", [])
     for n, c in enumerate(contracts if isinstance(contracts, list) else []):
-        values = c.get("ignore_imports", []) if isinstance(c, dict) else []
-        out += [(n, v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
+        for option in ("ignored_imports", "ignore_imports"):
+            values = c.get(option, []) if isinstance(c, dict) else []
+            out += [(n, v) for v in values if isinstance(v, str)] if isinstance(values, list) else []
     return out
+
+
+def check_unused_alert(data):
+    return [f"EX-3 contract '{c.get('id') or c.get('name')}': {option} must stay \"error\", got {c[option]!r}"
+            for c in data["tool"]["importlinter"]["contracts"] if isinstance(c, dict)
+            for option in ("unmatched_ignored_imports_alerting", "unmatched_ignore_imports_alerting")
+            if str(c.get(option, "error")).lower() != "error"]
 
 
 HEADER = re.compile(r"^\s*(\[\[?)\s*([^\]]+?)\s*\]\]?\s*(#.*)?$")
@@ -93,9 +101,9 @@ def check_exceptions(text, today, entries):
             if header[1] == "[[" and key_path(header[2]) == ("tool", "importlinter", "contracts"):
                 contract, count = count, count + 1
             continue
-        opener = re.match(r"^\s*ignore_imports\s*=\s*\[(?P<rest>.*)$", line)
+        opener = re.match(r"^\s*ignored?_imports\s*=\s*\[(?P<rest>.*)$", line)
         if opener and contract is None:
-            continue  # an ignore_imports outside a contract is not what import-linter reads
+            continue  # an ignored_imports outside a contract is not what import-linter reads
         if opener:
             inside = "]" not in opener["rest"].split("#")[0]
             continue
@@ -112,7 +120,7 @@ def check_exceptions(text, today, entries):
         seen.append((contract, value))
         note = NOTE.search(m["note"] or "")
         if not note:
-            problems.append(f"EX-1 line {no}: ignore_imports entry needs '# reason: <text>; until: YYYY-MM-DD'")
+            problems.append(f"EX-1 line {no}: ignored_imports entry needs '# reason: <text>; until: YYYY-MM-DD'")
             continue
         try:
             until = dt.date.fromisoformat(note["until"])
@@ -165,6 +173,8 @@ def main():
                              "package (pip install tomli)")
         text = pathlib.Path(a.pyproject).read_text(encoding="utf-8")
         data = tomllib.loads(text)
+        if not data.get("tool", {}).get("importlinter", {}).get("contracts"):
+            raise ValueError(f"not covered: no [[tool.importlinter.contracts]] in {a.pyproject}")
         pkg = pathlib.Path(a.package_dir)
         today = dt.date.fromisoformat(a.today)
         if not pkg.is_dir():
@@ -172,7 +182,7 @@ def main():
     except (OSError, ValueError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
-    problems = check_exceptions(text, today, toml_entries(data)) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
+    problems = check_unused_alert(data) + check_exceptions(text, today, toml_entries(data)) + check_layout(pkg, [m for m in a.root_modules.split(",") if m])
     for p in problems:
         print(p)
     print(f"FAIL: {len(problems)} problem(s)" if problems else "OK: exceptions dated and layout classified")

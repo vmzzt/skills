@@ -23,6 +23,8 @@ test shape. A hit from the grep list in a diff needs a fix, or a justification c
 
 ## Test shapes (Jest or Vitest with supertest)
 
+Minimal shape; every element a check needs: `api-security-testing/references/elements.md`.
+
 ```ts
 // BOLA with positive control, through the real router and guards (no guard mocks)
 it('denies bob on the invoice of alice', async () => {

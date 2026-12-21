@@ -40,13 +40,20 @@ row (an external call, for example). When the key row and the effect share one t
 request with the same key waits on the unique constraint and then reads `done`; the 409 branch is
 then unreachable and can be dropped.
 
+When the effect is external, a crash before `done` must not hold the key forever: the row also stores
+`locked_until`. After it passes, one request takes the row over (compare-and-set), asks the provider for
+the result by the same key, and only then finishes or repeats the call. A key never expires while it is
+`in_progress`. Test: kill the process between the external call and `done`, repeat the request: one
+effect and the stored result.
+
 Key scope: per client or tenant (`tenant_id, key`), so one client cannot replay another's key.
 Retention: written (for example 24 h); expired keys deleted by a job.
 
 ## Outbox relay
 
 - Table `outbox(id, aggregate_id, type, payload, created_at, published_at null)`.
-- Relay polls `published_at is null order by id limit N for update skip locked`, publishes, marks.
+- Relay polls `published_at is null order by id limit N for update skip locked`, publishes, marks. More than
+  one relay loses the order: run one, or split by `aggregate_id`.
 - Relay publishes at least once: consumers must be idempotent (inbox).
 - Alternative: change data capture from the database log; same consumer requirement.
 - Monitor: count and age of unpublished rows.
@@ -63,7 +70,8 @@ Retention: written (for example 24 h); expired keys deleted by a job.
 | started | reserve_ok | reserved | release_reservation |
 | reserved | charge_ok | charged | refund_charge |
 | charged | ship_ok | done | (none, terminal) |
-| any | step_failed | compensating | run compensations in reverse |
+| any | step_failed (refused) | compensating | run compensations in reverse |
+| any | step_unknown (timeout, retries spent) | resolving | read the step by its key; unresolved: compensate it too |
 
 Pitfalls: compensations that can fail (retry them, idempotent, alert when stuck); isolation is lost
 (other readers see intermediate states: use pending states or semantic locks); timeouts per step.
@@ -131,9 +139,12 @@ database.
 **Saga.** A multi-step business transaction across services is a sequence of local transactions; each
 step has a compensating action that semantically undoes it. Orchestrated (one coordinator holds the
 state machine) when steps are many or order matters; choreographed (events) when 2 or 3 steps. The
-state machine is written as a table: state, event, next state, compensation. Proof: FM-10 test per step
-k (fail at k, assert compensations k-1..1 ran and final state matches the table); compensations are
-themselves idempotent and retried.
+state machine is written as a table: state, event, next state, compensation. A timeout is not a refusal:
+the result of step k is unknown, so the saga reads it by its idempotency key, or compensates k as well
+as k-1..1. That compensation cancels by the same key (a no-op when nothing happened, and a late effect
+is refused); a provider that offers neither leaves the saga in `resolving` with an alert, never done.
+Proof: FM-10 test per step k, refused and unknown (effect applied, answer lost): no effect left over,
+final state matches the table; compensations are themselves idempotent and retried.
 
 **Eventual consistency.** Say where it applies, the maximum lag accepted, and what the user sees in
 between (pending state, not wrong data). Proof: a test that reads before convergence and asserts the
@@ -150,5 +161,3 @@ where the broker supports transactions. Proof: FM-5 plus FM-8 together.
 timeout longer than processing time, dead letter destination, an alert on dead letter depth and on
 age of oldest message. Producer gets backpressure (blocking, 429, or shed load with a defined rule)
 instead of unbounded memory growth. Proof: FM-7 and FM-9 tests; FM-9 runs as a load test (`observability` step 6).
-
-Details, pseudo-code and pitfalls per pattern: `references/patterns.md`.

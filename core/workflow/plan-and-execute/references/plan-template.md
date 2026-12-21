@@ -18,8 +18,7 @@ Spec: <path> | Finish line: <path>
 | A | T1, T2 | conductor | B |
 | B | T3 | subagent standard | A |
 
-Critical path: T1 -> T2 -> T4 = 3.5 h | Waits on others: owner OK on spec (done), staging access (asked)
-Lands at: <date hh:mm, owner time zone>
+Critical path: T1 -> T2 -> T4 = 3.5 agent hours (size, never a duration) | Waits on others: owner OK on spec (done), staging access (asked)
 
 ## Tasks
 

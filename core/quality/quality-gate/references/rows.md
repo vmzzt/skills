@@ -4,17 +4,23 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 
 | Row | Meaning |
 |---|---|
-| `FAIL: worse` | a codebase metric moved in the wrong direction (coverage down; anything else up) |
+| `FAIL: worse` | a codebase metric moved in the wrong direction (coverage down; anything else up); `max_ccn` and `max_module_lines` only above their limit |
 | `FAIL: metric no longer measured` | a report that existed in the baseline is missing now |
 | `FAIL: over the limit and grew` | a file or function already above the limit got bigger |
 | `FAIL: crosses the limit` | a new file or one under the limit went above it |
-| `FAIL: baseline loosened in this change` | the change edited `baseline.json` toward worse |
+| `FAIL: module no longer measured` | the file is still in the tree but left the measurement |
+| `FAIL: measurement scope changed` | root, extensions or excludes differ from the baseline |
+| `FAIL: measured with a looser or no limit` | measure again with the limits of the baseline |
+| `FAIL: baseline loosened in this change` | the change edited `baseline.json` toward worse (metric, limit, module or scope), or the branch is behind a target that tightened (`SKILL.md` step 3 item 4) |
+| `FAIL: added to the baseline looser than the measurement` | a new entry was written by hand, or the code improved after the `tighten`; run `ratchet.py tighten` again |
 
 | Row | Move |
 |---|---|
 | coverage down | a test per uncovered rule of the changed lines (`tdd`); never a test with no assertion |
+| coverage down only because covered code was deleted | show that the count of uncovered lines did not rise, then test an old uncovered rule in the same change; else the loosening path of step 4 |
 | complexity | Extract Function, Replace Conditional with Polymorphism, guard clauses; area tests after each move |
 | module size | Move Function or split by responsibility; module rule still green (`software-architecture` step 6) |
+| crosses the limit on a renamed file that was already over it | keep the old name in this change, or split the file in it; else the loosening path of step 4 |
 | duplication | extract the shared rule (clean code rule CC-16); search for an existing helper first |
 | warnings | fix the warning; a suppression comment counts as a warning in review |
 

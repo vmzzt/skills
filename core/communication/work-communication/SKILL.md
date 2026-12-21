@@ -35,7 +35,8 @@ Read these profile keys:
 - `tracker`: `card_format`, `comment_opens_with`, `card_states`.
 - `pr`: `title`, `body_sections`.
 - `status`: `states`, `forbidden_words`, `language`.
-- `time_log`: `format`, `block_min`, `forbidden`.
+- `time_log`: `tool`, `format`, `block_min` (applied by hand, only down to the evidence; the script checks real
+  minutes), `forbidden`.
 - `human_ok`, and the "Messages to the team" section. A missing value: ask once, use the default of
 `references/templates.md` meanwhile, and say which default you used.
 
@@ -77,7 +78,8 @@ Review comment: the finding and verdict come from `review`; only the depth chang
 
 Time log: the table `start | end | activity | card | evidence` from real times (`git log`, PR events,
 file times), checked by `python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "<time_log.format>" --forbid <file of time_log.forbidden> --day <YYYY-MM-DD> --repo <repo>`
-(file and commit times are read from the file and the repository, never from the typed time). Each `gap` goes to the owner,
+(file and commit times are read from the file and the repository, never from the typed time; one `--repo` per
+repository of the day; an `evidence-unverified` commit was not read, so it proves nothing yet). Each `gap` goes to the owner,
 never spread over rows; a row says what the client received; no duration beyond its evidence.
 
 ## Step 4. Human checklist
@@ -106,10 +108,10 @@ an edited image, dev tools data, a simulated terminal, a design shown as "after"
 
 Run the `clear-writing` check with the limit of the artifact:
 
-`vale draft.md` with the house style (`references/tools.md`), and the line limit of Step 1 counted.
+`vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md` (`references/tools.md`), and the line limit of Step 1 counted.
 No error, or every remaining finding has a one-line reason. The style also flags the mechanical marks
 of machine text (`ai-tell`), a bare PR or card number (`bare-ref`) and a comparative with no number
-(`no-measure`); without Vale in the project, check those three by hand. Then `clear-writing` Step 7 items 2 to 4: the first sentence carries the point, cut
+(`no-measure`); without Vale on the machine, check those three by hand and say so. Then `clear-writing` Step 7 items 2 to 4: the first sentence carries the point, cut
 what the reader can lose, read it as the reader.
 
 ## Step 7. Hand over

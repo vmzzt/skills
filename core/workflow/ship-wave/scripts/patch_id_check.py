@@ -2,16 +2,19 @@
 """Bind a verdict (review, client-sim) to the patch, not to a SHA.
 
 Usage:
-  patch_id_check.py id <repo> <base> [<head>] [--except GLOB ...]
-  patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB ...]
+  patch_id_check.py id <repo> <base> [<head>] [--except GLOB]...
+  patch_id_check.py check <repo> <base> [<head>] --patch-id ID [--code-id ID] [--except GLOB]...
 
-`id` prints the `git patch-id --stable` of the change `merge-base(base, head)..head` (head defaults to
-HEAD) and, when `--except` is given, a second id of the same change without those paths (tests, docs,
-lint config: the profile lists them). Record both in the verdict.
+`id` prints the `git patch-id --verbatim` of the change `merge-base(base, head)..head` (head defaults to
+HEAD; white space and line ends count, so an indentation or CRLF change moves the id) and, when `--except`
+is given, a second id of the same change without those paths (tests, docs, lint config; one glob per
+`--except`, quoted: 'tests/**'). Record both in the verdict.
 `check` compares the current ids with the recorded ones. Exit 0: same patch, the verdict stands (a
 rebase moves SHAs, not the patch). Exit 3: the patch differs only in the excepted paths; the verdict
 stands for the code, the delta needs fresh checks. Exit 1: the patch changed, the verdict is stale.
 Exit 2: usage error (bad repo or ref, empty patch).
+The patch holds commits only. When head is the checked-out commit, uncommitted work in the tree (edited,
+staged, or new and not ignored) is refused: `check` exits 1, `id` exits 2. Commit it, or ignore or remove it.
 """
 import argparse
 import subprocess
@@ -44,21 +47,31 @@ class Usage(Exception):
 
 
 def git(repo, *args, stdin=None):
-    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, text=True, input=stdin)
+    """stdout in bytes: text mode turns CRLF into LF before patch-id sees it, and fails outside UTF-8."""
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, input=stdin)
     if r.returncode != 0:
-        raise Usage(f"git {args[0]} failed: {r.stderr.strip().splitlines()[-1] if r.stderr.strip() else 'unknown error'}")
+        err = r.stderr.decode("utf-8", "replace").strip().splitlines()
+        raise Usage(f"git {args[0]} failed: {err[-1] if err else 'unknown error'}")
     return r.stdout
 
 
+def uncommitted(repo, head):
+    """True when head is the checked-out commit and the tree holds work that no commit, so no patch, has."""
+    if git(repo, "rev-parse", "--verify", f"{head}^{{commit}}") != git(repo, "rev-parse", "--verify", "HEAD^{commit}"):
+        return False
+    return bool(git(repo, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"))
+
+
 def patch_id(repo, base, head, excepts):
-    mb = git(repo, "merge-base", base, head).strip()
+    mb = git(repo, "merge-base", base, head).decode("ascii").strip()
     spec = ["--", "."] + [f":(exclude,glob){g}" for g in excepts]
-    diff = git(repo, "diff", "--no-ext-diff", "--binary", mb, head, *spec)
+    # no textconv and no `ignore` of .gitmodules: the branch never decides what the id sees
+    diff = git(repo, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--binary", mb, head, *spec)
     if not diff.strip():
         raise Usage("empty patch: nothing between the merge base and head" +
                     (" outside the excepted paths" if excepts else ""))
-    out = git(repo, "patch-id", "--stable", stdin=diff).split()
-    return out[0]
+    out = git(repo, "patch-id", "--verbatim", stdin=diff).split()
+    return out[0].decode("ascii")
 
 
 def main(argv=None):
@@ -69,7 +82,8 @@ def main(argv=None):
         s.add_argument("repo")
         s.add_argument("base")
         s.add_argument("head", nargs="?", default="HEAD")
-        s.add_argument("--except", dest="excepts", action="append", default=[])
+        s.add_argument("--except", dest="excepts", action="append", default=[], metavar="GLOB",
+                       help="one glob, quoted; repeat the option for another: [--except GLOB]...")
         if name == "check":
             s.add_argument("--patch-id", required=True)
             s.add_argument("--code-id")
@@ -80,9 +94,14 @@ def main(argv=None):
     try:
         full = patch_id(a.repo, a.base, a.head, [])
         code = patch_id(a.repo, a.base, a.head, a.excepts) if a.excepts else full
+        dirty = uncommitted(a.repo, a.head)
     except (Usage, OSError) as e:
         print(f"patch_id_check: {e}", file=sys.stderr)
         return 2
+    if dirty:
+        print(f"{'patch_id_check' if a.cmd == 'id' else 'stale verdict'}: uncommitted work in the tree is in no patch; "
+              "commit it (or ignore or remove it), then run again", file=sys.stderr if a.cmd == "id" else sys.stdout)
+        return 2 if a.cmd == "id" else 1
     if a.cmd == "id":
         print(full, code)
         return 0

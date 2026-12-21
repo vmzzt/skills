@@ -19,7 +19,7 @@ software with agents.
 | 10 | **Fast distribution and feedback.** A pipeline to staging or dogfooding exists early; screenshots and video of the result reach the owner. | first CI run read; proof link sent | `delivery-pipeline`, `ship` |
 | 11 | **Marked versions.** Main stays releasable, a tag per delivery after proof on the target; a regression is hunted by bisecting between tags. | tag points at the merge; bisect log | `delivery-pipeline`, `debugging` |
 | 12 | **One suite run per code state.** Locally only the touched area; the full suite once, at the gate. | one full-run summary line per code state | `implement`, `ship` |
-| 13 | **One PR per product wave**, not per item; commit and push together; Conventional Commits. | PR list per wave; commit subjects | `ship` |
+| 13 | **One PR per product wave**, not per item; commits stay local until the owner OK, then one push; Conventional Commits. | PR list per wave; commit subjects | `ship` |
 | 14 | **Re-read the whole delivery** before saying it is done, each claim with fresh evidence. | claim to evidence table in the final report | `deliver-task`, `finish-line` |
 | 15 | **Effort sized to the task.** Measure the task, pick the role and effort that fit; stop and tell the owner when the deviation passes 30% of the estimate. | estimate before G2 as a range, after as a number; midpoint check | `deliver-task`, `plan-and-execute` |
 

@@ -55,9 +55,9 @@ measure both sides:
 | State | How |
 |---|---|
 | Hover, focus | `"state": "hover"` or `"focus"` on the element |
-| Panel open, tab selected | `"before": [{ "action": "click", "selector": "..." }]` |
+| Panel open, tab selected, field filled | `"before": [{ "action": "click", "selector": "..." }]`; also `hover`, `wait`, `fill` (`selector`, `value`) and `press` (`value`, a key). Any other action is refused |
 | Empty, error, loading | a route or query flag that loads fixture data, or a mocked API in the test server |
-| Dark / light | `"colorScheme": "dark"` or `"light"` (requires the app to follow the media query or a stored preference set in `before`) |
+| Dark / light | `"colorScheme": "dark"` or `"light"` (requires the app to follow the media query or a stored preference set in `before`). The prototype needs its own switch: an artboard of the canvas reads `?theme=dark`, so pass `--prototype "approved/v<n>/<screen>-<state>.html?theme=dark"` (same digest). A prototype in the other theme is exit 2 |
 | Reduced motion | `"reducedMotion": "reduce"` |
 | Viewport | `"viewport": { "width": 390, "height": 844 }` and so on, per profile |
 
@@ -88,22 +88,8 @@ One spec file per state keeps reports readable: `spec.<screen>.<state>.<viewport
 exported at 1x for the viewport used. Attach both the side-by-side and `report.md` to
 the change description and to the approver.
 
-## Prove fidelity against the approved prototype
+## In the same pass
 
-The proof is measured, not eyeballed. For each row of the state table:
-
-1. Spec with the elements that carry the design (6 to 15 per screen), each with `props` to measure.
-   Expected values come from the approved prototype, never from the CSS you wrote.
-2. Run `"$SKILLS_DIR/design-first/scripts/fidelity.mjs" --spec <spec.json> --out <dir> --prototype <approved file>` with
-   `prototypeSha256` in the spec. It refuses another version of the file, measures the same selectors
-   on the prototype and on the app in the same viewport, scheme, motion and state, checks horizontal
-   overflow, and writes `report.md`, `prototype.png`, `render.png` and `side-by-side.png`.
-3. Run it for each viewport in the profile, dark and light (if both exist), reduced motion, and the
-   hover and focus states of the primary controls.
-4. Accessibility in the same pass: contrast measured on the render
-   (`frontend-craft/scripts/audit-render.mjs`), visible focus, targets at least 44x44 px on touch
-   layouts, keyboard order.
-5. Any `FAIL` row is fixed in code; if the prototype was wrong, fix it there, new version, approval.
-6. Evidence is a real screenshot of the running app. Never a mock-up presented as the result.
-
-Spec format, state recipes and pitfalls: `references/fidelity.md`.
+Contrast measured on the render (`frontend-craft/scripts/audit-render.mjs`), visible focus, targets at least
+44x44 px on touch layouts, keyboard order. A `FAIL` is fixed in code; if the prototype was wrong, fix it there:
+new version, new approval.

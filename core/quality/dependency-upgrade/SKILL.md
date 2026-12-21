@@ -33,9 +33,16 @@ windows. Unknown package manager: ask once.
 Save the outdated list as JSON (`npm outdated --json`, `pip list --outdated --format=json`; other
 stacks: `name current target` lines) and run `"$SKILLS_DIR/dependency-upgrade/scripts/upgrade_plan.py" --npm|--pip|--list <file>`: batch 1 every patch,
 batch 2 every minor, then one batch per major (`--first <name>` for runtime and framework; a minor
-below 1.0.0 or an unparsed version counts as major). A security patch targets the smallest fixing
-version, confirmed against the lockfile; its priority comes from `vulnerability-management`. Commands
-per stack: `references/plan.md`.
+below 1.0.0 counts as major; an unparsed version goes to `manual`). Plan twice: first what the current major
+still offers (npm `--to wanted`), then the latest for what is left, or a major hides today's fix. The script
+does not know peers: join by hand the batches of packages that must move together. A security patch is a
+`--list` line with its own target, the smallest fixing version, confirmed against the lockfile; its priority
+comes from `vulnerability-management`. Commands per stack: `references/plan.md`.
+
+A vulnerable transitive package is not in the outdated list. Find who brings it (`npm ls <pkg>`, `pnpm why
+<pkg>`, `cargo tree -i <pkg>`). In order: refresh the lockfile when the parent range already allows the fix
+(`npm update <pkg>`, `cargo update -p <pkg>`); bump the parent; last, a pinned override (`overrides` in npm
+and pnpm, `resolutions` in yarn) with the advisory and when to remove it written in the PR.
 
 ## Step 2. Read before the bump (every major, every runtime or framework)
 

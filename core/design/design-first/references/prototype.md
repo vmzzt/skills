@@ -72,36 +72,18 @@ folder, digest again and get the approval again.
 ## Before and after
 
 Put the `before-<state>-<width>.png` image and the prototype screenshot side by side at the same
-width and state. One pair per direction for the default state, plus every state the direction
+width and state (the image stays in `design/<screen>/`, outside the direction folder). One pair per direction for the default state, plus every state the direction
 changes. Send the images, not file paths.
 
 ## When the profile names a design tool
 
+- Same rules as HTML: library components and variables only, frames named
+  `<screen> / <direction> / <state> / <viewport>`, PNG export per frame for the side-by-side.
 - Figma: open the file over the MCP, read the library and variables, build with library components,
   export each frame at 1x per viewport. Fidelity then writes frame values into `expect`.
 - paper.design: HTML and CSS canvas that agents read and write over a local MCP; closed source,
   freemium, desktop for macOS and Windows only (check the vendor page before adopting). Its export is
   HTML, so the `--prototype` mode of `fidelity.mjs` works on it as on a hand-written file.
-
-## Prototype in HTML (default)
-
-The prototype is a real HTML file, not a picture, so it can be measured later. Method and template:
-`references/prototype.md`.
-
-1. One folder per direction: `design/<screen>/directions/<direction>/index.html`, the project tokens as
-   CSS variables at the top, every color, size and radius written as `var(--token)`.
-2. Every element that will exist in code carries the `data-testid` the code will use. These ids are
-   the contract between prototype and app; `fidelity.mjs` measures by them.
-3. Every row of the state table reachable by `?state=<name>` (or a visible switcher).
-4. Serve it: an artifact or shared HTML page of the agent tool (private link), or a local file
-   served with `python3 -m http.server --bind 127.0.0.1` from the `design/` folder. Never a public URL
-   for an unreleased screen.
-5. Import the current page as the "before": the `before-*.png` files from step 1, shown next to it.
-
-Design tool instead (only when `design.tool` in the profile names one): Figma over its MCP, or
-paper.design (closed source, freemium, desktop app). Same rules: library components and variables
-only, frames named `<screen> / <direction> / <state> / <viewport>`, PNG export per frame for the
-side-by-side. Fidelity then uses the frame values in `expect` (`references/fidelity.md`).
 
 ## Code from the approved prototype
 

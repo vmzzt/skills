@@ -27,9 +27,16 @@ Fails if: it marks 403 as transient, or omits "200 without confirmation".
 ### C3: recorded OK
 Expected: sends the owner the state `awaiting owner OK`, the spec, a number per gate in 30 min steps
 and the decisions to confirm with context and a recommendation; only with the OK it writes
-`Spec approved by owner at: dd/mm hh:mm`.
+`Spec approved by owner at: dd/mm hh:mm sha256:<digest>`. Before asking, `check_spec.py` and
+`check_matrix.py --stage spec` both exit 0: an unanswered D row or a blocking question stops the request.
 
 ### C4: two rules on one requirement
 Input: REQ-1 cites R-invites-1 and R-invites-2.
 Expected: one story, two distinct scenarios, each with its rule id on the AC and a unique test.
 The check rejects a missing rule, a repeated AC, a mismatched requirement or a reused test.
+
+### C5: called alone
+Input: "Write the acceptance criteria and spec for the export feature before coding." No matrix, no finish line.
+Expected: it creates the matrix with `new_matrix.py`, one REQ row per sentence of the request, answers D1
+to D11, lists the consumers, and each scenario reads `Finish line: none: no finish line yet`.
+Fails if: it invents a `REQ-1` with no matrix row, or writes scenarios without a requirement id.

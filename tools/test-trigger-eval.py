@@ -244,6 +244,101 @@ class InputBoundary(Base):
         self.assertEqual(self.calls, [])
 
 
+LISTING = """- alpha
+- Other:Thing (second name): Does foreign work.
+
+The skills below are served by MCP servers. Use them as any other skill.
+- srv:one
+End of the skills that MCP servers serve."""
+
+
+class RealListing(Base):
+    """--listing: the judge reads the list a session shows, not the descriptions of the core."""
+
+    def setUp(self):
+        super().setUp()
+        self.listing = os.path.join(self.d, "listing.txt")
+        self.show(LISTING)
+        self.prompts, self.reply = [], lambda prompt: "alpha" if "fix the bug" in prompt else "none"
+        te.ask = self.orig[0]
+
+        def fake_cli(cmd, input=None, **k):
+            self.prompts.append(input)
+            return subprocess.CompletedProcess(cmd, 0, self.reply(input), "")
+        te.subprocess.run = fake_cli
+
+    def show(self, text):
+        with open(self.listing, "w", encoding="utf-8") as f:
+            f.write(text + "\n")
+
+    def prompt(self, catalog):
+        return ("Catalog:\n" + catalog + "\n\nRequest:\nfix the bug\n\nWhich single skill should handle this "
+                "request? Answer with the name only, or none.")
+
+    def test_the_judge_sees_the_listing_text(self):
+        self.assertEqual(self.main("--listing", self.listing)[0], 0)
+        self.assertIn(self.prompt(LISTING), self.prompts)
+        self.prompts.clear()
+        self.assertEqual(self.main()[0], 0)
+        # the prompt without the option, written by hand from the two descriptions of the fixture
+        self.assertIn(self.prompt("- alpha: Fixes bugs. Use when asked.\n- beta: Fixes bugs. Use when asked."),
+                      self.prompts)
+
+    def test_a_pick_outside_the_core_is_a_miss_not_an_error(self):
+        for reply in ("Other:Thing", "other:thing", "Other:Thing (second name)", "`srv:one`"):
+            self.reply = lambda prompt, r=reply: r if "fix the bug" in prompt else "none"
+            code, out, _ = self.main("--listing", self.listing)
+            name = "srv:one" if "srv" in reply else "Other:Thing"
+            self.assertEqual(code, 1)
+            self.assertIn("call errors 0", out)
+            self.assertIn(f"expected alpha, got {name} ", out)
+            self.assertIn(f"Picks outside the core: 1 of 2 ({name} 1)\n", out)
+        self.reply = lambda prompt: "Other:Unknown" if "fix the bug" in prompt else "none"
+        self.assertIn("call errors 1", self.main("--listing", self.listing)[1])
+        # without the option a reply is read as before: a name and nothing else
+        self.reply = lambda prompt: "alpha (sure)" if "fix the bug" in prompt else "none"
+        self.assertIn("call errors 1", self.main()[1])
+
+    def test_a_listing_never_goes_to_the_outside_judge(self):
+        os.environ["TYPESAFE_API_KEY"] = "k"
+        os.environ["SKILLS_EXTERNAL_JUDGE"] = "jev"
+        code, out, _ = self.main("--listing", self.listing)
+        self.assertEqual((code, self.calls), (0, []))
+        self.assertIn("judge claude", out)
+        code, _, err = self.main("--listing", self.listing, "--judge", "jev")
+        self.assertEqual((code, self.calls), (2, []))
+        self.assertIn("--listing", err)
+
+    def test_the_record_is_bound_to_the_listing(self):
+        import hashlib
+        import json
+        path = os.path.join(self.d, "out.json")
+        self.assertEqual(self.main("--listing", self.listing, "--json", path)[0], 0)
+        with open(path) as f:
+            record = json.load(f)
+        self.assertEqual(record["listing"], {"sha256": hashlib.sha256(LISTING.encode()).hexdigest()[:12], "names": 3,
+                                             "with_description": 1, "core_with_description": 0,
+                                             "characters": len(LISTING)})
+        self.assertIn(record["listing"]["sha256"], self.main("--listing", self.listing)[1])
+        os.remove(path)
+
+        def moved(prompt):
+            self.show(LISTING.replace("foreign", "other"))
+            return "alpha" if "fix the bug" in prompt else "none"
+        self.reply = moved
+        code, out, err = self.main("--listing", self.listing, "--json", path)
+        self.assertEqual((code, os.path.exists(path)), (1, False))
+        self.assertIn("changed during the run", err)
+        self.assertNotIn("TOTAL", out)
+
+    def test_a_listing_that_cannot_be_read_stops_before_any_call(self):
+        self.show("nothing here")
+        for path in (self.listing, os.path.join(self.d, "none.txt")):
+            code, _, err = self.main("--listing", path)
+            self.assertEqual((code, self.prompts), (2, []))
+            self.assertIn(os.path.basename(path), err)
+
+
 class Coverage(Base):
     def test_missing_n_rows_are_reported_and_fail(self):
         self.skill("beta", CASES_NO_N)

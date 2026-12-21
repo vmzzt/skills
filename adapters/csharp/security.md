@@ -23,6 +23,8 @@ test shape. A hit from the grep list in a diff needs a fix, or a justification c
 
 ## Test shape (xUnit with `WebApplicationFactory`)
 
+Minimal shape; every element a check needs: `api-security-testing/references/elements.md`.
+
 ```csharp
 [Fact]
 public async Task Bob_cannot_read_invoice_of_alice()

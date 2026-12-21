@@ -22,7 +22,8 @@ check  every artboard has a page that exists and a title; every screen of spec.j
        is a token of the sheet and every declared value equals the sheet; no literal color outside a
        token declaration; contrast pairs pass per theme; flow edges join artboards of the flow page;
        handoff names the route and file of each screen. Prints the coverage matrices.
-       --final (at approval) also fails on an open question note.
+       --final (at approval) also fails on an open question note and on an index.html that is missing or
+       is not the render of the current files (a warning without --final).
 digest the sha256 of the canvas folder: the same as `panel.py --digest <dir>/canvas.json`.
 tokens writes <dir>/tokens.css from spec.json tokens (the first theme in :root, every other theme in
        [data-theme="<name>"]); never edit tokens.css by hand.
@@ -944,12 +945,29 @@ def digest(root):
         die(f"cannot digest the canvas: {e}")
 
 
+def viewer_gap(root):
+    """What is wrong with the viewer the approver opens, or None: it must be the render of these files."""
+    todo = "run canvas.py render before the panel (the viewer is part of the digest)"
+    try:
+        with open(os.path.join(root, "index.html"), encoding="utf-8") as f:
+            now = f.read()
+    except (OSError, UnicodeDecodeError):
+        return f"no viewer; {todo}"
+    return None if now == viewer(Canvas(root)) else f"not the render of the current files; {todo}"
+
+
 def cmd_check(a):
     c = Canvas(a.dir, a.first_page_default)
     matrix, cmatrix, contrast, extra = c.run()
     if a.final:
         for q in c.questions:
             c.err("open question", q)
+    if not c.errors:
+        gap = viewer_gap(a.dir)
+        if gap and a.final:
+            c.err("index.html", gap)
+        elif gap:
+            c.warnings.append(f"index.html: {gap}")
     text = matrix_md("Screens x states", list(SCREEN_STATES) + extra, matrix)
     text += "\n" + matrix_md("Components x states", list(COMPONENT_STATES), cmatrix)
     text += "\n### Contrast\n\n| fg | bg | theme | ratio | min |\n|---|---|---|---|---|\n"
@@ -1037,8 +1055,8 @@ def viewer_lang(declared):
     return tag, LABELS[tag]
 
 
-def cmd_render(a):
-    c = Canvas(a.dir)
+def viewer(c):
+    """The index.html the current files give (render writes it, check compares it)."""
     lang, labels = viewer_lang(c.board.get("lang"))
     c.pages()
     boards = c.artboards()
@@ -1065,6 +1083,12 @@ def cmd_render(a):
     out = out.replace('<html lang="en">', f'<html lang="{html.escape(lang)}">', 1)
     for k in ("zoom_out", "zoom_in", "theme", "redlines"):
         out = out.replace("__L_" + k + "__", html.escape(labels[k]))
+    return out
+
+
+def cmd_render(a):
+    c = Canvas(a.dir)
+    out = viewer(c)
     p = os.path.join(c.root, "index.html")
     with open(p, "w", encoding="utf-8") as f:
         f.write(out)
@@ -1200,7 +1224,7 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     c = sub.add_parser("check")
     c.add_argument("dir")
-    c.add_argument("--final", action="store_true", help="also fail on an open question (approval)")
+    c.add_argument("--final", action="store_true", help="also fail on an open question or an old viewer (approval)")
     c.add_argument("--matrix", help="write the coverage matrices to this Markdown file")
     c.add_argument("--first-page-default", action="store_true")
     d = sub.add_parser("digest")

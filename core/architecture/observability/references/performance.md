@@ -10,11 +10,11 @@ and load scripts; `strong` reads profiles, decides the fix and the budget.
 
 ## 0. Inputs
 
-1. Project profile: benchmark and load tools of the adapter, environment for load tests (isolated,
-   never production unless the owner approves a plan), baseline storage path.
+1. Project profile: `performance.hot_paths`, `performance.bench_cmd`, `performance.budget`,
+   `environments.staging` (load tests: isolated, never production unless the owner approves a plan).
 2. The user-facing symptom, in one sentence with numbers ("checkout p95 is 2.8 s on mobile; target
    1 s"). A report from a screenshot or a user: reproduce exactly that path and that state.
-3. Existing budget and baseline (`perf/baseline.json` or the profile path).
+3. Existing budget and baseline (`perf/baseline.json`).
 
 ## 1. Measure before (no exceptions)
 
@@ -72,8 +72,8 @@ Two gates, both on the head the PR is judged on (the same head as CI and review)
 
 - **Benchmark gate of hot paths** (every PR that touches a declared hot path). The profile declares
   `performance.hot_paths` and the budget file (`performance.budget`, JSON: unit, warmup, min_runs,
-  noise_pct, and per path `p50`, `p95`, `p99`). The adapter's bench tool (or `hyperfine` for a
-  command) runs on the head and writes the samples with the head sha; then
+  noise_pct, and per path `p50`, `p95`, `p99`). `performance.bench_cmd` (empty: the adapter's bench tool,
+  or `hyperfine` for a command) runs on the head and writes the samples with the head sha; then
   `"$SKILLS_DIR/observability/scripts/bench_budget.py" --results <samples.json> --budget <budget.json> --head <sha>`
   (the budget lives in the repository, so the PR under gate could loosen it: the script reads the
   budget of `origin/main` with git by default (matched by hot-path id, so a renamed file is still compared; outside git or with `--base-ref` equal to the head is exit 2, `--no-base` only for a first budget, never in CI), `--base-ref <ref>` names another base, `--base-budget
@@ -81,7 +81,7 @@ Two gates, both on the head the PR is judged on (the same head as CI and review)
 - **Load gate of hot routes**: a short k6 scenario whose thresholds equal the budget, in CI on a
   stable runner or nightly when too slow for every PR (the profile decides).
 - **Regression against the baseline**: results saved as JSON; each metric is compared with the
-  recorded baseline (`perf/baseline.json` or the profile's path) with a 10% tolerance (lower is
+  recorded baseline (`perf/baseline.json`) with a 10% tolerance (lower is
   better for latency and memory, higher for throughput); a regression beyond the tolerance or beyond
   the absolute budget fails. The baseline changes only on purpose, in a reviewed commit, with the
   reason (accepted regression or new hardware).
@@ -162,5 +162,6 @@ Sources: `references/performance-sources.md`.
    open model for user-facing services; never against production without plan, window and owner OK.
    The profile (average, stress, spike, soak, breakpoint) follows the risk the test answers
    (`test-strategy/references/performance-tests.md`); the pass criterion comes from the SLO.
-5. Gate: k6 thresholds (baseline plus 10% tolerance) exit non-zero on regression;
+5. Gate: k6 thresholds equal the budget; the comparison with the baseline (10% tolerance) is a second
+   check (section 5);
    the baseline changes only in a reviewed commit with the reason.

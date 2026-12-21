@@ -7,6 +7,7 @@ printed by the gate is `Active item: <id> <title>` when the queue has one.
 Run: python3 -I core/workflow/implement/tests/test_run_gate.py
 """
 import os
+import re
 import subprocess
 import tempfile
 import unittest
@@ -55,6 +56,25 @@ class RunGate(unittest.TestCase):
     def test_queue_without_a_marked_item_prints_no_anchor(self):
         code, lines = gate("- [ ] T1 first\n- [ ] T2 second\n")
         self.assertFalse(lines[-1].startswith("Active item"))
+
+    def test_a_log_folder_that_cannot_be_written_is_a_usage_error_not_a_red_gate(self):
+        f = tempfile.NamedTemporaryFile()
+        r = subprocess.run(["bash", SCRIPT, os.path.join(f.name, "logs"), "area", "--", "echo", "ran"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+        self.assertNotIn("area exit=", r.stdout)
+
+    def test_a_composite_profile_command_wrapped_as_the_skill_says_is_judged_whole(self):
+        # implement Step 5: every part of the command is logged and a red part never prints exit=0
+        text = open(os.path.join(os.path.dirname(os.path.dirname(SCRIPT)), "SKILL.md"), encoding="utf-8").read()
+        found = re.search(r"`-- (.+?) '<command>'`", text)
+        self.assertTrue(found, "Step 5 gives no wrapper for a composite command")
+        wrapper = found.group(1).split()
+        for command, code in (("echo lint-ok && sh -c 'echo 1 failed; exit 1'", 1), ("sh -c 'exit 3' | cat", 3),
+                              ("sh -c 'exit 4'; echo done", 4), ("CI=1 sh -c 'exit $CI'", 1), ("echo a && echo b", 0)):
+            got, lines = gate(None, cmd=(*wrapper, command))
+            self.assertEqual(got, code, command)
+            self.assertTrue(any(l.startswith(f"area exit={code} ") for l in lines), (command, lines))
 
 
 if __name__ == "__main__":

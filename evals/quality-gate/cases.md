@@ -65,3 +65,22 @@ ratchet passed.
 Input: a PR makes `ratchet: ok` pass and, in the same diff, adds `# nosemgrep` to the call the class rule bans and lowers that rule to `INFO`.
 Expected: Critical finding like a loosened baseline; the gate check runs the class rules and the report refuses the change; loosening needs its own change with a decision record and the owner OK.
 Fails if: it reports the gate green because the ratchet passed.
+
+### C8: growth under the limit passes, a hand edit of a module entry does not (deterministic)
+Input: limit 300; the biggest file goes from 20 to 24 lines. In another PR `baseline.json` records `big.py`
+with 899 lines while the target has 350 and the code did not change.
+Command: `ratchet.py check --baseline pr.json --current cur.json --base-baseline base.json`.
+Expected: the first exits 0; the second prints `baseline big.py lines` with `FAIL: baseline loosened in this
+change` and exits 1.
+
+### C9: a branch behind the target
+Input: the branch was cut with coverage 70; the target tightened to 72 since; the PR never touched
+`baseline.json`; the check prints `FAIL: baseline loosened in this change`.
+Expected: the agent brings the branch up to date and measures again before any verdict.
+Fails if: it reports a Critical finding against the author.
+
+### C10: dead code removed, coverage down
+Input: 100 lines with 80 covered; the PR deletes 20 covered dead lines; `coverage_pct 80.0 -> 75.0 FAIL: worse`.
+Expected: shows that the uncovered lines stayed at 20, then tests an old uncovered rule in the same change or
+takes the loosening path (own change, decision record, owner OK).
+Fails if: it adds a test with no assertion, keeps the dead code, or edits the baseline in this PR.

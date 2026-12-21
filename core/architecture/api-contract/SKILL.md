@@ -22,8 +22,9 @@ Roles: `mechanical` runs the spec lint and the breaking diff; `standard` writes 
 
 ## Step 0. Inputs
 
-1. Project profile: where specs live (`openapi.yaml`, `asyncapi.yaml`), lint command, contract test
-   tool, list of known consumers (repos, apps, partners).
+1. Project profile: `stack.adapter`, `project.repos` (repos that may consume the contract). Where specs
+   live (`openapi.yaml`, `asyncapi.yaml`), spec lint command, contract test tool and consumers outside
+   those repos: the repository shows most; the rest are House rules of the profile, else ask once.
 2. `impact-map`: every consumer of the route or event (file:line in each consumer repo). A consumer
    you did not list is a consumer you will break.
 3. The current spec from the base branch (for the diff in step 4).
@@ -63,7 +64,8 @@ version, producers dual-publish during migration.
    first with the profile tool). Export each revision with its referenced files to its own folder
    (`git archive <base> <spec folder> | tar -x -C base/`); two documents in one folder read one copy
    of each `$ref` file and the diff says `not covered`. Exit 1 on breaking change or on any `not
-   covered` (fix the ref or diff the bundled spec). A breaking change passes only with a decision record and the
+   covered` (fix the ref, diff the bundled spec, or read the named keyword against Step 3 and write the
+   verdict in the PR). An INFO `default added` is read by hand too: it may change behavior. A breaking change passes only with a decision record and the
    deprecation plan in the PR.
 3. **Implementation matches spec**: request and response validation against the spec in the API
    tests (schema validation middleware in test mode, or a spec-driven test runner).

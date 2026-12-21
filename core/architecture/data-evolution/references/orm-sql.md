@@ -23,6 +23,7 @@ Rules that hold for every tool:
   hand against step 3 (backfill) and say so in the output line `Lint: ... (code read: <file>)`.
 - The no-transaction marker of each tool (Alembic `autocommit_block`, Django `atomic = False`,
   TypeORM `transaction: false`, Flyway `executeInTransaction=false`, Liquibase `runInTransaction="false"`)
-  is required for `CONCURRENTLY`; without it M10 flags the generated `BEGIN`.
+  is required for `CONCURRENTLY`; without it Squawk flags the generated `BEGIN`
+  (`ban-concurrent-index-creation-in-transaction`).
 - A tool that cannot print SQL without a database runs against a disposable one at version N-1, the
   same one the migration test of step 6 uses.

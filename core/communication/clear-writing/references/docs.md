@@ -31,10 +31,12 @@ run before it was written down; every version and URL has a date or a tag.
 ## How-to
 
 - Title in imperative, with the object: "Rotate the signing key".
-- Before you start: access, tools and state needed, as a list.
-- Steps: numbered, one action each, the expected result after the step that produces one
+- Before you start: access, tools and state needed, as a list. The first step comes right after it: context
+  goes after the steps or in an explanation page.
+- Steps: numbered, one action each, the expected output after every command that prints one
   ("Output: `migrated 3 tables`").
-- A step that destroys or changes production data starts with a warning line and the way back.
+- A step that destroys or changes production data starts with a warning line that holds the way back
+  command, before the command itself.
 - End: how to confirm it worked, and what to do if it did not.
 
 ## Runbook prose
@@ -60,12 +62,12 @@ check like code does.
 
 | Rule | Check |
 |---|---|
-| Every relative link and anchor resolves | lychee (`broken-link`, `broken-anchor`) |
-| Every code block names its language, so it renders and can be linted | `no-language` |
-| A page that ages carries `<!-- verified: YYYY-MM-DD -->` and is read again within the age limit | `stale` (default 180 days, `--max-age`) |
-| A command the reader will paste runs as written | block after `<!-- doc-test -->`, extracted by `--extract DIR` and run in CI on a throwaway machine |
+| Every relative link and anchor resolves | `lychee --offline --include-fragments docs/ README.md` |
+| Every code block names its language, so it renders and can be linted | markdownlint-cli2, rule `fenced-code-language` |
+| A page that ages carries `<!-- verified: YYYY-MM-DD -->` and is read again within 180 days | by reading, at review: a date past its age is a finding |
+| A command the reader will paste runs as written | block after `<!-- doc-test -->`; a CI job of the project runs it on a throwaway machine. No job: run it by hand and say so |
 | A doc change that changes behavior is reviewed with the code | the PR holds both; review reads the doc as a user |
-| External links | not fetched here (offline); the link checker of the profile runs in CI |
+| External links | lychee without `--offline`, in CI |
 
 ## Before and after
 
@@ -73,22 +75,3 @@ check like code does.
 |---|---|
 | "This project is a powerful and flexible solution for managing your exports in an efficient way." | "Exports orders to CSV and S3 on a schedule. For the finance team." |
 | "Para rodar o projeto é necessário ter algumas dependências instaladas." | "Requisitos: Node 22, PostgreSQL 16, Docker 27." |
-
-## Documentation
-
-README, how-to and runbook prose follow `references/docs.md`:
-
-- One document type per page: tutorial, how-to, reference or explanation.
-- The first screen says what it is and gives the first command.
-- Every command is ready to copy and shows its expected output.
-- Anything that ages carries a date or a version.
-- How-to and runbook: the title names the task and the first step follows the prerequisites list;
-  no overview or context paragraph before the first step (context goes after, or in an explanation
-  page). Steps numbered, one imperative action each, the expected output after EVERY command that
-  prints one. A step that deletes or changes production data starts with a warning line that holds
-  the way back command, before the command. The page ends with how to confirm it worked and what to
-  do if it did not.
-- Docs are code: lychee finds broken links, markdownlint-cli2 finds code blocks without a language
-  and broken structure; both exit 0 before the PR (`references/tools.md`). A `<!-- verified: date -->`
-  marker past its age is a finding of the review. A runnable example sits after `<!-- doc-test -->`
-  and CI runs it in a throwaway environment, so a command in the doc runs as written.
