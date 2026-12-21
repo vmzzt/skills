@@ -156,7 +156,7 @@ first and the record carries `--owner-ok "<dd/mm hh:mm>"`; without it `check` ex
 The patch holds commits only: commit first (no push), since `record` refuses uncommitted work. A verdict covers the patch, not
 the branch name or the SHA. `ship` runs `check` with the same folder: a rebase that keeps the patch keeps
 the verdict (exit 0); a change only in the excepted paths keeps it for the code, and that delta is reviewed
-and recorded (exit 3); any other change, committed or not, voids it (exit 1).
+and recorded as round 2 (exit 3); any other change, committed or not, voids it (exit 1).
 
 ## Modes
 

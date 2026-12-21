@@ -82,7 +82,7 @@ ticket (tracker write only if `human_ok` allows it with this approval).
 
 Say in the same message what each ticket's log line will hold (Step 8). Done when: the owner approved
 a list, recorded as one line `{"id", "date", "ticket", "from", "to"}` per lowered ticket in the approval record (`wave.approvals`), committed to the integration branch before the change that uses it: `wave_log.py` reads the record from `origin/<branch.base>`, never from the change.
-The record gets there by its own PR (`chore(wave): approvals <date>`), merged by a person before the dispatch of
+The record gets there by its own PR (`chore(wave): approvals <date>`, the file added with `git add -f`: the installer excludes `.agent/`), merged by a person before the dispatch of
 a ticket whose level was lowered; tickets with no lowered level do not wait. No level lowered: no line and no PR.
 
 ## Step 4. Dispatch the wave
@@ -117,7 +117,9 @@ Detail and commands: `references/gates.md`.
    `secure-review`.
 
 A new push, a moved base or a retargeted PR voids every gate: back to 5.1. The one exception is a
-rebase, or a base moved by another merge of this wave, that leaves the patch alone: the review and client-sim verdicts bound to the patch survive when
+rebase that leaves the patch alone, or a base moved by another merge of this wave that touched no file of this PR
+(`git diff --name-only --no-renames <old base_sha> <new base_sha>` and the same of `<merge-base> <head_sha>` share no path; a
+shared path: gate again, because the patch id cannot see it): the review and client-sim verdicts bound to the patch survive when
 `"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base_sha> <head_sha> --patch-id <patch_id> --code-id <code_id> --except '<glob>'` exits 0
 (the values of the review record, one `--except` per glob of `excepts`; exit 3: only those paths moved, fresh
 checks on that delta; exit 1: gate again). CI and the risk scan still run on the new pair. A red CI or a blocking
@@ -157,7 +159,9 @@ line with a red post-deploy: fix the record, never the check. Commit the log, th
 --previous <old log>` with the same options exits 0: the log only grows (`<old log>`:
 `git show origin/<branch.base>:<wave.log> > <temporary file>`; no log there yet: omit `--previous`). At the
 end of the run the branch goes as one PR to the integration branch, merged like any R0 of this wave (by a
-person when that branch is protected); the wave is open while its log is not there. A line written under an older policy hash is reported as "old policy", not
+person when that branch is protected); the wave is open while its log is not there. `wave.log` lives in a versioned folder
+(default `docs/waves/wave-log.jsonl`), never under `.agent/`: the installer excludes that folder from git and the risk scan
+reads it as R3; a profile that still names a path there: move the file and propose the new value. A line written under an older policy hash is reported as "old policy", not
 judged against today's tables. This log is the input of the defect escape report of
 `incident-response` Step 7; never summarize it away.
 

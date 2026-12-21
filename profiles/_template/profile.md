@@ -122,7 +122,7 @@ roles:                     # which tools and accounts pay each stage (ship-wave)
   accounts: {}             # account -> {tool, login_env}: the NAME of the login or key variable, never the value
 
 wave:                      # ship-wave
-  log: ".agent/wave-log.jsonl"   # one JSON line per ticket; incident-response Step 7 reads it
+  log: "docs/waves/wave-log.jsonl"   # one JSON line per ticket, in a folder git tracks; incident-response Step 7 reads it
   approvals: ".agent/wave-approvals.jsonl"   # one line {"id", "date", "ticket", "from", "to"} per Step 3 approval, committed to the base before use; an owner_override names one of them
   scope: ""                # default scope of "the ready tickets" (tracker query, column or label)
   post_deploy: {}          # kind of change -> check after the integration deploy, for example {ui: "<journey command>"}

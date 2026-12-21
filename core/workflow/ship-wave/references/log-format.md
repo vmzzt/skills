@@ -1,7 +1,7 @@
 # Wave log format
 
 One JSON object per line (JSON Lines), appended by `wave_log.py append`, checked by
-`wave_log.py check`. The path is `wave.log` of the profile (default `.agent/wave-log.jsonl`). The
+`wave_log.py check`. The path is `wave.log` of the profile (default `docs/waves/wave-log.jsonl`, never under `.agent/`). The
 log only grows: `check --previous <log at the base>` fails when an old line changed or vanished.
 
 | Field | Value | Rule |

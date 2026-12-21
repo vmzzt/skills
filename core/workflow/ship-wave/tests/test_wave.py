@@ -8,6 +8,7 @@ Run: python3 -I core/workflow/ship-wave/tests/test_wave.py
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -477,6 +478,44 @@ class WaveLog(unittest.TestCase):
                 code, out = run(LOG, "append", os.path.join(t, ".agent", "w.jsonl"), "--record", "-", "--integration",
                                 "dev", "--approvals", os.path.join(t, ".agent", "ap.jsonl"), stdin=json.dumps(rec))
             self.assertEqual(code, want, out)
+
+    def test_log_and_approvals_reach_a_commit_and_the_scan_says_who_merges_each(self):
+        # install.sh --project writes .agent/ to .git/info/exclude; the scan reads .agent/** as R3. The log is a
+        # record (R0, the wave merges it), an approval lowers a level (R3, a person merges it)
+        text = open(os.path.join(ROOT, "profiles", "_template", "profile.md"), encoding="utf-8").read()
+        paths = {k: re.search(rf'(?m)^  {k}: "([^"]+)"', text.split("\nwave:")[1]).group(1) for k in ("log", "approvals")}
+        skill = " ".join(open(os.path.join(HERE, "SKILL.md"), encoding="utf-8").read().split())
+        scan = os.path.join(ROOT, "core", "workflow", "fast-lane", "scripts", "risk_scan.py")
+        with tempfile.TemporaryDirectory() as t:
+            def g(*a, ok=True):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c",
+                                       "commit.gpgsign=false", "-C", t, *a], check=ok, capture_output=True, text=True)
+            g("init", "-q", "-b", "dev")
+            with open(os.path.join(t, "a.txt"), "w", encoding="utf-8") as f:
+                f.write("x\n")
+            g("add", "-A")
+            g("commit", "-q", "-m", "b")
+            g("update-ref", "refs/remotes/origin/dev", "HEAD")
+            os.makedirs(os.path.join(t, ".git", "info"), exist_ok=True)
+            with open(os.path.join(t, ".git", "info", "exclude"), "a", encoding="utf-8") as f:
+                f.write(".agent/\n")
+            opts = ("--integration", "dev", "--approvals", os.path.join(t, paths["approvals"]))
+            log = os.path.join(t, paths["log"])
+            self.assertEqual(run(LOG, "append", log, "--record", "-", *opts, stdin=json.dumps(record()))[0], 0)
+            g("add", paths["log"])   # as Step 8 says: "Commit the log"
+            g("commit", "-q", "-m", "chore(wave): log")
+            code, out = run(LOG, "check", log, *opts)
+            self.assertEqual(code, 0, out)
+            self.assertIn('"minimum": "R0"', run(scan, "--repo", t, "--base", "refs/remotes/origin/dev")[1])
+            g("checkout", "-q", "-b", "approvals", "refs/remotes/origin/dev")
+            os.makedirs(os.path.dirname(os.path.join(t, paths["approvals"])), exist_ok=True)
+            with open(os.path.join(t, paths["approvals"]), "w", encoding="utf-8") as f:
+                f.write(json.dumps(APPROVALS[0]) + "\n")
+            self.assertNotEqual(g("add", paths["approvals"], ok=False).returncode, 0)
+            self.assertIn("the file added with `git add -f`", skill)
+            g("add", "-f", paths["approvals"])
+            g("commit", "-q", "-m", "chore(wave): approvals")
+            self.assertIn('"minimum": "R3"', run(scan, "--repo", t, "--base", "refs/remotes/origin/dev")[1])
 
     def test_unwritable_log_and_unreadable_record_are_usage_errors(self):
         with tempfile.TemporaryDirectory() as t:
