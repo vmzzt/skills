@@ -4,6 +4,14 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (real-work benchmark)
+
+- `evals/REAL-WORK-BENCHMARK.md` and `tools/skill-adherence.py` (with `tools/test-skill-adherence.py`): skill
+  adherence and outcome on real tasks, read from the agent transcripts: expected chain per lane, skills
+  invoked, gates seen (red first, review, verify, proof), brief lines, claim against invoked, cost, escapes,
+  score and verdict, and the ranking of missed skills by kind of agent. First run: 31.7 percent mean
+  adherence on the 16 tasks that owed a chain; `review` missing in 15 of 16.
+
 ### Added (measured eval rounds)
 
 - `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first

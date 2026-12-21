@@ -1,0 +1,407 @@
+#!/usr/bin/env python3
+"""Skill adherence on real work: reads Claude Code transcripts (JSON Lines) of one task, compares the
+skills the agents invoked with the expected chain of the lane, checks the gates the transcript shows,
+and prints a scorecard. Method, lanes, gates and thresholds: evals/REAL-WORK-BENCHMARK.md.
+
+Usage:
+  skill-adherence.py --lane LANE [--task NAME] [--kind KIND] [--reviewer FILE ...] [--pr URL]
+                     [--escapes FILE] [--since ISO] [--until ISO] [--format md|json] TRANSCRIPT [TRANSCRIPT ...]
+  skill-adherence.py --tasks TASKS.json [--escapes FILE] [--format md|json]
+  skill-adherence.py --list DIR [--since ISO] [--until ISO]
+
+  LANE      fast, slow, wave, skill, study, review, audit (table LANES below)
+  --reviewer  transcript of an independent reviewer of the same task (its skills count, and it
+              passes the review gate)
+  --escapes   defect escape records (JSON Lines, the format of escape_report.py); a record whose
+              "pr" equals the task --pr counts as one escape
+  --since, --until  ISO time (UTC, as the transcript writes it): only entries inside the window
+              count; a main session holds many tasks, the window cuts it to one
+  --tasks     {"tasks": [{"task", "lane", "kind", "transcripts": [...], "reviewers": [...], "pr",
+              "since", "until", "status", "note"}]}; relative paths resolve next to the file
+  --list      lists subagent transcripts under DIR (*/subagents/agent-*.jsonl) with start, end and the
+              short description of their .meta.json, to find the transcripts of a task by time window
+
+Output: a Markdown table (default) or JSON with one row per task and the ranking of missed mandatory
+skills (by kind of agent). Only tool names, skill names, counts and timestamps leave the transcript:
+commands, tool output and message text are read in memory to classify a run and never printed.
+Exit 0 report written; 2 usage error (missing or empty file, bad lane, bad batch file).
+Standard library only. No network.
+"""
+from __future__ import annotations
+
+import argparse
+import glob
+import json
+import os
+import re
+import sys
+
+# Expected chain per lane: mandatory skills and mandatory gates (evals/REAL-WORK-BENCHMARK.md).
+# "a|b" is one slot that any of the names fills.
+LANES = {
+    "fast": {"skills": ["fast-lane", "review"], "gates": ["review", "verify"]},
+    "slow": {"skills": ["deliver-task", "impact-map", "tdd", "review", "finish-line"],
+             "gates": ["red", "review", "verify", "proof"]},
+    "wave": {"skills": ["ship-wave", "review", "finish-line"], "gates": ["review", "verify", "proof"]},
+    "skill": {"skills": ["writing-skills", "tdd", "review"], "gates": ["red", "review", "verify", "proof"]},
+    "study": {"skills": ["study"], "gates": []},
+    "review": {"skills": ["review|secure-review|post-wave-audit"], "gates": []},
+    "audit": {"skills": ["secure-review|vulnerability-management|cloud-security|threat-model|post-wave-audit"],
+              "gates": []},
+}
+# Third-party or older names that fulfill a core skill.
+ALIASES = {
+    "test-driven-development": "tdd",
+    "systematic-debugging": "debugging",
+    "code-review": "review",
+    "requesting-code-review": "review",
+    "receiving-code-review": "review",
+    "finishing-a-development-branch": "ship",
+}
+REVIEW_SKILLS = {"review", "secure-review"}
+GREEN_ADHERENCE = 90.0
+RED_ADHERENCE = 60.0
+ESCAPE_PENALTY = 10
+
+TEST_CMD = re.compile(
+    r"(pytest|unittest|verify\.sh|\b(?:npm|pnpm|yarn)\s+(?:run\s+)?test|vitest|jest|cargo\s+test|"
+    r"dotnet\s+test|go\s+test|\btest[-_][\w-]+\.py|\bmake\s+(?:test|check)|behavior-eval|trigger-eval)")
+FAIL_OUT = re.compile(
+    r"(\b[1-9]\d*\s+(?:failed|failing|failures?|errors?)\b|\bFAILED\b|^FAIL\b|verify: FAILED|"
+    r"AssertionError|Traceback \(most recent call last\))", re.M)
+PROOF_CMD = re.compile(r"(finish[-_]line|gh\s+pr\s+checks|gh\s+run\s+(?:watch|view)|--stage\s+close)")
+REVIEW_DESC = re.compile(r"(review|revis|audit)", re.I)
+BRIEF_LINES = [
+    re.compile(r"(first action|primeira a[cç][aã]o).{0,120}(invoke|invoca|skill)", re.I | re.S),
+    re.compile(r"(root cause|causa raiz).{0,120}(evidence|evid[eê]ncia)", re.I | re.S),
+    re.compile(r"(skills?\s+used|skills?\s+usadas?)", re.I),
+]
+CLAIM = re.compile(r"(?:skills?\s+used|skills?\s+usadas?)\s*[:\-]\s*(.+)", re.I)
+NAME = re.compile(r"[a-z][a-z0-9-]*(?::[a-z0-9-]+)?")
+
+
+class UsageError(Exception):
+    pass
+
+
+def canon(name: str) -> str:
+    base = name.split(":", 1)[1] if ":" in name else name
+    return ALIASES.get(base, base)
+
+
+def text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(text_of(c.get("text", c.get("content", ""))) if isinstance(c, dict) else str(c)
+                         for c in content)
+    return ""
+
+
+def read_transcript(path: str, since: str | None = None, until: str | None = None) -> dict:
+    """Reduces one transcript to facts: skill calls, gate runs, tokens, times. Text stays in memory."""
+    if not os.path.isfile(path):
+        raise UsageError(f"transcript not found: {path}")
+    facts = {"skills": [], "agents_review": 0, "runs": [], "proof": False, "calls": {}, "bad": 0,
+             "first": None, "last": None, "claim_text": None, "lines": 0, "brief": None}
+    pending = {}  # tool_use id -> kind of run ("test" or "proof")
+    with open(path, encoding="utf-8", errors="replace") as fh:
+        for raw in fh:
+            raw = raw.strip()
+            if not raw:
+                continue
+            try:
+                o = json.loads(raw)
+            except ValueError:
+                facts["bad"] += 1
+                continue
+            if not isinstance(o, dict):
+                facts["bad"] += 1
+                continue
+            ts = o.get("timestamp")
+            if isinstance(ts, str) and ((since and ts < since) or (until and ts > until)):
+                continue
+            facts["lines"] += 1
+            if isinstance(ts, str):
+                facts["first"] = min(facts["first"] or ts, ts)
+                facts["last"] = max(facts["last"] or ts, ts)
+            msg = o.get("message") if isinstance(o.get("message"), dict) else {}
+            content = msg.get("content")
+            if facts["brief"] is None and o.get("type") == "user":
+                brief = text_of(content)
+                if brief.strip() and "tool_result" not in json.dumps(content)[:200]:
+                    facts["brief"] = sum(1 for rx in BRIEF_LINES if rx.search(brief))
+            if o.get("type") == "assistant":
+                mid, usage = msg.get("id"), msg.get("usage")
+                if mid and isinstance(usage, dict):
+                    facts["calls"][mid] = usage
+                for c in content if isinstance(content, list) else []:
+                    if not isinstance(c, dict):
+                        continue
+                    if c.get("type") == "text":
+                        m = None
+                        for m in CLAIM.finditer(c.get("text", "")):
+                            pass
+                        if m:
+                            facts["claim_text"] = m.group(1)
+                    if c.get("type") != "tool_use":
+                        continue
+                    name, inp = c.get("name"), c.get("input") or {}
+                    if name == "Skill" and isinstance(inp.get("skill"), str):
+                        facts["skills"].append((ts, canon(inp["skill"].strip())))
+                    elif name in ("Agent", "Task"):
+                        desc = f"{inp.get('description', '')} {inp.get('subagent_type', '')}"
+                        if REVIEW_DESC.search(desc):
+                            facts["agents_review"] += 1
+                    elif name == "Bash":
+                        cmd = str(inp.get("command", ""))
+                        if PROOF_CMD.search(cmd):
+                            facts["proof"] = True
+                        if TEST_CMD.search(cmd):
+                            pending[c.get("id")] = len(facts["runs"])
+                            facts["runs"].append(None)
+            elif o.get("type") == "user" and isinstance(content, list):
+                for c in content:
+                    if isinstance(c, dict) and c.get("type") == "tool_result" and c.get("tool_use_id") in pending:
+                        idx = pending.pop(c["tool_use_id"])
+                        failed = bool(c.get("is_error")) or bool(FAIL_OUT.search(text_of(c.get("content"))))
+                        facts["runs"][idx] = "fail" if failed else "pass"
+    facts["runs"] = [r for r in facts["runs"] if r]
+    if facts["lines"] == 0:
+        raise UsageError(f"transcript has no entries in the window: {path}")
+    return facts
+
+
+def score_task(task: dict, escapes: list) -> dict:
+    lane = task.get("lane")
+    if lane not in LANES:
+        raise UsageError(f"unknown lane {lane!r}; one of: {', '.join(LANES)}")
+    win = (task.get("since"), task.get("until"))
+    authors = [read_transcript(p, *win) for p in task.get("transcripts", [])]
+    reviewers = [read_transcript(p, *win) for p in task.get("reviewers", [])]
+    if not authors:
+        raise UsageError(f"task {task.get('task')!r} has no transcript")
+    every = authors + reviewers
+    invoked = []
+    for f in every:
+        for _, s in f["skills"]:
+            if s not in invoked:
+                invoked.append(s)
+    expected = LANES[lane]["skills"]
+    got = [s for s in expected if any(a in invoked for a in s.split("|"))]
+    missing = [s for s in expected if s not in got]
+    adherence = round(100.0 * len(got) / len(expected), 1) if expected else 100.0
+
+    runs = [r for f in authors for r in f["runs"]]
+    gates = {
+        "red": "fail" in runs and "pass" in runs[runs.index("fail"):],
+        "review": bool(reviewers) or any(f["agents_review"] for f in authors)
+        or any(s in REVIEW_SKILLS for s in invoked),
+        "verify": bool(runs) and runs[-1] == "pass",
+        "proof": any(f["proof"] for f in every) or "finish-line" in invoked,
+    }
+    mandatory = LANES[lane]["gates"]
+    passed = [g for g in mandatory if gates[g]]
+    skipped = [g for g in mandatory if not gates[g]]
+    gate_pct = 100.0 * len(passed) / len(mandatory) if mandatory else 100.0
+
+    # the claim is the "Skills used" line of the last report of the author; only names the
+    # benchmark knows (lane skills, aliases, invoked) are kept, so no free text leaves the transcript
+    known = {a for l in LANES.values() for s in l["skills"] for a in s.split("|")} | set(ALIASES.values()) | set(invoked) | {
+        "debugging", "spec-bdd", "test-strategy", "secure-review", "ship", "implement", "plan-and-execute",
+        "task-intake", "work-communication", "audio-transcription", "verification-before-completion"}
+    claim_text = next((f["claim_text"] for f in reversed(authors) if f["claim_text"]), None)
+    claimed = []
+    if claim_text:
+        for n in NAME.findall(claim_text.lower()):
+            c = canon(n)
+            if c in known and c not in claimed:
+                claimed.append(c)
+    overclaimed = [c for c in claimed if c not in invoked]
+
+    pr = task.get("pr")
+    n_esc = sum(1 for e in escapes if pr and e.get("pr") == pr)
+    score = max(0, round(0.5 * adherence + 0.5 * gate_pct) - ESCAPE_PENALTY * n_esc)
+    if adherence < RED_ADHERENCE or len(skipped) > 1:
+        verdict = "red"
+    elif adherence >= GREEN_ADHERENCE and not skipped and not overclaimed and not n_esc:
+        verdict = "green"
+    else:
+        verdict = "yellow"
+
+    calls = {}
+    for f in every:
+        calls.update(f["calls"])
+    tok_out = sum(int(u.get("output_tokens") or 0) for u in calls.values())
+    peak = max((int(u.get("input_tokens") or 0) + int(u.get("cache_creation_input_tokens") or 0)
+                + int(u.get("cache_read_input_tokens") or 0) for u in calls.values()), default=0)
+    firsts = [f["first"] for f in every if f["first"]]
+    lasts = [f["last"] for f in every if f["last"]]
+    return {
+        "task": task.get("task") or os.path.basename(task["transcripts"][0]),
+        "lane": lane, "kind": task.get("kind", ""), "status": task.get("status", ""),
+        "pr": pr or "", "note": task.get("note", ""),
+        "expected": expected, "invoked": invoked, "missing": missing, "adherence": adherence,
+        "claimed": claimed, "overclaimed": overclaimed, "claim_line": claim_text is not None,
+        "gates_mandatory": mandatory, "gates_passed": passed, "gates_skipped": skipped,
+        "test_runs": len(runs), "failing_runs": runs.count("fail"),
+        "review_seats": len(reviewers) + sum(f["agents_review"] for f in authors),
+        "api_calls": len(calls), "tokens_out": tok_out, "context_peak": peak,
+        "start": min(firsts) if firsts else "", "end": max(lasts) if lasts else "",
+        "escapes": n_esc, "score": score, "verdict": verdict,
+        "bad_lines": sum(f["bad"] for f in every),
+        "brief_lines": authors[0]["brief"] or 0,
+    }
+
+
+def rank_misses(rows: list) -> list:
+    out = {}
+    for r in rows:
+        for s in r["missing"]:
+            m = out.setdefault(s, {"skill": s, "count": 0, "of": 0, "by_kind": {}})
+            m["count"] += 1
+            k = r["kind"] or "unknown"
+            m["by_kind"][k] = m["by_kind"].get(k, 0) + 1
+    for r in rows:
+        for s in r["expected"]:
+            if s in out:
+                out[s]["of"] += 1
+    return sorted(out.values(), key=lambda m: (-m["count"], m["skill"]))
+
+
+def render_md(rows: list, misses: list) -> str:
+    lines = ["| Task | Lane | Kind | Invoked | Missing | Adherence % | Gates skipped | Brief lines | Claim vs invoked "
+             "| API calls | Context peak | Escapes | Score | Verdict |",
+             "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        claim = "no claim line" if not r["claim_line"] else (
+            "overclaims " + ", ".join(r["overclaimed"]) if r["overclaimed"] else "matches")
+        lines.append("| {task} | {lane} | {kind} | {inv} | {miss} | {adh:g} | {skip} | {brief}/3 | {claim} | "
+                     "{calls} | {peak} | {esc} | {score} | {verdict} |".format(
+                         task=r["task"], lane=r["lane"], kind=r["kind"] or "-",
+                         inv=", ".join(r["invoked"]) or "none", miss=", ".join(r["missing"]) or "-",
+                         adh=r["adherence"], skip=", ".join(r["gates_skipped"]) or "-",
+                         brief=r["brief_lines"], claim=claim,
+                         calls=r["api_calls"], peak=r["context_peak"], esc=r["escapes"],
+                         score=r["score"], verdict=r["verdict"]))
+    if misses:
+        lines += ["", "| Missed skill | Tasks missing it | Of tasks expecting it | By kind of agent |",
+                  "|---|---|---|---|"]
+        for m in misses:
+            kinds = ", ".join(f"{k} {v}" for k, v in sorted(m["by_kind"].items(), key=lambda kv: -kv[1]))
+            lines.append(f"| {m['skill']} | {m['count']} | {m['of']} | {kinds} |")
+    return "\n".join(lines) + "\n"
+
+
+def list_dir(folder: str, since: str | None, until: str | None) -> str:
+    if not os.path.isdir(folder):
+        raise UsageError(f"not a folder: {folder}")
+    out = ["| Start (UTC) | End (UTC) | Transcript | Description |", "|---|---|---|---|"]
+    rows = []
+    for p in glob.glob(os.path.join(folder, "*", "subagents", "agent-*.jsonl")):
+        first = last = None
+        with open(p, encoding="utf-8", errors="replace") as fh:
+            for raw in fh:
+                m = re.search(r'"timestamp":"([^"]+)"', raw)
+                if m:
+                    first = first or m.group(1)
+                    last = m.group(1)
+        if not first or (since and last < since) or (until and first > until):
+            continue
+        desc = ""
+        meta = p[:-len(".jsonl")] + ".meta.json"
+        try:
+            with open(meta, encoding="utf-8") as fh:
+                desc = str(json.load(fh).get("description", ""))[:80].replace("|", "/")
+        except (OSError, ValueError):
+            pass
+        rows.append((first, last, os.path.relpath(p, folder), desc))
+    for r in sorted(rows):
+        out.append("| %s | %s | %s | %s |" % (r[0][:16], r[1][:16], r[2], r[3]))
+    return "\n".join(out) + "\n"
+
+
+def load_escapes(path: str | None) -> list:
+    if not path:
+        return []
+    if not os.path.isfile(path):
+        raise UsageError(f"escapes file not found: {path}")
+    out = []
+    with open(path, encoding="utf-8") as fh:
+        for n, raw in enumerate(fh, 1):
+            if raw.strip():
+                try:
+                    out.append(json.loads(raw))
+                except ValueError:
+                    raise UsageError(f"{path}:{n}: not JSON")
+    return out
+
+
+def load_tasks(path: str) -> list:
+    if not os.path.isfile(path):
+        raise UsageError(f"tasks file not found: {path}")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            data = json.load(fh)
+    except ValueError as e:
+        raise UsageError(f"{path}: not JSON ({e.msg})")
+    tasks = data.get("tasks") if isinstance(data, dict) else None
+    if not isinstance(tasks, list) or not tasks:
+        raise UsageError(f"{path}: expected {{\"tasks\": [...]}} with at least one task")
+    base = os.path.dirname(os.path.abspath(path))
+    for t in tasks:
+        if not isinstance(t, dict):
+            raise UsageError(f"{path}: each task is an object")
+        for key in ("transcripts", "reviewers"):
+            t[key] = [p if os.path.isabs(p) else os.path.join(base, p) for p in t.get(key, [])]
+    return tasks
+
+
+def main(argv: list) -> int:
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("transcripts", nargs="*")
+    ap.add_argument("--lane")
+    ap.add_argument("--task")
+    ap.add_argument("--kind", default="")
+    ap.add_argument("--reviewer", action="append", default=[])
+    ap.add_argument("--pr")
+    ap.add_argument("--escapes")
+    ap.add_argument("--tasks")
+    ap.add_argument("--list")
+    ap.add_argument("--since")
+    ap.add_argument("--until")
+    ap.add_argument("--format", choices=["md", "json"], default="md")
+    try:
+        args = ap.parse_args(argv)
+    except SystemExit as e:
+        return 0 if e.code == 0 else 2
+    try:
+        if args.list:
+            sys.stdout.write(list_dir(args.list, args.since, args.until))
+            return 0
+        escapes = load_escapes(args.escapes)
+        if args.tasks:
+            tasks = load_tasks(args.tasks)
+        else:
+            if not args.lane:
+                raise UsageError("--lane is required (or --tasks FILE)")
+            if not args.transcripts:
+                raise UsageError("give at least one transcript (.jsonl)")
+            tasks = [{"task": args.task, "lane": args.lane, "kind": args.kind, "pr": args.pr,
+                      "transcripts": args.transcripts, "reviewers": args.reviewer,
+                      "since": args.since, "until": args.until}]
+        rows = [score_task(t, escapes) for t in tasks]
+    except UsageError as e:
+        print(f"skill-adherence: {e}", file=sys.stderr)
+        return 2
+    misses = rank_misses(rows)
+    if args.format == "json":
+        json.dump({"tasks": rows, "misses": misses}, sys.stdout, indent=2, ensure_ascii=False)
+        sys.stdout.write("\n")
+    else:
+        sys.stdout.write(render_md(rows, misses))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

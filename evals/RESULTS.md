@@ -22,6 +22,8 @@ role. Every number below is the average over the runs, never the best run.
   "Rubric calibration, 2026-12-21" below.
 - **Vigilance and A/B.** Defects planted in a diff: `evals/VIGILANCE.md`, first round in "Vigilance, first
   round, 2026-12-21" below. Skill against no skill on a real task: `evals/AB-PROTOCOL.md`.
+- **Real work.** Whether the agents that delivered real tasks ran the chain of their lane and its gates,
+  read from their transcripts: `evals/REAL-WORK-BENCHMARK.md` (`tools/skill-adherence.py`).
 
 ## FULL trigger run with noise band, 2026-12-21
 
