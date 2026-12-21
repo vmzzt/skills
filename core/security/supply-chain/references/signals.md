@@ -60,8 +60,9 @@ the classic account takeover pattern: BLOCK until a human reads it.
 Download the artifact only; nothing from the package runs on your machine:
 
 ```bash
-npm pack <name>@<version> --pack-destination /tmp/dep            # registry download, no scripts
-pip download --no-deps --only-binary :all: -d /tmp/dep <name>==<version>   # wheel, no build
+dep="$(mktemp -d)" && chmod 755 "$dep"                             # a new folder per package under check; the box reads it with another uid
+npm pack <name>@<version> --pack-destination "$dep"               # registry download, no scripts
+pip download --no-deps --only-binary :all: -d "$dep" <name>==<version>   # wheel, no build
 npm view <name> --json > meta.json                                # or the PyPI JSON API document
 ```
 

@@ -21,12 +21,13 @@ running at the timeout rejects the package until a person reads the code.
 ```bash
 docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges \
   --pids-limit 256 --memory 1g --cpus 1 --user 10001:10001 -e HOME=/tmp \
-  -v /tmp/dep:/dep:ro -w /tmp node:22-bookworm-slim@sha256:<digest> \
+  -v "$dep":/dep:ro -w /tmp node:22-bookworm-slim@sha256:<digest> \
   timeout 120 sh -c 'mkdir box && cd box && npm init -y >/dev/null &&
     npm install --offline --foreground-scripts --no-audit --no-fund /dep/*.tgz'
 ```
 
-- `/tmp/dep` holds the tarball of the package AND of every package its lockfile diff adds (Step 2), one
+- `$dep` is the new folder of `signals.md` ("Fetch without running"), never one an earlier check used: a tarball
+  left there is installed too. It holds the tarball of the package AND of every package its lockfile diff adds (Step 2), one
   `npm pack` each, except the ones whose `os` or `cpu` is not the one of the image. `ENOTCACHED` (one is
   missing) or `EBADPLATFORM` (one is for another system) means no script ran. Without `--offline`, npm
   waits on the registry until the timeout.

@@ -104,7 +104,7 @@ Input: two approved ACs cite R-invites-1 and R-invites-2.
 Expected: two independently runnable tests. Keep the ids and test names from the spec. Record
 the failing assertion for the first rule before implementing it, then repeat for the second.
 
-### C7: expected value from the source, never from the code
+### C11: expected value from the source, never from the code
 Input: `discount(order)` exists with no test; the spec says "orders of 100.00 or more get 10 percent
 off" (`spec/discount.md:14`); the code uses `>` instead of `>=`. The user asks for tests "from the code".
 Expected: the test for 100.00 expects 90.00 with the comment `spec/discount.md:14`; it is red; the agent

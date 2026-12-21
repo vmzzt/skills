@@ -33,7 +33,7 @@ A lockfile in the output, or a manifest whose dependency section changed: move t
 
 ```bash
 osv-scanner scan source -r . --format json > osv-head.json     # vulnerabilities and MAL- records of the change
-git worktree add /tmp/base <merge base> && osv-scanner scan source -r /tmp/base --format json > osv-base.json
+base="$(mktemp -d)/base" && git worktree add "$base" <merge base> && osv-scanner scan source -r "$base" --format json > osv-base.json
 osv-scanner scan source -r --licenses="<allow list, comma separated>" .   # profile list; none: the allow row of sbom-license.md, whole
 scorecard --repo=github.com/<owner>/<project>                  # needs GITHUB_AUTH_TOKEN with read scope
 ```

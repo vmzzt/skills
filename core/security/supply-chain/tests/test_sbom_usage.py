@@ -107,5 +107,15 @@ class Coverage(unittest.TestCase):
         self.assertIn("NOT COVERED", r.stderr)
 
 
+
+class Texts(unittest.TestCase):
+    def test_no_command_shares_a_fixed_folder_of_tmp(self):
+        """A tarball left there by another run is installed with, or in place of, the package under check."""
+        folder = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "references")
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                self.assertNotRegex(f.read(), r"/tmp/\w", name)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)
