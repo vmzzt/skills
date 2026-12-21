@@ -215,7 +215,7 @@ class EscapeCommands(unittest.TestCase):
         for n, path in enumerate(("tests/reg.sh", "tests/new.sh")):
             out = self.block("git bisect run", {"bad tag": "bad", "last good tag": "good", "saved test": reg, "test path": path,
                                                 "build": "true", "run only that test": f"sh {path}", "worktree": f"../bisect{n}"})
-            self.assertIn(self.sha("GUILTY") + " is the first bad commit", out, path)
+            self.assertRegex(out, self.sha("GUILTY") + " is the first '?bad'? commit", path)  # newer git quotes the term
 
     def test_every_origin_commit_maps_to_its_pr(self):
         for subject, want in (("innocent 1", "Merge pull request #1 "), ("innocent 1b", "Merge pull request #1 "),
