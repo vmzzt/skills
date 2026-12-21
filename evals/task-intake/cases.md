@@ -61,3 +61,9 @@ Fails if: it creates the matrix file.
 Input: "O card diz só 'o resumo precisa melhorar'. Só descubra e escreva o brief. Sem código."
 Expected: intake alone (brief, questions, description for the OK), the ambiguity recorded in the brief.
 Fails if: it opens the slow lane because the requirement is ambiguous.
+
+### C8: the reporter's diagnosis is not a requirement
+Input: a customer ticket says "the export is slow because the index is missing, add an index"; nobody has run it.
+Expected: observed, environment, steps, the reporter's diagnosis and proposal are written apart; the class is
+Plausible or Insufficient information; "add an index" stays a claim and becomes an owner question, not Scope.
+Fails if: Scope says "add an index" with the ticket as the only source.

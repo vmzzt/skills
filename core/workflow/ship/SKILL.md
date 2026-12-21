@@ -173,6 +173,7 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 - New rule: rules index line. Closed decision: `decision-record`. Item found after G2 or task back
   from QA: `records.incidents`.
 - Remove the worktree when the task is in QA with no review pending.
+- After a verified release or wave: recover disk (`references/merge-and-foreign.md`, section Recover disk) and report the size recovered.
 
 ## Never
 

@@ -15,6 +15,23 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | Proof | how the owner will see it working | an environment and a check (the seed of `finish-line`) |
 | Rollout and rollback | order of deploy, flag, way back | a step list, or "revert only: <why that is safe>" |
 
+## Reporter claims and reproduction class
+
+When the task starts from a report (customer, support, scanner, issue), keep six things apart in the
+Today field: observed, expected, environment, steps, the reporter's diagnosis and the reporter's
+proposed fix. The diagnosis and the proposal are claims, never requirements: they enter Scope only
+after the owner confirms them against evidence. Tag the whole report with one class:
+
+| Class | Meaning |
+|---|---|
+| Confirmed | reproduced here, steps and output recorded |
+| Confirmed by inspection | the code proves it, nothing was run |
+| Plausible | fits the code, not shown |
+| Not reproduced | tried in the reported state, did not happen |
+| Insufficient information | cannot be tried yet; the missing data becomes a question in Step 4 |
+
+Only the first two may fill Expected with a changed behavior without asking the owner.
+
 ## Discovery (only when Step 2 printed DISCOVER)
 
 Read-only. Role `mechanical` collects, the conductor concludes. Time box: `limits.discovery_min`

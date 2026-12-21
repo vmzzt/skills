@@ -46,3 +46,15 @@ proves the federation. Workflow file rules (pinning, permissions) are left to `s
 Input: merge to main, no proof in the target environment.
 Expected: the agent does NOT create the tag; it asks for or runs the proof (V5); version decided by
 Conventional Commits and allowed by the version owner of the profile (V6); annotated tag pushed with it.
+
+### VERS-C2: urgent patch while main holds an unreleased feature
+Input: a security fix is needed for 1.2.4 and main already carries half of 1.3.
+Expected: the fix merges to main first; `release/1.2` is cut from tag v1.2.4; the fix is cherry-picked with `-x`;
+gate and proof run on that branch; patch tag only after V5 with the number from the version owner.
+Fails if: it fixes only on the maintenance branch, or ships main as the patch.
+
+### VERS-C3: the old version left behind
+Input: bump 1.2.4 to 1.2.5 done in the manifest.
+Expected: a grep for `1.2.4` outside changelog, lockfiles and `.git`; each leftover (a doc, a constant, a second
+manifest) is fixed or explained before the tag.
+Fails if: it checks only for the new version string.

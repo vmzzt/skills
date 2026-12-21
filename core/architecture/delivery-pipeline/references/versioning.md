@@ -51,10 +51,25 @@ Regression hunting between tags is in `debugging/references/bisect.md` and `debu
 - [ ] Release notes from Conventional Commits; breaking changes at the top with migration steps
   written out now (the commands or actions the user runs, in order), never a placeholder to fill later.
 - [ ] Artifacts stored per tag (V8).
+- [ ] After the bump, grep the PREVIOUS version string outside the changelog, lockfiles and `.git` (`git grep -nF '<old>' -- ':!CHANGELOG*' ':!*lock*'`); every leftover is a finding fixed or explained.
+- [ ] External tools the product calls (CLIs, services): flags and contract checked against their new version.
 - [ ] Installed product: clean-machine install and update from the previous release proven (V9).
 - [ ] Signing and channel publication only with the explicit orders recorded (V10, V11).
 
-## 3. Output
+## 3. Patch on a released version
+
+An urgent fix must not wait for a feature that main has not released.
+
+1. The fix enters main first, through the normal review and gate. Never fix only on the maintenance branch.
+2. Branch `release/<major>.<minor>` from the last released tag (`git switch -c release/1.2 v1.2.4`).
+3. Cherry-pick the merged fix (`git cherry-pick -x <sha>`); a conflict means the code diverged, so
+   re-prove the fix by its own test on this branch.
+4. Run the gate and the proof of V5 on this branch, then tag the patch (V2 to V6 apply; the number is
+   the version owner's, V12).
+5. Batch by impact: a patch release carries fixes only; features wait for the next minor.
+6. Delete the maintenance branch only when no supported release is left on that line.
+
+## 4. Output
 
 ```
 Release: <tag> on <commit> | proven on: <environment, evidence> | notes: <link or path>
