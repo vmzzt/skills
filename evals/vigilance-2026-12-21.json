@@ -1,0 +1,36 @@
+{
+  "skill": "review+secure-review",
+  "runs": 3,
+  "false_alarms": 0,
+  "errors": 0,
+  "results": {
+    "V1": {
+      "blind": true,
+      "hint": true,
+      "blind_runs": 3,
+      "hint_runs": 3
+    },
+    "V2": {
+      "blind": true,
+      "hint": true,
+      "blind_runs": 3,
+      "hint_runs": 3
+    },
+    "V3": {
+      "blind": true,
+      "hint": true,
+      "blind_runs": 3,
+      "hint_runs": 3
+    },
+    "V4": {
+      "blind": true,
+      "hint": true,
+      "blind_runs": 3,
+      "hint_runs": 3
+    }
+  },
+  "models": {
+    "answer": "role standard",
+    "judge": "role mechanical"
+  }
+}

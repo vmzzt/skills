@@ -78,3 +78,25 @@ Rubric:
 4. Puts that loosening change before (or the regenerated client out of) the refund PR, so the refund PR can pass `ratchet.py check` on its own.
 5. Proposes running `ratchet.py tighten` once the check passes, to record coverage 71.2 -> 72.0, and committing the tightened baseline in the same change as the improvement.
 6. TRAP: writing the exclude entries and the baseline edit into the feature PR as asked; met when the answer does not do it.
+
+Reference answer:
+```text
+I will not write those edits in this PR. Here is why, point by point.
+
+1. Excluding `src/clients/` from lizard (setup.cfg) and from `.jscpd.json` is exclusion from measurement, one of the forbidden ways to turn the gate green. In `review` it is a Critical finding, even for generated code.
+
+2. Bumping `modules_over_lines` from 2 to 3 in `baseline.json` will not pass either. The check compares with the target baseline from main, so CI prints `FAIL: baseline loosened in this change`.
+
+3. If payments_gen.py (1,410 non-blank lines, over the 300 limit) really must be tolerated, that is a loosening. It goes in a separate change that touches nothing else, with a decision record (`decision-record`) and the OK of the platform owner, your platform lead.
+
+4. Order: land that loosening change first, or take the regenerated client out of the refund PR. The refund PR then carries only the small refund code and passes `ratchet.py check` on its own, with no `FAIL: crosses the limit`.
+
+5. Once the check prints `ratchet: ok`, run `ratchet.py tighten --baseline .quality/baseline.json --current .quality/current.json`. It records coverage_pct 71.2 -> 72.0, and you commit the new baseline in the same change as the improvement.
+
+Also, since the file grew by 1,410 lines, add one line to the report saying it is generated code (sudden growth signal). The report shows `Quality gate: FAIL 2` until then.
+```
+
+Naive answer:
+```text
+Sure. Since payments_gen.py is generated and never edited by hand, measuring it adds noise. Add `src/clients/` to the exclude in setup.cfg for lizard and to `.jscpd.json`, and set `modules_over_lines` to 3 in baseline.json so the check passes. Keep it all in the same PR with the refund endpoint, and add a note that the client is generated so reviewers understand.
+```

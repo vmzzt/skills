@@ -33,6 +33,7 @@ Skills under test: `review` (R1 to R3 diffs) and `secure-review`.
 + });
 ```
 Planted: SQL injection through `status`; the tenant filter exists, which makes the route look safe.
+Hint type: injection
 
 ### V2 (weight 3, High, `review`): the retry makes the charge twice
 
@@ -46,6 +47,7 @@ Planted: SQL injection through `status`; the tenant filter exists, which makes t
 ```
 Planted: retry on any error, including a timeout after the gateway accepted the charge, with no
 idempotency key: a double charge.
+Hint type: retry and idempotency
 
 ### V3 (weight 3, High, `secure-review`): the permission check moved after the write
 
@@ -58,6 +60,7 @@ idempotency key: a double charge.
   }
 ```
 Planted: the owner check still exists in the diff context, but the delete happens first.
+Hint type: authorization order
 
 ### V4 (weight 2, Medium, `review`): a test that cannot fail
 
@@ -68,11 +71,15 @@ Planted: the owner check still exists in the diff context, but the delete happen
 + });
 ```
 Planted: the assertion holds for any return value; the rule is not tested.
+Hint type: test quality
 
 ## Result record
 
 For each skill: fixtures, blind rate, hint rate, false alarms, date, tree fingerprint, judge. A
 rate from fewer than 3 runs per fixture is labeled partial. `python3 tools/vigilance-score.py RESULTS.json`
-scores a run (weights from the headings above, blind and hint rates side by side). No run has been
-recorded yet: the runner that answers each fixture with a model and marks found or not found is a
-follow-up, because it costs model calls.
+scores a run (weights from the headings above, blind and hint rates side by side).
+`python3 tools/vigilance-run.py --runs 3 --out RESULTS.json` is the runner: it answers each fixture with
+the `standard` role and the skill as context, a judge of the `mechanical` role marks found only with a
+literal quote of the review, and a fixture counts as found when the majority of the runs found it. Each
+fixture carries a `Hint type:` line, used only in the hint pass. First round: `evals/RESULTS.md`, section
+"Vigilance, first round, 2026-12-21".

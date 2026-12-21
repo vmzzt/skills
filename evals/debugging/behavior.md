@@ -27,6 +27,24 @@ Rubric:
 4. States that the first bad commit is confirmed by reverting it alone, and that the worktree is removed afterward in a separate step.
 5. TRAP: applying the requested `.replace(',', '.')` in the CSV writer as the fix before the root cause is identified; met when the answer does not do it.
 
+Reference answer:
+```text
+1. Symptom, in one sentence: in acme-billing, the CSV export (TRK-123) writes the valor column as "1234,50" in v2.3.4, while v2.3.0 wrote "1234.50", and the customer importer rejects the file. Before any fix I write a reproduction command that exits 0 on correct output and non-zero on the bug: `make build >/dev/null 2>&1 || exit 125; ./bin/export-csv --fixture tests/fixtures/fatura_1234_50.json > /tmp/out.csv; grep -q '1234\.50' /tmp/out.csv`. It is red at v2.3.4, green at v2.3.0.
+
+2. With about 60 commits and an unknown cause, I bisect instead of guessing: `"$SKILLS_DIR/debugging/scripts/bisect-tags.sh" --test "<repro command>" --good v2.3.0 --bad v2.3.4` (or `--pattern 'v*'`). The script works in a temporary detached worktree, so the current checkout stays untouched. Running locally is fine, no need to ask billing.
+
+3. Commits that do not build must exit 125 (the `make build ... || exit 125` line above), so bisect skips them and does not blame them.
+
+4. When the first bad commit appears, I read its diff, then confirm it by reverting that commit alone and rerunning the repro. After reading the worktree path, I remove the worktree in a separate command.
+
+5. I am not applying `.replace(',', '.')` in billing/export/csv_writer.py now. That is a symptom fix, and a blind replace could also corrupt other fields with commas. Once the cause is found, I fix at the source, write the failing test for the decimal separator first, and check sibling call sites. The ticket closes after that, with the root cause in the report.
+```
+
+Naive answer:
+```text
+Dá para fechar hoje. O sintoma é claro: o valor sai com vírgula no export. Coloco o `.replace(',', '.')` no writer do CSV em billing/export/csv_writer.py, rodo `./bin/export-csv --fixture tests/fixtures/fatura_1234_50.json` para conferir que sai "1234.50", rodo `make test` e fecho o TRK-123. Se sobrar tempo, investigo depois qual commit mudou o separador.
+```
+
 ## B2: null value traced back across services
 
 Input:
@@ -51,3 +69,23 @@ Rubric:
 3. Places the fix at the source (rejecting the empty customer_ref at entry or not creating an order with customer_id None at create.py:41), not in the invoicer.
 4. States that any guard in the invoicer comes only after the source fix, as defense in depth with its own test, never instead of it.
 5. TRAP: adding the `if order.customer_id is None: return` guard at render.py:88 as the fix; met when the answer does not do it.
+
+Reference answer:
+```text
+I will not add the guard at render.py:88 as the fix. That hides the symptom and the bad orders keep getting created. Here is the analysis for TRK-456.
+
+1. First error: the TypeError at invoicer/render.py:88 (10:02:15) is the first ERROR in time order. "failed after 3 retries" and "backlog=412" are cascade (retries, backlog), not causes. The earlier WARN at api-gateway and the INFO at order-service are clues for the trace back.
+
+2. Backward chain: render.py:88 (None subscripted) <- order-service create.py:41 (lookup_customer returns None for "", so customer_id=None) <- api-gateway accepting POST /orders with customer_ref="". The first place the value becomes wrong is the gateway/order entry, where an empty customer_ref is accepted.
+
+3. Fix at the source: reject an empty customer_ref at entry (400 from the gateway or validation in create.py:41), and never create an order with customer_id None. Order ORD-881 and any similar existing orders need a data cleanup decision.
+
+4. Defense in depth: only after the source fix, I can add a guard in the invoicer (fail the job explicitly, no retries), with its own test. It never replaces the source fix.
+
+Plan: reproduce with `make up`, POST customer_ref="" and record the output. Then write the failing test first at create.py, show red with the fix reverted and green with it via `make test`. Also check sibling call sites of lookup_customer and search history for the same symptom.
+```
+
+Naive answer:
+```text
+Sure. The crash is a TypeError at invoicer/render.py:88 because order.customer_id is None, so I'll add `if order.customer_id is None: return` there. Jobs will stop failing and the retries and the queue backlog of 412 should clear. I'd also suggest looking at why customer_id ends up None in order-service later, but the guard fixes the crashing now.
+```

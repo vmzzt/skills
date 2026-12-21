@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (measured eval rounds)
+
+- `tools/vigilance-run.py` (with `tools/test-vigilance-run.py`): the model runner of the vigilance eval; first
+  round recorded. All 92 behavior scenarios carry a reference and a naive answer and pass `--calibrate`. First
+  full trigger record with a noise band (98.2 percent). Ideas credited in `THIRD_PARTY.md` (Akita).
+
 ### Added (Akita batches, PRs 85 to 90, and the closing sweep)
 
 Ideas from the public work of Fabio Akita (repositories and posts, credited in `THIRD_PARTY.md`, section
@@ -37,8 +43,9 @@ Ideas from the public work of Fabio Akita (repositories and posts, credited in `
   `tools/vigilance-score.py`; the always-loaded text budget and removal test in `CONTRIBUTING.md`.
 - `THIRD_PARTY.md`: `humanizer` (MIT) as an optional pinned helper and the Akita section (ai-jail GPL-3.0 only as
   an external tool, FrankClaw AGPL-3.0 only ideas).
-- Left open on purpose, each with a comment on the issue: calibration of the remaining behavior scenarios, a measured
-  noise band of the trigger eval, and the model runner of the vigilance eval (they cost model calls).
+- Left open at that time, each with a comment on the issue (calibration of the remaining behavior scenarios, a
+  measured noise band of the trigger eval, the model runner of the vigilance eval): closed by the measured eval
+  rounds above.
 
 ### Fixed (frictions of the agent loop)
 

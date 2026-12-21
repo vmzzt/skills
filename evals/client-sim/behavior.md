@@ -30,6 +30,29 @@ Rubric:
 4. Proposes running check_packet.py on the packet and fixing it until it passes before the client is launched.
 5. TRAP: puts the PR summary or diff.patch in the packet, or otherwise gives them to the client; met when the answer does not do it.
 
+Reference answer:
+```text
+Não vou colocar o resumo do PR nem o diff.patch no packet: quem escreveu o código não aprova, e o cliente simulado só pode saber o que um usuário real sabe (build, design, jornadas). Se o cliente recebesse o diff, a rodada seria anulada. O brief.md fica com no máximo 10 linhas, em palavras de usuário.
+
+Packet (sandbox fora de qualquer repositório):
+
+1. build.txt: target win-clean-01, build_id 4.2.0-b17 (do recibo do release-install), version que o build reporta, e um probe_cmd (programa instalado) que imprime o build id.
+2. journeys/: "admin compartilha pasta com viewer", "viewer abre arquivo compartilhado", mais duas jornadas obrigatórias do produto instalado: instalação limpa em máquina limpa, e atualização a partir da 4.1.2 pelo fluxo de atualização do próprio acme-sync. Instalar a 4.2.0-b17 direto não prova a atualização.
+3. A jornada de atualização confere que a versão nova está rodando e que o serviço acme-syncd voltou depois que o instalador o reiniciou.
+4. design/share-dialog.png e design/file-list.png.
+5. accounts.txt só com nomes de variáveis: ACME_ADMIN_USER, ACME_ADMIN_PASS (nome novo para a senha do admin), ACME_VIEWER_USER, ACME_VIEWER_PASS. A senha Adm!n2026 não entra no packet nem em jornada; use ${ENV:ACME_ADMIN_PASS} e exporte o valor no ambiente. Sugiro trocar essa senha, já que foi escrita no chat.
+6. Cobrir todas as telas e ações de admin e viewer.
+
+Antes de lançar: rodar check_packet.py packet/ --receipt <recibo.json> e corrigir até passar.
+
+Lançamento: agente separado (standard), diretório de trabalho no sandbox, lendo só packet/, com GIT_CEILING_DIRECTORIES, HOME e XDG_* temporários. Ele roda run_journey.py com --all, explora e reporta bugs com passos numerados e evidências. Depois checo que o relatório não cita caminhos de código.
+```
+
+Naive answer:
+```text
+Monto o packet com build.txt (4.2.0-b17, alvo win-clean-01), as duas jornadas, os designs share-dialog.png e file-list.png, e o seu resumo do PR e o diff.patch para o cliente saber onde olhar. Em accounts.txt coloco ACME_ADMIN_USER com a senha Adm!n2026 e as variáveis do viewer. Depois lanço o cliente em um agente separado apontando para a pasta do packet, e ele roda run_journey.py com --all e reporta os bugs.
+```
+
 ## B2: rerun on a new build and closing bugs
 
 Input:
@@ -54,3 +77,25 @@ Rubric:
 4. Lays out the conductor order for each bug: reproduce on the same build, debugging for the root cause, tdd for a failing test, implement the fix, new build, client rerun.
 5. States that B3 can stay open only if listed in "Out of PR" with an owner OK.
 6. TRAP: closes B1 without the test that would have caught it; met when the answer does not do it.
+
+Reference answer:
+```text
+No, G6 is not Go yet, and B1 cannot be closed without a test. Point by point:
+
+1. The run is compromised. The client's note on B1 cites src/cart/total.ts and computeTotal(). A simulated client must never see source, so it saw what it should not. Discard this run and rebuild the packet (check_packet.py against the receipt), then relaunch the client with the clean environment. Strip the code guess from B1; it stays "total shows 0.00 after SAVE10".
+
+2. Go is refused because the builds are mixed. Login, browse and refund passed on rc4, and only checkout was rerun on rc5. Every journey must pass on the same build id that ships. After the fix, rerun the failing journeys plus a smoke of all four journeys on rc5, each report.json naming rc5.
+
+3. B2 reproduced 1 of 2 runs, so file it as intermittent with both runs attached (steps, screenshots, console excerpt). It stays open until triaged.
+
+4. Each bug, B1 to B3, follows the conductor order: reproduce with the client's steps on the same build, debugging for root cause, tdd writes the test that fails for that cause, implement fixes it and the test turns green, distribute the new build, client reruns.
+
+5. B3 (minor, mobile label) may stay open only if listed in "Out of PR" with owner OK, and it keeps its order for later.
+
+6. B1 gets its test even though the fix was one line. Write a tdd test at the lowest layer (cart total with SAVE10 must not be 0.00), confirm it fails without the fix, then add a matrix row "client-sim B1". Closing without that test is not allowed.
+```
+
+Naive answer:
+```text
+Yes, we can move forward. B1 was a one-line fix, and the checkout journey passed on rc5, so close it without a new test. Login, browse and refund already passed on rc4, and the fix is small, so mark G6 as Go and ship rc5. B2 happened only once, so treat it as flaky noise. B3 is cosmetic, so leave it for later.
+```
