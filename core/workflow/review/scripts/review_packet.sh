@@ -5,6 +5,11 @@
 # Usage: review_packet.sh <worktree> <base-ref> <out-dir>
 #   base-ref: e.g. origin/dev. Fetch it yourself first and check the fetch exit code.
 # Output files in <out-dir>: merge-base.txt head.txt diff.patch files.txt stat.txt diff.sha256 hotspots.txt
+#   modes-and-hidden.txt
+# modes-and-hidden.txt is the static inventory of the whole diff, read before any checkout or run:
+# executable bit, symlink, submodule, binary blob, bidi and zero-width controls, Greek or Cyrillic
+# look-alikes, git filters, and platform hotspots (path, CRLF, file lock). Only added lines count.
+# It says `none` when nothing matched; each line is a lead for the reviewer, not a verdict.
 # diff.sha256 is the code-state hash from diff_hash.sh (stable across commit, changes with any code change).
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 set -u
@@ -45,6 +50,25 @@ cut -f2- "$out/files.txt" | grep -Ei \
   -e 'Dockerfile|compose|k8s|helm|kustomiz|terraform|\.tf$|deploy|vercel\.json' \
   -e '(^|/)VERSION$|version\.' >"$out/hotspots.txt" || true
 
+# static inventory of the whole diff (modes, hidden content, filters, platform hotspots)
+export LC_ALL=C.UTF-8
+mh="$out/modes-and-hidden.txt"
+: >"$mh"
+added=$(grep -a '^+' "$out/diff.patch" | grep -av '^+++ ' || true)
+{
+  grep -aE '^(new file mode|new mode|old mode) (100755|120000|160000)$' "$out/diff.patch" | sed 's/^/mode: /'
+  grep -aE '^\+Subproject commit ' "$out/diff.patch" | sed 's/^/submodule: /'
+  grep -aE '^Binary files .* differ$|^GIT binary patch$' "$out/diff.patch" | sed 's/^/binary: /'
+  printf '%s\n' "$added" | grep -aP '[\x{202A}-\x{202E}\x{2066}-\x{2069}]' | cut -c1-120 | sed 's/^/bidi control: /'
+  printf '%s\n' "$added" | grep -aP '[\x{200B}-\x{200D}\x{2060}\x{FEFF}]' | cut -c1-120 | sed 's/^/zero-width: /'
+  printf '%s\n' "$added" | grep -aP '[\x{0370}-\x{03FF}\x{0400}-\x{04FF}]' | cut -c1-120 | sed 's/^/homoglyph candidate: /'
+  cut -f2- "$out/files.txt" | grep -E '(^|/)(\.gitattributes|\.gitmodules)$' | sed 's/^/git config file: /'
+  grep -aE '^\+.*(filter|diff|merge)[ ]*=' "$out/diff.patch" | grep -a -B0 -E 'filter|textconv|driver' | sed 's/^/filter: /'
+  printf '%s\n' "$added" | grep -aE 'canonicaliz|realpath|os\.sep|path\.sep|PathSeparator|flock|lockf|LockFile|\\\\' | cut -c1-120 | sed 's/^/platform: /'
+  printf '%s\n' "$added" | grep -aP '\r$' | cut -c1-60 | sed 's/^/platform: CRLF line ending: /'
+} >>"$mh" || true
+[ -s "$mh" ] || echo "none" >"$mh"
+
 deleted_tests=$(grep -E '^D' "$out/files.txt" | grep -Ei 'test|spec' || true)
 if [ -n "$deleted_tests" ]; then
   echo "deleted test files:" >>"$out/hotspots.txt"
@@ -56,4 +80,5 @@ echo "head:       $(cat "$out/head.txt")"
 echo "files:      $(wc -l <"$out/files.txt")"
 echo "diff hash:  $(cat "$out/diff.sha256")"
 echo "hotspots:   $(grep -vc '^deleted test files:' "$out/hotspots.txt" || true)"
+echo "hidden:     $(grep -vc '^none$' "$out/modes-and-hidden.txt" || true) lead(s) in modes-and-hidden.txt"
 echo "packet:     $out"

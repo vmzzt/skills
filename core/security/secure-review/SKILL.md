@@ -134,7 +134,8 @@ missing limit, mask, rate limit, audit, new risky dependency. Optional = hardeni
 
 Verdict: **Blocks** (any Critical, or Important without a plan), **Fix before merge** (Important
 fixable now), **Pass** (Optional only). Close with tools run, tools not covered, confidence.
-Pre-existing problems go to a separate list for the tracker of the profile. A long-form deliverable
+Pre-existing problems go to a separate list for the tracker of the profile. Close the report with
+`Declined: <item> - <reason>` for each concern set aside as out of scope, or `Declined: nothing`. A long-form deliverable
 (audit, own pentest, incident) follows `references/report.md`.
 
 ## Step 7. Variant hunt
