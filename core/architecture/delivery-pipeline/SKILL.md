@@ -74,7 +74,9 @@ replacement for authorization (`references/pipeline-security.md`).
 1. Validate on the artifact before tagging: staging smoke and end-to-end pass on the exact build.
    Never tag first and test after. When only the CI artifact can be tested, publish a prerelease
    that stable channels do not pick up, validate, then promote.
-2. Version and tag by `references/versioning.md` (rules V1 to V12): semantic version proposed by
+2. Before the tag, a batch of more than 3 merges passes `post-wave-audit` (the combined state, not PR by PR), and
+   `"$SKILLS_DIR/delivery-pipeline/scripts/changelog_check.py" CHANGELOG.md --previous <changelog at the last tag>` exits 0.
+   Version and tag by `references/versioning.md` (rules V1 to V12): semantic version proposed by
    Conventional Commits since the last tag, confirmed by the version owner of the profile; annotated
    tag on the merge commit, only after the build is proven on the target and with the owner OK when
    `human_ok` lists it; never move or delete a published tag; agents never invent a new X.Y.Z.

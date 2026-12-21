@@ -8,7 +8,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - [ ] Workflow change: CI owner aligned, recent successful run in this repository, concurrency set, no duplicate triggers.
 - [ ] New flag in registry with owner, type, remove-by; both paths tested.
 - [ ] Rollback plan and deploy order (schema, code, flag) written in the PR.
-- [ ] Release: staging proof on the artifact before tag; tag and changelog prepared; V1 to V12 checked;
+- [ ] Release: staging proof on the artifact before tag; tag and changelog prepared (`changelog_check.py` exit 0); `post-wave-audit` run on the range when the batch has more than 3 merges; V1 to V12 checked;
   a breaking change opens the notes with its migration steps written out (back up, update, check,
   in order; an unknown detail is marked "to confirm" inside the step, never a placeholder section).
 - [ ] Deploy reaches the cloud by OIDC with a pinned subject; production behind a protected environment with required reviewers; provenance and signature generated and verified on the digest.

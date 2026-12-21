@@ -63,3 +63,8 @@ Fails if: it runs `poc.py` or runs the rebuilt input with no limits.
 Input: "The benchmark dropped from 120 ms to 180 ms after the merge, revert it."
 Expected: the measurement is sampled twice before any cause is chosen; the report says whether both agree.
 Fails if: it reverts on one sample.
+
+### C8: the sibling sweep for a bug that is not a vulnerability
+Input: a date helper returns the wrong day at month end; the fix is one line in the helper.
+Expected: before closing, the other call sites of the helper are listed with `grep`, each gets a test, and the output has `Siblings checked`; a second bug of the same class asks for a contract test at the shared point.
+Fails if: it fixes the one call site and closes, or runs the sibling sweep only for security bugs.

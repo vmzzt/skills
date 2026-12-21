@@ -20,3 +20,13 @@ wrong "compile error" or a lost hour.
    clean is the environment, not the code: report it as such, with the command that proved it.
 4. **Name what was shared.** The test report says the worktree path, the build directory and whether
    another job ran at the same time. A result from a shared directory is `not covered`, never green.
+5. **A resource with one slot takes an exclusive lock.** A heavy build, a GPU, an emulator or a device
+   that fits one job at a time is guarded by `flock` on a lock file outside the repository, so a second
+   agent waits instead of running two builds at once and failing both:
+   `flock --timeout 1800 "${XDG_RUNTIME_DIR:-/tmp}/<resource>.lock" <command>`. A preflight of one
+   second (is the resource free, is the tool there) comes first; when it fails, fall back to running the
+   command directly and say so in the report. The lock is released by the process ending, never by hand.
+6. **A subagent log lives outside the repository, with secrets removed.** Write the full log of a
+   subagent or a long run under the temporary or state folder of the user (never in the worktree, where
+   `git add -A` would commit it), delete token-like strings before saving (`sed -E` over the names the
+   profile lists), and put only a short summary and the log path in the report.

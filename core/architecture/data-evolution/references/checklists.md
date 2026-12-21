@@ -24,6 +24,35 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 - [ ] Another open PR adds migrations to the same app or folder: before the second merges, update it,
       renumber or regenerate its migrations and run the migration graph check (one leaf, no repeated number).
 
+## Upgrade path of someone who already uses it (config, identity, credential location)
+
+A change of a name, a key, a default, the place a credential lives, or the identity of an account
+reaches people whose files were written by the OLD rule. Answer in the spec before the code:
+
+- [ ] What happens to the old data on the first run of the new version? (migrated, read as is, ignored)
+- [ ] How is a half-migrated state detected (both old and new present, only the new, a crash in the
+      middle), and which of them wins?
+- [ ] Is the repair lossless? The old file or key is kept until the new one is read back and verified;
+      a repair never deletes what it cannot re-create.
+- [ ] A test starts from data WRITTEN BY THE OLD RULE (a captured fixture of the old version), runs the
+      new version, and checks the result and a second run (idempotent).
+- [ ] The user sees a plain message, not a raw error, when something cannot be migrated, and the
+      message says what was kept.
+- [ ] A moved credential: the old location is read once, copied, verified, then cleared; never both left
+      readable, never logged.
+
+## Local config file of the user
+
+A file the user keeps on their machine (settings, profile, cache index) is a public contract with no
+release gate:
+
+- [ ] Never remove or rename a field; a rename is a new field plus a read of the old one.
+- [ ] Never change the type of a field; a new shape is a new field.
+- [ ] A new field has a default, so a file without it still loads.
+- [ ] An unknown field is ignored and kept on write, never an error and never dropped.
+- [ ] A regression test loads a fixture in the OLD format before the format changes, and the same test
+      keeps running after (`api-contract` AC rules cover the network side, not this file).
+
 ## Signals it does not fit
 
 - New table no code reads yet: purely additive, one deploy; still lint and test it.

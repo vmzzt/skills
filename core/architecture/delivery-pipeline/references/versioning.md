@@ -20,11 +20,11 @@ when the change type is ambiguous.
 |---|---|---|
 | V1 | Main is always releasable: merged work passes the gate on main | CI status of main is green |
 | V2 | Every delivery that reaches users gets a tag on main, after the merge | `git tag --points-at <merge>` not empty |
-| V3 | Semantic version: patch for fixes, minor for compatible features, major for breaking changes | Conventional Commits since the last tag PROPOSE the bump; V6 and V12 decide who confirms the number |
+| V3 | Semantic version: patch for fixes, minor for compatible features, major for breaking changes | Conventional Commits since the last tag PROPOSE the bump; V6 and V12 decide who confirms the number; the category of the changelog entry under Unreleased decides the size (Removed or BREAKING is major, Added or Changed minor, Fixed or Security patch) and `scripts/changelog_check.py` prints it |
 | V4 | Annotated tag with a one-line summary; never move or delete a published tag | `git cat-file -t <tag>` is `tag` |
-| V5 | Tag only AFTER the build was proven in the target environment (installed app, staging route), and with the owner OK when the profile `human_ok` lists `tag_and_version` | proof link and the OK (date, time) in the release notes |
+| V5 | Tag only AFTER the build was proven in the target environment (installed app, staging route), and with the owner OK when the profile `human_ok` lists `tag_and_version`. A release candidate also needs the full platform matrix of the profile (every OS and runtime it lists) green on the exact SHA to tag; Linux alone does not count for a product that installs on Windows or macOS | proof link and the OK (date, time) in the release notes; the matrix run id and its SHA equal the tagged commit |
 | V6 | Who may change major or minor numbers is in the profile; agents never invent a new number line | profile field "version owner" |
-| V7 | Release notes generated from commits between tags, grouped by type | notes list each `feat` and `fix` |
+| V7 | Release notes generated from commits between tags, grouped by type; the changelog gate refuses a duplicate section, an edit inside a released section and a leftover merge marker (`<<<<<<<`, `=======`, `>>>>>>>`, `|||||||`) | notes list each `feat` and `fix`; `"$SKILLS_DIR/delivery-pipeline/scripts/changelog_check.py" CHANGELOG.md --previous <changelog at the base>` exits 0 |
 | V8 | Build artifacts are kept per tag for the retention window in the profile | artifact list per tag |
 | V9 | Installed products: install and update proven on a clean machine of the target OS before the tag; the update path is proven by installing the PREVIOUS release and running the real update flow (check, download, apply, new version running), never by installing the new build directly | recording or log of the update run, both version numbers |
 | V10 | Code signing and publishing to an update channel happen only on an explicit order of the version owner for that moment, given as an order (an intention like "later we sign" is not one); a validation build is never signed; signing and publishing are two separate OKs | the order quoted with its time; a test signature proves the signing device is present |
@@ -45,6 +45,9 @@ Regression hunting between tags is in `debugging/references/bisect.md` and `debu
 ## 2. Release checklist
 
 - [ ] Main green; the change merged through review.
+- [ ] A batch of more than 3 merges: `post-wave-audit` ran on the range since the last tag, before the tag.
+- [ ] Changelog gate (V7): `changelog_check.py` exits 0 and its `bump:` agrees with the version proposed by V3.
+- [ ] Full platform matrix green on the SHA to tag (V5).
 - [ ] Proof on the target environment recorded (screenshot, command output, link).
 - [ ] Version decided by the rule V3 and allowed by V6.
 - [ ] Annotated tag created on the merge commit and pushed.
