@@ -27,7 +27,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 | Work split across several agents | `plan-and-execute` parallel section in G5 (ownership, worktrees, two-stage review) |
 | Third-party content reaches an agent or model | `agent-defense` in G2; `secure-review` step 4 in G7 |
 | Fixing a confirmed security finding | `debugging` in G4; `secure-review` with variant hunt in G7 |
-| Upgrade of existing dependencies, runtime or framework | `dependency-upgrade` in G5 (batches by `upgrade_plan.py`), `supply-chain` and `secure-review` in G7 |
+| Upgrade of existing dependencies, runtime or framework | a major is risk R3; `dependency-upgrade` in G5 (batches by `upgrade_plan.py`), `supply-chain` and `secure-review` in G7 |
 | A new package enters the manifest | risk R3; `supply-chain` verdict in G2, before the package enters; again on the final lockfile in G7 |
 | Authentication, session, token or permission model | risk R3; `threat-model` in G2; `secure-coding` in G4 and G5 (`control_plan.py`, ASVS level 3); `secure-review` in G7 |
 | Route reachable from outside | risk at least R2; `threat-model` in G2; `api-security-testing` and `secure-coding` in G4 (route tests red); `api-security-testing` (probe, DAST) and `secure-review` in G7 |

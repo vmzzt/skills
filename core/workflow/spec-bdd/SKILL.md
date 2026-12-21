@@ -36,7 +36,8 @@ idempotency key, cross-repo contract, state machine, external dependency) goes t
 
 ## Step 2. Stories and acceptance criteria
 
-Write `spec.md` next to the matrix from `references/spec-template.md`. Group related requirements
+Write `spec.md` next to the matrix (`<task>-spec.md` in a folder that other tasks share, as the default
+`.agent/matrix/`) from `references/spec-template.md`. Group related requirements
 into a story with an actor, goal and reason. Use the approved brief and the scoped rules from
 `domain-knowledge` step 1. Resolve conflicts through `task-intake` before approval.
 
@@ -112,7 +113,7 @@ approval.
 
 ## Step 6. Owner OK
 
-Run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`, then
+Write each scenario id in the `Scenario(s)` cell of its REQ row, then run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`, then
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>` (add `--money` when
 money moves). Both must exit 0 before the owner sees the spec. Send the owner: state
 `awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message

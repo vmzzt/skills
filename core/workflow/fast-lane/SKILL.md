@@ -102,7 +102,8 @@ At most 10 minutes. Write 3 lines in the PR notes.
 First the scan of Step 2 on the WIP commit, resolved by its exit table.
 Run the SAME commands as CI (lint, typecheck, tests), scoped to the changed area when the tool allows
 (path, project or test filter); never another linter or a looser flag. Every command exits 0 before the
-PR. A red command unrelated to the change: say so with the output, do not fix it here. Scanners
+PR. A red command unrelated to the change: say so with the output, do not fix it here. Code changed in this
+step: scan again. Scanners
 (secrets, dependencies, static analysis) run in pre-commit and CI; `--no-verify` is forbidden.
 
 ## Step 6. Essential checklist

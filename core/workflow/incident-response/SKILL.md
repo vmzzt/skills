@@ -115,8 +115,8 @@ Detail, commands, the notice text and the full rules of each item: `references/s
    no state the evidence needs, so it never waits for the copy; a rollback, restart, redeploy or scale
    down does.
 3. Start the clock: `[aware]` when the lead confirms. Write both deadlines in the first update:
-   LGPD (end of the 3rd working day after `[aware]`, art. 48, Resolution CD/ANPD 15/2024, holidays of
-   the profile calendar) and GDPR (`[aware]` + 72 hours, art. 33).
+   LGPD (end of the 3rd working day after `[aware]`, art. 48, Resolution CD/ANPD 15/2024, national
+   holidays skipped; no calendar at hand: skip only weekends and say so) and GDPR (`[aware]` + 72 hours, art. 33).
 4. Notify: the lead decides with the data protection officer; the agent drafts the notice and the
    message to data subjects, records `[notified-authority]`, `[notified-subjects]` or "not required:
    <reason, who decided>".

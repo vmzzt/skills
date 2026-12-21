@@ -20,7 +20,8 @@ Read `finish_line.default`, `finish_line.driver`, `finish_line.max_rounds`, `fin
 
 ## Step 1. Write the finish line (G0)
 
-Create `finish-line.md` next to the matrix from `references/finish-line-template.md`. Every
+Create `finish-line.md` next to the matrix (`<task>-finish-line.md` in a folder that other tasks share, as
+the default `.agent/matrix/`) from `references/finish-line-template.md`. Every
 functional requirement maps to at least one finish line (one may cover several); the task finish line is
 the set of them. Each one has:
 

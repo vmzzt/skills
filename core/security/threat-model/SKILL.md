@@ -54,7 +54,7 @@ validators, rate limiters, masking lists) and past findings.
    to service, ours to third party, user data to agent instructions). Each boundary is a table row group.
 4. **Flow:** input, validation, authorization, rule, persistence, event or side effect, response.
 5. **State:** the state machine involved (statuses, out-of-order events, replay, concurrency).
-6. **Already exploited here:** past findings in the same repo or module (grep the findings store).
+6. **Already exploited here:** past findings in the same repo or module (grep `records.incidents` and `records.reviews`).
    What was exploited before is checked first.
 
 ## Step 3. STRIDE per boundary

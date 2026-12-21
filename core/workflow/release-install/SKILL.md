@@ -99,7 +99,7 @@ build id does not count.
 
 At most 5 lines to the owner plus a table `step | result | evidence`: build id, hash verified,
 install exit code, version read back, finish-line result, way back, cleanup. Receipt and log paths go
-to `records.deliveries`.
+to `records.deliveries` (empty: the default file of `deliver-task` Step 5).
 
 ## Never
 

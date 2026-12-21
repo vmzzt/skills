@@ -34,7 +34,8 @@ Roles: `strong` writes the plan and orders the tasks; `standard` executes tasks 
 
 ## Step 1. Write the plan
 
-File `plan.md` next to the matrix, from `references/plan-template.md`. Header: goal in one sentence,
+File `plan.md` next to the matrix (`<task>-plan.md` in a folder that other tasks share, as the default
+`.agent/matrix/`), from `references/plan-template.md`. Header: goal in one sentence,
 approach in 2 or 3 sentences, stack, link to spec and finish line.
 
 Fields of each task (id, scenario ids, files, steps, command with expected output, done when, hours, waits on, depends on, owner) and their rules: `references/task-fields.md`.

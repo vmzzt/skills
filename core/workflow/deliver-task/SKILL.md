@@ -113,6 +113,7 @@ Rules of the tables (scan minimum, `threat-model`, money, review sizing): `refer
 5. A stop holds even when the request says "keep going" or "no need to ping me".
 6. Every status uses the status block of `references/status-and-cost.md` (a fact not there yet says
    `not yet: <when>`); a stop adds its options, each with its cost in hours and one recommendation.
+7. A task that ends before `ship` writes its `records.friction` lines here (`ship` Step 8).
 
 ## Step 5. Close
 

@@ -77,7 +77,7 @@ Keep discovery read-only. The `mechanical` role collects evidence for at most
 
 1. README, agent instructions, module docs and the file at `records.rules_index`. Tag facts
    with `[repo path:line]`.
-2. The last 20 PRs of the area. Save the list as `prs.json` using the command in
+2. The recent PRs of the area. Save the list as `prs.json` using the command in
    `references/fields.md`. Run `"$SKILLS_DIR/task-intake/scripts/pr_digest.py" prs.json --paths <dir>`
    with the actual module path. Note repeated reviewer rules, conflicts and a model PR.
 3. Consumers from `impact-map` step 2, the code for each business rule and its test.
