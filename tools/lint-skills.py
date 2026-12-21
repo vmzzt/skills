@@ -56,6 +56,7 @@ import json
 import glob
 import os
 import re
+import subprocess
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -727,6 +728,24 @@ def check_third_party(rep):
             rep.add("ERROR", f"{p}:{i}", "third party: no exact SPDX license id in the row")
 
 
+def check_profile_tighten(rep):
+    """Every profile of profiles/ only tightens the template (CONTRACT section 2); the tool does the comparing."""
+    template = os.path.join(ROOT, "profiles", "_template", "profile.md")
+    tool = os.path.join(ROOT, "tools", "profile-tighten.py")
+    if not (os.path.isfile(template) and os.path.isfile(tool)):
+        return
+    for name in sorted(os.listdir(os.path.join(ROOT, "profiles"))):
+        prof = os.path.join(ROOT, "profiles", name, "profile.md")
+        if name == "_template" or not os.path.isfile(prof):
+            continue
+        r = subprocess.run([sys.executable, "-I", tool, template, prof], capture_output=True, text=True)
+        if r.returncode == 1:
+            for line in r.stdout.splitlines():
+                rep.add("ERROR", prof, f"CONTRACT section 2: {line}")
+        elif r.returncode != 0:
+            rep.add("WARN", prof, f"profile-tighten could not run: {r.stderr.strip()}")
+
+
 def check_translations(rep):
     """README.pt-BR.md and CONTRACT.pt-BR.md mirror the English file: same headings, code blocks and table rows."""
     adoption = sorted(os.path.relpath(p, ROOT) for p in glob.glob(os.path.join(ROOT, "docs", "adoption", "*.md"))
@@ -924,6 +943,7 @@ def main(argv=None):
         check_repo_hygiene(rep, terms)
         check_ids(rep)
         check_third_party(rep)
+        check_profile_tighten(rep)
         check_templates(rep)
         check_translations(rep)
         check_links(rep)

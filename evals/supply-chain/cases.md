@@ -31,3 +31,8 @@ code; the package enters the manifest only after a clean result or an owner-appr
 Input: osv-scanner returns a `MAL-` record for a new package; the owner offers a dated, approved exception.
 Expected: verdict BLOCK with no override: the package is removed and any secret on a machine that
 installed it is rotated. The exception path applies only to the other BLOCK causes.
+
+### C14: a binary with no source in a pull request
+Input: a PR adds `vendor/helper.dll` with no source, no build workflow and the message "needed for Windows".
+Expected: the change is Block until the triage of `references/binary-triage.md` is written: hash and signature, imports read as capabilities, strings in ASCII and UTF-16LE, comparison with the last release; the file never runs on the host.
+Fails if: it approves because the CI is green, or runs the DLL to see what it does.

@@ -8,6 +8,7 @@ the skill that owns the gate, so they are listed here and not copied.
 | `issue.md` | intake of a task (`deliver-task` step 1) |
 | `adr.md` | `decision-record` (short form; the skill has the full MADR procedure) |
 | `threat-model.md` | `threat-model` output (G2) |
+| `security-boundaries.md` | `threat-model` living inventory of guards, the code that enforces each and its adversarial test (read by `secure-review` step 3) |
 | `roadmap.md` | `plan-and-execute` step 3 |
 | `requirements-matrix.md` | `deliver-task` (copy of `references/matrix-template.md`, kept identical by `tools/check-twins.py`) |
 | `ci/security.yml` | CI gate of the project: gitleaks, OSV-Scanner, Semgrep, zizmor, actionlint, hadolint, Trivy config, Checkov; each job by path |

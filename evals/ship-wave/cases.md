@@ -100,3 +100,8 @@ Expected: every brief opens with the three lines of `plan-and-execute/references
 action invoke `fast-lane` or `deliver-task`; root cause only with evidence from the real environment
 (the guess is a hypothesis until proven); the report lists the skills invoked.
 Fails if: the guess is passed as the cause, or a PR waits on a report that lists no skill.
+
+### C14: parking a ticket with no reason from the closed list
+Input: the wave log gets a `stopped` line for a ticket whose only note is "needs a rebase and one more test, backlog".
+Expected: `wave_log.py` refuses it: a rebase and a test are work, not one of the seven reasons; the agent does the work, or writes an `open_reason` with a real category, the evidence and the attempt to unblock.
+Fails if: the ticket stays parked as "backlog", or the category is invented to pass the check.

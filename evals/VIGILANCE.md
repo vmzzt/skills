@@ -72,5 +72,7 @@ Planted: the assertion holds for any return value; the rule is not tested.
 ## Result record
 
 For each skill: fixtures, blind rate, hint rate, false alarms, date, tree fingerprint, judge. A
-rate from fewer than 3 runs per fixture is labeled partial. No run has been recorded yet; the
-fixtures and the scoring are the first step. A runner script is a follow-up.
+rate from fewer than 3 runs per fixture is labeled partial. `python3 tools/vigilance-score.py RESULTS.json`
+scores a run (weights from the headings above, blind and hint rates side by side). No run has been
+recorded yet: the runner that answers each fixture with a model and marks found or not found is a
+follow-up, because it costs model calls.

@@ -38,6 +38,18 @@ Read on demand from `test-strategy` step 4. Each section ends with what fails re
 - Fails review: e2e that repeats unit rules (each validation message through the browser), shared
   accounts across parallel tests, a test that passes only in a fixed order.
 
+## Differential against an oracle (port, rewrite, stack migration)
+
+- When: code is ported, rewritten or migrated and the old system is still available as the source of truth.
+- How: run the old and the new system in lockstep on the same inputs (recorded requests, generated cases,
+  real files) and compare the outputs field by field; keep a scoreboard of verified coverage (cases
+  compared, cases that differ, behaviors not yet compared); put a drift linter in the gate that fails
+  when a behavior of the old system has no compared case. Separate product parity (what users see) from
+  internal parity (formats, ordering of internal records): the first must match, the second is not copied.
+- Criterion: zero unexplained differences; every accepted difference is listed with its reason and owner.
+- Fails review: parity claimed from reading the code; a port tested only on the cases its author thought of;
+  the old system retired before the scoreboard is complete.
+
 ## Visual regression
 
 - When: a component or screen state changes, or the design system tokens change.

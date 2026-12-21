@@ -47,10 +47,19 @@ own licenses (`ai-jail` is GPL-3.0): this repository documents the option, insta
 none of them, and copies none of their code. Flags change between versions: read `bwrap --help` on
 your machine first.
 
+## Prompt log (optional, UserPromptSubmit)
+
+`prompt_log.py` writes each prompt of the owner, with common secret shapes removed, to a private file
+outside the repository (`$SKILLS_STATE_DIR`, else `$XDG_STATE_HOME/skills-harness`, else
+`~/.local/state/skills-harness`, file `prompts-<session id>.md`, mode 600), without the agent's help.
+After a context compaction the agent re-reads that file and trusts the original requests over the
+summary. It never blocks and prints nothing; a prompt over 4000 characters is cut. It is a convenience,
+not an audit log: a pattern list removes common secrets, not every secret.
+
 ## Install
 
 ```bash
-install/install.sh --tool claude-code --hooks --confirm   # links guard.py into ~/.claude/hooks
+install/install.sh --tool claude-code --hooks --confirm   # links guard.py and prompt_log.py into ~/.claude/hooks
 ```
 
 Then merge `harness/settings.example.json` into `~/.claude/settings.json` by hand (the installer
@@ -60,6 +69,7 @@ never edits settings). A blocked call exits 2 and Claude Code shows the reason t
 
 ```bash
 python3 -I harness/tests/test_guard.py     # 41 block cases, 23 pass cases
+python3 -I harness/tests/test_prompt_log.py
 ```
 
 Source: https://code.claude.com/docs/en/hooks (PreToolUse, exit code 2), checked 2026-12-09.

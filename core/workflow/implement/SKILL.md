@@ -98,6 +98,8 @@ When every scenario of the slice is green:
 Read `exit=0` before going on. Never pipe a gate into `grep` or `tail` and chain a commit with `&&`
 after it: the commit then follows the exit code of the filter, not of the gate.
 
+Formatter and autofix: run them only on the files the slice touched (pass the file list, never the whole tree). After they run, `git diff --name-only` shows no file outside the scope; a file the formatter changed that the slice did not touch is reverted and the fix narrowed. `ownership.py` of `plan-and-execute` catches a file with no owner. Final diff: no speculative abstraction, dead code, TODO, drive-by refactor, swallowed error or weakened test.
+
 Quality ratchet, when the profile has `quality.baseline`: `quality-gate` steps 1 and 3; the last line
 reads `ratchet: ok`.
 

@@ -51,6 +51,24 @@ is a row or is listed there; a sentence in neither place fails the check.
 | `UNSUPPORTED` | no evidence found in the sources |
 | `RULE` | the sentence breaks a rule of the profile: forbidden status word, person or customer data, secret, AI mark, em dash, wrong language. The rewrite keeps the meaning and is final text, never a placeholder: a status word becomes one of the profile states written out, a name the profile does not allow becomes the role ("the on-call dev"), never a plain cut |
 
+## Trust-fatal claims (blocking, never a style note)
+
+A text for a customer, a partner or the public that carries one of these destroys trust the moment the
+reader checks it. Each is a Critical row: the text does not go out until the row is fixed or the sentence
+is removed. A blind fix (the author rewrites without the evidence in hand) never closes one: the verifier
+reopens the row with the source.
+
+| Class | Example | Needed to clear it |
+|---|---|---|
+| Invented authority | "as the maintainers recommend", a quote or a role nobody gave | the source passage, named and dated |
+| Invented customer fact | a customer name, size, use or result nobody stated | the customer's own statement, or removal |
+| Hidden number | a figure rounded, cropped or left out so the picture looks better | the full figure with its denominator and date |
+| Superseded standard | a norm, version or law cited after a newer one replaced it | the current text of the standard, read today |
+| False claim of completion | "all cases covered", "migration finished", "fully tested" | the matrix or ledger that shows it, row by row |
+
+A planted trap (a known bad sentence put in a fixture to see whether the verifier catches it) is the way
+to measure the check; a verifier that passes the planted sentence is not trusted on the real text.
+
 ## Source ladder (a claim about the outside world)
 
 For a fact that comes from outside the repository (a number, a quote, a date, a statement about a

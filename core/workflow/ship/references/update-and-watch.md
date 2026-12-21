@@ -19,6 +19,12 @@ Docs and changelog (Step 1): when the change alters what a user or integrator se
    docs for the old name or value; zero hits left. Nothing user-visible: the PR body says "no
    user-visible change". `ship_check.sh pre` warns when a `CHANGELOG*` exists and is not in the diff.
 
+Reuse of evidence (Step 1, pre-PR check): an earlier result counts only when the commit is immutable
+   and the inputs are byte-identical (same tree for the files the check reads, same lockfile, same
+   config). Never reuse it for a lockfile, a migration, a workflow or a policy change: run it again. The
+   report names the source on a line: `evidence reused from <run id or log> at <sha>` for each reused
+   item; an item with no such line was run on this head.
+
 - Watch until merged or closed: every `pr.watch_min` minutes while you work on other tasks, save
   `gh pr view <N> --json number,state,mergeable,reviewDecision,statusCheckRollup,reviews,comments,headRefOid`
   and run `"$SKILLS_DIR/ship/scripts/pr_watch.py" pr.json --since <time of the last pass> --required <required checks of the base branch> --head <reviewed sha> --statuses statuses.json --check-runs check-runs.json` (a commit status pinned as `name@<creator login>`, another app's check as `name@<app slug>`). `ACT` (exit 1): handle each

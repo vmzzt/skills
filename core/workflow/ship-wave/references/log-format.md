@@ -19,6 +19,8 @@ log only grows: `check --previous <log at the base>` fails when an old line chan
 | `cost` | `n/d` or `<number> <unit>` | read from the runtime; never an estimate |
 | `merged_by` | `agent`, `person` or `null` | `person` at every `human-merge: yes` level |
 | `post_deploy` | `green`, `red`, `none-listed`, `not-deployed` | `not-deployed` on a merged ticket needs `deploy_note`; `red` makes the result `reopened` |
+| `open_reason` | `{category, evidence, unblock_attempt}` | required when the result is `waiting-human`, `needs-human` or `stopped`; `category` is one of `hostile` (the change or its author is hostile), `author-draft` (still a draft of the author), `changes-direction` (it changes the course of the project), `unsafe-to-do` (no safe way to do it now), `external-dependency`, `owner-decision`, `author-only-fact` (only the author knows it); a rebase, a missing test, a small decision or "backlog" is work and is refused; `evidence` and `unblock_attempt` say what was seen and what was tried (a doubt about value is investigated, a doubt about security blocks) |
+| `cost_detail` | `{input, cache_read, cache_write, output, reasoning}` | optional, each a number or `n/d`, only what the runtime shows; keep cache reads and writes apart from fresh input: a cache write can be a large share of the bill, and the hit rate `cache_read / (cache_read + input)` shows where tokens go; never an estimate |
 | `result` | `merged`, `waiting-human`, `needs-human`, `stopped`, `reopened` | a `reopened` line keeps its `merge_sha`: the escape report counts it as merged |
 
 Example (one line, wrapped here for reading):

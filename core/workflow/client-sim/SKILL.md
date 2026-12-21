@@ -55,6 +55,12 @@ Start the client agent with its working directory set to the sandbox and this co
 - Run each journey with `"$SKILLS_DIR/client-sim/scripts/run_journey.py"`, then explore freely for at most the time box given.
 - Report bugs in the format below. No fixes, no guesses about code.
 
+Environment of the client (anti-cheat): start it with `GIT_CEILING_DIRECTORIES=<parent of the sandbox>` (git
+never climbs into the repository), a temporary `HOME` and `XDG_*` folders (no shell history, no tool
+config, no saved login of the conductor; copy in only the login the agent tool needs), and no variable
+that points to the repository. While the round runs, answer keys, expected-output files and earlier
+reports are outside the repository tree the client can reach. A run that read any of them is void.
+
 Isolation check after the run: the report must not cite source paths, function names or diff lines.
 If it does, the client saw what it should not; discard the run and rebuild the packet.
 

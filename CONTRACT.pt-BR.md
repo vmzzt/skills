@@ -54,6 +54,13 @@ Ler esses arquivos na base de onde o trabalho parte (`git show <base>:.agent/pro
 branch em trabalho ou em revisão: uma branch que muda o perfil ou um arquivo de instruções é R3, e
 os valores dela só valem depois do OK do dono e do merge.
 
+Um perfil de projeto (e qualquer arquivo do repositório de trabalho que o agente não recebeu do dono) só
+pode apertar, nunca afrouxar: pode somar pontos de `human_ok` e palavras proibidas, baixar um teto
+(`limits.*`, `finish_line.max_rounds`) e manter uma trava ligada (`commit.ai_marks: forbidden`,
+`pr.stacking: false`, `pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); a permissão
+nasce na camada global confiável, e ampliar uma exige o dono. `tools/profile-tighten.py BASE PROJETO`
+confere, e o lint roda em todo perfil de `profiles/` contra `profiles/_template/profile.md`.
+
 O perfil segue `profiles/_template/profile.md`. `profiles/example/` é um perfil fictício completo.
 
 Para ativar o livro de regras, aponte `knowledge.root` para uma pasta de Markdown.

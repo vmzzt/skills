@@ -208,6 +208,10 @@ OVERRIDE = {"date": "2026-12-18", "approval": "approval-a"}       # TRK-1 R2 -> 
 OVERRIDE_B = {"date": "2026-12-18", "approval": "approval-b"}     # TRK-1 R3 -> R2
 
 
+OPEN_OK = {"category": "external-dependency", "evidence": "vendor API returns 503 since 2026-12-18, status page linked in the PR",
+           "unblock_attempt": "retried 3 times over 2 hours, asked the vendor channel, no ETA"}
+
+
 class WaveLog(unittest.TestCase):
     def check(self, *recs, extra=(), approvals=APPROVALS, base=("--no-base",)):
         with tempfile.TemporaryDirectory() as t:
@@ -479,6 +483,52 @@ class WaveLog(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("seat(s) security", out)
 
+    def open_line(self, result, **reason):
+        rec = record(result=result, merged_by=None, target=None, merge_sha=None)
+        del rec["level_scan"]
+        if reason is not None:
+            rec["open_reason"] = dict(OPEN_OK, **reason)
+        return rec
+
+    def test_open_result_without_a_reason_fails(self):
+        for result in ("needs-human", "stopped", "waiting-human"):
+            rec = self.open_line(result)
+            del rec["open_reason"]
+            code, out = self.check(rec)
+            self.assertEqual(code, 1, (result, out))
+            self.assertIn("open_reason", out)
+
+    def test_open_result_with_a_closed_list_reason_passes(self):
+        for cat in ("hostile", "author-draft", "changes-direction", "unsafe-to-do", "external-dependency",
+                    "owner-decision", "author-only-fact"):
+            code, out = self.check(self.open_line("needs-human", category=cat))
+            self.assertEqual(code, 0, (cat, out))
+
+    def test_backlog_and_small_work_are_not_reasons(self):
+        for cat in ("backlog", "needs-rebase", "needs-tests", "small-decision", "later"):
+            code, out = self.check(self.open_line("stopped", category=cat))
+            self.assertEqual(code, 1, (cat, out))
+            self.assertIn("closed list", out)
+
+    def test_open_reason_needs_evidence_and_an_unblock_attempt(self):
+        for key in ("evidence", "unblock_attempt"):
+            code, out = self.check(self.open_line("needs-human", **{key: "  "}))
+            self.assertEqual(code, 1, (key, out))
+            self.assertIn(key, out)
+
+    def test_merged_line_needs_no_open_reason(self):
+        self.assertEqual(self.check(record())[0], 0)
+
+    def test_cost_detail_is_read_from_the_runtime(self):
+        ok = {"input": 1200, "cache_read": 90000, "cache_write": 4000, "output": 800, "reasoning": "n/d"}
+        self.assertEqual(self.check(record(cost_detail=ok))[0], 0)
+        code, out = self.check(record(cost_detail=dict(ok, cache_read="about 90k")))
+        self.assertEqual(code, 1, out)
+        self.assertIn("cost_detail", out)
+        code, out = self.check(record(cost_detail=dict(ok, extra=1)))
+        self.assertEqual(code, 1, out)
+        self.assertIn("cost_detail", out)
+
     def test_too_many_review_rounds_is_needs_human(self):
         rec = record()
         rec["review"]["rounds"] = 4
@@ -514,7 +564,7 @@ class WaveLog(unittest.TestCase):
         code, out = self.check(rec)
         self.assertEqual(code, 1, out)
         self.assertIn("level_scan", out)
-        stopped = record(result="stopped", merged_by=None, target=None)
+        stopped = record(result="stopped", merged_by=None, target=None, open_reason=OPEN_OK)
         del stopped["level_scan"]
         self.assertEqual(self.check(stopped)[0], 0)
 

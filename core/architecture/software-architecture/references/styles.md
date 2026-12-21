@@ -82,3 +82,24 @@ failure must be isolated from the rest (measured incident, not hypothesis). "Mic
 is not a reason. Extraction is cheap when the module boundary was already clean.
 
 When NOT: a single script, a CLI, or a prototype that will be thrown away does not need modules.
+
+## Rewrite and port (to another framework, language or stack)
+
+A rewrite moves behavior the old framework gave for free. Plan it before the first line of new code:
+
+1. **Map the implicit subsystems of the source framework** (sessions, CSRF, rate limit, background jobs,
+   mail, i18n, migrations, asset pipeline, caching, auth). For each, write what replaces it in the target
+   (a library, a platform feature, or a conscious omission). A subsystem with no row is a feature that
+   disappears without anyone deciding it.
+2. **Separate product parity from internal parity.** Product parity is what a user or a client sees: it
+   must match, proven by the differential test (`test-strategy/references/test-types.md`). Internal
+   parity (private formats, record layouts, ordering of internal tables) is not copied; do not emulate an
+   internal format of the old system that nothing outside reads.
+3. **Reuse before reimplementing.** Search the target ecosystem for a maintained library of each subsystem
+   first. Cryptography, CSRF and rate limiting are never written by hand: use the platform's or a
+   reviewed library (`secure-coding`).
+4. **Watch the size.** A jump of lines that is far above the old system (4k to 26k) signals infrastructure
+   being reinvented. `quality-gate` reports the sudden growth; each module past the threshold gets a reuse
+   review before the next one starts.
+5. **Port in slices that ship.** Each slice runs against the oracle and goes to users or a canary before
+   the next one; the old system stays until the scoreboard of verified behaviors is complete.

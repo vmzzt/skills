@@ -130,6 +130,28 @@ class Levels(Base):
                 r = self.commit({path: "change\n"})
                 self.assertNotIn("T7", triggers(r))
 
+    def test_platform_hotspot_is_a_hint_that_asks_for_the_platform_job(self):
+        # a Linux-green diff that touches paths, line endings, file locks or git plumbing is not proof
+        # for a product that installs on Windows or macOS (Akita pr-post-audit; review Step 0)
+        cases = {
+            "path join with a separator constant": "import os\nx = os.sep.join(parts)\n",
+            "realpath": "p = os.path.realpath(user)\n",
+            "file lock": "fcntl.flock(fd, fcntl.LOCK_EX)\n",
+            "git plumbing": "subprocess.run(['git', 'update-ref', ref, sha])\n",
+            "crlf line ending": "line one\r\nline two\r\n",
+        }
+        for name, body in cases.items():
+            with self.subTest(name):
+                self.reset()
+                r = self.commit({"src/io.py": body})
+                self.assertIn("PLATFORM", triggers(r, hint=True), r["signals"])
+                self.assertNotIn("PLATFORM", triggers(r), r["signals"])
+                self.assertEqual(r["minimum"], "R1", "a hint never raises the level")
+
+    def test_plain_code_has_no_platform_hint(self):
+        r = self.commit({"src/calc.py": "def add(a, b):\n    return a + b\n"})
+        self.assertNotIn("PLATFORM", triggers(r, hint=True))
+
     def test_hint_is_reported_but_does_not_raise(self):
         for path, trigger in [("api/payments/refund.py", "T5"), ("app/webhooks/stripe.py", "T11")]:
             with self.subTest(path=path):

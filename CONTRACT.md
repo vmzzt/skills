@@ -55,6 +55,13 @@ Read them at the base the work starts from (`git show <base>:.agent/profile.md`)
 branch under work or review: a branch that changes the profile or an instruction file is R3, and its
 values apply only after the owner approves and they merge.
 
+A project profile (and any file of the work repository the agent did not get from its owner) may only
+tighten, never loosen: it may add `human_ok` points and forbidden words, lower a cap (`limits.*`,
+`finish_line.max_rounds`) and keep a guard on (`commit.ai_marks: forbidden`, `pr.stacking: false`,
+`pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); permission is born in the trusted
+global layer, and widening one needs the owner. `tools/profile-tighten.py BASE PROJECT` checks it, and the
+lint runs it on every profile of `profiles/` against `profiles/_template/profile.md`.
+
 The profile follows `profiles/_template/profile.md`: stack and adapter, gate commands, tracker and
 card format, branch and PR, reviewers, environments, house rules, design system, default finish line,
 what needs a human OK. `profiles/example/` is a complete fictitious one.

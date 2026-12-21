@@ -84,6 +84,9 @@ never spread over rows; a row says what the client received; no duration beyond 
 
 Every draft to a person passes checks 1 to 10 (name, their interest, specific praise, criticism of the fact, no "but" after praise, own mistake first, save face, ask do not order, answer first, easy next step), each a yes or no you can point to: table and method in `references/human.md`.
 
+Text for a customer, a partner or the public also passes the trust-fatal list of `study/references/verify-text.md`
+(invented authority, invented customer fact, hidden number, superseded standard, false claim of completion): one hit blocks the send.
+
 Bad news opens with the fact and the impact, with its number (duration, count, value), never with a
 cushion or a greeting ("Pessoal,", "Hi all") before it. A request opens with the ask,
 never with an apology. A short thanks that names the thing ("thanks for the merge of <URL>") may open

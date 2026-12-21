@@ -1,6 +1,6 @@
 # Security boundaries inventory (living, one per repo)
 
-Keep the filled copy in the repo as `docs/security-boundaries.md`. Each row is a guard that, if it
+Blank model: `templates/security-boundaries.md`. Keep the filled copy in the repo as `docs/security-boundaries.md`. Each row is a guard that, if it
 broke, would let an actor cross a line (tenant, role, trust, data).
 
 | Guard (what it stops) | Code that enforces (file:line) | Adversarial test (fails without the guard) | Legitimate control (still passes) | Coverage |

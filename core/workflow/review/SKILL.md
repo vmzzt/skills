@@ -80,6 +80,8 @@ generated files.
 | R2 | gate and 1 reviewer (`standard`; `strong` for size L) owning the Spec and the Guard axes in one pass |
 | R3 | gate, a Spec reviewer and a Guard reviewer in parallel (`strong`), the Guard one adversarial plus `secure-review`, second round on the delta, merge only with owner OK |
 
+Every reviewer brief carries the fixed line: "Token saving does not apply to review, audit or proof: run the real command and read the whole output." A polish finding met on the way is delegated, never dropped.
+
 Seats and model family come from the stage policy (`"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage
 review --level <R> --tool <tool> --author-tool <author tool>`): at R3 at least one reviewer from a model
 family other than the author's; a seat no tool can fill is `needs-human`, never a smaller panel.

@@ -15,6 +15,9 @@ Rules common to all drivers:
 
 - Run against the distributed build or environment, never against the dev server of the author unless
   the profile says local full stack is the proof environment.
+- A script that plays the simulated client runs with `GIT_CEILING_DIRECTORIES` set to the parent of its
+  folder (git never climbs into the repository), a temporary `HOME` and `XDG_*` (only the login the tool
+  needs is copied in), and no answer key or earlier report inside reach (`client-sim` Step 2).
 - Wait on conditions with a deadline, never fixed sleeps.
 - Save every artifact under one folder per run: `<evidence>/<task>/<build id>/<step>.png`.
 - Write the run result as the last line: `RESULT pass|fail <first failing assertion>`.

@@ -5,7 +5,7 @@
 #   twins          copied files identical (tools/check-twins.py)
 #   behavior       evals/<skill>/behavior.md format (no model call) and the rejudge logic (fake judge)
 #   catalog        every SKILL.md has name and description, no duplicate names
-#   harness        harness/tests/test_guard.py (the optional Claude Code hook)
+#   harness        harness/tests/test_guard.py, test_prompt_log.py (the optional Claude Code hooks)
 #   adapters       adapters/tests/test_adapters.py (module rule helpers of the language adapters)
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
@@ -64,6 +64,8 @@ export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.useConfigOnly GIT_CONFIG_VALUE_0
 step "lint" python3 -I tools/lint-skills.py --quiet --strict
 step "lint with the fallback YAML parser" env SKILLS_LINT_NO_PYYAML=1 python3 -I tools/lint-skills.py --quiet --strict --only core,profiles
 step "twins" python3 -I tools/check-twins.py
+want '^(tools/(profile-tighten|test-profile-tighten|lint-skills)|profiles/)' && step "profile tighten" python3 -I tools/test-profile-tighten.py
+want '^(tools/(vigilance-score|test-vigilance-score)|evals/VIGILANCE)' && step "vigilance score" python3 -I tools/test-vigilance-score.py
 if want '^(evals/|tools/behavior-eval|tools/test-behavior-eval|tools/(jev|eval_support|markdown_fences)|core/.*/SKILL\.md)'; then
   step "behavior cases (format, no model call)" python3 -I tools/behavior-eval.py --check
   step "behavior judge rejudge (fake judge)" python3 -I tools/test-behavior-eval.py
@@ -75,6 +77,7 @@ if want '(SKILL\.md$|^tools/generate-catalog)'; then
   step "catalog" python3 -I tools/generate-catalog.py; rm -f CATALOG.md
 fi
 want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
+want '^harness/' && step "harness: prompt log hook" python3 -I harness/tests/test_prompt_log.py
 want '^adapters/' && step "adapters: module rule helpers (Python, TypeScript)" python3 -I adapters/tests/test_adapters.py
 want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
 if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/(lint-skills|markdown_fences)|install/roles)'; then

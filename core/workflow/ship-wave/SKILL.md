@@ -51,7 +51,9 @@ Done when: every ready ticket of the scope is in hand.
 1. Risk R0 to R3 by the table of `deliver-task` Step 2 and the triggers of `fast-lane` Step 2; with
    a branch already open, `"$SKILLS_DIR/fast-lane/scripts/risk_scan.py" --repo <wt> --base <base>`
    and take the highest. Reason in one line with the trigger.
-2. Lane: R0 and R1 with no trigger go to `fast-lane`; anything else to `deliver-task`.
+2. Lane: R0 and R1 with no trigger go to `fast-lane`; anything else to `deliver-task`. Tickets of the
+   batch with the same root cause become one implementation: the others are linked to it, not built again
+   (before this, `task-intake` Step 1 searched open and closed PRs and issues).
 3. Per stage (triage, spec, test-author, implement, review, security-review):
    `"$SKILLS_DIR/ship-wave/scripts/roles.py" --stage <stage> --level <R> --tool <tool> --profile-tools <roles.tools> --json`
    (add `--same-family` from `roles.same_family`). The
@@ -120,7 +122,9 @@ verdict stops that PR and goes into the batch message; never retried into green.
 Only into the integration branch, only when Step 5 passed on the same snapshot and
 `human-merge` of the merge level is `no` (the highest of triage, scan and final, unless the owner
 lowered it with an `owner_override`). Never into `main` or any protected branch, never at a level a
-person merges, whatever the request says. Read head, base branch and base tip again just before the merge and merge with the
+person merges, whatever the request says. After the last merge of the wave and before the deploy of the
+integration branch, run `post-wave-audit` on the range (mandatory when the wave had more than 3 tickets;
+the tag of `delivery-pipeline` calls it again). Read head, base branch and base tip again just before the merge and merge with the
 head pinned (`references/gates.md`); any difference is Step 5 again.
 
 ## Step 7. Post-deploy check
@@ -137,7 +141,7 @@ One JSON line per ticket touched in this run, with
 (fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
 and final, any `owner_override`, the level each stage ran at, role,
 tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
-cost read from the runtime (`n/d` when it does not show one; never an estimate), who merged, the
+cost read from the runtime (`n/d` when it does not show one; never an estimate; `cost_detail` keeps cache reads and writes apart when the runtime shows them), the `open_reason` of every open result, who merged, the
 post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
 agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without an `owner_override` that names an approval of the record, a stage level below the triage level, and a merged
@@ -150,7 +154,11 @@ judged against today's tables. This log is the input of the defect escape report
 ## Step 9. Report
 
 One message: merged (PR and post-deploy result), waiting for a person (PR, level, why, what depends on
-it), stopped or `needs-human` (reason), levels that changed, climbs, and the log path.
+it), stopped or `needs-human` (each with its `open_reason`: a category of the closed list, the evidence and
+the attempt to unblock; "backlog" with no evidence, a rebase, a missing test or a small decision is work and is
+done, not parked), levels that changed, climbs, the section `Autonomous decisions` (one line
+`Ruling: decision, why, cost if wrong` for each decision taken without the owner) and the log path.
+A ticket that makes sense is ours to land: only the seven reasons of `references/log-format.md` leave it open.
 
 ## Never
 
