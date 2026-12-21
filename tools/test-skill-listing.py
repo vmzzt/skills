@@ -168,6 +168,16 @@ class Check(Base):
         code, (row,) = self.check_json(self.transcript(first, more, later))
         self.assertEqual((code, row["names"], row["core_name_only"]), (1, 3, ["beta"]))
 
+    def test_a_later_partial_listing_wins_on_the_same_skill(self):
+        code, (row,) = self.check_json(self.transcript(attachment([ALPHA, "- beta"]), attachment([BETA], initial=False)))
+        self.assertEqual((code, row["names"], row["core_name_only"]), (0, 2, []))
+
+    def test_a_bullet_inside_a_description_is_not_a_skill(self):
+        # the transcript says which names are skills; the bullet has the shape of an entry
+        code, (row,) = self.check_json(self.transcript(
+            attachment([ALPHA, "- gamma: Steps:", "- beta: only a word here", "- delta"], names=["alpha", "gamma", "delta"])))
+        self.assertEqual((code, row["names"], row["with_description"], row["core_absent"]), (1, 3, 2, ["beta"]))
+
     def test_one_bad_transcript_of_three_exits_1(self):
         good = [self.transcript(attachment([ALPHA, BETA]), name=n) for n in ("a.jsonl", "b.jsonl")]
         bad = self.transcript(attachment([ALPHA, "- beta"], isSidechain=True), name="c.jsonl")
@@ -562,6 +572,11 @@ class Apply(Tiered):
         self.assertNotIn("alpha", got)   # core
         self.assertNotIn("gamma", got)   # `on` in the tier file
         self.assertIn("skillOverrides: 2 added, 1 changed, 2 removed, 1 kept that the tier file does not name\n", out)
+
+    def test_apply_keeps_an_accent_in_a_kept_override(self):
+        self.write(SETTINGS.replace('"other"', '"revis\u00e3o"'))
+        self.assertEqual(self.apply("--confirm")[0], 0)
+        self.assertIn('"revis\u00e3o": "off"', self.read())
 
     def test_apply_never_prints_other_values(self):
         broken = self.write(SETTINGS.replace('"zeta": ', '"zeta" '), name="broken.json")
