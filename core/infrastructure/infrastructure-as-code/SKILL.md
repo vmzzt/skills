@@ -39,7 +39,8 @@ skill owns how the change travels from code to the provider.
 | Perimeter (firewall, security group, route, load balancer, DNS, endpoint, WAF), identity (role, policy, binding, key), stored data (database, bucket, disk, key, backup), any destroy or replace | R3 | owner OK before apply; way back proven before apply |
 
 `plan_summary.py` decides the floor: any flag other than `open-egress` makes the plan R3, whatever the
-task said. In `deliver-task`, mark the infrastructure row of `deliver-task/references/gate-selection.md`,
+task said. Exit 0 is not a pass: it does not flag a new store, a listener or every public setting, so read
+each address of the plan against this table; the higher risk wins. In `deliver-task`, mark the infrastructure row of `deliver-task/references/gate-selection.md`,
 plus the perimeter, identity or data migration rows when they apply.
 
 ## Step 2. Code shape
@@ -62,10 +63,11 @@ hand; `state mv`, `state rm` and `import` only after a state backup, reviewed li
 
 ## Step 4. Plan, review, apply
 
-1. `fmt -check`, `validate` and the policy scan (Step 5) exit 0 before a plan.
+1. `fmt -check`, `validate` and the code scan (Step 5) exit 0 before a plan; the scan of the plan JSON
+   runs right after it.
 2. `plan -out=tf.plan` in the pipeline with the apply identity of the environment, `show -json` and
    `"$SKILLS_DIR/infrastructure-as-code/scripts/plan_summary.py" plan.json --repo <wt> --base <base>` pasted in the PR
-   (it reads `.tf` and `.tf.json` against `<base>` on the worktree itself, and any override file changed is R3; never a saved diff file; without them
+   (it reads `.tf`, `.tofu` and their `.json` forms against `<base>` on the worktree itself, and any override file changed is R3; never a saved diff file; without them
    `prevent_destroy` is `not covered` and the exit is 1; a `prevent_destroy` added on another resource never offsets one removed); the plan
    file is stored like a secret. Record its identity: commit, pipeline run, environment, state serial
    and `sha256` of `tf.plan`.
@@ -91,7 +93,7 @@ Scan the code and the plan JSON before any human reads it; the human reads what 
 
 A skipped check carries an inline reason and an owner (`#checkov:skip=<check>:<reason>`); a skip
 without a reason is a finding. New house rule: write the Rego policy with a failing and a passing
-plan fixture, like any test (`references/policy-as-code.md`).
+plan fixture, like any test (`references/policy-as-code.md`). Versions and commands: `references/tools.md`.
 
 ## Step 6. Drift
 

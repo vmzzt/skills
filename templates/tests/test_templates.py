@@ -55,10 +55,10 @@ def main():
         "code": (["src/a.ts", "api/main.py", "scripts/x.sh"], ["README.md", "docs/a.png"]),
         "workflows": ([".github/workflows/ci.yml", ".github/actions/setup/action.yml"], ["docs/github.md"]),
         "docker": (["Dockerfile", "api/Dockerfile.prod", "worker.Dockerfile"], ["docs/Dockerfile.md.txt.bak/x"]),
-        "iac": (["infra/main.tf", "k8s/deploy.yaml", "docker-compose.yml", "Dockerfile"], ["src/main.ts"]),
+        "iac": (["infra/main.tf", "infra/main.tofu", "infra/main.tf.json", "k8s/deploy.yaml", "docker-compose.yml", "Dockerfile"], ["src/main.ts"]),
     }
     for out, (yes, no) in cases.items():
-        for files, want in ((yes, "true"), (no, "false")):
+        for files, want in [([f], "true") for f in yes] + [(no, "false")]:   # each path alone turns the job on
             sh = "files=\"$1\"; base=\"\"\nhas() {" + body.replace('>> "$GITHUB_OUTPUT"', "").split('echo "$files"')[0]
             r = subprocess.run(["bash", "-c", "set -euo pipefail\n" + sh, "x", "\n".join(files)],
                                capture_output=True, text=True)

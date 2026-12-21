@@ -72,7 +72,7 @@ use of an old key (`references/controls.md`).
 ## Step 4. Network perimeter
 
 Workloads and stores in private subnets without public IP; firewall rules name source, port and
-protocol, inbound `0.0.0.0/0` only on the public entry, administration ports never from the
+protocol, inbound `0.0.0.0/0` or `::/0` only on the public entry, administration ports never from the
 internet; managed services through private endpoints; every service call authenticated even inside
 the network; lab environments only behind an authenticated tunnel (`references/controls.md`).
 

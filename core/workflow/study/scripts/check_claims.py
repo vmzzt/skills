@@ -13,7 +13,9 @@ the digest of --text now (the text changed after the check: stale); a quoted sen
 is not in the text; a row or a 'Not claims' item quotes more than one sentence (one sentence each); a
 sentence of the text (outside code blocks and tables) is neither quoted whole by a row (a fragment of it
 covers nothing) nor
-listed as `- "<sentence>"` under a `## Not claims` heading of the claims file. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
+listed as `- "<sentence>"` under a `## Not claims` heading of the claims file; a data row of a table of the
+text is not listed as `- <the row>: <evidence>` under a `## Table rows checked` heading. A pipe inside a
+cell is written `\\|`. Also fails on an em dash or a forbidden word (case-insensitive, whole word) in
 the text. Exit 0 ready, 2 usage error (also without --text).
 """
 import argparse
@@ -45,16 +47,22 @@ class OnceParser(argparse.ArgumentParser):
 VERDICTS = {"SUPPORTED", "CONTRADICTED", "UNSUPPORTED", "RULE"}
 
 
+def split_row(line):
+    """Cells of a table row; an escaped pipe (\\|) is text of the cell, as GitHub renders it."""
+    line = re.sub(r"^\||(?<!\\)\|$", "", line.strip())
+    return [c.strip().replace("\\|", "|") for c in re.split(r"(?<!\\)\|", line)]
+
+
 def claim_table(text):
     lines = text.splitlines()
     for i, line in enumerate(lines):
-        cells = [c.strip() for c in line.strip().strip("|").split("|")]
+        cells = split_row(line)
         if line.strip().startswith("|") and cells and cells[0] == "#" and "Verdict" in cells and "Evidence" in cells:
             rows = []
             for nxt in lines[i + 2:]:
                 if not nxt.strip().startswith("|"):
                     break
-                rows.append([c.strip() for c in nxt.strip().strip("|").split("|")])
+                rows.append(split_row(nxt))
             return cells, rows
     return None, []
 
@@ -83,6 +91,24 @@ def sentences(body):
     for para in " ".join(keep).split("\n"):
         out += [x.strip() for x in re.split(r"(?<=[.!?])\s+", squash(para)) if x.strip()]
     return out
+
+
+def table_rows(body):
+    """Data rows of the tables of the text, outside code fences: not the separator, not the header above it."""
+    lines, fence = [], False
+    for line in body.splitlines():
+        s = line.strip()
+        if s.startswith("```") or s.startswith("~~~"):
+            fence = not fence
+        lines.append(squash(s) if s.startswith("|") and not fence else "")
+    rule = [bool(re.fullmatch(r"\|[-:| ]*-[-:| ]*", s)) for s in lines] + [False]
+    return [s for n, s in enumerate(lines) if s and not rule[n] and not rule[n + 1]]
+
+
+def rows_checked(table):
+    """Lines `- <row>: <evidence>` under a '## Table rows checked' heading, without marker and backquotes."""
+    m = re.search(r"^##\s+Table rows checked\s*$(.*?)(?=^#|\Z)", table, re.M | re.S)
+    return [squash(x).lstrip("`") for x in re.findall(r"^\s*[-*]\s+(.+)$", m.group(1), re.M)] if m else []
 
 
 def not_claims(table):
@@ -164,6 +190,11 @@ def main(argv=None):
             for sent in sentences(body):
                 if not any(sent in q for q in covered):   # the whole sentence, never a fragment of it
                     errors.append(f"sentence not checked: \"{sent[:80]}\" (a row, or listed under '## Not claims')")
+            listed = rows_checked(table)
+            for row in table_rows(body):
+                if not any(re.match(r"`?\s*:\s*\S", x[len(row):]) for x in listed if x.startswith(row)):
+                    errors.append(f"table row of the text not checked: {row[:80]} "
+                                  "(list it as '- <row>: <evidence>' under '## Table rows checked')")
         if "—" in body or "–" in body:
             errors.append("text: em dash or en dash")
         for w in a.forbid:

@@ -58,7 +58,7 @@ jobs:
             echo "code=$(has '\.(py|js|jsx|mjs|cjs|ts|tsx|go|java|kt|cs|rb|php|rs|scala|swift|c|cc|cpp|h|hpp|sh)$')"
             echo "workflows=$(has '^\.github/(workflows|actions)/')"
             echo "docker=$(has '(^|/)([^/]*\.)?(Dockerfile|Containerfile)(\.[^/]*)?$')"
-            echo "iac=$(has '\.(tf|tfvars|hcl|bicep)$|(^|/)(k8s|kubernetes|helm|charts|manifests|deploy)/|(^|/)(docker-)?compose[^/]*\.ya?ml$|(^|/)(Dockerfile|Containerfile)')"
+            echo "iac=$(has '\.(tf|tofu|tfvars|hcl|bicep)$|\.(tf|tofu)\.json$|(^|/)(k8s|kubernetes|helm|charts|manifests|deploy)/|(^|/)(docker-)?compose[^/]*\.ya?ml$|(^|/)(Dockerfile|Containerfile)')"
           } >> "$GITHUB_OUTPUT"
           echo "$files" | head -50
 

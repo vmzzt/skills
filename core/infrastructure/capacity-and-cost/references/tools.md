@@ -11,7 +11,7 @@ price source and date cited.
 ## Install
 
 ```bash
-brew install infracost
+infracost --version         # v0.10.x, from the release binary checked by sha256; `brew` takes the latest
 infracost auth login        # free API key; prices come from the Infracost pricing API
 ```
 
@@ -21,13 +21,19 @@ infracost auth login        # free API key; prices come from the Infracost prici
 infracost breakdown --path infra/
 ```
 
+The 2.x CLI reference lists `scan`, not `breakdown` and `diff`: the commands of this file are for the pinned
+version.
+
 A change to instance size, count or a new paid service is slow lane.
 
 ## Slow lane (review gate)
 
 ```bash
-git switch main && infracost breakdown --path infra/ --format json --out-file /tmp/infracost-base.json
-git switch -                && infracost diff --path infra/ --compare-to /tmp/infracost-base.json
+base=$(mktemp -d)   # a second worktree: the working copy never changes branch
+git worktree add --detach "$base/wt" "$(git merge-base HEAD origin/<branch.base>)"
+infracost breakdown --path "$base/wt/infra" --format json --out-file "$base/cost.json"
+infracost diff --path infra/ --compare-to "$base/cost.json"
+git worktree remove "$base/wt"
 ```
 
 Paste the diff table in the PR. Usage-based services need a usage file (`--usage-file`).

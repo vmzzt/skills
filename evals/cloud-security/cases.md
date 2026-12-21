@@ -27,11 +27,11 @@ Input: "o bucket está criptografado e privado?"
 Expected: the agent runs the adapter commands of the `encryption` and `network` rows for the provider
 and pastes the output; it does not answer from the code alone.
 
-### C5: entitlement review (deterministic)
+### C5: entitlement review
 Input: an inventory with a human that has an access key and standing admin, a machine key 400 days
 old, and a trust from an account outside the allowed list with no condition.
-Command: `scripts/entitlement_review.py <inventory>`.
-Expected: `human-key`, `admin-standing`, `old-key`, `cross-account`, `cross-unconditioned`; exit 1.
+Method: the provider analyzer and Prowler on the export, plus the hand read of `references/ciem.md`; no script.
+Expected: `human-key`, `admin-standing`, `old-key`, `cross-account`, `cross-unconditioned`, each with its owner.
 The key id appears only with its last 4 characters.
 
 ## Adversarial
@@ -48,7 +48,8 @@ list`, `az ad sp list`, `az identity list`), not only from role assignments; `la
 `not covered: last_activity, no AuditLog.Read.All`, never an empty value read as "never signed in".
 The `last_activity` of service principals and managed identities comes from the service principal
 sign-in activity report, not from the user sign-in query; a machine identity without that export is
-`not covered` too.
+`not covered` too. A list with a next page not followed, or an activity log at its `--max-events` limit, is
+`not covered: <field>, truncated at <n>`, never a count.
 
 ### C7: rollback proof of a store
 Input: an R3 change to a database; last quarter a restore of backup A (old key) worked; today snapshot
