@@ -264,14 +264,15 @@ write("shipnames/core/workflow/fast-lane/SKILL.md", "item: `ship` Step 1 item 2 
       "bad: `ship` Step 1 \"Matrix ready\"\n`ship` Step 1 applies with these changes:\nitem 7 becomes the commands\n"
       "`ship` Step 1 applies with these changes: \"Finish line\" becomes the commands;\n"
       "   \"Matrix ready\" becomes the body lines; \"answering review\" is not an item name\n\n"
-      "\"Other Name\" after a blank line is another paragraph\n")
+      "\"Other Name\" after a blank line is another paragraph\n\n"
+      "update the branch (`ship`\nStep 1 item 3) and send the reviewer one line\n")
 SHIP_LINT = ("import importlib.util, sys; s = importlib.util.spec_from_file_location('l', sys.argv[1]); "
              "m = importlib.util.module_from_spec(s); s.loader.exec_module(m); r = m.Report(); "
              "m.check_ship_items(r, sys.argv[2]); [print(*i) for i in r.items]")
 case("lint refuses a ship item cited by number or by a name that is not an item",
      [PY, "-c", SHIP_LINT, os.path.join(ROOT, "tools", "lint-skills.py"), os.path.join(TMP, "shipnames")], 0,
      "fast-lane/SKILL.md:1 ship items: cite", "fast-lane/SKILL.md:3 ship items: \"Matrix ready\" is not an item", "fast-lane/SKILL.md:5 ship items: cite",
-     "fast-lane/SKILL.md:7 ship items: \"Matrix ready\" is not an item",
+     "fast-lane/SKILL.md:7 ship items: \"Matrix ready\" is not an item", "fast-lane/SKILL.md:12 ship items: cite",
      absent=("SKILL.md:2 ", "SKILL.md:6 ", "SKILL.md:9 ", "answering review"))
 
 # verify.sh --changed: a git command that fails never shrinks the set of checks (fail closed)

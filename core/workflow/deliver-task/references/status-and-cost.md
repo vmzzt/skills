@@ -51,8 +51,8 @@ reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.
 - Environment problem: at most `limits.env_problem_cap_min` (default 30 min), then stop and report.
 - Work in progress: before starting code on a new task, count your open PRs in `project.repos`. At
   `limits.open_prs_max` (default 5) or more, the next action is the oldest open PR, not a new task:
-  fetch, run `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`, update when it prints `UPDATE_NOW` (`ship`
-  Step 1 item 3), and send the reviewer one line. The status line carries `open PRs: N of max M`.
+  fetch, run `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`, update when it prints `UPDATE_NOW`
+  (`ship` Step 1 "Update on the base"), and send the reviewer one line. The status line carries `open PRs: N of max M`.
 - Cost: spend against the `Cost ceiling` of the matrix is in every status line. At 80%, tell the owner
   with the remaining gates; at 100%, stop like a finish-line `CEILING` and ask continue or cut.
 - Status line every `status.callout_min` minutes: state, gate, done, missing, hours left.

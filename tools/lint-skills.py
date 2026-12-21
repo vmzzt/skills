@@ -1016,6 +1016,7 @@ def ship_item_names(root=None):
 
 
 SHIP_NUM = re.compile(r"`?ship`? Step 1,? items? \d")
+SHIP_NUM_WRAPPED = re.compile(r"`ship`\s+Step\s+1,?\s+items?\s+\d")   # the citation broken over two lines
 SHIP_NAME = re.compile(r"`ship` Step 1 \"([^\"]+)\"")
 
 
@@ -1030,11 +1031,13 @@ def check_ship_items(rep, root=None):
         if not p.endswith(".md") or os.path.basename(p) in ("CHANGELOG.md", "BEHAVIOR-LOG.md", "RESULTS.md", "BEHAVIOR.md"):
             continue
         in_ship = "/core/workflow/ship/" in p.replace(os.sep, "/")
-        lines = open(p, encoding="utf-8", errors="replace").read().split("\n")
+        text = open(p, encoding="utf-8", errors="replace").read()
+        lines = text.split("\n")
+        wrapped = {text.count("\n", 0, m.end()) + 1 for m in SHIP_NUM_WRAPPED.finditer(text) if "\n" in m.group(0)}
         for i, line in enumerate(lines, 1):
             # "item N" in the sentence that cites `ship` Step 1 (that line and the two after it)
             near = any("`ship` Step 1" in x for x in lines[max(0, i - 3):i])
-            if (SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
+            if (i in wrapped or SHIP_NUM.search(line) or (in_ship and re.search(r"\bStep 1,? items? \d", line))
                     or (near and re.search(r"\bitems? \d", line))):
                 rep.add("ERROR", f"{p}:{i}", "ship items: cite `ship` Step 1 items by name (\"Finish line\"), not by number")
             cited = [m.group(1) for m in SHIP_NAME.finditer(line)]
