@@ -6,9 +6,9 @@
 |---|---|---|---|
 | `branch_coverage_pct` | higher | lcov (`BRF`/`BRH`) or Cobertura XML (`branch-rate` with `branches-valid` above 0), from the adapter coverage command with branches on | none (ratchet only) |
 | `coverage_pct` | higher | lcov (`LF`/`LH`) or Cobertura XML (`line-rate`), from the adapter coverage command | none (ratchet only) |
-| `max_ccn` | lower | `lizard --csv`, highest cyclomatic complexity of any function | none (ratchet only) |
+| `max_ccn` | lower | `lizard --csv`, highest cyclomatic complexity of any function | `limits.ccn`: worse only above it |
 | `functions_over_ccn` | lower | `lizard --csv`, functions above `limits.ccn` | `limits.ccn` 10 |
-| `max_module_lines` | lower | `metrics.py`, non-blank lines of the biggest source file | none (ratchet only) |
+| `max_module_lines` | lower | `metrics.py`, non-blank lines of the biggest source file | `limits.module_lines`: worse only above it |
 | `modules_over_lines` | lower | `metrics.py`, files above `limits.module_lines` | `limits.module_lines` 300 |
 | `duplication_pct` | lower | `jscpd --reporters json`, `statistics.total.percentage` | none (ratchet only) |
 | `warnings` | lower | linter count from the adapter | none (ratchet only) |
@@ -49,7 +49,7 @@ lizard from the same folder as `metrics.py`: relative paths in the CSV are read 
 ## CI wiring (with `delivery-pipeline`)
 
 1. One job, after the tests that write the coverage report, on every pull request.
-2. Steps: measure (`quality-gate` step 1), fetch the target baseline with `git show`, `ratchet.py check`.
+2. Steps: measure (`quality-gate` step 1), then the check block of `references/measure.md`.
 3. Upload `.quality/current.json`, the lizard CSV, the jscpd report and the coverage summary as
    artifacts, so an agent fixes the rows from the artifact instead of rerunning the suite.
 4. The job is required for merge. `continue-on-error` or `|| true` on it is a Critical finding.

@@ -37,8 +37,8 @@ copy and never waits for it.
   quarantine security group, the account disabled. The state stays for the copy.
 - The copy goes to storage the compromised credentials cannot reach or delete (another account or
   a write-once bucket). Write the sha256 of each file into the timeline row.
-- Only after `[evidence]`: rollback, restart, redeploy, scale down. the postmortem checklist fails a row
-  that ran one of them before `[evidence]` (it reads past tense or "done", not an approval or a plan).
+- Only after `[evidence]`: rollback, restart, redeploy, scale down. A timeline row that
+  ran one of them before `[evidence]` is a finding in the postmortem.
 
 ## 3. Contain credentials
 
@@ -68,16 +68,14 @@ drafts the texts and records the decision. The agent never sends a notice.
 
 Compute both deadlines from `[aware]`:
 
-- `lgpd_deadline`: the day of `[aware]` does not count; weekends and the dates of `--holidays` (one
-  `YYYY-MM-DD` per line, the profile's calendar of national and local holidays) are skipped; the
-  deadline is 23:59 of the 3rd working day. Without `--holidays` the date can only come out earlier
-  than the real one, never later. `--working-days N` when the data protection officer sets another
-  count for the profile.
+- `lgpd_deadline`: the day of `[aware]` does not count; skip weekends and the national
+  holidays, count by hand and write the days counted; the deadline is 23:59 of the 3rd working day. No
+  holiday calendar at hand: skip only weekends, so the date can come out earlier, never later.
 - `gdpr_deadline`: `[aware]` + 72 hours, calendar hours.
 - All times in the zone of the timeline.
 
 When the law of the profile is another one, write its deadline in the profile and in the first
-update by hand; the script knows only these two.
+update.
 
 ## 5. Notice drafts
 
@@ -101,38 +99,8 @@ exploit detail, no data of other people.
 
 ## 6. In the record
 
-Header lines the script reads: `Security incident`, `Personal data affected`, `Credentials exposed`,
+Header lines to fill: `Security incident`, `Personal data affected`, `Credentials exposed`,
 `Notification law`. Markers: `[aware]`, `[evidence]`, `[revoked]`, `[notified-authority]`,
 `[notified-subjects]`. Section `## Notification` with `Authority:` and `Data subjects:`, each
 "notified <time>" or "not required: <reason, who decided>". The postmortem gate fails on a missing
 marker, a late notice, "unknown" personal data at close, or a notification line without a decision.
-
-## Full text of the steps (moved from SKILL.md Step 6)
-
-1. Evidence before anything that destroys state. Copy the logs of the affected pods or hosts, a disk
-   or memory snapshot when the profile allows it, the access logs of the window and the failing
-   artifact (image digest, build). Record the sha256 of each copy and where it is kept, then write
-   the `[evidence]` row. A rollback, restart, redeploy or scale down before that row erases the proof
-   (the container that held it is gone). Isolating a host from the network keeps its state; prefer it
-   to killing it.
-2. Contain credentials. Each secret, token, API key or session the attacker had or could read is
-   revoked and rotated, each as its own production action with the lead OK (Step 2 item 3), then the
-   `[revoked]` row. Revocation does not wait for the evidence copy. Deleting the line from the
-   repository does not un-leak a secret (`vulnerability-management`, rank 1).
-3. Start the clock. Write `[aware]` when the lead confirms a security incident or that personal data
-   was affected, and fill the header: `Personal data affected`, `Credentials exposed`, `Notification
-   law` (the profile names the law and the data protection officer). Then run:
-
-   Compute `lgpd_deadline` (end of the 3rd working day after `[aware]`: LGPD art. 48, Resolution
-   CD/ANPD 15/2024) and `gdpr_deadline` (`[aware]` + 72 hours: GDPR art. 33). A row that ran a rollback before `[evidence]`
-   is a finding. Tell the lead both deadlines in the first update. A processor of
-   another controller tells that controller without undue delay; the controller notifies.
-4. Notify. The decision to notify the authority and the data subjects is the lead's with the data
-   protection officer, never the agent's. The agent drafts the notice (what happened, which data, how
-   many people, the measures taken, the risks, a contact) and the message to the affected people
-   (LGPD: 3 working days too; GDPR art. 34: without undue delay when the risk is high). Late facts go
-   in a complementary notice; the clock does not wait for the root cause. Record `[notified-authority]`
-   and `[notified-subjects]`, or "not required: <reason, who decided>" in `## Notification`.
-5. After: the root cause names the missing control in `secure-coding` terms, and the variant hunt of
-   `secure-review` step 7 runs on the class. The postmortem gate also checks `[revoked]`, the
-   notification decision and that each notice was on time.

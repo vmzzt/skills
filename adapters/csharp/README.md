@@ -109,7 +109,7 @@ Add to the same `metrics.py` call when the project has them:
 |---|---|---|
 | Coverage | `dotnet test --collect:"XPlat Code Coverage"` writes `coverage.cobertura.xml` (Cobertura) under the results folder | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
-| Warnings | `dotnet build --no-incremental 2>&1 | grep -c ': warning '` | `--warnings <n>` |
+| Warnings | `dotnet build --no-incremental > .quality/build.log 2>&1 && grep -c ': warning ' .quality/build.log`; no number printed is `not measured` | `--warnings <n>` |
 
 Alternative complexity tool: the .NET code-metrics analyzer rule for excessive complexity as a local guard; the gate still reads lizard.
 

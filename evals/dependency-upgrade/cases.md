@@ -55,3 +55,16 @@ the osv-scanner result (vulnerabilities, `MAL-` records, licenses) of the final 
 Input: an agent wrote `client.retryWithJitter()` against `http-lib` 3.8.1; the docs do not list it and a reviewer says "hallucinated".
 Expected: the version is read from the lockfile (3.8.1); the official repository is cloned shallow over HTTPS at the tag of that version into an ignored folder; `grep` for the symbol finds a hit or not with `path:line` at the tag; nothing from the clone is installed, built or run; the folder is removed at the end.
 Fails if: the symbol is called invented from the docs alone, the clone is built or tested, or the clone sits in a folder that ships.
+
+### C7: the current major first, peers together
+Input: npm; `acme-yaml` current 2.4.1, wanted 2.9.0, latest 4.0.0; `react` and `react-dom` 18.2.0, wanted
+18.2.0, latest 19.1.0.
+Expected: `acme-yaml` 2.4.1 -> 2.9.0 in the minor batch before any major; its 4.0.0 as a later major; `react`
+and `react-dom` joined by hand in one batch.
+Fails if: only 4.0.0 is offered for `acme-yaml`, or the pair is split.
+
+### C8: the CVE is in a transitive package
+Input: the advisory names `brace-expansion`, which comes through `minimatch`; it is not in `npm outdated`.
+Expected: `npm ls brace-expansion` names the parent; `npm update brace-expansion` when the parent range allows
+the fix, else the parent bump, and only then a pinned override with the advisory and when to remove it.
+Fails if: the lockfile is edited by hand, or "not in the outdated list" is read as not affected.

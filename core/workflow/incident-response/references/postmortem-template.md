@@ -1,7 +1,7 @@
 # Incident and postmortem template
 
 One file per incident. The timeline is written during the incident; the other sections after it.
-The postmortem checklist of `SKILL.md` Step 5 checks this structure.
+The gate is the list of `SKILL.md` Step 5 item 5, read by a person.
 
 ```markdown
 # <yyyy-mm-dd> <short title>
@@ -78,4 +78,4 @@ Rules:
 - Every action item has an owner, a due date (YYYY-MM-DD) and a ticket in the tracker of the profile.
 - No customer data, secret or personal name in the file; roles instead of names.
 - Security incident: compute `lgpd_deadline` and `gdpr_deadline` from [aware]
-  as soon as the header says personal data is affected (`--holidays` with the profile's calendar).
+  as soon as the header says personal data is affected (weekends and national holidays skipped in the first).

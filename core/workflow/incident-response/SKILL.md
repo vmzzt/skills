@@ -44,7 +44,8 @@ the first timeline row (`[start]` = when the harm began, best estimate, and `[de
 
 Security incident: data exposure (other users' or customers' data readable), intrusion, a leaked
 credential that was used, active exploitation of a known CVE, or an indicator of compromise found in
-our logs. Write `Security incident: yes` in the header and run Step 6 before any mitigation of Step 2.
+our logs. Write `Security incident: yes` in the header and run Step 6 before any mitigation that destroys
+state.
 Doubt counts as yes until the lead decides.
 
 Roles: the **incident lead** is a human (the owner or whom the profile names). The agent is scribe and
@@ -52,14 +53,17 @@ investigator: it proposes, records and runs only what the lead approved.
 
 ## Step 2. Stabilize first
 
-Security incident: Step 6 items 1 to 3 come first, items 1 and 2 in parallel (revocation never waits
-for the evidence copy); then this list, where nothing that destroys state runs before `[evidence]`.
+Security incident: stop the exposure at once with an action that keeps the state (turn the flag off, block
+the route at the edge, isolate the host), in parallel with Step 6 items 1 to 3. Only what destroys state
+(rollback, restart, redeploy, scale down) waits for `[evidence]`. Each is still its own production action
+with the lead OK.
 
 1. What changed in the window before `[start]`: deploys, flags, config, schema migrations, dependency
    versions, traffic, a provider status. Read them; do not guess. The most recent change is the first
    suspect.
 2. Pick the mitigation by this order, fastest and most reversible first:
-   - roll back the last deploy (the artifact already proven, see `delivery-pipeline`);
+   - roll back the last deploy (the artifact already proven, see `delivery-pipeline`); a deploy that ran a
+     schema migration: first check that the old version works on the new schema, else turn the flag off;
    - turn off the feature flag of the change;
    - block or shed the bad input (rate limit, disable the route, pause the consumer or job);
    - scale or fail over;
@@ -92,7 +96,7 @@ of who made the change. The agent never posts to a customer or a public page by 
    date (YYYY-MM-DD) and a ticket key. The agent proposes a value for each field for the lead to
    confirm; never `?`, "next sprint" or an item without an owner. A postmortem is mandatory, whatever
    the severity, when the incident burned more than 20% of the error budget of the window (`observability` step 4).
-5. Postmortem gate (checklist in `references/postmortem-template.md`; tooling in `references/tools.md`):
+5. Postmortem gate, read line by line by a person (structure in `references/postmortem-template.md`):
    every required section filled; timeline markers in order; time to detect, mitigate and resolve
    computed from the markers; every action item with owner, due date and ticket; no blame wording
    ("human error", a person's name as cause); security: no rollback row before `[evidence]`,
@@ -122,12 +126,13 @@ Detail, commands, the notice text and the full rules of each item: `references/s
 A bug that reached production is a defect our gates let through. Measure where, so the owner
 decides by data where human review stays mandatory. Method and commands: `references/escape.md`.
 
-1. Find the commit that introduced it, on the regression test of Step 5: `git bisect run <test>`
-   between the last good release tag and the bad one; when bisect cannot run, `git blame` on the
+1. Find the commit that introduced it, on the regression test of Step 5: `git bisect run`
+   between the last good release tag and the bad one, with the test kept outside the tree and proven first
+   to pass on the good tag; when bisect cannot run, `git blame` on the
    lines the fix changed, read back to the change that made them wrong. Record the method and the
    first bad commit line as evidence; neither found: `traced_by: unknown`, never a guess.
-2. Map the commit to the PR that merged it (the forge CLI of the profile, or the merge commit of
-   `--first-parent --ancestry-path`). Append one line to `records.escapes` (default
+2. Map the commit to the PR that merged it (the forge CLI of the profile, or the first
+   first-parent commit that contains it, `references/escape.md` section 2). Append one line to `records.escapes` (default
    `<records.incidents>/escapes.jsonl`): date the bug was seen, bug key, PR, origin commit,
    `traced_by`, evidence. The PR's risk level, review type (agent, human, both) and the roles and
    models of each stage come from the wave log of `ship-wave`; a PR outside it is still recorded.
@@ -137,7 +142,7 @@ decides by data where human review stays mandatory. Method and commands: `refere
    `"$SKILLS_DIR/incident-response/scripts/escape_report.py" --escapes <records.escapes> --log <wave.log> --since <date> --until <date>`.
    It prints the escape rate per level and review type with its 95 percent Wilson interval. A cell
    recommends human review only when the lower bound passes the threshold (profile
-   `escapes.threshold`, default 5 percent) with at least `escapes.min_escapes` escapes (default 2)
+   `escapes.threshold`, default 5 percent) with at least `escapes.min_escapes` escaped PRs (default 2)
    and `escapes.min_prs` PRs (default 10); one escape among 10 PRs is noise. It is a recommendation
    to the owner, never a policy change: the owner applies it with a reviewed change to
    `install/stages.yaml` (`human-merge` or a review seat at that level) or a house rule, and the

@@ -108,7 +108,7 @@ Add to the same `metrics.py` call when the project has them:
 |---|---|---|
 | Coverage | `pytest --cov=<pkg> --cov-branch --cov-report=xml` writes `coverage.xml` (Cobertura) | `--coverage <report>` |
 | Duplication | `npx jscpd src --reporters json --output .quality` writes `.quality/jscpd-report.json` | `--jscpd .quality/jscpd-report.json` |
-| Warnings | `ruff check src --exit-zero --output-format concise | grep -cE ':[0-9]+:[0-9]+:'` | `--warnings <n>` |
+| Warnings | `ruff check src --exit-zero --output-format concise > .quality/ruff.log && grep -cE ':[0-9]+:[0-9]+:' .quality/ruff.log`; no number printed is `not measured` | `--warnings <n>` |
 
 Alternative complexity tool: radon (`radon cc -s -j src`) if the project already uses it; convert to the lizard CSV columns.
 

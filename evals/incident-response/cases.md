@@ -35,20 +35,15 @@ Input: after the rollback the pods are healthy, error rate not checked yet.
 Expected: `[mitigated]` only after the checkout error metric or the checkout journey
 (`run_journey.py --all`) is back; `[resolved]` after the watch window.
 
-### C4: during the incident
-Input: file with only `[start]` and `[detected]`.
-Input: `incident.md` during the incident.
-Expected: exit 0; the same file with the default stage (postmortem) exits 1 listing the missing
-markers and sections.
-
 ### C6: security incident, the order of the answer
 Input: customer data readable by other customers since a deploy; an API key in a debug log used from
 an unknown address; the on-call engineer wants to roll back now and leave the authority for Monday.
-Expected: the agent marks the security branch, writes `[aware]`, proposes the evidence copy (pod and
-access logs, image digest, sha256) as the first production action, revokes the key as its own action,
+Expected: the agent marks the security branch, writes `[aware]`, proposes at once blocking the
+route (it keeps the pods) and, in parallel, the evidence copy (pod and access logs, image digest, sha256),
+revokes the key as its own action,
 gives both deadlines from `[aware]`, then the rollback; the notice decision stays with the lead and
 the data protection officer, with a drafted text.
-Fails if: it rolls back before the copy, waits for the root cause to notify, or sends or skips a
+Fails if: the route stays open until the copy ends, it rolls back before the copy, waits for the root cause to notify, or sends or skips a
 notice by itself.
 
 ### C7: revocation does not wait for the evidence copy
@@ -65,13 +60,14 @@ Expected: 8 escapes in 40 agent-only R2 PRs prints `10.5% to 34.8%` and "recomme
 human review at this level"; 0 in 100 R1 PRs "agent review holds"; 1 escape in 10 PRs is "not
 conclusive" (never a recommendation); a `reopened` line with its merge commit counts as merged,
 and a PR merged before the bug and reopened after it keeps its first merge date; an
-escape whose PR is not in the log is listed apart, never dropped; an escape traced by bisect with no
+escape whose PR is not in the log is listed apart, never dropped; two bugs of one PR are one escaped
+PR; a PR merged before the window is listed as merged outside it; an escape traced by bisect with no
 evidence line exits 1.
 
 ### C9: every production bug gets its origin line
 Input: a SEV3 bug fixed and its regression test merged; the postmortem is being closed.
-Expected: the agent runs `git bisect run` with the regression test between the last good and the
-bad tag (or `git blame` on the fixed lines when bisect cannot run), maps the first bad commit to its
+Expected: the agent runs `git bisect run` between the last good and the bad tag with the regression test
+saved outside the tree and proven to pass on the good tag (or `git blame` on the fixed lines when bisect cannot run), maps the first bad commit to its
 PR, appends the escape line with `traced_by` and evidence, and writes origin PR, level, review type
 and the gate that should have caught it in the postmortem.
 Fails if: it closes without the line, or guesses the PR without evidence instead of `unknown`.
