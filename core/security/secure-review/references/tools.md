@@ -28,10 +28,10 @@ base="$(git merge-base "$target" HEAD)"               # empty: the scans below r
 trusted="$(mktemp -d)"                                # scanner config as the base has it, never the branch's copy
 git show "${base:?no merge base}:.gitleaks.toml" >"$trusted/gitleaks.toml" 2>/dev/null \
   || printf '[extend]\nuseDefault = true\n' >"$trusted/gitleaks.toml"
-# review: every commit of the branch, merges (-m) and files marked binary (--text) included
+# review: every commit of the branch, what a merge itself typed (--remerge-diff) and files marked binary (--text) included
 head="$(git rev-parse HEAD)"; git_dir="$(git rev-parse --absolute-git-dir)"
 (cd "$trusted" && gitleaks git -v --redact --config gitleaks.toml --gitleaks-ignore-path . --ignore-gitleaks-allow \
-  --log-opts="-m --text ${base:?no merge base}..$head" "$git_dir")
+  --log-opts="--remerge-diff --text ${base:?no merge base}..$head" "$git_dir")
 gitleaks git -v --staged --redact                     # author, before the commit: the staged diff only
 git archive "${base:?no merge base}" .semgrep | tar -x -C "$trusted"   # the rules path of the repository, as the base has it
 semgrep scan --metrics=off --disable-nosem --x-ignore-semgrepignore-files --config "$trusted/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
@@ -41,7 +41,7 @@ zizmor --offline .github/workflows && actionlint      # when a workflow changed
 
 - A review always runs the `--log-opts` line. With nothing staged, `--staged` prints "no leaks found" on a
   branch full of secrets. It scans the git folder, not the checkout, so a `.gitleaksignore` of the branch
-  is not read. With `-m`, a finding that a merge brought from the target is pre-existing.
+  is not read. `--remerge-diff` (git 2.35 or later) leaves out what a merge brought from the target.
 - `0 commits scanned` on that line is `not covered: gitleaks, empty or wrong range`, also with "no leaks
   found" and exit 0: gitleaks exits 0 when git refuses the range.
 - A `.gitleaks.toml` that extends a file by `path` stops with a load error: copy that file from the base

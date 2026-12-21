@@ -37,7 +37,7 @@ LEAK = "ghp_" + "Ab3dE5gH7jK9" * 3 + "\n"   # shape of a token, built here so th
 ALLOW = "[extend]\nuseDefault = true\n[allowlist]\npaths = ['''%s''']\n"
 
 
-def scan(step, change, base_files=(), base=True, merge=False):
+def scan(step, change, base_files=(), base=True, merge=False, behind=False):
     """Exit code and output of the gitleaks step, run as written on a branch that holds `change`."""
     with tempfile.TemporaryDirectory(prefix="ci-gitleaks-") as d:
         work, tools = os.path.join(d, "w"), os.path.join(d, "rt")
@@ -70,6 +70,15 @@ def scan(step, change, base_files=(), base=True, merge=False):
             git("merge", "-q", "--no-commit", "--no-ff", "main")
         put(change)
         git("commit", "-qm", "change")
+        if behind:   # the base accepted a finding by fingerprint after the branch left it; CI checks out the merge
+            git("checkout", "-q", "main")
+            put([("fixtures/s.txt", LEAK)])
+            git("commit", "-qm", "fixture")
+            put([(".gitleaksignore", git("rev-parse", "HEAD") + ":fixtures/s.txt:github-pat:1\n")])
+            git("commit", "-qm", "accept the fixture")
+            sha = git("rev-parse", "HEAD")
+            git("checkout", "-q", "--detach", "feat")
+            git("merge", "-q", "--no-ff", "-m", "merge of the pull request", "main")
         r = subprocess.run(["bash", "-e", "-c", step], cwd=work, capture_output=True, text=True,
                            env=dict(ENV, RUNNER_TEMP=tools, BASE=sha if base else "", GITHUB_EVENT_NAME="pull_request"))
         return r.returncode, r.stdout + r.stderr
@@ -90,6 +99,7 @@ def secrets_job(jobs):
             ("a clean change passes", [("ok.txt", "hello\n")], {}, 0),
             ("the config of the base accepts a false positive", [("fixtures/s.txt", LEAK)],
              {"base_files": [(".gitleaks.toml", ALLOW % "^fixtures/")]}, 0),
+            ("a pull request behind a base that accepted a finding by fingerprint passes", [("ok.txt", "hello\n")], {"behind": True}, 0),
             ("a pull request with no base commit stops", [("ok.txt", "hello\n")], {"base": False}, 2)):
         code, out = scan(step, change, **kw)
         check(code == want and LEAK.strip() not in out, f"gitleaks step: {name}" + ("" if code == want else f" (exit {code}, expected {want}) {out[-300:]}"))

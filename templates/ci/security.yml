@@ -84,7 +84,7 @@ jobs:
           tar -xzf "$RUNNER_TEMP/$f" -C "$RUNNER_TEMP" gitleaks
       - name: gitleaks
         # The change never decides what the scan sees: the config and the ignore file are the ones of the
-        # base, the scan runs away from the checkout, allow comments do not count, and merge commits (-m) and
+        # base, the scan runs away from the checkout, allow comments do not count, and merge commits (--remerge-diff: what the merge itself typed) and
         # files marked binary (--text) are read. Accept a false positive in the `.gitleaks.toml` or
         # `.gitleaksignore` of the base, in a pull request of its own.
         env:
@@ -101,7 +101,7 @@ jobs:
           commits="$(git rev-list --count "$range")"; echo "commits to scan: $commits"   # a refused range stops here: gitleaks exits 0 on it
           cd "$trusted"
           "$RUNNER_TEMP/gitleaks" git -v --redact --no-banner --config gitleaks.toml --gitleaks-ignore-path . \
-            --ignore-gitleaks-allow --log-opts="-m --text $range" "$git_dir"
+            --ignore-gitleaks-allow --log-opts="--remerge-diff --text $range" "$git_dir"
 
   deps:
     name: dependencies (osv-scanner)

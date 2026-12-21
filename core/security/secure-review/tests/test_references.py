@@ -95,7 +95,7 @@ class FastLaneRun(unittest.TestCase):
         self.assertEqual(out.count("config: trusted"), 2, out)
         self.assertNotIn("hostile", out)
         review = next(x for x in out.splitlines() if x.startswith("gitleaks") and "--log-opts" in x)
-        for part in (f"-m --text {base}..{head}", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "--redact", " -v "):
+        for part in (f"--remerge-diff --text {base}..{head}", "--ignore-gitleaks-allow", "--gitleaks-ignore-path", "--redact", " -v "):
             self.assertIn(part, review)
         self.assertTrue(review.endswith("/.git"), review)
         self.assertIn("cwd: ['gitleaks.toml']", out, "an `extend` path is resolved from the current folder")

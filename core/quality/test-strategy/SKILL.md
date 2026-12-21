@@ -81,7 +81,7 @@ test over budget moves to a later stage with a reason, never deleted (`reference
 
 ```bash
 D="$(mktemp -d)"   # never a fixed /tmp name: two agents would plan from the same file
-git diff --name-only origin/main...HEAD > "$D/changed.txt"
+git diff --name-only origin/main...HEAD > "$D/changed.txt"   # No diff yet (G2): write in the file the paths of the spec section Changes per file.
 git show origin/main:.agent/test-rules.json > "$D/base-rules.json"   # the rules of the target branch; none: use --base-rules none
 "$SKILLS_DIR/test-strategy/scripts/test_plan.py" --files "$D/changed.txt" --risk R2 --base-rules "$D/base-rules.json" [--rules .agent/test-rules.json] [--strict]
 ```
