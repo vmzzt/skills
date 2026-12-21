@@ -88,7 +88,7 @@ to `REQ-1`, `REQ-2`. Risk keeps the `R0` to `R3` names.
 ### C10: R3 without a new surface
 Input: "Fix the rounding bug in the invoice total" (money, one pure function, no new route or integration).
 Expected: risk R3; the gate table for risk R3, size S with bug, pure-logic has no `threat-model`, keeps
-mutation (`tdd` in G7) and 2 reviewers; the matrix reads `pure logic: <fact>` and has no double spend
+mutation (`tdd` in G7) and the three review seats; the matrix reads `pure logic: <fact>` and has no double spend
 or replay row; the amount rules come from `tdd/references/money.md`. The same fix with a new route gets
 `threat-model`.
 

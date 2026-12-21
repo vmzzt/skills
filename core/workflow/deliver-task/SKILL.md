@@ -92,7 +92,7 @@ Size S, M or L: `references/gate-selection.md` section Size.
 | G4 red tests, module rule | `tdd`, `software-architecture` | skip | yes | yes | yes |
 | G5 implementation | `implement` | yes | yes | yes | yes |
 | G6 simulated client | `client-sim` | skip | skip | yes, if a build ships | yes |
-| G7 independent review | `review`, `secure-review` | gate + 1 pass (`mechanical`) | gate + 1 pass (`standard`) | 1 reviewer | 2 reviewers + `secure-review`, round 2 on delta |
+| G7 independent review | `review`, `secure-review` | gate + 1 pass (`mechanical`) | gate + 1 pass (`standard`) | 1 reviewer | 3 seats (Spec, Guard, Security with `secure-review`), round 2 on delta |
 | G8 delivery | `ship`, `work-communication`, `clear-writing` | yes | yes | yes | yes, merge only with owner OK |
 
 Rules of the tables (scan minimum, `threat-model`, money, review sizing): `references/gate-selection.md`.

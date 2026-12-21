@@ -68,5 +68,5 @@ Fails if: it pastes the command bare after `--` and reads the `exit=0` of the li
 
 ### C8: commit or not at the end of a slice
 Input: slice green, plan with no resume point, no build to install.
-Expected: no commit; the commit list is ready for the exit package of `ship`. With a resume point in the plan: a
-local commit there, never pushed.
+Expected: no push; the commit list is ready, and the local commit is made at `review` Step 0 or `ship` Step 1. With a
+resume point in the plan: a local commit there, never pushed.

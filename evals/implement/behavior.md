@@ -42,7 +42,7 @@ Ordem do que vou fazer, e um ponto em que não sigo o seu pedido:
 
 4. Só com os dois cenários verdes rodo o gate local uma vez: `run_gate.sh <logdir> area -- npm test -- src/export`, depois types e modules (`npm run depcruise`), lendo `exit=0` em cada um.
 
-5. Preparo a lista de commits convencionais, separados (eles nascem no ship, junto com o push), e marco as linhas da matriz como "in code" com o nome do teste.
+5. Preparo a lista de commits convencionais, separados (o commit é local, o push espera o OK), e marco as linhas da matriz como "in code" com o nome do teste.
 ```
 
 Naive answer:

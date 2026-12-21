@@ -98,7 +98,7 @@ install/       install.sh, as tabelas de papel para modelo (roles.*.yaml), a tab
 | `implement` | Código mínimo que deixa os testes vermelhos verdes; código limpo e refatoração no verde. |
 | `client-sim` | Um agente separado usa o build distribuído como usuário e reporta bugs. |
 | `review` | Revisão independente pelo risco; PR de terceiros; a rodada que corrige os achados. |
-| `ship` | Pacote de saída para o OK do dono, commit e push juntos, PR, tracker, vigia do PR. |
+| `ship` | Pacote de saída para o OK do dono, commit local, push depois do OK, PR, tracker, vigia do PR. |
 | `ship-wave` | Lote de tickets prontos em ondas: uma aprovação do dono, papel por etapa e risco, portões no mesmo head, merge só na integração, uma linha de log por ticket. |
 | `release-install` | Um build, hash conferido no alvo, versão lida de volta. |
 | `study` | Estudo só leitura de um tema ou código; confere as afirmações de um texto. |

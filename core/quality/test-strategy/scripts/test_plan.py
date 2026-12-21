@@ -58,7 +58,7 @@ DEFAULT_AREAS = [
                ["integration with the real engine", "test-strategy", "same major version as production, in a container"]]},
     {"name": "contract", "globs": ["*openapi*.json", "*openapi*.yaml", "*openapi*.yml", "*swagger*.[!mr]*", "*swagger*.rb", "*.proto",
                                     "*asyncapi*.[!mr]*", "*.avsc", "*schemas/*.json", "*.graphql"],
-     "tests": [["breaking diff of the spec", "api-contract", "openapi_diff.py exit 0 or a decision record"],
+     "tests": [["breaking diff of the spec", "api-contract", "openapi_diff.py exit 0, a not covered line read by hand with its verdict in the PR, or a decision record"],
                ["consumer-driven contract verification", "api-contract", "every deployed consumer verified, can-i-deploy green"]]},
     {"name": "auth", "globs": ["*auth*", "*permission*", "*guard*", "*/policies/*", "*policy.*", "*rbac*", "*session*", "*oauth*"],
      "tests": [["deny test per role without credential", "tdd", "the gate DENIES without the credential, per real role"],

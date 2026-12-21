@@ -55,5 +55,5 @@ the expected amounts as literals taken from the spec, never as a second copy of 
 ## Risk
 
 Money is R3 (`deliver-task`). A fix of a pure calculation with no new entry, permission or integration
-keeps the R3 proof (mutation on the changed files, 2 reviewers) and skips the threat model. The
+keeps the R3 proof (mutation on the changed files, the three review seats) and skips the threat model. The
 worked example is `profiles/example/walkthrough/invoice-rounding/`.

@@ -74,7 +74,7 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
 - The threat model: `threat-model` enters G2, at any risk, when a marked row names it: new surface,
   authentication, outside route, personal data, money that moves, model in the product, perimeter or
   identity. A longer session is the authentication row, even with no new surface. No such row: no
-  `threat-model`; a logic-only R3 fix keeps mutation on changed files, 2 reviewers, `secure-review`
+  `threat-model`; a logic-only R3 fix keeps mutation on changed files, the three review seats (Security runs `secure-review`)
   and the owner OK to merge.
 - Money: a path that moves money (spend, transfer, refund, credit) is R3 and the matrix holds two
   required rows, double spend and replay, each with its test and black-box check (`../tdd/references/money.md`).
