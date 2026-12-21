@@ -387,6 +387,83 @@ class MissingClaude(Base):
         got = self.orig[0]("m", {"alpha": "d"}, "x", 5)
         self.assertTrue(got.startswith("ERROR"))
 
+def rec(skill, cid, run, ok):
+    return {"skill": skill, "id": cid, "run": run, "ok": ok}
+
+
+def runs(skill, per_run_ok, ids=("F1", "F2", "N1", "N2")):
+    """results of one skill: per_run_ok[k] = how many of its `ids` pass in run k+1 (the first ones)."""
+    return [rec(skill, cid, k + 1, i < n) for k, n in enumerate(per_run_ok) for i, cid in enumerate(ids)]
+
+
+class NoiseBandAndComparison(unittest.TestCase):
+    def test_band_is_the_spread_between_runs_and_flips_count_unstable_cases(self):
+        st = te.noise_stats(runs("alpha", [4, 3, 4]))
+        self.assertEqual(st["skills"]["alpha"]["band"], 0.25)       # best run 4/4, worst 3/4
+        self.assertEqual(st["skills"]["alpha"]["rate"], 11 / 12)
+        self.assertEqual(st["flip_rate"], 0.25)                      # 1 of 4 cases changed verdict
+        self.assertEqual(st["runs"], 3)
+
+    def test_one_run_has_no_band(self):
+        st = te.noise_stats(runs("alpha", [4]))
+        self.assertIsNone(st["skills"]["alpha"]["band"])
+        self.assertIsNone(st["flip_rate"])
+
+    def test_difference_inside_the_band_is_not_an_improvement(self):
+        base, cur = runs("alpha", [3, 4, 3]), runs("alpha", [4, 4, 3])   # 10/12 -> 11/12, band 0.25
+        row = te.compare_runs(base, cur)["alpha"]
+        self.assertEqual(row["verdict"], "same (inside the noise band)")
+
+    def test_difference_beyond_the_band_is_named(self):
+        base = runs("alpha", [2, 2, 2])
+        self.assertEqual(te.compare_runs(base, runs("alpha", [4, 4, 4]))["alpha"]["verdict"], "better")
+        self.assertEqual(te.compare_runs(runs("alpha", [4, 4, 4]), base)["alpha"]["verdict"], "worse")
+
+    def test_no_band_means_no_verdict(self):
+        row = te.compare_runs(runs("alpha", [4]), runs("alpha", [2]))["alpha"]
+        self.assertEqual(row["verdict"], "unknown (a record needs at least 2 runs for a noise band)")
+
+    def test_only_cases_present_in_both_records_are_compared(self):
+        base = runs("alpha", [4, 4], ids=("F1", "F2"))
+        cur = runs("alpha", [4, 4], ids=("F1", "F2", "N1", "N2"))
+        row = te.compare_runs(base, cur)["alpha"]
+        self.assertEqual(row["cases"], 2)
+
+    def test_compare_cli_prints_and_never_blocks_a_regression(self):
+        import json
+        paths = []
+        for name, res in (("base", runs("alpha", [4, 4, 4])), ("cur", runs("alpha", [2, 2, 2]))):
+            p = os.path.join(tempfile.mkdtemp(), name + ".json")
+            with open(p, "w") as f:
+                json.dump({"results": res}, f)
+            paths.append(p)
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            rc = te.main(["--compare", *paths])
+        self.assertEqual(rc, 0)
+        self.assertIn("worse", out.getvalue())
+        self.assertIn("open an issue", out.getvalue())
+
+    def test_compare_cli_bad_file_is_a_usage_error(self):
+        err = io.StringIO()
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(err):
+            rc = te.main(["--compare", "/nonexistent/a.json", "/nonexistent/b.json"])
+        self.assertEqual(rc, 2)
+        self.assertNotIn("Traceback", err.getvalue())
+
+
+class RunIsolation(unittest.TestCase):
+    def test_judge_call_cannot_discover_a_repository_above_its_cwd(self):
+        seen = {}
+        orig = te.subprocess.run
+        te.subprocess.run = lambda *a, **k: seen.update(k) or subprocess.CompletedProcess(a, 0, "none", "")
+        try:
+            te.ask("m", {"alpha": "d"}, "x", 5)
+        finally:
+            te.subprocess.run = orig
+        self.assertEqual(seen["env"]["GIT_CEILING_DIRECTORIES"], tempfile.gettempdir())
+        self.assertEqual(seen["cwd"], tempfile.gettempdir())
+
 
 if __name__ == "__main__":
     if sys.argv[1:] in (["-h"], ["--help"]):

@@ -31,6 +31,13 @@ skill without an F row or an N row is reported and fails the run (exit 1). The f
 before the catalog is read and again at the end: a tree that changed during the run exits 1 and
 prints no result.
 
+Noise and comparison: with --runs 2 or more, the output ends with the judge flip rate (share of cases
+whose verdict changed between runs) and the per-skill band (best run minus worst run). `--compare
+BASE.json CURRENT.json` (two --json records, no model call) compares each skill on the cases both hold:
+a difference not larger than the wider band (floor 0.005) is `same`, never an improvement; a record
+with one run has no band and gets no verdict. A regression beyond the band does not block (exit 0) and
+asks for an issue. Run it once on the final candidate, on a cold start, never to chase a number.
+
 Cost: one call per case, at most --jobs in parallel. The model runs with no tools, no MCP, no
 settings hooks and a classifier system prompt, from a neutral working directory.
 """
@@ -159,7 +166,8 @@ def ask(model, cat, request, timeout):
     try:
         support.endpoint_override()
         r = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=timeout,
-                           cwd=tempfile.gettempdir())
+                           cwd=tempfile.gettempdir(),
+                           env=dict(os.environ, GIT_CEILING_DIRECTORIES=tempfile.gettempdir()))
     except support.InputError as e:
         return f"ERROR:{e}"
     except (subprocess.TimeoutExpired, UnicodeError):
@@ -210,6 +218,78 @@ def judge(case, got):
     return got != case["not"]
 
 
+NOISE_FLOOR = 0.005  # a difference of half a point is never read as a change, even with a band of zero
+UNKNOWN = "unknown (a record needs at least 2 runs for a noise band)"
+
+
+def noise_stats(results):
+    """Noise of one record, from its per-case results: per skill the mean rate and the band (best run
+    minus worst run, as a rate; None with one run), the number of runs, and the flip rate (share of
+    cases whose verdict changed between runs: the judge's own error, measured, not assumed)."""
+    by_skill, by_case = {}, {}
+    for r in results:
+        by_skill.setdefault(r["skill"], {}).setdefault(r["run"], []).append(bool(r["ok"]))
+        by_case.setdefault((r["skill"], r["id"]), set()).add(bool(r["ok"]))
+    skills = {}
+    for s, per in by_skill.items():
+        rates = [sum(v) / len(v) for v in per.values()]
+        skills[s] = {"rate": sum(sum(v) for v in per.values()) / sum(len(v) for v in per.values()),
+                     "band": (max(rates) - min(rates)) if len(rates) > 1 else None}
+    n_runs = len({r["run"] for r in results})
+    flips = sum(len(v) > 1 for v in by_case.values())
+    return {"runs": n_runs, "skills": skills,
+            "flip_rate": (flips / len(by_case)) if n_runs > 1 and by_case else None}
+
+
+def compare_runs(base, cur):
+    """Per skill, base against current on the cases both records hold. A difference not larger than the
+    wider noise band (and the floor) is `same`; with no band there is no verdict."""
+    ids = {(r["skill"], r["id"]) for r in base} & {(r["skill"], r["id"]) for r in cur}
+    b = [r for r in base if (r["skill"], r["id"]) in ids]
+    c = [r for r in cur if (r["skill"], r["id"]) in ids]
+    sb, sc = noise_stats(b)["skills"], noise_stats(c)["skills"]
+    out = {}
+    for s in sorted(set(sb) & set(sc)):
+        delta = sc[s]["rate"] - sb[s]["rate"]
+        bands = (sb[s]["band"], sc[s]["band"])
+        if None in bands:
+            verdict = UNKNOWN
+        elif abs(delta) <= max(max(bands), NOISE_FLOOR):
+            verdict = "same (inside the noise band)"
+        else:
+            verdict = "better" if delta > 0 else "worse"
+        out[s] = {"base": sb[s]["rate"], "cur": sc[s]["rate"], "delta": delta,
+                  "band": None if None in bands else max(max(bands), NOISE_FLOOR),
+                  "cases": len({i for sk, i in ids if sk == s}), "verdict": verdict}
+    return out
+
+
+def load_results(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            data = json.load(f)
+        res = data["results"]
+        if not isinstance(res, list) or not all({"skill", "id", "run", "ok"} <= set(r) for r in res):
+            raise ValueError("results rows need skill, id, run, ok")
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        raise support.InputError(f"cannot read a --json record from {path}: {e}")
+    return res
+
+
+def print_comparison(rows, regressions_only=False):
+    print(f"{'skill':24s} {'base':>6s} {'now':>6s} {'delta':>7s} {'band':>6s}  verdict")
+    worse = []
+    for s, r in rows.items():
+        band = "-" if r["band"] is None else f"{r['band']:.3f}"
+        print(f"{s:24s} {r['base']:6.1%} {r['cur']:6.1%} {r['delta']:+7.1%} {band:>6s}  {r['verdict']}")
+        if r["verdict"] == "worse":
+            worse.append(s)
+    if worse:
+        print(f"\nRegression beyond the noise band in: {', '.join(worse)}. It does not block; open an issue "
+              "with the skill, the case ids and both records.")
+    return worse
+
+
 def main(argv=None):
     try:
         return run(argv)
@@ -233,10 +313,23 @@ def run(argv):
     ap.add_argument("--min", type=float, default=0.98, help="minimum average accuracy (CONTRACT.md target)")
     ap.add_argument("--runs", type=int, default=1, help="call every case N times; the result is the average")
     ap.add_argument("--json")
+    ap.add_argument("--compare", nargs=2, metavar=("BASE.json", "CURRENT.json"),
+                    help="compare two --json records per skill against the noise band; calls nothing")
     ap.add_argument("--dry-run", action="store_true", help="list the cases, call nothing")
     ap.add_argument("--fingerprint", action="store_true",
                     help="print the fingerprint of the descriptions and cases and exit; calls nothing")
     a = ap.parse_args(argv)
+    if a.compare:
+        base, cur = (load_results(p) for p in a.compare)
+        rows = compare_runs(base, cur)
+        if not rows:
+            raise support.InputError("the two records share no skill and case")
+        print_comparison(rows)
+        for name, res in zip(("base", "current"), (base, cur)):
+            st = noise_stats(res)
+            flip = "n/a (1 run)" if st["flip_rate"] is None else f"{st['flip_rate']:.1%}"
+            print(f"{name}: {st['runs']} run(s), judge flip rate {flip}")
+        return 0
     if a.judge == "auto":
         a.judge = "jev" if jev.auto_enabled() else "claude"
     if a.fingerprint:
@@ -329,8 +422,12 @@ def run(argv):
     print(f"\nTOTAL {total_ok}/{len(results)} = {acc:.1%} over {a.runs} run(s) (per run: "
           f"{', '.join(str(x) for x in per_run)} of {len(work)}) | judge {a.judge} {a.model} | call errors {errors}"
           f" | skills without cases: {', '.join(missing) or 'none'} | fingerprint {fp_start}")
+    st = noise_stats(results)
+    if st["flip_rate"] is not None:
+        print(f"judge flip rate {st['flip_rate']:.1%} of cases changed verdict between runs; "
+              f"widest skill band {max((v['band'] for v in st['skills'].values()), default=0):.1%}")
     if a.json:
-        data = {"fingerprint": fp_start, "judge": a.judge, "model": a.model, "runs": a.runs,
+        data = {"fingerprint": fp_start, "noise": {"flip_rate": st["flip_rate"], "floor": NOISE_FLOOR}, "judge": a.judge, "model": a.model, "runs": a.runs,
                 "cases": len(work), "per_run": per_run, "accuracy": acc, "results": results}
         support.write_output(a.json, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
     return 0 if acc >= a.min and not errors and not missing else 1

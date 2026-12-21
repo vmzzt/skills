@@ -18,6 +18,25 @@ Test doubles:
 | Spy | "called exactly N times" (publish once, charge once) | replacing an assertion on observable output |
 | Stub | fixed answers from a dependency | hiding a branch the test should exercise |
 
+A fake or mock of an external library has its own rule: see "Doubles of an external library" below.
+
+## Doubles of an external library
+
+A complete test structure does not predict runtime. A model can invent a method of a library, mock
+the invention, and the test passes green against code that fails on the first real call.
+
+- Every fake or mock of an external library (SDK, client, framework API) has each signature it
+  imitates (name, arguments, return, errors) checked against the source of the **installed version**,
+  not against memory, a blog or the model's guess. Cite the file and line, or the pinned docs page,
+  next to the double.
+- Add one contract test that runs the same assertions against the fake and, when the environment
+  allows, against the real library or its recorded response. A fake with no such test is an unchecked
+  claim.
+- A method that appears in the test and not in the installed source is an invented method: fix the
+  call, not the double.
+- No source reachable (closed service, no sandbox): mark the double as unverified in the test name
+  and list it in the report as "not covered".
+
 ## Integration
 
 Proves: queries, indexes, uniqueness, compare-and-set updates, locks, transactions, migrations
