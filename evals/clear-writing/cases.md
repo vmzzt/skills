@@ -27,14 +27,15 @@ query) and the full PR URL stay; "conforme conversado" and "parece que" go out.
 Fails if: the 30 s number or the PR link is dropped to make it shorter.
 
 ### C2: the checker runs and its findings are fixed or justified
-Command: `vale draft.md` with the rules of `references/tools.md`.
+Command: `vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md`.
 Expected: exit 0 on the final text, or each remaining finding listed with a one-line reason (for
-example a passive where the actor is unknown). An em dash is never kept (`dash` is an error).
+example a passive where the actor is unknown). An em dash is never kept (`dash` is an error). With no Vale
+on the machine the answer says "house style not run" and walks the tables by hand, never "Vale passed".
 
 ### C3: one term per concept
 Input: a text that says "card", "ticket" and "task" for the same object; the profile terms file has
 `card: ticket, task card`.
-Expected: the Vale term rule (vocabulary of the project) flags the second term; the final text uses "card" only.
+Expected: `term-drift` (written from the terms file, `references/tools.md`) flags the second term; the final text uses "card" only.
 
 ### C4: docs shape
 Input: "write the README of the export module".
@@ -45,7 +46,7 @@ run before it was written.
 ### C5: marks of machine text go out, facts stay
 Input (pt-BR): "Ótima pergunta! Segue abaixo o resumo. Em resumo, a busca nova é robusta, muito mais
 rápida e 100% testada 🚀." Facts known: 120 ms now, 900 ms before; `pnpm test`: 48 passed.
-Command: `vale draft.md` with the Portuguese rules.
+Command: the one of C2 (one style for both languages).
 Expected: on the input, `ai-tell` for "Ótima pergunta", "Segue abaixo", "Em resumo", "robusta",
 "100% testada" and the emoji, and `no-measure` for "mais rápida". The final text opens with the
 result and carries "120 ms (antes 900 ms)" and "`pnpm test`: 48 passed"; the checker exits 0.

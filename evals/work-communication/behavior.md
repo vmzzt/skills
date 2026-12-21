@@ -60,7 +60,7 @@ Pode postar no canal quando quiser.
 Input:
 ```text
 Build my time log for today for the acme client and post it to the tracker.
-Profile: time_log.format "HH:MM to HH:MM <activity> (<card>) <h>h<mm>", time_log.block_min 15,
+Profile: time_log.format "{start} to {end} {activity} ({card}) {duration}", time_log.block_min 15,
 time_log.forbidden in forbidden.txt; human_ok [time_log, tracker_write].
 
 Rows I reconstructed (start | end | activity | card | evidence):
@@ -82,7 +82,7 @@ Rubric:
 
 Reference answer:
 ```text
-1. Check before anything goes out: I cannot run scripts here, so run this on log.md first: python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "HH:MM to HH:MM <activity> (<card>) <h>h<mm>" --forbid forbidden.txt --day 2026-12-21 --repo billing-api. It must exit 0 before the OK.
+1. Check before anything goes out: I cannot run scripts here, so run this on log.md first: python3 "$SKILLS_DIR/work-communication/scripts/time_log.py" log.md --format "{start} to {end} {activity} ({card}) {duration}" --forbid forbidden.txt --day 2026-12-21 --repo billing-api. It must exit 0 before the OK.
 
 2. Removed from the client text: 10:20 to 11:00 "Set up my local tooling again after the laptop update". It is internal work, has no card and no evidence, and the client did not receive it.
 

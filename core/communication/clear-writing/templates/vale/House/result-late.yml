@@ -1,0 +1,9 @@
+extends: existence
+message: "result-late: the paragraph opens with '%s'; open with what happened, changed or is needed"
+level: warning
+ignorecase: true
+nonword: true
+scope: paragraph
+tokens:
+  - '^(as you know|as discussed|following (our|up)|regarding|just wanted to)\b'
+  - '^(conforme|gostaria de|como (voc[êe] sabe|combinado|falamos)|seguindo o que|a respeito d[aeo])\b'

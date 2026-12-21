@@ -1,0 +1,7 @@
+# max: the communication.max_sentence_words of the profile. A step is 20 words: count it by reading.
+extends: occurrence
+message: "long-sentence: more than 25 words; split where a new subject or verb starts"
+level: error
+scope: sentence
+max: 25
+token: '[\p{L}\p{N}][^\s]*'

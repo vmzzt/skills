@@ -146,13 +146,85 @@ class Checks(unittest.TestCase):
             os.unlink(t.name)
 
 
+class CommitForms(unittest.TestCase):
+    """Header: an evidence that names a commit --repo does not have is an error, however it is written."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repos = []
+        for name in ("a", "b"):
+            d = tempfile.mkdtemp(prefix=f"time-log-{name}-")
+            env = dict(os.environ, TZ="UTC", GIT_AUTHOR_DATE="2026-12-01T10:24:00", GIT_COMMITTER_DATE="2026-12-01T10:24:00")
+            subprocess.run(["git", "init", "-q", d], check=True)
+            subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false",
+                            "commit", "-q", "--allow-empty", "-m", f"fix {name}"], check=True, env=env)
+            sha = subprocess.run(["git", "-C", d, "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+            cls.repos.append((d, sha))
+
+    def log(self, evidence, *repos):
+        text = HEAD + f"| 09:00 | 10:30 | Fix of the export job in repo api | TRK-1 | {evidence} |\n"
+        args = [x for r in repos for x in ("--repo", r)]
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "-", "--json", "--day", "2026-12-01", *args], input=text,
+                           capture_output=True, text=True, env=dict(os.environ, TZ="UTC"))
+        self.assertIn(r.returncode, (0, 1), r.stderr)
+        return r.returncode, json.loads(r.stdout)
+
+    FORMS = ("commit {} 10:24", "commit `{}` 10:24", "commits 09:31 and 10:18 ({})", "{} 10:24", "commit [{}] 10:24",
+             "https://git.example.com/acme/api/commit/{} 10:24", "commit: {} 10:24")
+
+    def test_an_invented_commit_is_an_error_in_every_form(self):
+        for form in self.FORMS:
+            code, data = self.log(form.format("deadbe1"), self.repos[0][0])
+            self.assertEqual((code, [f["rule"] for f in data["findings"]]), (1, ["evidence-missing"]), form)
+
+    def test_a_real_commit_passes_in_every_form(self):
+        d, sha = self.repos[0]
+        for form in self.FORMS:
+            code, data = self.log(form.format(sha), d)
+            self.assertEqual((code, data["findings"]), (0, []), form)
+
+    def test_a_day_over_two_repositories(self):
+        (a, _), (b, sha) = self.repos
+        self.assertEqual(self.log(f"commit {sha} 10:24", a, b)[0], 0)
+        self.assertEqual(self.log(f"commit {sha} 10:24", a)[0], 1)
+
+    def test_a_build_id_is_not_read_as_a_commit(self):
+        self.assertEqual(self.log("build 3f2a1c0 10:24", self.repos[0][0])[1]["findings"], [])
+
+    def test_the_report_does_not_vouch_for_a_commit_it_did_not_read(self):
+        code, data = self.log("commit `deadbe1` 10:24")
+        self.assertEqual([f["rule"] for f in data["findings"]], ["evidence-unverified"])
+        self.assertIn("not read", data["proves"])
+
+
+class DeliveredOrWaiting(unittest.TestCase):
+    """templates.md Time log: internal work is out; a screen the client received is in, whatever its name."""
+
+    def internal(self, activity):
+        return "internal" in rules(HEAD + f"| 09:00 | 09:30 | {activity} | TRK-1 | note 09:30 |\n")
+
+    def test_a_delivered_screen_is_not_internal(self):
+        for a in ("Tela da lista de espera no repositório web", "Fix of the waiting room page in repo web",
+                  "Redução do tempo de espera da fila de pedidos", "Filtro de pedidos em espera na tela web",
+                  "Lista de pedidos aguardando pagamento no painel", "Fix of the idle timeout of the session in api"):
+            self.assertFalse(self.internal(a), a)
+
+    def test_waiting_is_still_internal(self):
+        for a in ("Waiting for the deploy of the api", "Meeting notes and waiting for the deploy", "Idle time between two builds today",
+                  "Aguardando a revisão do PR de exportação", "Em espera do deploy da api", "Ajuste do painel, aguardando o CI",
+                  "Tempo de espera do deploy em staging"):
+            self.assertTrue(self.internal(a), a)
+
+
 class Usage(unittest.TestCase):
     def call(self, *args, stdin=""):
         return subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True, input=stdin)
 
     def test_errors_exit_2_without_traceback(self):
         for args, stdin in ((["/nonexistent-skills-check/file"], ""), (["-"], "no table here"),
-                            (["-", "--gap-min", "0"], GOOD), (["-", "--format", "{nope}"], GOOD), (["-"], HEAD)):
+                            (["-", "--gap-min", "0"], GOOD), (["-", "--format", "{nope}"], GOOD),
+                            (["-", "--format", "{activity.x}"], GOOD), (["-", "--format", "{activity[x]}"], GOOD),
+                            (["-", "--format", "HH:MM to HH:MM <activity> (<card>)"], GOOD), (["-"], HEAD)):
             r = self.call(*args, stdin=stdin)
             self.assertEqual(r.returncode, 2, args)
             self.assertNotIn("Traceback", r.stderr)

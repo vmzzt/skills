@@ -107,7 +107,7 @@ stay.
 | Guard | Tool | Where it runs |
 |---|---|---|
 | Tokens locked with their contrast ratios | unit test over the tokens file + `contrast.py` | gate |
-| No raw values added outside the tokens | `"$SKILLS_DIR/frontend-craft/scripts/token-drift.sh" --base <target> --tokens <path>` | gate, pre-PR |
+| No raw values added outside the tokens | `"$SKILLS_DIR/frontend-craft/scripts/token-drift.sh" --base <target> --tokens <path>` (before the commit too: `git add -N` each new file first; never raise `--max` to pass) | gate, pre-PR |
 | Render follows the scale | `"$SKILLS_DIR/frontend-craft/scripts/audit-render.mjs" --url <page> --rules rules.json` per main screen, theme and width | gate for UI changes |
 | Fidelity of new screens | `design-first` `fidelity.mjs` | per change |
 | Known pitfalls | "Pitfalls" section in the system doc, one line per drift already seen, each with its guard | review |
