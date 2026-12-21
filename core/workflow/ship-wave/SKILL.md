@@ -113,7 +113,11 @@ Detail and commands: `references/gates.md`.
 5. Security: the `security-review` cell; `ci-only` is the CI security job on `head_sha`; a role runs
    `secure-review`.
 
-A new push, a moved base or a retargeted PR voids every gate: back to 5.1. A red CI or a blocking
+A new push, a moved base or a retargeted PR voids every gate: back to 5.1. The one exception is a
+rebase that leaves the patch alone: the review and client-sim verdicts bound to the patch survive when
+`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base_sha> <head_sha> --patch-id <recorded id>` exits 0
+(exit 3: only tests, docs or lint config moved, fresh checks on that delta; exit 1: gate again). CI
+and the risk scan still run on the new head. A red CI or a blocking
 verdict stops that PR and goes into the batch message; never retried into green. After
 `wave.max_regates` review rounds (default 3) the PR is `needs-human`.
 

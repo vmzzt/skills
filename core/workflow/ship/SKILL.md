@@ -46,7 +46,9 @@ its number (the lint refuses a number).
    for every environment of `environments.config_source`. A `MISSING` key is added in the config
    source by this task, with its deploy order, before the PR.
 4. Review record: `review` record valid for this code state:
-   `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>)`.
+   `"$SKILLS_DIR/review/scripts/review_record.py" <records> check --hash $("$SKILLS_DIR/ship/scripts/diff_hash.sh" <wt> <merge-base>) --patch-id <id>`.
+   After a rebase the hash is new; the verdict stands only when the patch is the one reviewed
+   (`"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base> --patch-id <id>`, exit 0).
 5. Pre-PR check: `gate.pre_pr` run once for this code state, last line read, `exit=0`. It runs the CI
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,

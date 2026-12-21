@@ -29,6 +29,7 @@ packet/
                      # probe_url (same origin as the target); the probe prints the build id, or
                      # artifact (file the target runs) and sha256 (its receipt hash) are given
   journeys/*.json    # one file per journey, format in references/journeys.md
+  features.txt       # when the product has a feature map: the touched entries, "id: words of a user"
   design/*           # approved screens (images or exported pages) for side-by-side comparison
   accounts.txt       # env var NAMES per role (never values)
   brief.md           # 10 lines max: what the product is for and who uses it, in user words
@@ -39,7 +40,10 @@ outside the packet). It fails on source files, `.git`, diffs, secrets patterns, 
 id or version that is not the receipt's, or a target folder that does not exist. Fix the packet until it passes.
 
 Journeys come from the finish lines (G0) and the scenarios (G2), rewritten in user words: goal, start
-state, steps, expected result per step. Installed products always get two extra journeys: fresh
+state, steps, expected result per step. When the product has a feature map (`references/feature-map.md`),
+it is the standing checklist: the journeys cover every map entry the change touches (each journey lists
+its entries in `features`), the packet carries the entry list in `features.txt`, and
+`"$SKILLS_DIR/client-sim/scripts/check_feature_map.py"` exits 0. Installed products always get two extra journeys: fresh
 install on a clean machine, and update from the previous release through the product's own update
 flow (the new build installed directly proves nothing about the update). A service that launches the
 installer must survive it: the update journey checks the new version is running and the service is
@@ -73,7 +77,8 @@ and every step passed; a screenshot per step; console errors and failed requests
 `report.json` names the build id and what the probe read). Exit 2 when the probe or a step is not bound
 to the target: fix `build.txt`, never the check.
 
-Then exploratory passes, each one time-boxed, screenshot on every anomaly:
+With a feature map, every touched entry also gets its proof under `evidence/<build id>/<feature id>/`
+(a screenshot or a video of the path, the end state of its `Proof:` line). Then exploratory passes, each one time-boxed, screenshot on every anomaly:
 
 Passes: design side by side, states (empty, loading, error, long, offline), navigation, every role, input limits and double submit, platform, language; table in `references/passes.md`.
 
@@ -102,8 +107,13 @@ listed also goes to `records.incidents`.
 
 ## Go (G6)
 
+The verdict is bound to the patch too: write the `patch_id_check.py id` of the change next to each
+`report.json`; after a rebase, `"$SKILLS_DIR/ship-wave/scripts/patch_id_check.py" check <wt> <base> --patch-id <id>`
+exit 0 keeps the verdict (still run the build id check: a new build needs its own pass), exit 1 voids it.
+
 All journeys pass on the same build id that will ship (each `report.json` names it; a report with
-`"build": "not identified"` does not count), zero open blocker or major, minors listed in
+`"build": "not identified"` does not count), the touched map entries have their proof and
+`check_feature_map.py` exits 0 (when the product has a map), zero open blocker or major, minors listed in
 "Out of PR" with owner OK, evidence links in the matrix. Ceilings of rounds and cost come from the
 finish-line ledger; on `CEILING`, stop and report.
 

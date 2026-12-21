@@ -32,7 +32,7 @@ green; `strong` decides a naming scheme or splits a module.
 | CC-11 | Error handling starts from the error-state table of `spec-bdd` step 3, one test per row | Table in the spec; tests named after rows |
 | CC-12 | A 200 without confirmation, a malformed external answer or an unmatched item never becomes "empty" or "success" | Test feeds the malformed answer and expects the error state |
 | CC-13 | Fail fast at the boundary: validate input once where it enters, trust it inside | No defensive re-validation scattered in the core |
-| CC-14 | Comments say why (constraint, source, trade-off), never what the next line does | Delete any comment the code already says |
+| CC-14 | Comments say why (source, trade-off, an outside constraint we cannot change), never what the next line does. A constraint we can enforce ("do not remove", "keep in sync") becomes a type, test or check and the comment is deleted | Delete any comment the code already says; a constraint comment with no outside source is encode or delete (review 9c) |
 | CC-15 | No commented-out code, no TODO without a tracker reference | grep `TODO` without id fails review |
 | CC-16 | No duplicated knowledge: the same rule in two places becomes one function | But tolerate similar code until the third copy (rule of three) |
 | CC-17 | Magic values become named constants with unit and source | `86400` becomes `SECONDS_PER_DAY` |

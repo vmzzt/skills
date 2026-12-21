@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Check that a client-sim packet holds only what a real user would have.
 
-Allowed: build.txt, brief.md, accounts.txt, journeys/*.json, design/* (images, pdf, html export),
+Allowed: build.txt, brief.md, accounts.txt, features.txt (touched feature-map entries, `id: user words`), journeys/*.json, design/* (images, pdf, html export),
 fixtures/* (sample input files). Refused: .git, source code, diffs, matrix or spec files, secrets.
 build.txt must be a readable file with `key: value` lines, each key once: target (URL, absolute path or
 host name), build_id (the release-install receipt id of that version), version (what the running build
@@ -22,7 +22,7 @@ import os
 import re
 import sys
 
-ALLOWED_TOP = {"build.txt", "brief.md", "accounts.txt", "journeys", "design", "fixtures"}
+ALLOWED_TOP = {"build.txt", "brief.md", "accounts.txt", "features.txt", "journeys", "design", "fixtures"}
 DESIGN_EXT = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".pdf", ".svg", ".html"}
 SOURCE_EXT = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".py", ".rs", ".cs", ".go", ".java", ".kt",
               ".swift", ".rb", ".php", ".c", ".cpp", ".h", ".vue", ".svelte", ".sql", ".patch", ".diff"}

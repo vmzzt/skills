@@ -22,9 +22,11 @@ matched in the syntax tree.
    replacement.
 3. Two fixtures: a positive (the rule fires on the old bug shape) and a negative (the fixed shape
    passes). Run the rule on the tree: the old bug shape fires red, the fix passes, no other site
-   fires; sites that fire are fixed or get a `nosemgrep` with a reason and an owner.
+   fires; sites that fire are fixed or get a `nosemgrep` with a reason, an expiry date and the owner who approved it.
 4. Wire it where the gate runs (pre-commit, CI, `quality-gate` step 3). A rule nobody runs is not a
    rule.
 5. Report: `class | rule | fixture`. When no rule fits: `class | scan test | why no rule`.
 
 A rule that fires on code the fix did not touch is a finding to triage, not noise to silence.
+
+The rule is one step of a ladder (architecture, types, check, test, docs): `correction-ladder.md`.

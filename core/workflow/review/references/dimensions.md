@@ -28,7 +28,14 @@ mean risk levels, never reviewer names.)
     lines (grep the symbol and the old behavior words) is updated or removed in the same diff. A
     finding needs the file:line of the stale text and the new behavior that contradicts it
     (Important; Optional when only wording drifted). Seed: list comment blocks within a few lines of
-    each changed hunk, then read each against the new code.
+    each changed hunk, then read each against the new code. A comment that states a constraint ("do
+    not remove", "do not change", "keep in sync with", a workaround explanation) is not polished: the
+    finding is `encode or delete` (9c).
+9c. **Constraint comments**: a comment in the diff that states a constraint is a finding `encode or
+    delete`. Encode it as a type, a test or a lint or CI check whose message names the fix
+    (`tdd/references/correction-ladder.md`), then delete the comment. The only comments that stay are
+    about something we cannot change (an external vendor, a protocol, a license) and name that source.
+    A finding cites the file:line of the comment and the cheapest check that would carry it.
 10. **Batch and new kinds**: a batch delete or cleanup reads every affected record first (no hidden
     `LIMIT` or page cap), aborts when that read fails, and cannot race with jobs that recreate
     references; a new type or state value reaches every consumer of the discriminator (filters,
