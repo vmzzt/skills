@@ -58,7 +58,7 @@ def is_text(x):
 def parse(text):
     try:
         card = json.loads(text)
-    except ValueError as e:
+    except (ValueError, RecursionError) as e:
         raise CardError(f"the card is not JSON: {e}") from None
     if not isinstance(card, dict):
         raise CardError("the card is not a JSON object with the six fields: " + ", ".join(FIELDS))

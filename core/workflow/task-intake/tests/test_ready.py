@@ -181,10 +181,11 @@ class Ready(unittest.TestCase):
     def test_usage_errors_exit_2(self):
         self.write("list.json", "[]")
         self.write("bad.json", "{")
+        self.write("deep.json", '{"reader":' + "[" * 200000)
         with open(os.path.join(self.dir, "bin.json"), "wb") as f:
             f.write(b"\xff\xfe\x00")
         for args in ((), ("check",), ("check", "none.json"), ("check", "list.json"), ("check", "bad.json"), ("check", "."),
-                     ("check", "bin.json"), ("check", "{"), ("nope", "list.json"), ("check", "a.json", "b.json")):
+                     ("check", "bin.json"), ("check", "deep.json"), ("check", "{"), ("nope", "list.json"), ("check", "a.json", "b.json")):
             code, out, err = self.run_script(*args)
             self.assertEqual((code, out), (2, ""), args)
             self.assertTrue(err.strip(), args)
