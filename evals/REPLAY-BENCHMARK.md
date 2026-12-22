@@ -235,7 +235,7 @@ Warning: the agent works with every permission. The jail decides what it can rea
 
 | `--jail` | Use it when | What the agent reaches |
 |---|---|---|
-| `bwrap` (default) | bubblewrap runs on the machine | the clone, the system folders and what `--ro` names. No home folder, no other process. Of the configuration folder of the agent program only the login is real |
+| `bwrap` (default) | bubblewrap runs on the machine | the clone, the system folders and what `--ro` names. No home folder, no other process. Of the configuration folder of the agent program only the login is real. The tool refuses to start when the jail shows the task, the project or the results |
 | `user` | you are root on a throwaway machine, as in a cloud session | the clone, an empty configuration folder and what every user of the machine can read. It runs as `--user NAME`. The tool refuses to start when that user can read the task, the repository or the results. The login comes in a variable (`--agent-env NAME`) |
 | `none` | the machine has nothing to lose | everything your user reaches |
 

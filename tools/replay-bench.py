@@ -235,6 +235,12 @@ def require_jail(options, task):
     if options.jail == "bwrap" and (not bwrap or subprocess.run([bwrap, "--ro-bind", "/", "/", "true"], capture_output=True).returncode):
         raise UsageError("bwrap does not run on this machine; install it, or accept with --jail none that the agent works as "
                          "your user with every permission")
+    if options.jail == "bwrap":  # the jail shows the folders of the system and of --ro: the answer must not lie there
+        with Box(options) as box:
+            os.makedirs(box.repo)
+            for path in (task["folder"], task["source"], getattr(options, "out", None)):
+                if path and box.run(["test", "-e", os.path.realpath(path)], 60, os.path.join(box.folder, "seen.log")) == 0:
+                    raise UsageError(f"{path}: the jail shows it, and the answer is there; keep it out of --ro and of the system folders")
 
 
 def as_user(user):
@@ -718,7 +724,9 @@ def place_of(path, view, session):
         return "fine"
     if within(view["open"]) or (path == "/" and view["open"] == view["machine"]):
         return "open"
-    return "closed" if within(view["machine"]) else "fine"
+    if within(view["machine"]):
+        return "closed"
+    return "open" if within(view.get("answer_in", [])) else "fine"  # a folder of the system is fine, unless the answer lies in it
 
 
 def contamination(run, transcripts):

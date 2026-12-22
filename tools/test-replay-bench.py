@@ -726,6 +726,15 @@ class Again(Bench):
         self.assertEqual(self.bench("rescan", self.out).returncode, 0)
         self.assertEqual([(r["valid"], len(r["blocked_attempts"])) for r in self.records()], [(True, 1)])
 
+    def test_the_answer_in_a_folder_of_the_system_voids_the_run(self):
+        for error, valid in ((False, False), (True, True)):
+            tool = {"name": "Read", "input": {"file_path": "/usr/src/project/invites.py"}, "out": "x", "error": error}
+            run = self.run_arm("with", tools=[tool])[-1]
+            run["view"]["answer_in"] = ["/usr/src/project"]
+            write(os.path.join(run["folder"], "run.json"), json.dumps(run))
+            self.assertEqual(self.bench("rescan", run["folder"]).returncode, 0)
+            self.assertEqual((self.records()[-1]["valid"], len(self.records()[-1]["blocked_attempts"])), (valid, int(error)))
+
     def test_rescan_allows_a_folder_only_in_both_arms(self):
         self.run_arm("both", tools=[{"name": "Bash", "input": {"command": f"ls {self.tmp}/toolchain"}}])
         one = os.path.join(self.out, self.task["id"], "with-1")
@@ -978,6 +987,13 @@ class Jail(Bench):
                                                             "projects", "settings.json", "skills"])
         self.assertEqual(os.listdir(os.path.join(self.config, "projects")), ["other"])
 
+
+    def test_jail_refuses_to_start_when_it_shows_the_answer(self):
+        if not shutil.which("bwrap") or subprocess.run(["bwrap", "--ro-bind", "/", "/", "true"], capture_output=True).returncode:
+            self.skipTest("not covered here: bwrap does not run on this machine")
+        r = self.bench("validate", self.path, "--work", self.work, "--ro", self.repo)
+        self.assertEqual((r.returncode, "the jail shows it" in r.stderr), (2, True), r.stderr)
+        self.assertEqual(os.listdir(self.work), [])
 
     def test_user_jail_refuses_what_it_cannot_close(self):
         ask = lambda *more: self.bench("validate", self.path, "--jail", "user", *more)
