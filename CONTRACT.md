@@ -59,7 +59,7 @@ A project profile (and any file of the work repository the agent did not get fro
 tighten, never loosen: it may add `human_ok` points and forbidden words, lower a cap (`limits.*`,
 `finish_line.max_rounds`), raise a minimum (`security.scorecard_min`, `security.cooldown_days`), deny more
 licenses and keep a guard on (`commit.ai_marks: forbidden`, `pr.stacking: false`,
-`pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); permission is born in the trusted
+`pr.text_verifier: true`, `knowledge.write: ask`); permission is born in the trusted
 global layer, and widening one needs the owner. `tools/profile-tighten.py BASE PROJECT` checks it, and the
 lint runs it on every profile of `profiles/` against `profiles/_template/profile.md`.
 

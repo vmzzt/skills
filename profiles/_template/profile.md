@@ -63,7 +63,7 @@ pr:
   body_sections: []        # exact order of the body sections
   reviewers: []            # login of the human reviewer
   target: ""               # target branch
-  draft: never             # a PR is born ready for review
+  draft: never             # never | always: a preference of format, not a guard; never = born ready for review, always = born as a draft
   text_verifier: true      # an independent verifier checks the text against the diff before publishing
   merge_by: ""             # who merges per risk level (for example "R0-R2: agent; R3: owner")
   promotion: ""            # how dev becomes main (promotion PR, frequency)

@@ -1,84 +1,78 @@
 #!/usr/bin/env python3
 """Doctor: are the skills standing on this machine? One command, read only, one line per check.
 
-Usage:
-  doctor.py [--project DIR] [--repo DIR] [--home DIR] [--claude-dir DIR] [--agents-dir DIR]
-            [--builtins FILE] [--prefix P] [--strict-tools] [--json]
-            [--call SKILL [--claude-bin PATH] [--model ID] [--timeout S]]
+Usage: doctor.py [--repo DIR] [--home DIR] [--claude-dir DIR] [--agents-dir DIR] [--project DIR] [--prefix P]
+                 [--builtins FILE] [--strict-tools] [--json] [--call SKILL [--claude-bin PATH] [--model ID] [--timeout S]]
 
-Checks (each line: OK, WARN or FAIL; a FAIL line is followed by the fix):
-  links      every core skill is linked in the skills folder of each profile (Claude Code, Codex): missing,
-             broken link, or a folder with no SKILL.md. Codex: asked to `codex debug prompt-input` when the
-             program is installed (no quota spent), else the folders ~/.codex/skills, $CODEX_HOME/skills and
-             ~/.agents/skills (it passes when all are in one). A tool that is not installed here is skipped
-  builtin    a core skill whose name is also a built-in command of the program (the built-in wins and the
-             skill never loads) and whether the setting that turns the built-in off is on. The names come
-             from install/builtin-commands.txt (dated); the installed program is probed for its version
-             and for the collision message, and a version newer than the file says so
-  listing    every core skill reaches the session list with its whole description (reads the newest
-             session transcripts of the profile through tools/skill-listing.py; a model call is never made)
-  project    with --project: a skill the instruction files of the project cite (CLAUDE.md, AGENTS.md,
-             .agent/profile.md) and a setting turns off or hides
-  tools      optional tools (Vale, lizard, gitleaks, semgrep, osv-scanner and the others the skills cite):
-             present with the version, or absent with the gate that does not exist without it. Absent is
-             WARN (exit stays 0); --strict-tools makes it FAIL
-  hooks      each hook of harness/: the file linked and wired in settings.json (one without the other is FAIL,
-             except prompt_log, which is optional: WARN; both absent is WARN, because hooks are optional)
-  repo       the checkout the links point to is on main, clean, and at the head of origin/main
-             (git ls-remote: nothing is fetched or written)
-  --call     one real call (costs model use, never on by default): runs `claude -p` once, asks it to load
-             the skill, and checks that the text that came back is the one of this repository and not the
-             refusal of a built-in command
+The truth is the list the program itself gives: Claude Code is started on a throwaway copy of the profile under
+test, with no login and no model, and its first event (`init`, field `skills`) is read; Codex is asked with
+`codex debug prompt-input`. A core skill missing from that list is FAIL, whatever the cause; the files only
+explain the cause and the fix. Three states: OK, FAIL, NOT CHECKED (a program not installed, a failed question,
+an absent optional hook or tool: never OK, never a failure); the last line counts them. Exit 0 with no FAIL, 1
+with one, 2 when a path given on the command line does not exist.
 
---json prints {"exit": N, "checks": [{"id", "status", "summary", "fix"}]} for a watcher.
-Exit 0 when no line is FAIL, 1 when one is, 2 on a usage error. Writes nothing. Standard library only.
+  skills.claude  every core skill in the list, pointing at this repository (real path), not hidden by
+                 `skillOverrides`, and the built-in command of the same name turned off
+  skills.codex   every core skill in the list of Codex, from this repository
+  hooks          the path written in each hook command (`$HOME`, `~` resolved) exists and is ours;
+                 `disableAllHooks` is FAIL
+  project        with --project: skills the instruction files cite (`@file` and `.md` references followed) that a
+                 setting hides; the files read are shown
+  tools          optional tools: version, or the install line and the gate that does not exist without it
+  repo           on main, no modified tracked file, at the head of origin/main (no lock, no write)
+  --call SKILL   one real call (model cost, never default): the text that comes back is ours
+
+The profile asked (--claude-dir, --home, CODEX_HOME) reaches every program called and every fix printed. Programs
+run in a throwaway HOME and config folder: nothing is written in the profile. --json: {"exit", "counts", "checks"}.
 """
 import argparse
 import glob
-import importlib.util
 import json
 import mmap
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
 import tempfile
-import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-OK, WARN, FAIL = "OK", "WARN", "FAIL"
+OK, FAIL, NC = "OK", "FAIL", "NOT CHECKED"
 HOOKS = ("guard", "prompt_log", "skill_reminder", "entry_gate", "exit_gate", "merge_gate")
+OPTIONAL_HOOKS = ("prompt_log",)
+HIDDEN = ("off", "user-invocable-only")
 REFUSAL = ("isn't loaded", "Nothing started", "built-in command of that name")
-MESSAGE = b"has a built-in command of that name"
+BUILTIN_NAMES = re.compile(rb"turns off both built-in commands, /([\w-]+) and /([\w-]+)")
+SECRET_ENV = ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN", "OPENAI_API_KEY")
 
-# name, binaries, skills that use it, the gate or measure that does not exist without it
+# name, binaries, skills, the gate that does not exist without it, install line
 TOOLS = (
-    ("vale", ("vale",), "clear-writing, work-communication", "the prose measure (sentence length, passive voice, banned words): text is only read, never measured"),
-    ("lizard", ("lizard",), "quality-gate", "the complexity ratchet (metrics.py --run-lizard): max_ccn cannot be measured"),
-    ("gitleaks", ("gitleaks",), "secure-review, ship, deliver-task", "the secret scan of the diff in the pre-PR check"),
-    ("semgrep", ("semgrep",), "secure-review", "the SAST pass of secure-review"),
-    ("osv-scanner", ("osv-scanner",), "supply-chain, secure-review, vulnerability-management", "the known-vulnerability and license scan of dependencies"),
-    ("grype", ("grype",), "vulnerability-management, containers", "the scan of images and SBOMs with EPSS and KEV"),
-    ("trivy", ("trivy",), "containers, infrastructure-as-code", "the config and image scan of Dockerfiles, Kubernetes and Terraform"),
-    ("checkov", ("checkov",), "infrastructure-as-code, containers, cloud-security", "the policy scan of IaC"),
-    ("conftest", ("conftest",), "infrastructure-as-code", "the house rules over the plan JSON"),
-    ("hadolint", ("hadolint",), "containers", "the Dockerfile rules"),
-    ("cosign", ("cosign",), "containers", "the check of the signature of a shipped digest"),
-    ("zizmor", ("zizmor",), "review, secure-review", "the security scan of GitHub Actions workflows"),
-    ("actionlint", ("actionlint",), "review, secure-review", "the syntax check of GitHub Actions workflows"),
-    ("markdownlint-cli2", ("markdownlint-cli2",), "clear-writing, work-communication", "the Markdown structure check"),
-    ("lychee", ("lychee",), "clear-writing, work-communication", "the broken-link check"),
-    ("ruff", ("ruff",), "implement", "the Python complexity and blind-except rules"),
-    ("squawk", ("squawk",), "data-evolution", "the PostgreSQL migration lint"),
-    ("dependency-cruiser", ("depcruise",), "software-architecture", "the import-cycle and layer rule for TypeScript"),
-    ("import-linter", ("lint-imports",), "software-architecture", "the layer contracts for Python"),
-    ("infracost", ("infracost",), "capacity-and-cost", "the monthly cost of a Terraform change"),
-    ("k6", ("k6",), "observability", "the load test with thresholds"),
-    ("hyperfine", ("hyperfine",), "observability", "the benchmark samples of a command"),
-    ("uv", ("uv",), "audio-transcription", "running the transcription script with its pinned dependencies"),
-    ("ffmpeg", ("ffmpeg",), "audio-transcription", "the conversion of audio for whisper.cpp"),
-    ("gh", ("gh",), "ship, review, deliver-task", "reading and opening PRs"),
+    ("vale", ("vale",), "clear-writing, work-communication", "the prose measure (sentence length, passive voice, banned words)", "download vale_3.30.0_Linux_64-bit.tar.gz from github.com/vale-cli/vale/releases, check its sha256, put vale on PATH"),
+    ("lizard", ("lizard",), "quality-gate", "the complexity ratchet (metrics.py --run-lizard)", "pip install --only-binary :all: lizard==1.26.1"),
+    ("gitleaks", ("gitleaks",), "secure-review, ship, deliver-task", "the secret scan of the diff", "download v8.30.1 from github.com/gitleaks/gitleaks/releases and check its sha256"),
+    ("semgrep", ("semgrep",), "secure-review", "the SAST pass", "pipx install semgrep==1.188.0"),
+    ("osv-scanner", ("osv-scanner",), "supply-chain, secure-review, vulnerability-management", "the known-vulnerability and license scan", "go install github.com/google/osv-scanner/v2/cmd/osv-scanner@v2.7.1"),
+    ("grype", ("grype",), "vulnerability-management, containers", "the scan of images and SBOMs with EPSS and KEV", "download v0.122.1 from github.com/anchore/grype/releases and check its sha256"),
+    ("trivy", ("trivy",), "containers, infrastructure-as-code", "the config and image scan", "download v0.77.0 from github.com/aquasecurity/trivy/releases and check its sha256"),
+    ("checkov", ("checkov",), "infrastructure-as-code, containers, cloud-security", "the policy scan of IaC", "pipx install checkov==3.4.14"),
+    ("conftest", ("conftest",), "infrastructure-as-code", "the house rules over the plan JSON", "download the release the project pins from github.com/open-policy-agent/conftest/releases and check its sha256"),
+    ("hadolint", ("hadolint",), "containers", "the Dockerfile rules", "download v2.16.1 from github.com/hadolint/hadolint/releases and check its sha256"),
+    ("cosign", ("cosign",), "containers", "the check of the signature of a shipped digest", "download the release the project pins from github.com/sigstore/cosign/releases and check its sha256"),
+    ("zizmor", ("zizmor",), "review, secure-review", "the security scan of workflows", "pipx install zizmor==1.33.1"),
+    ("actionlint", ("actionlint",), "review, secure-review", "the syntax check of workflows", "go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"),
+    ("markdownlint-cli2", ("markdownlint-cli2",), "clear-writing, work-communication", "the Markdown structure check", "npm install -g markdownlint-cli2"),
+    ("lychee", ("lychee",), "clear-writing, work-communication", "the broken-link check", "cargo install lychee --version 0.24.2 --locked"),
+    ("ruff", ("ruff",), "implement", "the Python complexity and blind-except rules", "pipx install ruff"),
+    ("squawk", ("squawk",), "data-evolution", "the PostgreSQL migration lint", "npm install -g squawk-cli@2.75.0"),
+    ("dependency-cruiser", ("depcruise",), "software-architecture", "the import-cycle and layer rule for TypeScript", "npm install -g dependency-cruiser@18.9.1"),
+    ("import-linter", ("lint-imports",), "software-architecture", "the layer contracts for Python", "pipx install import-linter"),
+    ("infracost", ("infracost",), "capacity-and-cost", "the monthly cost of a Terraform change", "download v0.10.54 from github.com/infracost/infracost/releases and check its sha256"),
+    ("k6", ("k6",), "observability", "the load test with thresholds", "download v2.4.0 from github.com/grafana/k6/releases and check its sha256"),
+    ("hyperfine", ("hyperfine",), "observability", "the benchmark samples of a command", "cargo install hyperfine --version 1.19.0 --locked"),
+    ("uv", ("uv",), "audio-transcription", "running the transcription script with its pinned dependencies", "pipx install uv"),
+    ("ffmpeg", ("ffmpeg",), "audio-transcription", "the audio conversion for whisper.cpp", "apt install ffmpeg"),
+    ("gh", ("gh",), "ship, review, deliver-task", "reading and opening PRs", "apt install gh"),
 )
 
 
@@ -90,21 +84,19 @@ class Check:
         return {"id": self.id, "status": self.status, "summary": self.summary, "fix": self.fix}
 
 
-def load_listing_module(repo):
-    path = os.path.join(HERE, "skill-listing.py")
-    spec = importlib.util.spec_from_file_location("skill_listing", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+def q(path):
+    return shlex.quote(str(path))
 
 
-def core_names(repo, prefix=""):
-    found = glob.glob(os.path.join(glob.escape(repo), "core", "*", "*", "SKILL.md"))
-    return sorted(prefix + os.path.basename(os.path.dirname(p)) for p in found)
+def run(cmd, cwd=None, timeout=15, env=None):
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return 127, "", str(e)
+    return r.returncode, r.stdout, r.stderr
 
 
 def read_json(path):
-    """(data, error): a settings file that is missing is ({}, None); one that is broken carries the reason."""
     try:
         with open(path, encoding="utf-8") as f:
             data = json.load(f)
@@ -115,298 +107,332 @@ def read_json(path):
     return (data, None) if isinstance(data, dict) else ({}, f"{path}: not a JSON object")
 
 
-def run(cmd, cwd=None, timeout=10, env=None):
-    try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, timeout=timeout, env=env)
-    except (OSError, subprocess.TimeoutExpired) as e:
-        return 127, "", str(e)
-    return r.returncode, r.stdout, r.stderr
+def clean_env(c, tmp, **extra):
+    """The environment of every program the doctor starts: a throwaway HOME, no credential, so nothing is
+    written in the profile and no model is called."""
+    env = {k: v for k, v in os.environ.items() if k not in SECRET_ENV and not k.startswith("XDG_")}
+    env.update(PATH=c.path or "", HOME=os.path.join(tmp, "home"), **extra)
+    os.makedirs(env["HOME"], exist_ok=True)
+    return env
 
 
-# ---- links -------------------------------------------------------------------------------------------
-
-def folder_state(c, folder):
-    missing, broken, no_file = [], [], []
-    for name in c.core:
-        p = os.path.join(folder, name)
-        if os.path.islink(p) and not os.path.exists(p):
-            broken.append(name)
-        elif not os.path.exists(p):
-            missing.append(name)
-        elif not os.path.isfile(os.path.join(p, "SKILL.md")):
-            no_file.append(name)
-    return missing, broken, no_file
+def our(c, path):
+    real = os.path.realpath(path)
+    return real == c.repo_real or real.startswith(c.repo_real + os.sep)
 
 
-def describe_bad(missing, broken, no_file):
-    parts = []
-    for label, names in (("missing", missing), ("broken link", broken), ("no SKILL.md", no_file)):
-        if names:
-            parts.append(f"{len(names)} {label} ({', '.join(names)})")
-    return "; ".join(parts)
+def install_cmd(c, tool, *more):
+    parts = [f"CLAUDE_CONFIG_DIR={q(c.claude_dir)}" if tool == "claude-code" else "", f"HOME={q(c.home)}",
+             f"bash {q(c.repo + '/install/install.sh')} --tool {tool}", *more, "--confirm"]
+    return " ".join(x for x in parts if x)
 
 
-def check_links(c):
-    out = []
-    folder, tool, cid = c.skills_claude, "claude-code", "links.claude-code"
-    if not os.path.isdir(folder) and not os.path.exists(c.claude_dir):
-        out.append(Check(cid, OK, f"{tool} is not installed on this machine (no {folder}): skipped"))
-    else:
-        missing, broken, no_file = folder_state(c, folder)
-        bad = missing + broken + no_file
-        if not bad:
-            out.append(Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills linked in {folder}"))
-        else:
-            pre = f" --prefix {c.prefix}" if c.prefix else ""
-            out.append(Check(cid, FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} linked in {folder}: " + describe_bad(missing, broken, no_file),
-                             f"bash {c.repo}/install/install.sh --tool {tool}{pre} --confirm   (add --prune to drop stale links)"))
-    return out + check_codex(c)
-
-
-def codex_listed(c):
-    """Names Codex lists for a session, asked to the program (`codex debug prompt-input`, which spends no
-    quota): (names, error). None when the program is not installed."""
-    binary = shutil.which("codex", path=c.path)
-    if not binary:
-        return None, ""
-    with tempfile.TemporaryDirectory() as cwd:
-        code, text, err = run([binary, "debug", "prompt-input", "x"], cwd=cwd, timeout=40)
-    if code != 0 or "(file: " not in text:
-        return None, (err or "no skill list in the answer").strip()[:100]
-    return set(re.findall(r"- ([^\\\n:][^\\\n]*?): \(file: r\d+/", text)), ""
-
-
-def check_codex(c):
-    cid = "links.codex"
-    names, why = codex_listed(c)
-    if names is not None:
-        absent = [n for n in c.core if n not in names]
-        if not absent:
-            return [Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills in the list that `codex debug prompt-input` shows")]
-        return [Check(cid, FAIL, f"{len(c.core) - len(absent)}/{len(c.core)} in the list of `codex debug prompt-input`: {len(absent)} absent ({', '.join(absent)})",
-                      f"bash {c.repo}/install/install.sh --target {c.skills_codex_home} --roles codex --confirm   (Codex reads {c.skills_codex_home})")]
-    folders = [c.skills_codex_home, c.skills_codex_env, c.skills_codex] if c.skills_codex_env else [c.skills_codex_home, c.skills_codex]
-    folders = list(dict.fromkeys(folders))
-    best = None
-    for folder in folders:
-        if not os.path.isdir(folder):
-            continue
-        missing, broken, no_file = folder_state(c, folder)
-        bad = missing + broken + no_file
-        if not bad:
-            return [Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills linked in {folder}" + (f" (`codex debug prompt-input` not read: {why})" if why else ""))]
-        if best is None or len(bad) < len(best[1]):
-            best = (folder, bad, (missing, broken, no_file))
-    if best is None:
-        return [Check(cid, OK, "codex is not installed on this machine (no " + ", ".join(folders) + "): skipped")]
-    folder, bad, parts = best
-    return [Check(cid, FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} linked in {folder}, the best of {len(folders)} folders Codex may read: " + describe_bad(*parts),
-                  f"bash {c.repo}/install/install.sh --target {c.skills_codex_home} --roles codex --confirm")]
-
-
-# ---- built-in command collision ----------------------------------------------------------------------
-
-def read_builtins(path):
-    """(rows, checked text): rows are (name, override key, env switch) of install/builtin-commands.txt."""
-    rows, stamp = [], ""
-    with open(path, encoding="utf-8") as f:
-        for line in f:
-            line = line.strip()
-            if line.startswith("# checked"):
-                stamp = line[2:].strip()
-            if not line or line.startswith("#"):
-                continue
-            parts = line.split()
-            rows.append((parts[0], parts[1] if len(parts) > 1 else parts[0], parts[2] if len(parts) > 2 else ""))
-    return rows, stamp
-
-
-def program_probe(c):
-    """(version or '', whether the installed program still has the collision message)."""
-    binary = shutil.which("claude", path=c.path)
-    if not binary:
-        return "", None
-    code, text, _ = run([binary, "--version"], timeout=10)
-    version = text.split()[0] if code == 0 and text.split() else ""
-    try:
-        with open(os.path.realpath(binary), "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
-            return version, m.find(MESSAGE) >= 0
-    except (OSError, ValueError):
-        return version, None
-
+# ---- Claude Code: the list the program gives ---------------------------------------------------------
 
 def settings_files(c):
-    files = [os.path.join(c.claude_dir, "settings.json"), os.path.join(c.claude_dir, "settings.local.json")]
+    files = [os.path.join(c.claude_dir, "settings.json")]  # the program reads no settings.local.json here
     if c.project:
         files += [os.path.join(c.project, ".claude", "settings.json"), os.path.join(c.project, ".claude", "settings.local.json")]
     return files
 
 
 def merged_settings(c):
-    over, env, errors = {}, {}, []
-    for path in settings_files(c):
+    over, env, errors, data0 = {}, {}, [], {}
+    for i, path in enumerate(settings_files(c)):
         data, err = read_json(path)
         if err:
             errors.append(err)
+        if i == 0:
+            data0 = data
         over.update(data.get("skillOverrides") if isinstance(data.get("skillOverrides"), dict) else {})
         env.update(data.get("env") if isinstance(data.get("env"), dict) else {})
-    return over, env, errors
+    return over, env, errors, data0
 
 
-def check_builtin(c):
-    try:
-        rows, stamp = read_builtins(c.builtins)
-    except OSError as e:
-        return [Check("builtin", FAIL, f"cannot read the list of built-in commands ({e.strerror}): {c.builtins}")]
-    over, env, errors = merged_settings(c)
-    out = [Check("settings", WARN, f"unreadable settings file, its rules are not counted: {e}") for e in errors]
-    version, has_message = program_probe(c)
-    clash = [r for r in rows if r[0] in c.core]
-    if not clash:
-        out.append(Check("builtin", OK, "no core skill has the name of a built-in command (" + (stamp or "list undated") + ")"))
-    for name, key, switch in clash:
-        state = over.get(key)
-        switched = switch and (c.environ.get(switch) == "1" or env.get(switch) == "1")
-        if state == "off" or switched:
-            how = f'skillOverrides "{key}": "off"' if state == "off" else f"{switch}=1"
-            out.append(Check(f"builtin.{name}", OK, f"/{name} collides with a built-in command, and it is turned off ({how})"))
-        elif state is not None:
-            out.append(Check(f"builtin.{name}", FAIL, f'/{name} collides with a built-in command; skillOverrides "{key}" is "{state}", not "off"',
-                             f'set "{key}": "off" in skillOverrides of {os.path.join(c.claude_dir, "settings.json")}'))
-        else:
-            out.append(Check(f"builtin.{name}", FAIL, f"/{name} collides with a built-in command: the call answers \"Nothing started\" and the skill never loads",
-                             f'bash {c.repo}/install/install.sh --tool claude-code --confirm   (writes "{key}": "off" in skillOverrides; the line is: "skillOverrides": {{"{key}": "off"}})'))
-    m = re.search(r"claude (\d[\w.]*\d)", stamp)
-    if version and m and version != m.group(1):
-        out.append(Check("builtin.list", WARN, f"the list of built-in names was checked against claude {m.group(1)}; installed is {version}",
-                         f"check the new version for a built-in with the name of a skill, then update {c.builtins}"))
-    if has_message is False:
-        out.append(Check("builtin.probe", WARN, "the installed program has no collision message any more: the list of built-in names may be stale",
-                         f"re-check {c.builtins}"))
-    return out
-
-
-# ---- listing -----------------------------------------------------------------------------------------
-
-def check_listing(c):
-    sl = load_listing_module(c.repo)
-    files = sorted(glob.glob(os.path.join(c.claude_dir, "projects", "*", "*.jsonl")), key=os.path.getmtime, reverse=True)[:6]
-    for path in files:
+def start_claude(c):
+    """(init event or None, why not): the program is started on a copy of the profile and stopped by the
+    missing login; the event it prints first carries the list of skills."""
+    binary = shutil.which(c.claude_bin, path=c.path) if os.sep not in c.claude_bin else c.claude_bin
+    if not binary or not os.access(binary, os.X_OK):
+        return None, f"`{c.claude_bin}` is not installed or not on PATH"
+    with tempfile.TemporaryDirectory() as tmp:
+        cfg = os.path.join(tmp, "cfg")
+        os.makedirs(cfg)
+        for sub in ("skills", "plugins"):
+            src = os.path.join(c.claude_dir, sub)
+            if os.path.isdir(src):
+                os.symlink(src, os.path.join(cfg, sub))
+        data, _ = read_json(os.path.join(c.claude_dir, "settings.json"))
+        data.pop("hooks", None)  # hooks do not change the list, and they would run
+        with open(os.path.join(cfg, "settings.json"), "w", encoding="utf-8") as f:
+            json.dump(data, f)
+        cwd = c.project or os.path.join(tmp, "cwd")
+        os.makedirs(cwd, exist_ok=True)
+        code, out, err = run([binary, "-p", "x", "--output-format", "stream-json", "--verbose"], cwd=cwd, timeout=60,
+                             env=clean_env(c, tmp, CLAUDE_CONFIG_DIR=cfg))
+    for line in out.splitlines():
         try:
-            listing, subagent = sl.load(path)
+            o = json.loads(line)
         except ValueError:
             continue
-        if listing is None or subagent:
-            continue
-        row = sl.measure(os.path.basename(path), listing, subagent, c.core)
-        age = int((time.time() - os.path.getmtime(path)) / 60)
-        where = f"session of {age} min ago" if age < 120 else f"session of {age // 60} h ago"
-        if sl.passed(row):
-            return [Check("listing", OK, f"{row['core_with_description']}/{row['core']} core skills with whole description in the session list ({where})")]
-        bad = row["core_cut"] + row["core_name_only"] + row["core_absent"]
-        return [Check("listing", FAIL,
-                      f"{row['core_with_description']}/{row['core']} with whole description ({where}): cut {len(row['core_cut'])}, name only {len(row['core_name_only'])}, absent {len(row['core_absent'])} ({', '.join(bad)})",
-                      f"python3 {c.repo}/tools/skill-listing.py plan --help   (a budget and tiers that keep the core whole), then apply --confirm")]
-    return [Check("listing", WARN, f"no session transcript with a skill list under {c.claude_dir}/projects: not measured",
-                  f"python3 {c.repo}/tools/skill-listing.py check --run   (one short model call)")]
+        if isinstance(o, dict) and o.get("subtype") == "init" and isinstance(o.get("skills"), list):
+            return o, ""
+    return None, f"no init event (exit {code}): {(err or out).strip()[:100]}"
 
 
-# ---- project instructions ----------------------------------------------------------------------------
+def builtin_file(c):
+    """{name: (override key, environment switch)} of the dated file; {} when it cannot be read."""
+    rows = {}
+    try:
+        with open(c.builtins, encoding="utf-8") as f:
+            for line in f:
+                p = line.split()
+                if p and not line.startswith("#"):
+                    rows[p[0]] = (p[1] if len(p) > 1 else p[0], p[2] if len(p) > 2 else "")
+    except OSError:
+        pass
+    return rows
 
-def check_project(c):
-    if not c.project:
-        return [Check("project", OK, "no --project given: instruction files not read")]
-    over, _, _ = merged_settings(c)
-    hidden = {n: t for n, t in over.items() if t in ("off", "user-invocable-only")}
-    cited, scanned = [], 0
-    for rel in ("CLAUDE.md", "AGENTS.md", os.path.join(".agent", "profile.md"), os.path.join(".claude", "CLAUDE.md")):
-        path = os.path.join(c.project, rel)
+
+def builtin_names(c, binary, rows):
+    """(names, source): from the program when it says them, else from the dated file, else (None, "")."""
+    if binary:
         try:
-            with open(path, encoding="utf-8", errors="replace") as f:
-                lines = f.read().splitlines()
-        except OSError:
-            continue
-        scanned += 1
-        for n, line in enumerate(lines, 1):
-            for name, tier in hidden.items():
-                e = re.escape(name)
-                if re.search(rf"`{e}`|(?<![\w`-])/{e}(?![\w-])|SKILLS_DIR/{e}/", line):
-                    cited.append((rel, n, name, tier))
-    if not cited:
-        return [Check("project", OK, f"{scanned} instruction file(s) read: no cited skill is turned off or hidden ({len(hidden)} off/hidden in settings)")]
-    return [Check(f"project.{name}", FAIL, f'{rel}:{n} cites `{name}`, which skillOverrides sets to "{tier}"',
-                  f'remove `{name}` from {rel}, or delete "{name}" from skillOverrides in {os.path.join(c.claude_dir, "settings.json")}')
-            for rel, n, name, tier in cited]
+            with open(os.path.realpath(binary), "rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as m:
+                found = BUILTIN_NAMES.search(m)
+                got = {x.decode() for x in found.groups()} if found else None
+            if got:
+                return got, "the program"
+        except (OSError, ValueError):
+            pass
+    return (set(rows), "install/builtin-commands.txt") if rows else (None, "")
 
 
-# ---- optional tools ----------------------------------------------------------------------------------
+def check_claude(c):
+    init, why = start_claude(c)
+    if init is None:
+        return [Check("skills.claude", NC, f"the list of skills of Claude Code was not read: {why}")]
+    over, env, errors, _ = merged_settings(c)
+    binary = shutil.which(c.claude_bin, path=c.path)
+    keys = builtin_file(c)
+    names, source = builtin_names(c, binary, keys)
+    listed = set(init["skills"])
+    out = [Check("settings", FAIL, f"unreadable settings file: {e}") for e in errors]
+    bad, causes = [], []
+    for name in c.core:
+        path = os.path.join(c.skills_claude, name)
+        cause = None
+        if name not in listed:
+            if over.get(name) in HIDDEN:
+                cause = f'skillOverrides sets it to "{over[name]}"'
+                fix = f'delete "{name}" from skillOverrides in {c.claude_dir}/settings.json'
+            elif not os.path.lexists(path):
+                cause, fix = "not linked", install_cmd(c, "claude-code")
+            elif not os.path.exists(path):
+                cause, fix = "broken link", install_cmd(c, "claude-code", "--prune")
+            else:
+                cause, fix = "not in the list of the program", install_cmd(c, "claude-code")
+        elif not our(c, path):
+            cause = f"not ours: it resolves to {os.path.realpath(path)}, outside {c.repo}"
+            fix = f"remove {q(path)} and rerun {install_cmd(c, 'claude-code')} (or --prefix sk-)"
+        elif over.get(name) == "user-invocable-only":
+            cause = 'skillOverrides sets it to "user-invocable-only": the model cannot call it'
+            fix = f'delete "{name}" from skillOverrides in {c.claude_dir}/settings.json'
+        elif names and name in names:
+            key, switch = keys.get(name, (name, ""))
+            if over.get(key) != "off" and not (switch and (c.environ.get(switch) == "1" or env.get(switch) == "1")):
+                cause = f'the built-in /{name} of the program wins: the call answers "Nothing started"'
+                fix = install_cmd(c, "claude-code") + f'   (writes "{key}": "off" in skillOverrides)'
+        if cause:
+            bad.append(name)
+            causes.append(Check(f"skills.claude.{name}", FAIL, f"{name}: {cause}", fix))
+    ver = init.get("claude_code_version", "?")
+    if not bad:
+        out.append(Check("skills.claude", OK, f"{len(c.core)}/{len(c.core)} core skills in the list of Claude Code {ver}, ours, none hidden"))
+    else:
+        out.append(Check("skills.claude", FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} in the list of Claude Code {ver}; missing or wrong: {', '.join(bad)}"))
+    if names is None:
+        out.append(Check("builtin", NC, f"names of built-in commands: neither the program nor {c.builtins} could be read"))
+    return out + causes
 
-def tool_version(binary):
-    for args in (["--version"], ["version"], ["-version"]):
-        code, text, err = run([binary, *args], timeout=8)
-        line = next((x.strip() for x in (text or err).splitlines() if x.strip()), "")
-        if code == 0 and line:
-            return line[:60]
-    return "version not read"
+
+# ---- Codex -------------------------------------------------------------------------------------------
+
+def strings_of(o):
+    """Every string inside a JSON value, as a list."""
+    if isinstance(o, str):
+        return [o]
+    return [t for x in (o if isinstance(o, list) else o.values() if isinstance(o, dict) else []) for t in strings_of(x)]
 
 
-def check_tools(c):
-    out = []
-    for name, bins, skills, gate in TOOLS:
-        found = next((b for b in (shutil.which(x, path=c.path) for x in bins) if b), None)
-        if found:
-            out.append(Check(f"tools.{name}", OK, f"{name}: {tool_version(found)} ({skills})"))
-        else:
-            out.append(Check(f"tools.{name}", FAIL if c.strict_tools else WARN,
-                             f"{name}: absent. Without it, this gate does not exist: {gate} ({skills})",
-                             f"see core/*/{skills.split(',')[0].strip()}/references/tools.md for the install line"))
-    return out
+def codex_list(c):
+    """({name: real path of its SKILL.md}, why not): `codex debug prompt-input`, with or without descriptions."""
+    binary = shutil.which("codex", path=c.path)
+    if not binary:
+        return None, "`codex` is not installed or not on PATH"
+    with tempfile.TemporaryDirectory() as tmp:
+        home = os.path.join(tmp, "codex")
+        os.makedirs(home)
+        src = os.path.join(c.codex_home, "skills")
+        if os.path.isdir(src):
+            os.symlink(src, os.path.join(home, "skills"))
+        for f in ("config.toml",):
+            if os.path.isfile(os.path.join(c.codex_home, f)):
+                shutil.copy(os.path.join(c.codex_home, f), home)
+        env = clean_env(c, tmp, CODEX_HOME=home)
+        env["HOME"] = c.home  # read only: `~/.agents/skills` is under it
+        code, out, err = run([binary, "debug", "prompt-input", "x"], cwd=tmp, timeout=40, env=env)
+    try:
+        texts = strings_of(json.loads(out))
+    except ValueError:
+        return None, f"the answer is not JSON (exit {code}): {(err or out).strip()[:80]}"
+    text = "\n".join(t for t in texts if "### Available skills" in t)
+    if not text:
+        return None, "no list of skills in the answer"
+    roots = {m[0]: m[1] for m in re.findall(r"`(r\d+)` = `([^`]+)`", text)}
+    found = {}
+    for line in text.splitlines():
+        m = re.match(r"- ([^:]+): .*?\(file: (r\d+)/(.+?)\)\s*$", line)
+        if m and m[2] in roots:
+            found.setdefault(m[1], os.path.join(roots[m[2]], m[3]))
+    return found, ""
+
+
+def check_codex(c):
+    found, why = codex_list(c)
+    if found is None:
+        return [Check("skills.codex", NC, f"the list of skills of Codex was not read: {why}")]
+    absent = [n for n in c.core if n not in found]
+    foreign = [n for n in c.core if n in found and not our(c, found[n])]
+    if not absent and not foreign:
+        return [Check("skills.codex", OK, f"{len(c.core)}/{len(c.core)} core skills in the list of Codex, ours")]
+    parts = ([f"{len(absent)} absent ({', '.join(absent)})"] if absent else []) + ([f"{len(foreign)} not ours ({', '.join(foreign)})"] if foreign else [])
+    target = os.path.join(c.codex_home, "skills")
+    return [Check("skills.codex", FAIL, f"{len(c.core) - len(absent) - len(foreign)}/{len(c.core)} in the list of Codex: " + "; ".join(parts),
+                  f"bash {q(c.repo + '/install/install.sh')} --target {q(target)} --roles codex --confirm")]
 
 
 # ---- hooks -------------------------------------------------------------------------------------------
 
+def expand(c, text):
+    for var in ("${CLAUDE_CONFIG_DIR:-$HOME/.claude}", "${CLAUDE_CONFIG_DIR:-${HOME}/.claude}", "${CLAUDE_CONFIG_DIR}", "$CLAUDE_CONFIG_DIR"):
+        text = text.replace(var, c.claude_dir)
+    for var in ("${HOME}", "$HOME"):
+        text = text.replace(var, c.home)
+    return re.sub(r"(?<![\w$])~(?=/|\s|$)", c.home, text)
+
+
 def check_hooks(c):
     data, err = read_json(os.path.join(c.claude_dir, "settings.json"))
     if err:
-        return [Check("hooks", WARN, f"settings.json unreadable, hooks not checked: {err}")]
-    wired_text = json.dumps(data.get("hooks", {}))
+        return [Check("hooks", NC, f"settings.json unreadable, hooks not checked: {err}")]
+    if data.get("disableAllHooks") is True:
+        return [Check("hooks", FAIL, "disableAllHooks is true in settings.json: no hook runs, ours included",
+                      f'remove "disableAllHooks" from {c.claude_dir}/settings.json')]
+    commands = [expand(c, x) for x in strings_of(data.get("hooks", {}))]
     out = []
     for h in HOOKS:
-        linked = os.path.exists(os.path.join(c.claude_dir, "hooks", f"{h}.py"))
-        wired = f"{h}.py" in wired_text
-        cid = f"hooks.{h}"
-        if linked and wired:
-            out.append(Check(cid, OK, f"{h}: linked and wired in settings.json"))
-        elif not linked and not wired:
-            out.append(Check(cid, WARN, f"{h}: not installed (hooks are optional)",
-                             f"bash {c.repo}/install/install.sh --hooks --confirm, then merge harness/settings.example.json"))
-        elif wired:
-            out.append(Check(cid, FAIL, f"{h}: wired in settings.json, but {c.claude_dir}/hooks/{h}.py is missing: the hook fails on every call",
-                             f"bash {c.repo}/install/install.sh --hooks --confirm"))
-        elif h == "prompt_log":
-            out.append(Check(cid, WARN, f"{h}: file linked, but settings.json does not call it (optional hook: only the prompt log is off)",
-                             f"merge the {h} entry of {c.repo}/harness/settings.example.json into settings.json"))
+        mine = os.path.join(c.repo, "harness", f"{h}.py")
+        paths = {p for cmd in commands for p in re.findall(rf"[^\s\"'`;|&()=]*/{h}\.py", cmd)}
+        fix_wire = f"merge the {h} entry of {c.repo}/harness/settings.example.json into {c.claude_dir}/settings.json"
+        if not paths:
+            if os.path.exists(os.path.join(c.claude_dir, "hooks", f"{h}.py")) and h not in OPTIONAL_HOOKS:
+                out.append(Check(f"hooks.{h}", FAIL, f"{h}: the file is linked, but no hook command calls it: the rule is off", fix_wire))
+            else:
+                out.append(Check(f"hooks.{h}", NC, f"{h}: no hook command calls it (hooks are optional)", fix_wire))
+            continue
+        wrong = [p for p in sorted(paths) if not os.path.exists(p)]
+        foreign = [p for p in sorted(paths) if os.path.exists(p) and os.path.realpath(p) != os.path.realpath(mine)]
+        if wrong:
+            out.append(Check(f"hooks.{h}", FAIL, f"{h}: the command calls {wrong[0]}, which does not exist: the hook exits 2 on every call",
+                             install_cmd(c, "claude-code", "--hooks")))
+        elif foreign:
+            out.append(Check(f"hooks.{h}", FAIL, f"{h}: the command calls {foreign[0]}, which is not {mine}", install_cmd(c, "claude-code", "--hooks")))
         else:
-            out.append(Check(cid, FAIL, f"{h}: file linked, but settings.json does not call it: the rule is off",
-                             f"merge the {h} entry of {c.repo}/harness/settings.example.json into settings.json"))
+            out.append(Check(f"hooks.{h}", OK, f"{h}: the command calls {sorted(paths)[0]}, which is ours"))
     return out
 
 
-# ---- repository copy ---------------------------------------------------------------------------------
+# ---- project instructions ----------------------------------------------------------------------------
+
+def project_files(project):
+    start = ["CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", ".agent/profile.md", ".claude/CLAUDE.md"] + \
+        sorted(os.path.relpath(p, project) for p in glob.glob(os.path.join(glob.escape(project), ".claude", "rules", "**", "*.md"), recursive=True))
+    seen, order, todo = set(), [], [os.path.join(project, x) for x in start]
+    while todo and len(order) < 60:
+        path = todo.pop(0)
+        real = os.path.realpath(path)
+        if real in seen or not os.path.isfile(real):
+            continue
+        seen.add(real)
+        order.append(path)
+        try:
+            with open(real, encoding="utf-8", errors="replace") as f:
+                text = f.read()
+        except OSError:
+            continue
+        for ref in re.findall(r"(?<![\w@])@(\S+?\.md)\b", text) + re.findall(r"\]\(([^)#\s]+\.md)\)", text) + re.findall(r"`([^`\s]+\.md)`", text):
+            ref = re.sub(r"^~(?=/)", os.path.expanduser("~"), ref)
+            todo.append(ref if os.path.isabs(ref) else os.path.join(os.path.dirname(real), ref))
+    return order
+
+
+def check_project(c):
+    over, _, _, _ = merged_settings(c)
+    hidden = {n: t for n, t in over.items() if t in HIDDEN}
+    files = project_files(c.project)
+    shown = ", ".join(os.path.relpath(p, c.project) for p in files) or "none"
+    cited = []
+    for path in files:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+        for n, line in enumerate(lines, 1):
+            for name, tier in hidden.items():
+                e = re.escape(name)
+                if re.search(rf"`/?{e}`|(?<![\w`-])/{e}(?![\w-])|SKILLS_DIR/{e}/", line):
+                    cited.append((os.path.relpath(path, c.project), n, name, tier))
+    if not cited:
+        return [Check("project", OK, f"{len(files)} file(s) read ({shown}): none cites a skill that a setting hides ({len(hidden)} hidden)")]
+    return [Check(f"project.{name}", FAIL, f'{rel}:{n} cites `{name}`, which skillOverrides sets to "{tier}" (files read: {shown})',
+                  f'remove `{name}` from {rel}, or delete "{name}" from skillOverrides in {c.claude_dir}/settings.json')
+            for rel, n, name, tier in cited]
+
+
+# ---- tools, repository, real call --------------------------------------------------------------------
+
+def check_tools(c):
+    out = []
+    with tempfile.TemporaryDirectory() as tmp:
+        env = clean_env(c, tmp)
+        for name, bins, skills, gate, install in TOOLS:
+            found = next((b for b in (shutil.which(x, path=c.path) for x in bins) if b), None)
+            if not found:
+                out.append(Check(f"tools.{name}", FAIL if c.strict_tools else NC, f"{name}: absent. Without it this gate does not exist: {gate} ({skills})", install))
+                continue
+            version = "version not read"
+            for args in (["--version"], ["version"]):
+                code, text, err = run([found, *args], cwd=tmp, timeout=8, env=env)
+                line = next((x.strip() for x in (text or err).splitlines() if x.strip()), "")
+                if code == 0 and line:
+                    version = line[:60]
+                    break
+            out.append(Check(f"tools.{name}", OK, f"{name}: {version} ({skills})"))
+    return out
+
 
 def check_repo(c):
-    g = lambda *a, t=10: run(["git", "-C", c.repo, *a], timeout=t)  # noqa: E731
+    g = lambda *a: run(["git", "--no-optional-locks", "-C", c.repo, *a], timeout=15)  # noqa: E731
     code, head, _ = g("rev-parse", "HEAD")
     if code != 0:
-        return [Check("repo", WARN, f"{c.repo} is not a git checkout: freshness not checked")]
-    head = head.strip()
+        return [Check("repo", NC, f"{c.repo} is not a git checkout: freshness not read")]
+    head, out = head.strip(), []
     branch = g("rev-parse", "--abbrev-ref", "HEAD")[1].strip()
-    dirty = [x for x in g("status", "--porcelain")[1].splitlines() if x.strip()]
-    env = dict(os.environ, GIT_TERMINAL_PROMPT="0")
-    code, text, err = run(["git", "-C", c.repo, "ls-remote", "origin", "refs/heads/main"], timeout=20, env=env)
-    out = []
+    dirty = [x for x in g("status", "--porcelain", "--untracked-files=no")[1].splitlines() if x.strip()]
+    code, text, err = run(["git", "--no-optional-locks", "-C", c.repo, "ls-remote", "origin", "refs/heads/main"], timeout=20,
+                          env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
     if code != 0 or not text.split():
-        out.append(Check("repo.main", WARN, f"cannot read origin/main ({(err or 'no answer').strip().splitlines()[-1][:80] if (err or '').strip() else 'no answer'}): freshness not checked"))
+        why = (err.strip().splitlines() or ["no answer"])[-1][:80]
+        out.append(Check("repo.main", NC, f"origin/main could not be read ({why})"))
     else:
         remote = text.split()[0]
         if remote == head:
@@ -414,125 +440,100 @@ def check_repo(c):
         elif g("cat-file", "-e", remote)[0] == 0 and g("merge-base", "--is-ancestor", remote, head)[0] == 0:
             out.append(Check("repo.main", OK, f"{c.repo} contains origin/main ({remote[:10]}) and is ahead of it"))
         else:
-            out.append(Check("repo.main", FAIL, f"{c.repo} is behind origin/main: local {head[:10]}, main {remote[:10]}",
-                             f"git -C {c.repo} pull --ff-only   (from the branch main)"))
+            out.append(Check("repo.main", FAIL, f"{c.repo} is behind origin/main: local {head[:10]}, main {remote[:10]}", f"git -C {q(c.repo)} pull --ff-only"))
     if branch != "main":
-        out.append(Check("repo.branch", WARN, f"{c.repo} is on branch {branch}, not main: the skills in use are that branch",
-                         f"git -C {c.repo} switch main"))
+        out.append(Check("repo.branch", FAIL, f"{c.repo} is on branch {branch}, not main: the skills in use are that branch", f"git -C {q(c.repo)} switch main"))
     if dirty:
-        out.append(Check("repo.clean", WARN, f"{c.repo} has {len(dirty)} uncommitted change(s): the skills in use are not what main holds"))
+        out.append(Check("repo.clean", FAIL, f"{c.repo} has {len(dirty)} modified tracked file(s): the skills in use are not what main holds"))
     return out
-
-
-# ---- real call ---------------------------------------------------------------------------------------
-
-def marker_lines(repo, skill):
-    for path in glob.glob(os.path.join(glob.escape(repo), "core", "*", glob.escape(skill), "SKILL.md")):
-        with open(path, encoding="utf-8") as f:
-            text = f.read()
-        body = text.split("\n---", 1)[-1].lstrip("-\n") if text.startswith("---") else text
-        lines = [x.strip() for x in body.splitlines() if x.strip()]
-        picks = [x for x in lines if not x.startswith("Commands here run as") and len(x) > 25 and not x.startswith("#")]
-        return [f"# {skill}"] + picks[:1]
-    return []
 
 
 def check_call(c, skill):
     cid = f"call.{skill}"
-    marks = marker_lines(c.repo, skill)
-    if not marks:
+    paths = glob.glob(os.path.join(glob.escape(c.repo), "core", "*", glob.escape(skill), "SKILL.md"))
+    if not paths:
         return [Check(cid, FAIL, f"{skill} is not a core skill of {c.repo}", "give the name of a skill under core/")]
+    with open(paths[0], encoding="utf-8") as f:
+        text = f.read()
+    body = text.split("\n---", 1)[-1].lstrip("-\n") if text.startswith("---") else text
+    picks = [x.strip() for x in body.splitlines() if len(x.strip()) > 25 and not x.startswith(("#", "Commands here run as"))]
+    marks = [f"# {skill}"] + picks[:1]
     binary = shutil.which(c.claude_bin, path=c.path) if os.sep not in c.claude_bin else c.claude_bin
     if not binary:
-        return [Check(cid, FAIL, "the program `claude` is not on PATH: no real call possible", "install it, or give --claude-bin")]
-    prompt = f"Call the Skill tool exactly once with skill \"{skill}\". Then reply with the single word ok and nothing else."
-    cmd = [binary, "-p", prompt, "--output-format", "stream-json", "--verbose", "--allowedTools", "Skill"]
-    if c.model:
-        cmd += ["--model", c.model]
+        return [Check(cid, NC, f"`{c.claude_bin}` is not installed or not on PATH: no real call")]
+    cmd = [binary, "-p", f'Call the Skill tool exactly once with skill "{skill}". Then reply with the single word ok and nothing else.',
+           "--output-format", "stream-json", "--verbose", "--allowedTools", "Skill"] + (["--model", c.model] if c.model else [])
     with tempfile.TemporaryDirectory() as cwd:
-        code, text, err = run(cmd, cwd=cwd, timeout=c.timeout)
-    if code != 0 and not text:
-        return [Check(cid, FAIL, f"the call failed (exit {code}): {(err or '').strip()[:120]}", f"run `{os.path.basename(binary)} -p ok` to see why")]
-    flat = text.replace("\\n", "\n")
+        env = {**os.environ, "CLAUDE_CONFIG_DIR": c.claude_dir, "HOME": c.home}  # the profile asked, with its login
+        code, out, err = run(cmd, cwd=cwd, timeout=c.timeout, env=env)
+    if code != 0 and not out:
+        return [Check(cid, FAIL, f"the call failed (exit {code}): {err.strip()[:120]}")]
+    flat = []
+    for line in out.splitlines():
+        try:
+            flat += strings_of(json.loads(line))
+        except ValueError:
+            flat.append(line)
+    flat = "\n".join(flat)
     refused = next((r for r in REFUSAL if r in flat), None)
     if refused:
-        return [Check(cid, FAIL, f"the call to {skill} did not load our text: the answer says \"{refused}\"",
-                      f"bash {c.repo}/install/install.sh --tool claude-code --confirm   (turns off the built-in command of that name)")]
+        return [Check(cid, FAIL, f'the call to {skill} did not load our text: the answer says "{refused}"', install_cmd(c, "claude-code"))]
     missing = [m for m in marks if m not in flat]
     if missing:
-        return [Check(cid, FAIL, f"the call to {skill} came back, but the text is not the one of {c.repo} (not found: {missing[0][:60]!r})",
-                      f"bash {c.repo}/install/install.sh --tool claude-code --confirm; then check which folder the profile links to")]
+        return [Check(cid, FAIL, f"the call to {skill} came back, but the text is not the one of {c.repo} (not found: {missing[0][:60]!r})", install_cmd(c, "claude-code"))]
     return [Check(cid, OK, f"the real call to {skill} loaded the text of {c.repo}")]
 
 
 # ---- main --------------------------------------------------------------------------------------------
 
-class Context:
-    pass
-
-
-def build_context(a):
-    c = Context()
-    c.environ = os.environ
-    c.path = os.environ.get("PATH")
-    c.home = os.path.abspath(a.home or os.path.expanduser("~"))
-    c.claude_dir = os.path.abspath(a.claude_dir or os.environ.get("CLAUDE_CONFIG_DIR") or os.path.join(c.home, ".claude"))
-    if a.home and not a.claude_dir:
-        c.claude_dir = os.path.join(c.home, ".claude")
-    agents = os.path.abspath(a.agents_dir or os.path.join(c.home, ".agents"))
-    c.skills_claude = os.path.join(c.claude_dir, "skills")
-    c.skills_codex = os.path.join(agents, "skills")  # the folder install.sh --tool codex links into
-    c.skills_codex_home = os.path.join(c.home, ".codex", "skills")  # the root `codex debug prompt-input` reports on our machines
-    ce = os.environ.get("CODEX_HOME") if not a.home else ""
-    c.skills_codex_env = os.path.join(os.path.abspath(ce), "skills") if ce else ""
-    c.prefix = a.prefix
-    c.project = os.path.abspath(a.project) if a.project else ""
-    c.strict_tools, c.claude_bin, c.model, c.timeout = a.strict_tools, a.claude_bin, a.model, a.timeout
-    c.repo = os.path.abspath(a.repo) if a.repo else repo_from_links(c) or os.path.dirname(HERE)
-    c.core = core_names(c.repo, a.prefix)
-    own = os.path.join(c.repo, "install", "builtin-commands.txt")  # a checkout older than this file: use ours
-    c.builtins = os.path.abspath(a.builtins or (own if os.path.exists(own) else os.path.join(os.path.dirname(HERE), "install", "builtin-commands.txt")))
-    return c
-
-
-def repo_from_links(c):
-    """The checkout the installed links point to: it is the copy in use, which may not be the one running this."""
-    for folder in (c.skills_claude, c.skills_codex):
-        for p in sorted(glob.glob(os.path.join(glob.escape(folder), "*"))):
-            if os.path.islink(p) and os.path.isfile(os.path.join(p, "SKILL.md")):
-                real = os.path.realpath(p)
-                root = os.path.dirname(os.path.dirname(os.path.dirname(real)))
-                if os.path.isdir(os.path.join(root, "core")):
-                    return root
-    return ""
-
-
 def parser():
-    p = argparse.ArgumentParser(description="Are the skills standing on this machine? Read only.", add_help=True)
-    p.add_argument("--project", help="a project folder: its instruction files are read for skills that are turned off")
-    p.add_argument("--repo", help="the skills repository (default: the checkout the links point to, else this one)")
-    p.add_argument("--home", help="read this folder as HOME (tests, or another account)")
-    p.add_argument("--claude-dir", help="the Claude Code config folder (default: $CLAUDE_CONFIG_DIR or ~/.claude)")
-    p.add_argument("--agents-dir", help="the folder that holds skills/ for Codex (default: ~/.agents)")
+    p = argparse.ArgumentParser(description="Are the skills standing on this machine? Read only.")
+    p.add_argument("--project", help="a project folder: its instruction files are read")
+    p.add_argument("--repo", help="the skills repository the links must point to (default: the one this script is in)")
+    p.add_argument("--home", help="read this folder as HOME (another account)")
+    p.add_argument("--claude-dir", help="the Claude Code config folder (default: $CLAUDE_CONFIG_DIR or HOME/.claude)")
+    p.add_argument("--agents-dir", help="the folder that holds skills/ for Codex installs (default: HOME/.agents)")
     p.add_argument("--builtins", help="list of built-in command names (default: install/builtin-commands.txt)")
     p.add_argument("--prefix", default="", help="the core was installed as P<name> (install.sh --prefix)")
-    p.add_argument("--strict-tools", action="store_true", help="an absent optional tool is FAIL, not WARN")
-    p.add_argument("--call", metavar="SKILL", help="one real call that loads SKILL (costs model use)")
-    p.add_argument("--claude-bin", default="claude", help="the program for --call")
+    p.add_argument("--strict-tools", action="store_true", help="an absent optional tool is FAIL")
+    p.add_argument("--call", metavar="SKILL", help="one real call that loads SKILL (model cost)")
+    p.add_argument("--claude-bin", default="claude", help="the program of Claude Code")
     p.add_argument("--model", help="model for --call")
     p.add_argument("--timeout", type=int, default=180, help="seconds for --call")
     p.add_argument("--json", action="store_true", help="print JSON for a watcher")
     return p
 
 
+def build_context(a):
+    for opt, path in (("--home", a.home), ("--claude-dir", a.claude_dir), ("--agents-dir", a.agents_dir), ("--repo", a.repo), ("--project", a.project)):
+        if path and not os.path.isdir(path):
+            print(f"doctor: {opt} {path}: no such folder", file=sys.stderr)
+            sys.exit(2)
+    c = argparse.Namespace()
+    c.environ, c.path = os.environ, os.environ.get("PATH")
+    c.home = os.path.abspath(a.home or os.path.expanduser("~"))
+    c.claude_dir = os.path.abspath(a.claude_dir or (os.environ.get("CLAUDE_CONFIG_DIR") if not a.home else "") or os.path.join(c.home, ".claude"))
+    c.skills_claude = os.path.join(c.claude_dir, "skills")
+    c.codex_home = os.path.abspath((os.environ.get("CODEX_HOME") if not a.home else "") or os.path.join(c.home, ".codex"))
+    c.project = os.path.abspath(a.project) if a.project else ""
+    c.prefix, c.strict_tools, c.claude_bin, c.model, c.timeout = a.prefix, a.strict_tools, a.claude_bin, a.model, a.timeout
+    c.repo = os.path.abspath(a.repo or os.path.dirname(HERE))
+    c.repo_real = os.path.realpath(c.repo)
+    found = glob.glob(os.path.join(glob.escape(c.repo), "core", "*", "*", "SKILL.md"))
+    c.core = sorted(a.prefix + os.path.basename(os.path.dirname(p)) for p in found)
+    own = os.path.join(c.repo, "install", "builtin-commands.txt")  # a checkout older than this file: use ours
+    c.builtins = os.path.abspath(a.builtins or (own if os.path.exists(own) else os.path.join(os.path.dirname(HERE), "install", "builtin-commands.txt")))
+    if not c.core:
+        print(f"doctor: no core skill under {c.repo} (core/<family>/<skill>/SKILL.md)", file=sys.stderr)
+        sys.exit(2)
+    return c
+
+
 def main(argv=None):
     a = parser().parse_args(argv)
     c = build_context(a)
-    if not c.core:
-        print(f"no core skill under {c.repo} (core/<family>/<skill>/SKILL.md)", file=sys.stderr)
-        return 2
     checks = []
-    steps = [check_links, check_builtin, check_listing, check_project, check_tools, check_hooks, check_repo]
+    steps = [check_claude, check_codex, check_hooks, check_tools, check_repo] + ([check_project] if c.project else [])
     for step in steps:
         try:
             checks += step(c)
@@ -540,18 +541,16 @@ def main(argv=None):
             checks.append(Check(step.__name__.replace("check_", ""), FAIL, f"the check itself failed: {type(e).__name__}: {e}"))
     if a.call:
         checks += check_call(c, a.call)
-    code = 1 if any(x.status == FAIL for x in checks) else 0
+    n = {s: sum(x.status == s for x in checks) for s in (OK, FAIL, NC)}
+    code = 1 if n[FAIL] else 0
     if a.json:
-        print(json.dumps({"exit": code, "repo": c.repo, "checks": [x.as_dict() for x in checks]}, indent=2, ensure_ascii=False))
+        print(json.dumps({"exit": code, "repo": c.repo, "counts": n, "checks": [x.as_dict() for x in checks]}, indent=2, ensure_ascii=False))
         return code
     for x in checks:
-        print(f"{x.status:<4} {x.id:<22} {x.summary}")
-        if x.status == FAIL and x.fix:
-            print(f"     fix: {x.fix}")
-        elif x.status == WARN and x.fix:
-            print(f"     to fix: {x.fix}")
-    n = {s: sum(x.status == s for x in checks) for s in (OK, WARN, FAIL)}
-    print(f"doctor: {n[OK]} ok, {n[WARN]} warn, {n[FAIL]} fail -> exit {code}")
+        print(f"{x.status:<11} {x.id:<26} {x.summary}")
+        if x.fix and x.status != OK:
+            print(f"{'':<11} fix: {x.fix}")
+    print(f"doctor: {n[OK]} OK, {n[FAIL]} FAIL, {n[NC]} NOT CHECKED -> exit {code}")
     return code
 
 

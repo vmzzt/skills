@@ -80,7 +80,7 @@ install/install.sh --tool claude-code --hooks --confirm   # liga todos os hooks 
 ```
 
 Depois junte `harness/settings.example.json` ao `~/.claude/settings.json` à mão (o instalador nunca
-edita settings). Uma chamada bloqueada sai com código 2 e o Claude Code mostra o motivo ao agente.
+edita os ganchos; com `--confirm` só acrescenta `skillOverrides["ship-local"]: "off"` quando a chave falta). Uma chamada bloqueada sai com código 2 e o Claude Code mostra o motivo ao agente.
 
 ## Teste
 

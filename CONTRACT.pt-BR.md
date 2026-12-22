@@ -58,7 +58,7 @@ Um perfil de projeto (e qualquer arquivo do repositório de trabalho que o agent
 pode apertar, nunca afrouxar: pode somar pontos de `human_ok` e palavras proibidas, baixar um teto
 (`limits.*`, `finish_line.max_rounds`), subir um mínimo (`security.scorecard_min`,
 `security.cooldown_days`), negar mais licenças e manter uma trava ligada (`commit.ai_marks: forbidden`,
-`pr.stacking: false`, `pr.text_verifier: true`, `knowledge.write: ask`, `pr.draft: never`); a permissão
+`pr.stacking: false`, `pr.text_verifier: true`, `knowledge.write: ask`); a permissão
 nasce na camada global confiável, e ampliar uma exige o dono. `tools/profile-tighten.py BASE PROJETO`
 confere, e o lint roda em todo perfil de `profiles/` contra `profiles/_template/profile.md`.
 

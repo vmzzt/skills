@@ -92,6 +92,13 @@ class Tighten(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn("status.forbidden_words", out)
 
+    def test_a_draft_preference_is_not_a_guard(self):
+        # a draft PR loosens nothing (22/12): pr.draft is a preference of format, never | always
+        base = BASE.replace("pr: {stacking: false, text_verifier: true}", "pr: {stacking: false, text_verifier: true, draft: never}")
+        code, out = run(base, base.replace("draft: never", "draft: always"))
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("pr.draft", open(os.path.join(HERE, "profile-tighten.py"), encoding="utf-8").read().split("GUARDS = ", 1)[1].split("}", 1)[0])
+
     def test_a_field_absent_in_the_project_inherits_the_base(self):
         code, out = run(BASE, "```yaml\nproject: {name: app}\n```\n")
         self.assertEqual(code, 0, out)

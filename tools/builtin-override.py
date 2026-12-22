@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Turns off the built-in command a core skill collides with, in the settings of Claude Code.
 
-Usage: builtin-override.py --settings FILE [--repo DIR] [--builtins FILE] [--prefix P] [--confirm]
+Usage: builtin-override.py --settings FILE [--repo DIR] [--builtins FILE] [--prefix P] [--root DIR] [--confirm]
 
 Reads install/builtin-commands.txt. For each built-in whose name is also a core skill, and whose key is not
 in `skillOverrides` yet, prints the line ("skillOverrides": {"<key>": "off"}); with --confirm it writes that
-one key. A key that exists (whatever its value) is never changed, no other rule is removed or touched, and
-no other character of the file changes (a copy .bak-<date>-<time> is left first). A missing file is created
-with only that key. The same run twice gives the same file.
+one key. A key that exists (whatever its value) is never changed and no rule is removed or reordered; the
+block `skillOverrides` may be reindented (a copy .bak-<date>-<time> is left first). A missing file is created
+with only that key, mode 0600. The same run twice gives the same file. With --root, a settings path whose real
+file is outside DIR is refused (exit 2) before any write, and the message names the real file.
 Exit 0 when nothing is left to do or it was done, 2 on a settings file that cannot be read or written.
 """
 import argparse
@@ -29,6 +30,7 @@ def main(argv=None):
     p.add_argument("--repo", default=os.path.dirname(HERE))
     p.add_argument("--builtins")
     p.add_argument("--prefix", default="")
+    p.add_argument("--root", help="every write must stay inside this folder")
     p.add_argument("--confirm", action="store_true")
     a = p.parse_args(argv)
     names = {os.path.basename(os.path.dirname(x)) for x in glob.glob(os.path.join(glob.escape(a.repo), "core", "*", "*", "SKILL.md"))}
@@ -42,6 +44,10 @@ def main(argv=None):
     if not rows:
         print("built-in commands: no core skill has the name of one")
         return 0
+    real = os.path.realpath(a.settings)
+    if a.root and not (real == os.path.realpath(a.root) or real.startswith(os.path.realpath(a.root) + os.sep)):
+        print(f"built-in commands: refused: {a.settings} resolves to {real}, outside --root {a.root}; nothing written", file=sys.stderr)
+        return 2
     try:
         exists = os.path.exists(a.settings)
         old, data = sl.read_settings(a.settings) if exists else ("", {})
@@ -58,14 +64,16 @@ def main(argv=None):
     line = '"skillOverrides": {' + ", ".join(f'"{k}": "off"' for _, k in todo) + "}"
     names_txt = ", ".join("/" + n for n, _ in todo)
     if not a.confirm:
-        print(f"built-in {names_txt}: a core skill has the same name, so it never loads. Add to {a.settings}:\n  {line}\n"
+        print(f"built-in {names_txt}: a core skill has the same name, so it may not load. Add to {a.settings}:\n  {line}\n"
               "or rerun with --confirm to write it.")
         return 0
     after = {**have, **{k: "off" for _, k in todo}}
     try:
         if not exists:
             text = json.dumps({"skillOverrides": after}, indent=2) + "\n"
-            sl.create(a.settings, text, os.stat(os.path.dirname(os.path.abspath(a.settings))))
+            fd = os.open(a.settings, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(text)
             copy = "none (new file)"
         else:
             start = sl.SPACE.match(old).end()
@@ -77,7 +85,7 @@ def main(argv=None):
     except (OSError, ValueError) as e:
         print(f"built-in commands: cannot write {a.settings}: {e}; nothing written. Add by hand: {line}", file=sys.stderr)
         return 2
-    print(f"built-in {names_txt}: wrote {line} in {a.settings} (copy: {copy}); no other rule changed")
+    print(f"built-in {names_txt}: wrote {line} in {real} (copy: {copy}); no other rule changed")
     return 0
 
 

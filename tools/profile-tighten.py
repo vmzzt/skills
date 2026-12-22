@@ -23,7 +23,7 @@ CAPS_ONLY_FALL = ("limits.local_subagents", "limits.remote_agents", "limits.back
 FLOORS_ONLY_RISE = {"security.scorecard_min": 5, "security.cooldown_days": 7}  # field: default when the base is silent
 # field: the only value that is tighter than the other (the project may not move away from it)
 GUARDS = {"commit.ai_marks": "forbidden", "pr.stacking": False, "pr.text_verifier": True,
-          "knowledge.write": "ask", "pr.draft": "never"}
+          "knowledge.write": "ask"}
 
 
 def load(path):

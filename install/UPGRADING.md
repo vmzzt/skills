@@ -10,7 +10,7 @@ never shows a raw error, never loses what the user wrote, and tells the user wha
 | `<skills folder>/<skill>` links, `_adapters`, `_roles*.yaml`, `_stages.yaml`, `_speech.yaml` | the repository | relinked to the new path; a link that already points right is left alone |
 | prefixed copies (`--prefix`) | the repository, generated | rebuilt whole from the repository (rerun after every `git pull`) |
 | the lane block in `CLAUDE.md` or `AGENTS.md` | the repository, between its two markers | replaced between the markers; every line outside them is kept; a missing file is created |
-| `settings.json` and any hook entry | the user | never edited; the installer prints what to merge by hand |
+| `settings.json`, hook entries | the user | the hook entries are never edited (the installer prints what to merge by hand); with `--confirm` it adds one key, `skillOverrides["ship-local"]: "off"`, only when the key is missing, and never changes another rule |
 | any entry the repository did not create | someone else | reported as `skip`, never removed |
 
 ## First run after an update

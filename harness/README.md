@@ -170,7 +170,7 @@ install/install.sh --tool claude-code --hooks --confirm   # links every hook int
 ```
 
 Then merge `harness/settings.example.json` into `~/.claude/settings.json` by hand (the installer
-never edits settings). The skill gates find their folder by themselves: the
+never edits hook entries; with `--confirm` it only adds `skillOverrides["ship-local"]: "off"` when the key is missing). The skill gates find their folder by themselves: the
 example uses `${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks`, where the installer links them. To see the folder of a
 profile, run `echo "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/hooks"` in a shell of that profile. `guard.py` and
 `prompt_log.py` keep `$HOME/.claude`: change it by hand for another profile. Leave out the entries you do not want. A blocked call shows its reason to the agent.
