@@ -6,8 +6,9 @@ Usage: check_claims.py <claims.md> --text <file> [--forbid WORD ...]
 
 Table: the first markdown table whose header has the columns `#`, `Verdict` and `Evidence`.
 Verdicts: SUPPORTED, CONTRADICTED, UNSUPPORTED, RULE.
-A table of the text with a source column (Source, Fonte, Evidence, Evidência) is a table of claims: each data row
-is one claim, its source is in the row (a row with no source fails), and the claims file states
+A table of the text with a source column (Source, Sources, Fonte, Fontes, Origem, Evidence, Evidência) is a table of claims: each data row
+is one claim, its source is in the row and is a place someone opens: a link, a path, a command in backticks, a hash or a PR or issue
+number (anything else, "no source" or "pending" included, fails). A group title or a total is listed under `## Not claims`, and the claims file states
 `Table rows verified: N of N SUPPORTED` with N the rows counted in the text; no row per sentence is needed for them.
 Fails (exit 1) when: there is no row; a row has no verdict or an unknown one; a SUPPORTED or
 CONTRADICTED row has no evidence; a non-SUPPORTED row has no correction; any row is not SUPPORTED
@@ -96,8 +97,20 @@ def sentences(body):
     return out
 
 
-SOURCE_COLUMNS = {"source", "fonte", "evidence", "evidência", "evidencia"}
-NO_SOURCE = {"", "-", "--", "n/a", "none", "nenhuma", "nenhum", "?", "tbd"}
+SOURCE_COLUMNS = {"source", "sources", "fonte", "fontes", "origem", "evidence", "evidências", "evidencias", "evidência", "evidencia"}
+# A source is a place someone opens: a link, a path, a command in backticks, a hash, or the number of a PR or an issue.
+# No word list: "no source", "to confirm" and "pending" fail because none of these shapes is in them.
+PLACE = [
+    re.compile(r"https?://\S+|\bwww\.\S+"),
+    re.compile(r"`[^`]*[A-Za-z0-9][^`]*[\s/.:=_-][^`]*`|`[^`\s]*[A-Za-z0-9][^`\s]*[/.:=_-][^`\s]*`"),   # a command or a path in backticks
+    re.compile(r"(?<![\w/])(?:\.{0,2}/|~/)?[\w.-]+(?:/[\w.-]+){2,}|(?<![\w/])[\w.-]*[\w-]\.[A-Za-z]{1,6}(?::\d+)?(?![\w/])|(?<![\w/])[\w.-]+(?:/[\w.-]+)*/[\w-]+\.[A-Za-z]{1,6}(?::\d+)?(?![\w/])|(?<![\w/])(?:\.{1,2}|~)?/[\w.-]+"),   # a path
+    re.compile(r"(?<![\w])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\w])"),   # a hash
+    re.compile(r"(?<![\w])#\d+\b|\b(?:PR|MR|issue|pull)\s*#?\d+\b", re.I),
+]
+
+
+def has_place(cell):
+    return any(p.search(cell) for p in PLACE)
 
 
 def text_tables(body):
@@ -118,20 +131,26 @@ def text_tables(body):
 
 
 def source_column(header_line):
-    cells = [c.lower() for c in split_row(header_line)]
+    cells = [c.strip("*_` ").lower() for c in split_row(header_line)]
     return next((n for n, c in enumerate(cells) if c in SOURCE_COLUMNS), None)
 
 
-def sourced_rows(body):
+def sourced_rows(body, table=""):
     """Data rows of the tables of the text that have a source column: (row, source cell). Each row is one claim
     and its source is in its own line."""
     out = []
+    skipped = set(not_claims(table))
+    for item in rows_checked(table):
+        for t in text_tables(body):
+            skipped.update(r for r in t if item.startswith(r) and re.match(r"`?\s*:\s*\S", item[len(r):]))
     for t in text_tables(body):
         col = source_column(t[0])
         if col is None:
             continue
         data = t[2:] if len(t) > 1 and re.fullmatch(r"\|[-:| ]*-[-:| ]*", t[1]) else t[1:]
         for row in data:
+            if row in skipped:   # a group title or a total: listed by the verifier as no claim
+                continue
             cells = split_row(row)
             out.append((row, cells[col] if col < len(cells) else ""))
     return out
@@ -188,7 +207,7 @@ def main(argv=None):
         return 2
     header, rows = claim_table(table)
     errors, counts = [], {v: 0 for v in VERDICTS}
-    sourced = sourced_rows(body) if body is not None else []
+    sourced = sourced_rows(body, table) if body is not None else []
     if (header is None or not rows) and sourced:
         pass   # a text that is a sourced table: its claims are the rows, counted below
     elif header is None or not rows:
@@ -251,8 +270,10 @@ def main(argv=None):
             elif m.group(3).upper() != "SUPPORTED":
                 errors.append(f"table rows verified: {m.group(3)}; every row must be SUPPORTED (fix the text before it goes out)")
             for row, src in sourced:
-                if squash(src).lower() in NO_SOURCE:
-                    errors.append(f"table row has no source in its own line: {row[:80]}")
+                if not has_place(src):
+                    errors.append(f"table row has no source someone can open (a link, a path, a command in backticks, a hash, "
+                                  f"or a PR or issue number) in its own line: {row[:80]}. UNSUPPORTED until it has one; a group "
+                                  f"title or a total goes under '## Not claims' as - \"<row>\"")
         if "—" in body or "–" in body:
             errors.append("text: em dash or en dash")
         for w in a.forbid:

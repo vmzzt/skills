@@ -75,6 +75,9 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    The capture file is never written; `board.mjs` prints `<file> sha256 <hex>` per capture and writes it under the
    panel. Both themes in one run: `--left-name before --right-name after --themes <delivery.board_themes>` (no profile:
    `light,dark`) writes `board-1-light.png` and `board-1-dark.png` from `before-<theme>.png` and `after-<theme>.png`.
+   An output that is the same file as a capture, as `shots.json` or as an input is refused (exit 2) before anything is written.
+   `--html-out FILE` writes the board as HTML and stops, with no browser. The crop counts pixels of the capture file: on a 2x
+   capture, double the CSS pixels. The output prints the scale of each capture.
 6. Attach the boards and the single screens to the PR and the card. Link each one by its full URL.
 
 A native window or a device screen is out of reach of the headless browser. Capture them with the

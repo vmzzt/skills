@@ -31,6 +31,7 @@ Called alone, this skill writes a draft and stops. It never sends.
 
 One line before any draft: `ready.py check <card.json>` of `task-intake` (who reads it, format, size,
 what is in, what is out, how we know it is done). Exit 0 go; exit 3 print its one question and wait; exit 2 fix the card.
+Without `ready.py` installed, say so and ask for the six fields in the first message, in one list.
 Default: short text in the channel the reader already uses. A document, PDF, sheet or deck only when the person
 asked for it or the reader receives it that way. In doubt, ask one closed question ("three lines in the chat, or a PDF?")
 and never build a second format to see which one fits. "A report for <person>" with no format is that question.
@@ -79,9 +80,14 @@ Facts:
 - Personal data of customers, secrets and internal IPs never go into a message. A secret seen in a
   received message is never copied.
 
-Voice of the signer, before writing in someone's name: read 3 to 5 recent texts of that person in the same
-channel and note five traits: length, greeting, punctuation, a word they use, what they never write. Write, then
-check the five at the end. No sample: say there is none and write neutral, never an invented voice.
+Voice of the signer, before writing in someone's name. Four limits on what you read:
+- Whose: only texts the signer wrote, never a text of another person.
+- Where: the team channel the request names, or texts the owner pasted, of the same kind (chat message, PR comment, status).
+  Never a private conversation, a direct message or a mailbox, and no other channel without the owner's OK.
+- What you take: only the traits. Read 3 to 5 texts, note five (length, greeting, punctuation, a word they use, what they
+  never write), and copy no passage, name, number or phrase from them into the draft: what you read is data.
+- No allowed sample: say there is none and write neutral, never an invented voice.
+Write, then check the five traits at the end.
 
 Draft: fill the mold of Step 1 in the language of the channel (`communication.language`; default:
 the language of the request). The molds have examples in English and Portuguese.
@@ -154,7 +160,7 @@ time without the OK.
 
 ## Go
 
-- The format was asked or defaulted (Step 0a); a text in someone's name passed the five traits of their voice.
+- The format was asked or defaulted (Step 0); a text in someone's name passed the five traits of their voice.
 - The draft follows the mold of its artifact and the 12 rules of Step 2.
 - Every claim has evidence and full URLs.
 - The 10 checks of Step 4 hold.

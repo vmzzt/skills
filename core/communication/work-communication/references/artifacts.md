@@ -35,6 +35,8 @@ Default: short text in the channel the reader already uses. Another format only 
 
 "A report for <person>" with no format: ask one closed question (`text in <channel>` or `<document>`) before writing.
 
+## Shape rules
+
 | # | Rule | Yes when |
 |---|---|---|
 | 1 | Result first | line 1 says what happened, changed or is needed, with its number |

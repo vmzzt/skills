@@ -26,8 +26,8 @@ plan or process document by cold readers is `review` (document mode); a bug with
 
 One line before anything: `ready.py check <card.json>` of `task-intake` with who reads the report, its format
 and size, what is in, what is out, and how we know it is done. Exit 0 go; exit 3 print the one question it
-returns and wait; exit 2 fix the card. Default: a short answer in the channel of the request; a document, PDF or sheet only
-when the person asked or the reader receives it that way. In doubt, ask that closed question first.
+returns and wait; exit 2 fix the card. Without `ready.py` installed, say so and ask for the six fields in the first message. Default: a short answer in the channel of the request; a document, PDF or sheet only
+when the person asked or the reader receives it that way. In doubt, ask that closed question first. The report file of Steps 1 and 5 is the record; what the person reads in the channel is the short answer.
 
 
 Read `records.studies` (default `.agent/studies/`), `limits.study_min` (default 120 min), the status

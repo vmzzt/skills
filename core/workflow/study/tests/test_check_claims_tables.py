@@ -44,7 +44,7 @@ def claims(text_path, body):
 
 
 HOURS = ("| Day | Hours | Source |\n|---|---|---|\n"
-         "| 21/12 | 6.5 | git log, 3 repos, 09:02 to 17:40 |\n"
+         "| 21/12 | 6.5 | `git log` in 3 repos, 09:02 to 17:40 |\n"
          "| 22/12 | 7.0 | PR https://git.example.com/acme/api/pull/9 events |\n")
 t_hours = write("hours.md", HOURS)
 
@@ -60,18 +60,18 @@ check("rows that are not all supported fail", code == 1, out)
 code, out = run(claims(t_hours, ""), "--text", t_hours)
 check("no 'Table rows verified' line fails", code == 1 and "Table rows verified" in out, out)
 
-t_nosrc = write("nosrc.md", HOURS.replace("git log, 3 repos, 09:02 to 17:40", ""))
+t_nosrc = write("nosrc.md", HOURS.replace("`git log` in 3 repos, 09:02 to 17:40", ""))
 code, out = run(claims(t_nosrc, "Table rows verified: 2 of 2 SUPPORTED\n"), "--text", t_nosrc)
 check("a row with an empty source cell fails: the source lives in the row", code == 1 and "no source" in out, out)
 
-t_dash = write("dashsrc.md", HOURS.replace("git log, 3 repos, 09:02 to 17:40", "-"))
+t_dash = write("dashsrc.md", HOURS.replace("`git log` in 3 repos, 09:02 to 17:40", "-"))
 code, out = run(claims(t_dash, "Table rows verified: 2 of 2 SUPPORTED\n"), "--text", t_dash)
 check("a dash as the source counts as empty", code == 1 and "no source" in out, out)
 
 code, out = run(claims(t_hours, "Table rows verified: 2 of 2 SUPPORTED\n"), "--text", write("other.md", HOURS.replace("6.5", "8.0")))
 check("the digest still binds the claims to the exact text (stale)", code == 1 and "stale" in out, out)
 
-t_pt = write("pt.md", "| Dia | Horas | Fonte |\n|---|---|---|\n| 21/12 | 6,5 | git log do repo web |\n")
+t_pt = write("pt.md", "| Dia | Horas | Fonte |\n|---|---|---|\n| 21/12 | 6,5 | `git log` do repo web |\n")
 code, out = run(claims(t_pt, "Table rows verified: 1 of 1 SUPPORTED\n"), "--text", t_pt)
 check("the column Fonte works as Source", code == 0, out)
 
@@ -98,6 +98,36 @@ listed = "| # | Sentence | Verdict | Evidence | Correction |\n|---|---|---|---|-
 plain_t2 = write("plain2.md", "Intro.\n\n| Item | Count |\n|---|---|\n| apples | 3 |\n")
 code, out = run(claims(plain_t2, listed.split("\n", 0)[0]), "--text", plain_t2)
 check("the old list 'Table rows checked' still works for a table with no source column", code == 0, out)
+
+# the source must be a place someone opens (review of the PR): ornamental sources are UNSUPPORTED
+def one_row(source, header="Source"):
+    t = write("one.md", f"| Day | Hours | {header} |\n|---|---|---|\n| 21/12 | 6.5 | {source} |\n")
+    return run(claims(t, "Table rows verified: 1 of 1 SUPPORTED\n"), "--text", t)
+
+
+for ornament in ("sem fonte", "a confirmar", "pendente", "não sei", "n/d", "N/A", "TODO", "...", "`-`", "none", "tbd", "to confirm",
+                 "pending", "see above", "unknown", "?"):
+    code, out = one_row(ornament)
+    check(f"an ornamental source fails: {ornament}", code == 1 and "no source" in out, out)
+for place in ("https://git.example.com/acme/api/pull/9", "docs/report.md:12", "src/app/billing/retry.py", "`git log --since 2026-12-21`",
+              "`make test`", "a1b2c3d4", "PR 9", "issue #412", "#77", "see `docs/hours.csv`", "www.example.com/hours"):
+    code, out = one_row(place)
+    check(f"a place someone opens passes: {place}", code == 0, out)
+for header in ("**Fonte**", "Fontes", "Sources", "Origem", "Evidências"):
+    code, out = one_row("#77", header)
+    check(f"the column {header} is a source column", code == 0, out)
+
+# a group title or a total is no claim: listed under Not claims (or under Table rows checked with its evidence)
+grouped = write("grouped.md", "| Day | Hours | Source |\n|---|---|---|\n| **Week 1** | | |\n| 21/12 | 6.5 | #77 |\n")
+code, out = run(claims(grouped, "Table rows verified: 1 of 1 SUPPORTED\n"), "--text", grouped)
+check("a group title with no source fails when nobody lists it", code == 1, out)
+title = "| **Week 1** | | |"
+code, out = run(claims(grouped, f"Table rows verified: 1 of 1 SUPPORTED\n\n## Not claims\n\n- \"{title}\"\n"), "--text", grouped)
+check("a group title listed under Not claims passes", code == 0, out)
+code, out = run(claims(grouped, f"Table rows verified: 1 of 1 SUPPORTED\n\n## Table rows checked\n\n- {title}: group title, no claim\n"), "--text", grouped)
+check("a group title listed under Table rows checked with its reason passes", code == 0, out)
+code, out = run(claims(grouped, f"Table rows verified: 2 of 2 SUPPORTED\n\n## Not claims\n\n- \"{title}\"\n"), "--text", grouped)
+check("the count is of the rows that are claims, not of the listed titles", code == 1, out)
 
 print("\n%d failing" % len(fails) if fails else "\nall passed")
 sys.exit(1 if fails else 0)

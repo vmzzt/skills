@@ -22,6 +22,11 @@ STYLE = os.path.join(HERE, "templates", "vale", "House")
 VALE = shutil.which("vale")
 
 
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
 def run(text, *args, env=None):
     d = tempfile.mkdtemp(prefix="text-check-")
     p = os.path.join(d, "draft.md")
@@ -66,6 +71,9 @@ GOOD = [
     "O CI passou no build 812. Falta o OK do QA.",
     "```\nUm bloco de código com \u2014 e #12 e Generated with Tool não conta.\n```\n\nDepois do bloco, uma frase curta.",
     "- <full URL of PR 1>: <effect in one sentence>.\n- <full URL of PR 2>: <effect in one sentence>.",
+    "1. Rode o comando:\n\n   ```bash\n   gh pr view #85 --json state\n   ```\n\n2. Leia a saída.",
+    "- Passo 1: abra o arquivo.\n  ```\n  git log --oneline -- a \u2014 b\n  ```\n- Passo 2: salve.",
+    "O CPF e o CNPJ vão no cadastro. O PIX cai em 1 min. Fale com o RH ou com o TI. A fase II e a fase III saem em SP e em MG.",
     "O arquivo pesa 3 GB. Rode o job UMA vez, com o ID do card e o JSON de saída.",
 ]
 
@@ -126,6 +134,30 @@ class Rules(unittest.TestCase):
         code, rules, _ = run("---\ntitle: a \u2014 b\n---\nUse `x \u2014 y` and\n```\nz \u2014 w\n```\nok.")
         self.assertEqual((code, rules), (0, set()))
 
+    def test_the_terms_file_in_each_documented_format(self):
+        rules = read(HERE, "references", "rules.md")
+        tools = read(HERE, "references", "tools.md")
+        formats = {"terms file (rules.md)": re.search(r"```text\n(# term: synonyms.*?)```", rules, re.S).group(1),
+                   "term-drift.yml (tools.md)": re.search(r"```yaml\n(extends: substitution.*?)```", tools, re.S).group(1)}
+        d = tempfile.mkdtemp(prefix="terms-fmt-")
+        self.addCleanup(shutil.rmtree, d)
+        for name, body in formats.items():
+            path = os.path.join(d, "terms")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(body)
+            self.assertEqual(run("O ticket está aberto.", "--terms", path)[:2], (1, {"term-drift"}), name)
+            self.assertEqual(run("O card está aberto.", "--terms", path)[:2], (0, set()), name)
+            self.assertEqual(run("The message level is low.", "--terms", path)[:2], (0, set()), name + ": the header is no term")
+        path = os.path.join(d, "t")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(formats["terms file (rules.md)"])
+        for syn in ("task card", "issue", "homolog", "pre-prod", "merge request"):
+            self.assertIn("term-drift", run(f"The {syn} is open.", "--terms", path)[1], syn)
+
+    def test_a_long_sentence_is_reported_on_its_own_line(self):
+        out = run("Primeira frase curta.\n\nOutra curta. " + ("palavra " * 30).strip() + ".\n")[2]
+        self.assertRegex(out, r"draft\.md:3:\d+  error  long-sentence")
+
     def test_a_value_option_given_twice_is_a_usage_error(self):
         d = tempfile.mkdtemp(prefix="twice-")
         self.addCleanup(shutil.rmtree, d)
@@ -147,41 +179,61 @@ class Rules(unittest.TestCase):
 
 
 class WithVale(unittest.TestCase):
+    """A fake `vale` that prints the config it was given: what the script passes to Vale is what the profile asked."""
+
     def fake_vale(self):
         d = tempfile.mkdtemp(prefix="fake-vale-")
         self.addCleanup(shutil.rmtree, d)
         p = os.path.join(d, "vale")
         with open(p, "w") as f:
-            f.write("#!/bin/sh\necho VALE-RAN \"$@\"\nexit 0\n")
+            f.write('#!/bin/sh\necho VALE-RAN "$@"\ncfg=$2\ndir=$(dirname "$cfg")\n'
+                    "grep '^max:' \"$dir/House/long-sentence.yml\" | sed 's/^/VALE-LONG /'\n"
+                    "[ -f \"$dir/House/term-drift.yml\" ] && sed 's/^/VALE-TERM /' \"$dir/House/term-drift.yml\"\nexit 0\n")
         os.chmod(p, os.stat(p).st_mode | stat.S_IEXEC)
         return d
 
-    def test_vale_is_used_when_installed_and_the_script_adds_only_its_own_rules(self):
+    def go(self, text, *args, name="draft.md"):
         d = tempfile.mkdtemp(prefix="with-vale-")
         self.addCleanup(shutil.rmtree, d)
-        p = os.path.join(d, "draft.md")
+        p = os.path.join(d, name)
         with open(p, "w", encoding="utf-8") as f:
-            f.write("The fix is live \u2014 check it. The OWASP list has 10 items.\n")
+            f.write(text)
         env = dict(os.environ, PATH=self.fake_vale() + os.pathsep + os.environ["PATH"])
-        r = subprocess.run([sys.executable, "-I", SCRIPT, p], capture_output=True, text=True, env=env)
+        return subprocess.run([sys.executable, "-I", SCRIPT, p, *args], capture_output=True, text=True, env=env)
+
+    def test_vale_is_used_when_installed_and_the_script_adds_only_its_own_rules(self):
+        r = self.go("The fix is live \u2014 check it. The OWASP list has 10 items.\n")
         self.assertIn("VALE-RAN", r.stdout)
         self.assertIn("vale.ini", r.stdout)
         self.assertNotIn("House.dash", r.stdout)          # Vale owns the shared rules
         self.assertIn("House.unexplained-acronym", r.stdout)   # the script adds only its own
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
 
-    def test_without_vale_the_script_says_so_and_measures(self):
-        d = tempfile.mkdtemp(prefix="no-vale-")
+    def test_terms_and_max_sentence_words_reach_vale(self):
+        d = tempfile.mkdtemp(prefix="terms-vale-")
         self.addCleanup(shutil.rmtree, d)
-        p = os.path.join(d, "draft.md")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write("The fix is live \u2014 check it.\n")
-        env = dict(os.environ, PATH=os.path.dirname(shutil.which("true")) if not VALE else "/nonexistent")
-        r = subprocess.run([sys.executable, "-I", SCRIPT, p], capture_output=True, text=True, env=env)
-        if not VALE:
-            self.assertIn("Vale is not installed", r.stdout)
-            self.assertIn("House.dash", r.stdout)
-            self.assertEqual(r.returncode, 1)
+        terms = os.path.join(d, "terms.txt")
+        with open(terms, "w") as f:
+            f.write("card: ticket, issue\n")
+        r = self.go("Ok.\n", "--terms", terms, "--max-sentence-words", "18")
+        self.assertIn("VALE-LONG max: 18", r.stdout)
+        self.assertIn("VALE-TERM   ticket: card", r.stdout)
+        self.assertIn("VALE-TERM   issue: card", r.stdout)
+        r = self.go("Ok.\n")
+        self.assertIn("VALE-LONG max: 25", r.stdout)
+        self.assertNotIn("VALE-TERM", r.stdout)
+
+    def test_a_file_vale_does_not_read_is_measured_by_the_script_never_skipped(self):
+        r = self.go("The fix is live \u2014 check it. See PR #85.\n", name="corpo")
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("House.dash", r.stdout)
+        self.assertIn("House.bare-ref", r.stdout)
+        self.assertIn("Vale reads only .md and .txt", r.stdout)
+        self.assertNotIn("VALE-RAN", r.stdout)
+
+    def test_an_unreadable_file_is_exit_2(self):
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "--no-vale", "/nonexistent.md"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 2)
 
 
 @unittest.skipUnless(VALE, "vale not installed")

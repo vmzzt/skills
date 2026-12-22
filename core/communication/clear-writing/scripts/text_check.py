@@ -9,8 +9,9 @@ vague-word, no-measure, ai-tell, ai-tell-layout, ai-mark, bare-ref, result-late,
 level (error or warning). Three rules exist only here: long-paragraph, unexplained-acronym, forbidden-word.
 English and Portuguese in one run. Code (fenced and inline) and front matter are never read.
 
-With `vale` on the PATH, Vale runs the shared rules (its output is shown as it is) and this script adds the three
-rules Vale does not have. `--no-vale` forces the own measure. Output: file:line:col  level  message  House.rule.
+With `vale` on the PATH, Vale runs the shared rules (its output is shown as it is; --terms and --max-sentence-words are
+written into a temporary copy of the style) and this script adds the three rules Vale does not have. A file Vale does not
+read (not .md or .txt) is measured here with every rule. `--no-vale` forces the own measure. Output: file:line:col  level  message  House.rule.
 Exit 0 no error (warnings may exist), 1 an error, 2 usage or unreadable file.
 """
 import argparse
@@ -19,6 +20,7 @@ import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import unicodedata
 
 class Once(argparse.Action):
@@ -98,7 +100,7 @@ KNOWN = set("""PR PRs API APIs URL URLs CI CD ID IDs OK HTTP HTTPS JSON SQL CSS 
 TLS SSL DNS SSH TCP UDP IP JWT CSV XML YAML AWS GCP VM OS UTC README TODO FAQ MCP LLM AI IA MD ASCII UTF USB LTS CRUD REST
 RPC SMTP IMAP OAuth SSO MFA CVE CVSS CWE TDD BDD ADR RFC DOM SPA SSR PNG JPG SVG GIT NPM PIP JS TS PM BR EN PT USD BRL
 RGB LGPD GDPR PII CORS CSRF XSS SSRF SQLi CLI GUI IDE ISO IEC ASD STE ETA FIFO LIFO DB DBA SaaS VPN LAN WAN
-KB MB GB TB MS HEAD GET POST PUT PATCH DELETE TRUE FALSE NULL NONE""".split())
+CPF CNPJ PIX RH TI RG CEP SP RJ MG RS PR SC BA PE CE DF GO ES PA AM MT MS KB MB GB TB HEAD GET POST PUT PATCH DELETE TRUE FALSE NULL NONE""".split())
 # Capitals for emphasis or a label, not an acronym (measured on the repository docs: ONE, EACH, BOTH, WHY, WARN).
 EMPHASIS = set("""ONE EACH BOTH OLD NEW WHY WARN SET UNSET NOT AND OR ALL ANY NEVER ALWAYS NOTE DONE FAIL PASS STOP WAIT SKIP BLOCKED
 SUPPORTED UNSUPPORTED RULE CONTRADICTED BEFORE AFTER TEXT DRAFT READY MUST SHALL USE BLOCK REVIEW RED EVERY BASE WITH THE
@@ -117,7 +119,7 @@ def blank(m):
 def strip_code(text):
     """Front matter, fenced code and inline code become spaces: line and column numbers stay true."""
     text = re.sub(r"\A---\n.*?\n---\n", blank, text, flags=re.S)
-    text = re.sub(r"^(```|~~~).*?^\1[^\n]*$", blank, text, flags=re.S | re.M)
+    text = re.sub(r"^[ \t>]*(```+|~~~+).*?^[ \t>]*\1[^\n]*$", blank, text, flags=re.S | re.M)   # also inside a list item
     text = re.sub(r"`[^`\n]*`", blank, text)
     return re.sub(r"<[^<>\n]{1,80}>", blank, text)   # a slot of a mold: <full URL of the PR>
 
@@ -160,6 +162,13 @@ def sentences(par):
     return [x.strip() for x in re.split(r"(?<=[.!?])\s+", URL.sub("u", par)) if x.strip()]
 
 
+def where(clean, off, sentence):
+    """Offset in the text of a sentence of the paragraph that starts at `off` (its first words, any whitespace between)."""
+    words = [re.escape(w) for w in sentence.split()[:4]]
+    m = re.compile(r"\s+".join(words)).search(clean, off) if words else None
+    return m.start() if m else off
+
+
 def check(path, text, max_words, max_par, terms, forbid, only=None):
     """Findings (line, col, level, message, rule) of one text; `only` limits the rules to run."""
     raw, clean, found = text, strip_code(text), []
@@ -194,12 +203,12 @@ def check(path, text, max_words, max_par, terms, forbid, only=None):
             for s in sents:
                 n = len(WORD.findall(s))
                 if n > max_words:
-                    add(off, ERROR, f"long-sentence: {n} words, more than {max_words}; split where a new subject or verb starts",
+                    add(where(clean, off, s), ERROR, f"long-sentence: {n} words, more than {max_words}; split where a new subject or verb starts",
                         "long-sentence")
         if want("many-ideas"):
             for s in sents:
                 if len(JOINERS.findall(s)) > 2:
-                    add(off, WARNING, "many-ideas: more than 2 joiners; one idea per sentence", "many-ideas")
+                    add(where(clean, off, s), WARNING, "many-ideas: more than 2 joiners; one idea per sentence", "many-ideas")
         if want("long-paragraph") and len(sents) > max_par:
             add(off, WARNING, f"long-paragraph: {len(sents)} sentences, more than {max_par}; one topic per paragraph", "long-paragraph")
     if want("unexplained-acronym"):
@@ -207,7 +216,7 @@ def check(path, text, max_words, max_par, terms, forbid, only=None):
         seen = set()
         for m in ACRONYM.finditer(prose):
             a = m.group(0).rstrip("s") if m.group(0).endswith("s") and m.group(0)[:-1] in KNOWN else m.group(0)
-            if a in KNOWN or a in EMPHASIS or a in seen:
+            if a in KNOWN or a in EMPHASIS or a in seen or re.fullmatch(r"[IVXLC]+", a):   # a roman numeral is no acronym
                 continue
             seen.add(a)
             defined = re.search(rf"\({re.escape(a)}\)|\b{re.escape(a)}\s*\(|\b{re.escape(a)}\s+(means|stands for|significa|é a|é o)\b|{re.escape(a)}:", prose)
@@ -225,12 +234,45 @@ def check(path, text, max_words, max_par, terms, forbid, only=None):
 
 
 def read_terms(path):
-    terms = {}
-    for line in open(path, encoding="utf-8"):
-        m = re.match(r"\s*([^:#]+?)\s*:\s*(.+?)\s*$", line)
-        if m:
-            terms[m.group(1)] = m.group(2)
+    """Synonym -> canonical term, from either format the skill documents (references/rules.md and tools.md):
+    a terms file, `term: synonym, synonym` per line (`#` comments), or the `swap:` block of a term-drift.yml,
+    `synonym: term` per line. The yaml header (extends, message, level, ignorecase) names no term."""
+    terms, swap = {}, False
+    for raw in open(path, encoding="utf-8"):
+        line = raw.split("#", 1)[0].rstrip()
+        if re.match(r"^swap:\s*$", line):
+            swap = True
+            continue
+        m = re.match(r"^\s*(\S[^:]*?)\s*:\s*(.+?)\s*$", line)
+        if not m:
+            continue
+        if swap and raw[:1] in " \t":
+            terms[m.group(1).strip("'\"")] = m.group(2).strip("'\"")
+        elif not swap and not re.match(r"^(extends|message|level|ignorecase|scope|action)$", m.group(1)):
+            for syn in m.group(2).split(","):
+                if syn.strip():
+                    terms[syn.strip()] = m.group(1)
     return terms
+
+
+def vale_config(tmp, max_words, terms):
+    """A copy of the house style for this run, with the profile values: long-sentence max and term-drift.yml
+    (references/tools.md says how a project does it by hand). Returns the path of its vale.ini."""
+    style = os.path.join(tmp, "House")
+    shutil.copytree(os.path.join(os.path.dirname(VALE_INI), "House"), style)
+    path = os.path.join(style, "long-sentence.yml")
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(re.sub(r"(?m)^max: \d+", f"max: {max_words}", text))
+    if terms:
+        with open(os.path.join(style, "term-drift.yml"), "w", encoding="utf-8") as f:
+            f.write("extends: substitution\nmessage: \"term-drift: use '%s' instead of '%s'\"\nlevel: error\nignorecase: true\nswap:\n"
+                    + "".join(f"  {w}: {t}\n" for w, t in terms.items()))
+    ini = os.path.join(tmp, "vale.ini")
+    with open(ini, "w", encoding="utf-8") as f:
+        f.write(f"StylesPath = {tmp}\nMinAlertLevel = suggestion\n\n[*.{{md,txt}}]\nBasedOnStyles = House\n")
+    return ini
 
 
 def main(argv=None):
@@ -253,16 +295,29 @@ def main(argv=None):
     vale = None if a.no_vale else shutil.which("vale")
     errors = warnings = 0
     code = 0
+    own_all = list(texts)             # files measured by this script with every rule
     if vale:
-        r = subprocess.run([vale, "--config", VALE_INI, *a.files], text=True)
-        print("text_check: Vale ran the shared rules (house style); the own measure adds only: " + ", ".join(sorted(SCRIPT_ONLY)))
-        code = r.returncode
-        if code not in (0, 1):
-            return code
+        # Vale reads only what the config globs: .md and .txt. Any other file is measured here, never skipped.
+        readable = [f for f in a.files if f.lower().endswith((".md", ".txt"))]
+        own_all = [f for f in a.files if f not in readable]
+        if readable:
+            tmp = tempfile.mkdtemp(prefix="text-check-vale-")
+            try:
+                config = vale_config(tmp, a.max_sentence_words, terms)
+                r = subprocess.run([vale, "--config", config, *readable], text=True)
+            finally:
+                shutil.rmtree(tmp, ignore_errors=True)
+            print("text_check: Vale ran the shared rules (house style, with your --terms and --max-sentence-words); "
+                  "the own measure adds only: " + ", ".join(sorted(SCRIPT_ONLY)))
+            code = r.returncode
+            if code not in (0, 1):
+                return code
+        if own_all:
+            print("text_check: Vale reads only .md and .txt; measured by this script, every rule: " + ", ".join(own_all))
     else:
         print("text_check: Vale is not installed: house style measured by this script (same rule names as Vale).")
     for f, text in texts.items():
-        only = SCRIPT_ONLY if vale else None
+        only = SCRIPT_ONLY if vale and f not in own_all else None
         for line, col, level, msg, rule in check(f, text, a.max_sentence_words, a.max_paragraph_sentences, terms, a.forbid, only):
             print(f"{f}:{line}:{col}  {level}  {msg}  House.{rule}")
             errors += level == ERROR
