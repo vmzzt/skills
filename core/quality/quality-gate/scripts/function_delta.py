@@ -178,16 +178,12 @@ def on_disk(repo, path):
 
 
 def compiler_in_change(repo, files, path):
-    """A change that brings its own compiler would have the review run code of the change."""
+    """A change that brings its own compiler, or anything it may load, would have the review run code of the change."""
     compiler = cognitive.typescript_of(path, repo)
     if not compiler:
         return None
-    root = os.path.realpath(repo)
-    for folder in (os.path.relpath(compiler, repo), os.path.relpath(os.path.realpath(compiler), root)):
-        folder = folder.replace(os.sep, "/")
-        if any(f == folder or f.startswith(folder + "/") or folder.startswith(f + "/") for f in files):
-            return folder
-    return None
+    real = os.path.relpath(os.path.realpath(compiler), os.path.realpath(repo)).replace(os.sep, "/")
+    return next((f for f in files if "node_modules" in f.split("/") or f.startswith(real + "/")), None)
 
 
 class Measured:

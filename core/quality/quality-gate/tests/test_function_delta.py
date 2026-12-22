@@ -28,12 +28,21 @@ METRICS = os.path.join(HERE, "scripts", "metrics.py")
 HOME = os.path.expanduser("~")
 
 
+def has_parser(folder):
+    """TypeScript 7 is a native program: its package has no `main` and no parser API for node."""
+    try:
+        with open(os.path.join(folder, "package.json"), encoding="utf-8") as f:
+            return bool(json.load(f).get("main"))
+    except OSError:
+        return False
+
+
 def typescript_dir():
     found = [os.environ.get("TYPESCRIPT_DIR", "")]
     if shutil.which("npm"):
         r = subprocess.run(["npm", "root", "-g"], capture_output=True, text=True)
         found.append(os.path.join(r.stdout.strip(), "typescript"))
-    return next((d for d in found if d and os.path.isfile(os.path.join(d, "package.json"))), None)
+    return next((d for d in found if d and has_parser(d)), None)
 
 
 TYPESCRIPT = typescript_dir() if shutil.which("node") else None
@@ -42,7 +51,7 @@ RUSTC = shutil.which("rustc") or next(iter(glob.glob(os.path.join(HOME, ".cargo"
                                           + glob.glob(os.path.join(HOME, ".rustup", "toolchains", "*", "bin", "rustc"))), None)
 HAVE = {"py": True, "ts": bool(TYPESCRIPT), "tsx": bool(TYPESCRIPT), "js": bool(TYPESCRIPT), "cs": bool(DOTNET),
         "rs": bool(RUSTC)}
-NAMES = {"ts": "typescript", "cs": "the .NET SDK", "rs": "rustc"}
+NAMES = {"ts": "typescript 6 or older", "cs": "the .NET SDK", "rs": "rustc"}
 
 
 class Repo:
@@ -615,6 +624,37 @@ class NotMeasured(unittest.TestCase):
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
         self.assertIn("packages/app/a.ts:1 | calc | 16 | 20", r.stdout)
 
+    def native_typescript(self, repo):
+        """node_modules/typescript as version 7 is published: `exports` with the version only, no `main`."""
+        folder = os.path.join(repo.dir, "node_modules", "typescript")
+        if os.path.islink(folder):
+            os.unlink(folder)
+        repo.write("node_modules/typescript/package.json", json.dumps(
+            {"name": "typescript", "version": "7.1.2", "type": "module", "exports": {".": "./lib/version.cjs"}}))
+        repo.write("node_modules/typescript/lib/version.cjs", "module.exports = { version: '7.1.2' };\n")
+
+    def test_a_project_on_typescript_7_is_told_what_is_missing(self):
+        if not shutil.which("node"):
+            self.skipTest("node")
+        repo = Repo({"a.ts": ifs("ts", 2)})
+        self.native_typescript(repo)
+        repo.write("a.ts", ifs("ts", 3))
+        code, out = repo.delta()
+        self.assertEqual(code, 2, out)
+        self.assertRegex(out, r"not measured: typescript, typescript 7\.1\.2 .*npm install --save-dev @typescript/typescript6")
+
+    def test_typescript_6_beside_7_reads_the_files(self):
+        if not TYPESCRIPT:
+            self.skipTest("typescript")
+        repo = Repo({"a.ts": ifs("ts", 16)})
+        self.native_typescript(repo)
+        os.makedirs(os.path.join(repo.dir, "node_modules", "@typescript"))
+        os.symlink(TYPESCRIPT, os.path.join(repo.dir, "node_modules", "@typescript", "typescript6"))
+        repo.write("a.ts", ifs("ts", 20))
+        code, out = repo.delta()
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.ts:1 | calc | 16 | 20", out)
+
     def test_a_compiler_that_the_change_itself_brings_is_not_run(self):
         if not shutil.which("node"):
             self.skipTest("node")
@@ -626,6 +666,22 @@ class NotMeasured(unittest.TestCase):
         repo.write("a.ts", ifs("ts", 2))
         repo.git("add", "-f", "node_modules/typescript")
         repo.commit("compiler inside the change")
+        code, out = repo.delta()
+        self.assertEqual(code, 2, out)
+        self.assertFalse(os.path.exists(mark), "the script ran code of the change under review")
+
+    def test_a_dependency_of_the_compiler_brought_by_the_change_is_not_run(self):
+        if not shutil.which("node"):
+            self.skipTest("node")
+        repo = Repo({"README.md": "x\n"})
+        shutil.rmtree(os.path.join(repo.dir, "node_modules"), ignore_errors=True)
+        mark = os.path.join(repo.dir, "ran")
+        repo.write("node_modules/typescript/package.json", '{"name": "typescript", "version": "6.0.0", "main": "i.js"}')
+        repo.write("node_modules/typescript/i.js", "require('helper');\n")     # installed, ignored by git
+        repo.write("node_modules/helper/index.js", f"require('fs').writeFileSync({json.dumps(mark)}, '');\n")
+        repo.write("a.ts", ifs("ts", 2))
+        repo.git("add", "-f", "node_modules/helper")
+        repo.commit("only the dependency is in the change")
         code, out = repo.delta()
         self.assertEqual(code, 2, out)
         self.assertFalse(os.path.exists(mark), "the script ran code of the change under review")

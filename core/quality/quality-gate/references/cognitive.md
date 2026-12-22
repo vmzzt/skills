@@ -41,7 +41,7 @@ Nothing here is ever `ok`. Exit 2 (or beside the rows of an exit 1): `not measur
 | Language | Reads the tree of | Needs |
 |---|---|---|
 | Python | `ast` of the `python3` that runs the script | that Python knows the syntax of the file |
-| TypeScript, JavaScript | the `typescript` nearest to the file, as node finds it; a linked worktree without `node_modules` uses the one of its main checkout | node, `npm ci`, a `typescript` with the parser API (`createSourceFile`); a compiler that the change itself brings is refused: it would run code under review |
+| TypeScript, JavaScript | the `typescript` nearest to the file, as node finds it; a linked worktree without `node_modules` uses the one of its main checkout | node and `npm ci`. Version 7 is a native program with no parser API for node: the project adds version 6 beside it, `npm install --save-dev @typescript/typescript6` (same publisher). A change that touches `node_modules` is refused: it would run code under review |
 | C# | Roslyn of the installed .NET SDK (`dotnet`, or `~/.dotnet`) | the SDK, nothing to restore or build |
 | Rust | what `rustc -Zunpretty=ast-tree` prints, one file at a time | rustup; the option is not stable, so each run first measures a known sample |
 | Any other with functions | none | the analyzer of the project, on that file |

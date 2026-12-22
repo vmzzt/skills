@@ -209,18 +209,28 @@ def main_checkout(repo):
     return os.path.dirname(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else repo
 
 
-def typescript_of(path, repo):
-    """The typescript nearest to the file, as node would find it, in the worktree and then in its main checkout."""
+def compilers(path, repo):
+    """Every typescript from the file up, as node looks for it, in the worktree and then in its main checkout:
+    (folder, version, has the parser API). Version 7 is a native program without it; its publisher offers
+    version 6 beside it as @typescript/typescript6."""
+    folders = [os.path.dirname(path)]
+    while folders[-1]:
+        folders.append(os.path.dirname(folders[-1]))
     for root in dict.fromkeys((repo, main_checkout(repo))):
-        folder = os.path.dirname(path)
-        while True:
-            found = os.path.join(root, folder, "node_modules", "typescript")
-            if os.path.isfile(os.path.join(found, "package.json")):
-                return found
-            if not folder:
-                break
-            folder = os.path.dirname(folder)
-    return None
+        for folder in folders:
+            for name in ("typescript", os.path.join("@typescript", "typescript6")):
+                found = os.path.join(root, folder, "node_modules", name)
+                try:
+                    with open(os.path.join(found, "package.json"), encoding="utf-8") as f:
+                        package = json.load(f)
+                except (OSError, ValueError):
+                    continue
+                yield found, package.get("version", "of unknown version"), bool(package.get("main"))
+
+
+def typescript_of(path, repo):
+    """The nearest one that this script can read with."""
+    return next((folder for folder, _version, parser in compilers(path, repo) if parser), None)
 
 
 def typescript(sources, repo, language="typescript"):
@@ -231,7 +241,11 @@ def typescript(sources, repo, language="typescript"):
     for i, (path, _text) in enumerate(sources):
         by_compiler.setdefault(typescript_of(path, repo), []).append(i)
     if None in by_compiler:
-        raise NotMeasured(language, f"{install}; none found for {sources[by_compiler[None][0]][0]}")
+        path = sources[by_compiler[None][0]][0]
+        native = next((version for _folder, version, _parser in compilers(path, repo)), None)
+        raise NotMeasured(language, f"typescript {native} has no parser API for node; add version 6 beside it "
+                                    f"(npm install --save-dev @typescript/typescript6)" if native
+                          else f"{install}; none found for {path}")
     results = [None] * len(sources)
     for compiler, items in by_compiler.items():
         given = json.dumps([{"path": sources[i][0], "text": sources[i][1]} for i in items])
