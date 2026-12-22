@@ -106,9 +106,13 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   the guard of main, unchanged: nothing it blocked passes outside the exceptions. New rules: a gate before a push at
   any distance (`npx`, `uvx`, `uv run`, `poetry run`, `pnpm vitest`, behind `env`, `timeout`, `sh -c`), `git -c` and
   `git config` keys that make git run a program, and what the floor misses behind a wrapper. Exceptions, each with a
-  test for the case it lifts and one for the dangerous neighbour: the credential helper of git, text handed to a
-  program that only stores it (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
+  test for the case it lifts and one for the dangerous neighbour: text handed to a program that only stores it
+  (a commit message, a PR body, a heredoc for `cat`), and a token encoded into a header.
   The guard answers exit 2 when it runs out of time (3 s) or crashes.
+- `harness/guard.py`: the credential helper exception is gone. Reading a helper with a pattern opened a hole in
+  every review round, so a helper written as shell code (`credential.helper=!...`, any quote form, anywhere in the
+  command) is refused, and the message says the way out: `gh auth setup-git` once, then a plain `git push`. Only
+  `!gh auth git-credential` is accepted. The text-holder and encoded-token exceptions are now exceptions 1 and 2.
 
 ### Added (measured eval rounds)
 

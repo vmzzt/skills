@@ -20,15 +20,15 @@ How it decides. `guard_floor.py` is the decision of the guard as it was on main 
 |---|---|
 | A test or gate (also behind `npx`, `uvx`, `uv run`, `poetry run`, `pnpm exec`, `pnpm vitest`) followed by a push or merge at any distance in the same command line (`&&`, `;`, `&`, a new line, a sub-shell, `sh -c`, behind `env`, `timeout`, `nice`); a push or merge before the gate is not chained | `npx vitest run && git push`, `make test && cd .. && git push` |
 | `git -c` or `--config-env` that sets `core.hooksPath`; `git config` that stores a key that makes git run a program: `core.hooksPath`, `include.path`, `diff.*.textconv`, `filter.*` always, and `core.pager`, `core.editor`, `sequence.editor`, `core.fsmonitor`, `core.sshCommand` when the value is not a plain known program, `alias.*` with `!` | `git config core.hooksPath /tmp/evil` |
+| A credential helper written as shell code, anywhere in the command: `credential.helper=!...` and `credential.<url>.helper=!...`, with or without quotes or a host in the key. Why: reading such a helper with a pattern opened a hole in every review round, so none is read. The way out: run `gh auth setup-git` once, or keep the helper in a file, and use a plain `git push`. Only `!gh auth git-credential`, alone inside its quotes, is accepted | `git -c credential.helper='!f(){ ... }; f' push` is refused; `git push` and `git -c credential.helper='!gh auth git-credential' push` pass |
 | What the floor misses behind a wrapper or a keyword: the command left after `env`, `timeout`, `nice`, `sudo` options, `if`, `then`, `!`, and the script text of `sh -c` or `eval`, is judged by the floor again | `timeout 60 git push --force origin main`, `sh -c 'rm -rf /'` |
 
 Named exceptions. Each lifts one block of the floor, removes the excepted piece of the command and asks the floor again about the rest, so a dangerous neighbour still blocks:
 
 | Exception | What it lifts |
 |---|---|
-| 1. Credential helper of git | `git -c credential.<url>.helper='!f(){ ... }; f' ...`: the helper prints a token to git on purpose |
-| 2. Text for a text holder | The quoted arguments of `git commit` and of `gh pr` or `issue` `create`, `edit`, `comment`, `review`, `close`, and the body of a heredoc read by `cat`, `tee`, `git commit` or `gh`. Only when nothing on the line hands text to a shell (a shell, `eval`, `source`, `ssh`, `su`, `sudo -i` or `-s`, `docker` or `kubectl exec`, `xargs`), by pipe or by variable, and the line parses |
-| 3. Token encoded for a header | `$(printf ... "$T" \| base64)` that is not printed, the way git is given `http.extraheader` |
+| 1. Text for a text holder | The quoted arguments of `git commit` and of `gh pr` or `issue` `create`, `edit`, `comment`, `review`, `close`, and the body of a heredoc read by `cat`, `tee`, `git commit` or `gh`. Only when nothing on the line hands text to a shell (a shell, `eval`, `source`, `ssh`, `su`, `sudo -i` or `-s`, `docker` or `kubectl exec`, `xargs`), by pipe or by variable, and the line parses |
+| 2. Token encoded for a header | `$(printf ... "$T" \| base64)` that is not printed, the way git is given `http.extraheader` |
 
 A command nested deeper than 32 levels or longer than 100000 characters is left to the floor. The guard has an alarm of 3 s: a guard that runs out of time or crashes answers exit 2, never a pass.
 
