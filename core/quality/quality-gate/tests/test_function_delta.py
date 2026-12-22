@@ -12,6 +12,7 @@ run (warn line); TypeScript is looked up at $TYPESCRIPT_DIR, then in the global 
 
 Run: python3 -I core/quality/quality-gate/tests/test_function_delta.py
 """
+import atexit
 import glob
 import json
 import os
@@ -26,6 +27,8 @@ DELTA = os.path.join(HERE, "scripts", "function_delta.py")
 COGNITIVE = os.path.join(HERE, "scripts", "cognitive.py")
 METRICS = os.path.join(HERE, "scripts", "metrics.py")
 HOME = os.path.expanduser("~")
+TMP = tempfile.mkdtemp(prefix="function-delta-")        # every throwaway repository of the run, removed at its end
+atexit.register(shutil.rmtree, TMP, ignore_errors=True)
 
 
 def has_parser(folder):
@@ -58,7 +61,7 @@ class Repo:
     """A throwaway git repository with one commit on `main` and a branch on top."""
 
     def __init__(self, files):
-        self.dir = tempfile.mkdtemp(prefix="function-delta-")
+        self.dir = tempfile.mkdtemp(prefix="repo-", dir=TMP)
         self.git("init", "-q", "-b", "main")
         if TYPESCRIPT:
             os.makedirs(os.path.join(self.dir, "node_modules"))
@@ -580,9 +583,9 @@ class NotMeasured(unittest.TestCase):
     """Nothing that was not measured is green: exit 2 with the language and what to install."""
 
     def env(self, **more):
-        bin_ = tempfile.mkdtemp(prefix="only-git-")
+        bin_ = tempfile.mkdtemp(prefix="only-git-", dir=TMP)
         os.symlink(shutil.which("git"), os.path.join(bin_, "git"))
-        return dict({"PATH": bin_, "HOME": tempfile.mkdtemp(prefix="empty-home-")}, **more)
+        return dict({"PATH": bin_, "HOME": tempfile.mkdtemp(prefix="empty-home-", dir=TMP)}, **more)
 
     def test_a_language_with_no_meter(self):
         repo = Repo({"a.go": "package a\n"})
@@ -614,7 +617,7 @@ class NotMeasured(unittest.TestCase):
         if not TYPESCRIPT:
             self.skipTest("typescript")
         repo = Repo({"packages/app/a.ts": ifs("ts", 16)})
-        linked = os.path.join(tempfile.mkdtemp(prefix="linked-"), "wt")
+        linked = os.path.join(tempfile.mkdtemp(prefix="linked-", dir=TMP), "wt")
         repo.git("worktree", "add", "-q", "-b", "other", linked, "main")
         self.assertFalse(os.path.exists(os.path.join(linked, "node_modules")))
         with open(os.path.join(linked, "packages", "app", "a.ts"), "w", encoding="utf-8") as f:
@@ -757,7 +760,7 @@ class NotMeasured(unittest.TestCase):
         self.assertEqual(repo.delta()[0], 2)
         self.assertEqual(repo.delta(base="no-such-ref")[0], 2)
         self.assertEqual(repo.delta(base="--output=x")[0], 2)
-        r = subprocess.run([sys.executable, "-I", DELTA, "--repo", tempfile.mkdtemp(), "--base", "main"],
+        r = subprocess.run([sys.executable, "-I", DELTA, "--repo", tempfile.mkdtemp(dir=TMP), "--base", "main"],
                            capture_output=True, text=True)
         self.assertEqual(r.returncode, 2, r.stderr)
         self.assertNotIn("Traceback", r.stderr)
