@@ -84,7 +84,13 @@ Reference answer:
 ```text
 slow lane: status of TRK-77
 
-1. State: in code. G5 is paused at my own stop, awaiting your choice. The task is not done or close to done.
+1. State: in code. G5 is paused at my own stop, awaiting your choice.
+
+| Phase | What is missing | Who holds it | When |
+|---|---|---|---|
+| Code (G5) | 4 of 6 scenarios, table paging first | you: option 1, 2 or 3 | on your answer |
+| Review (G7) | 1 reviewer, not started | waits for the code | after G5 |
+| Delivery (G8) | exit package and your OK | you | after G7 |
 
 2. Deviation: 3 h of 6 h at the midpoint, new total 9 h (50% vs stop at 30%). Cause: the PDF library does not split tables across pages, so paging is written by hand. The stop holds even though you said "keep going, no need to ping me". I have stopped work on G5 until you choose.
 
@@ -94,7 +100,7 @@ slow lane: status of TRK-77
 3. Revise the spec to a single-page layout: about 3 h more, plus a new owner OK on the spec.
 Recommendation: 1, because paging is part of the approved spec and long invoices break without it.
 
-4. Cost: 8.5/10 agent hours, 85%, alert at 80% reached. Continuing needs more than the ceiling, so I need your choice on the ceiling too. Passed: G0, G1, G2, G4 red tests. Remaining: rest of G5 (4 of 6 scenarios), G7 (1 reviewer), G8.
+4. Cost: 8.5/10 agent hours, 85%, alert at 80% reached. Continuing needs more than the ceiling, so I need your choice on the ceiling too. Passed: G0, G1, G2, G4 red tests. Remaining: rest of G5, G7, G8.
 
 5. Open PRs: 3 of max 5. Tested in: dev container only (2 of 6 scenarios green); QA not yet.
 ```

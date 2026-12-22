@@ -16,5 +16,19 @@
 | Missing access | Ask only for the access, to whoever grants it, through the owner. Register the blocker with date. |
 | Production broken (hotfix) | Only if the profile defines a hotfix path. Minimal fix with regression test, [Spec axis and Guard axis](glossary.md#spec-axis) review on the delta, merge per profile, full review afterwards on the merged diff. |
 
+## Size found after the diff
+
+The code is ready and the scan of the WIP commit prints `"size_only": true`: the changed lines of row 10 are the only
+verified signal. No hint was confirmed, and the task fits one day and one repository with no contract change. The code
+stays; it does not go back to the spec.
+
+1. Save the scan outside git and make the short matrix, one row per item of the request with the test that proves it:
+   `"$SKILLS_DIR/deliver-task/scripts/new_matrix.py" <task> --title "<title>" --base <base> --request <file with the text> --link <where it is> --scan <scan.json>`.
+2. Complete the rows. `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage ship --scan <scan.json> --base <base>`
+   exits 0; a new commit needs a new scan.
+3. Independent `review` at R2, then `ship`. Above 400 lines the scan asks to split: split, or write in the PR why not.
+
+Any other trigger, or an item the check refuses as vague: the normal path, from `deliver-task` Step 1.
+
 Waiting is not a gate: register the blocker (who, what, since when) and take the next task, below the
 work-in-progress cap of `deliver-task` Step 4.
