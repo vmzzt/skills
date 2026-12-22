@@ -20,6 +20,21 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 | Bad news | Bad news | 6 lines | fact, impact, what we did, next date, what we need |
 | Request | Request | 5 lines | the ask, deadline, what is prepared, the smallest action |
 
+## Format by kind
+
+Default: short text in the channel the reader already uses. Another format only when the person asked or the reader receives it that way.
+
+| Kind of text | Default format | Document, PDF, sheet or deck when |
+|---|---|---|
+| Message, status, bad news, request | text in the channel (2 to 6 lines) | never; a long one becomes a link |
+| PR, card update, review comment | text in the PR or the card | never |
+| E-mail | e-mail body | an attachment was asked for |
+| Time log, hours | the table in the tracker format | the client asked for a sheet |
+| Report, diagnosis, study | 3 to 10 lines in the channel, with the link to the evidence | the reader files it or signs it: ask |
+| Release announcement | text in the channel of the users | a page was asked for |
+
+"A report for <person>" with no format: ask one closed question (`text in <channel>` or `<document>`) before writing.
+
 | # | Rule | Yes when |
 |---|---|---|
 | 1 | Result first | line 1 says what happened, changed or is needed, with its number |

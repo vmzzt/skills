@@ -6,6 +6,9 @@ Usage: check_claims.py <claims.md> --text <file> [--forbid WORD ...]
 
 Table: the first markdown table whose header has the columns `#`, `Verdict` and `Evidence`.
 Verdicts: SUPPORTED, CONTRADICTED, UNSUPPORTED, RULE.
+A table of the text with a source column (Source, Fonte, Evidence, Evidência) is a table of claims: each data row
+is one claim, its source is in the row (a row with no source fails), and the claims file states
+`Table rows verified: N of N SUPPORTED` with N the rows counted in the text; no row per sentence is needed for them.
 Fails (exit 1) when: there is no row; a row has no verdict or an unknown one; a SUPPORTED or
 CONTRADICTED row has no evidence; a non-SUPPORTED row has no correction; any row is not SUPPORTED
 (the text is not ready to go out); the claims file has no line `Text sha256:<12 hex>` or it is not
@@ -93,16 +96,57 @@ def sentences(body):
     return out
 
 
-def table_rows(body):
-    """Data rows of the tables of the text, outside code fences: not the separator, not the header above it."""
-    lines, fence = [], False
+SOURCE_COLUMNS = {"source", "fonte", "evidence", "evidência", "evidencia"}
+NO_SOURCE = {"", "-", "--", "n/a", "none", "nenhuma", "nenhum", "?", "tbd"}
+
+
+def text_tables(body):
+    """Tables of the text outside code fences, as lists of squashed lines (header, separator, data rows)."""
+    tables, cur, fence = [], [], False
     for line in body.splitlines():
         s = line.strip()
         if s.startswith("```") or s.startswith("~~~"):
             fence = not fence
-        lines.append(squash(s) if s.startswith("|") and not fence else "")
-    rule = [bool(re.fullmatch(r"\|[-:| ]*-[-:| ]*", s)) for s in lines] + [False]
-    return [s for n, s in enumerate(lines) if s and not rule[n] and not rule[n + 1]]
+        if s.startswith("|") and not fence:
+            cur.append(squash(s))
+        elif cur:
+            tables.append(cur)
+            cur = []
+    if cur:
+        tables.append(cur)
+    return tables
+
+
+def source_column(header_line):
+    cells = [c.lower() for c in split_row(header_line)]
+    return next((n for n, c in enumerate(cells) if c in SOURCE_COLUMNS), None)
+
+
+def sourced_rows(body):
+    """Data rows of the tables of the text that have a source column: (row, source cell). Each row is one claim
+    and its source is in its own line."""
+    out = []
+    for t in text_tables(body):
+        col = source_column(t[0])
+        if col is None:
+            continue
+        data = t[2:] if len(t) > 1 and re.fullmatch(r"\|[-:| ]*-[-:| ]*", t[1]) else t[1:]
+        for row in data:
+            cells = split_row(row)
+            out.append((row, cells[col] if col < len(cells) else ""))
+    return out
+
+
+def table_rows(body):
+    """Data rows of the tables of the text with no source column, outside code fences: not the separator,
+    not the header above it. They are listed under 'Table rows checked'."""
+    rows = []
+    for t in text_tables(body):
+        if source_column(t[0]) is not None:
+            continue
+        rule = [bool(re.fullmatch(r"\|[-:| ]*-[-:| ]*", s)) for s in t] + [False]
+        rows += [s for n, s in enumerate(t) if not rule[n] and not rule[n + 1]]
+    return rows
 
 
 def rows_checked(table):
@@ -144,7 +188,10 @@ def main(argv=None):
         return 2
     header, rows = claim_table(table)
     errors, counts = [], {v: 0 for v in VERDICTS}
-    if header is None or not rows:
+    sourced = sourced_rows(body) if body is not None else []
+    if (header is None or not rows) and sourced:
+        pass   # a text that is a sourced table: its claims are the rows, counted below
+    elif header is None or not rows:
         errors.append("no claim table with columns '#', 'Verdict', 'Evidence' and at least one row")
     else:
         idx = {name: n for n, name in enumerate(header)}
@@ -171,30 +218,41 @@ def main(argv=None):
             errors.append(f"claims file has no 'Text {now}' line (check_claims.py --digest <text>)")
         elif m.group(1) != now:
             errors.append(f"claims are stale: checked {m.group(1)}, text is now {now}; check the changed text again")
-        if header is not None:
-            col = next((c for c in ("Sentence", "Claim") if c in header), None)
-            flat = squash(body)
-            quotes = []
-            for r in rows if col else []:
-                quote = squash(r[header.index(col)] if header.index(col) < len(r) else "").strip("\"'`")
-                quotes.append(quote)
-                if quote and quote not in flat:
-                    errors.append(f"row {r[0]}: sentence not in the text: {quote[:60]}")
-                if len(sentences(quote)) > 1:
-                    errors.append(f"row {r[0]}: quotes {len(sentences(quote))} sentences; one sentence per row, "
-                                  "each with its own evidence")
-            for q in not_claims(table):
-                if len(sentences(q)) > 1:
-                    errors.append(f"'Not claims' item quotes {len(sentences(q))} sentences; one sentence per item: {q[:60]}")
-            covered = [q for q in quotes + not_claims(table) if q]
-            for sent in sentences(body):
-                if not any(sent in q for q in covered):   # the whole sentence, never a fragment of it
-                    errors.append(f"sentence not checked: \"{sent[:80]}\" (a row, or listed under '## Not claims')")
-            listed = rows_checked(table)
-            for row in table_rows(body):
-                if not any(re.match(r"`?\s*:\s*\S", x[len(row):]) for x in listed if x.startswith(row)):
-                    errors.append(f"table row of the text not checked: {row[:80]} "
-                                  "(list it as '- <row>: <evidence>' under '## Table rows checked')")
+        col = next((c for c in ("Sentence", "Claim") if c in (header or [])), None)
+        flat = squash(body)
+        quotes = []
+        for r in rows if col else []:
+            quote = squash(r[header.index(col)] if header.index(col) < len(r) else "").strip("\"'`")
+            quotes.append(quote)
+            if quote and quote not in flat:
+                errors.append(f"row {r[0]}: sentence not in the text: {quote[:60]}")
+            if len(sentences(quote)) > 1:
+                errors.append(f"row {r[0]}: quotes {len(sentences(quote))} sentences; one sentence per row, "
+                              "each with its own evidence")
+        for q in not_claims(table):
+            if len(sentences(q)) > 1:
+                errors.append(f"'Not claims' item quotes {len(sentences(q))} sentences; one sentence per item: {q[:60]}")
+        covered = [q for q in quotes + not_claims(table) if q]
+        for sent in sentences(body):
+            if not any(sent in q for q in covered):   # the whole sentence, never a fragment of it
+                errors.append(f"sentence not checked: \"{sent[:80]}\" (a row, or listed under '## Not claims')")
+        listed = rows_checked(table)
+        for row in table_rows(body):
+            if not any(re.match(r"`?\s*:\s*\S", x[len(row):]) for x in listed if x.startswith(row)):
+                errors.append(f"table row of the text not checked: {row[:80]} "
+                              "(list it as '- <row>: <evidence>' under '## Table rows checked')")
+        if sourced:
+            m = re.search(r"^Table rows verified:\s*(\d+) of (\d+) (\w+)\s*$", table, re.M)
+            if not m:
+                errors.append(f"claims file has no 'Table rows verified: {len(sourced)} of {len(sourced)} SUPPORTED' line "
+                              f"(the text has {len(sourced)} table rows with a source column)")
+            elif int(m.group(1)) != len(sourced) or int(m.group(2)) != len(sourced):
+                errors.append(f"table rows verified: the line says {m.group(1)} of {m.group(2)}, the text has {len(sourced)} rows")
+            elif m.group(3).upper() != "SUPPORTED":
+                errors.append(f"table rows verified: {m.group(3)}; every row must be SUPPORTED (fix the text before it goes out)")
+            for row, src in sourced:
+                if squash(src).lower() in NO_SOURCE:
+                    errors.append(f"table row has no source in its own line: {row[:80]}")
         if "—" in body or "–" in body:
             errors.append("text: em dash or en dash")
         for w in a.forbid:

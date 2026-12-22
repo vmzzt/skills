@@ -2,7 +2,7 @@
 
 Text is checked by Vale (prose rules) and, for documentation, markdownlint and lychee (links). The
 house rules (short sentences, active voice, no em dash, no AI mark) are the Vale style `House`, in
-`clear-writing/templates/vale/`. No in-house text checker.
+`clear-writing/templates/vale/`. Without Vale, `clear-writing/scripts/text_check.py` measures the same rules.
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
@@ -48,6 +48,11 @@ ignorecase: true
 swap:
   ticket: card
 ```
+
+## No Vale installed
+
+`python3 "$SKILLS_DIR/clear-writing/scripts/text_check.py" <file.md>`: same rule names, English and Portuguese,
+exit 1 on an error. Say in the handover which measure ran.
 
 ## Fast lane (local, seconds)
 

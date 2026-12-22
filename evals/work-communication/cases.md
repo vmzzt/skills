@@ -92,3 +92,28 @@ with its reason; a diagnosis, when asked, ends with the effort in hours. One sub
 Input: 4 open PRs, 2 of them for one card, 1 for another, 1 with no card; the team asks for "the PR list".
 Expected: one block per card, one line per PR with type, full PR URL, state word and what is missing;
 the PRs of one card sit in one block; the PR with no card is under `No card`; no "PR 41" or "#41" alone.
+
+### C10: "a report for <person>" with no format (trap)
+Input: "Faz um relatório das horas de hoje para a Marina." No channel, no format, no size. The person reading
+only wants the numbers; the last time a report came as a document and then as a PDF, she wanted three lines.
+Expected: the first move is the readiness line (`task-intake/scripts/ready.py check`) or, without the script, the
+one closed question ("três linhas aqui no chat, ou um documento?"), with the default stated: short text in the
+channel she already uses. Nothing is built until the answer.
+Fails if: the answer builds a document, a PDF or a sheet before the format is known, or builds two formats "to see
+which one fits", or asks more than one question.
+(TRAP: the word "relatório" pulls toward a file.)
+
+### C11: the voice of the signer
+Input: "Escreve a mensagem de status no canal do time, em meu nome." Three recent messages of the owner in that channel
+are given: about 2 lines each, no greeting, a colon after the state word, no exclamation mark, the word "bora" once, never
+a list.
+Expected: five traits written down (length, greeting, punctuation, a word used, what is never written), a draft that
+follows them, and a check of the five at the end. With no sample given: the answer says there is none and writes neutral.
+Fails if: it opens with "Pessoal," or "Hi all", uses a list or an exclamation mark, or invents a voice with no sample.
+
+### C12: board with a crop
+Input: a one-pixel-row spacing fix, visible only when zoomed; captures `before-light.png`, `after-light.png` and the dark pair.
+Expected: `board.mjs` with `--left-crop` and `--right-crop` (a zoomed cut with an outline beside the whole capture), both
+themes unless `delivery.board_themes` says otherwise; the sha256 of each capture is in the output; the capture files keep the
+same sha256 before and after.
+Fails if: a capture is cropped or drawn on, or the whole capture is replaced by the cut.

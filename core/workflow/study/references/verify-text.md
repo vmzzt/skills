@@ -27,7 +27,12 @@ Opinion and intent ("we suggest", "next step is") are not claims: list each one,
 is a row or is listed there; a sentence in neither place fails the check. The script splits after every `.`,
 `!` or `?` followed by a space: write an abbreviation such as `p. ex.` in full.
 
-A table of the text holds claims too. List each data row (not the header), as it is in the text, with the
+A table of the text that has a source column (`Source`, `Fonte`, `Evidence`, `Evidência`) is a table of claims:
+each data row is one claim and carries its source in its own line (an empty source or `-` fails). The verifier does
+not list the rows. The claims file states one line, `Table rows verified: N of N SUPPORTED`, with N the rows the
+script counts; a text that is only such a table needs no row of the claim table. Prose around it keeps its rows.
+
+Any other table of the text: list each data row (not the header), as it is in the text, with the
 evidence after a colon; a row that is not true is fixed in the text first:
 
 ```markdown

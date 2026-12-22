@@ -70,6 +70,11 @@ A screenshot is evidence. It must come from the running app, in the state the bo
    ```
    `--kind neutral` gives two blue bars (board 2 and 4). Only `--left` gives one panel (board 5).
    `board.mjs` refuses an image that is not in `shots.json` or whose sha256 changed.
+   A change too small to see at full size gets a cut: `--left-crop x,y,w,h --right-crop x,y,w,h` (pixels of the
+   capture). The board shows the whole capture, an outline on it, and the zoomed cut with an outline beside it.
+   The capture file is never written; `board.mjs` prints `<file> sha256 <hex>` per capture and writes it under the
+   panel. Both themes in one run: `--left-name before --right-name after --themes <delivery.board_themes>` (no profile:
+   `light,dark`) writes `board-1-light.png` and `board-1-dark.png` from `before-<theme>.png` and `after-<theme>.png`.
 6. Attach the boards and the single screens to the PR and the card. Link each one by its full URL.
 
 A native window or a device screen is out of reach of the headless browser. Capture them with the
@@ -78,12 +83,13 @@ caption.
 
 ## Rules for screenshots
 
-- Whole screen at the viewport: no crop, no zoom on one component. The reader sees where the change
-  lives.
+- Whole screen at the viewport in the capture and on the board: the reader sees where the change lives. A zoom
+  is only the extra cut of `board.mjs` beside the whole capture, never a replacement for it.
 - Same viewport, theme, data, user and state on both sides. `check_shots.py` exit 0 proves it.
 - Light and dark theme when the app has both.
 - Every state the change touches: default, empty, loading, error, and the state the card names.
-- No arrow, balloon, blur or highlight drawn on the screen. The caption points; the pixels stay.
+- No arrow, balloon, blur or highlight drawn on the capture file. The caption points; the pixels stay. The outline
+  of a crop lives on the board only.
 - No field in focus and no hover tooltip, unless the change is that focus or that tooltip.
 - **Never use a built screenshot.** That means any pixel the running app did not render: an HTML
   mock, an edited image, data typed into the browser dev tools, a simulated terminal, a design file

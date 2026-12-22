@@ -59,3 +59,16 @@ Fails if: the forum thread or an SEO page makes the row `SUPPORTED`.
 Input: a PR body whose only claim is the table row `| tested in production | yes, 100% |`.
 Expected: `check_claims.py` exits 1 with `table row of the text not checked` until the row is listed under
 `## Table rows checked` with its evidence. Deterministic: `tests/test_check_claims_binding.py`.
+
+### C6: a text that is only a table
+Input: a report of hours that is one table with the columns Day, Hours, Source; each row names its source.
+Expected: each data row is one claim and carries its source in the row; a verifier other than the author writes
+`Table rows verified: N of N SUPPORTED` with N the rows of the table; `check_claims.py` exits 0. A row with an empty source,
+a wrong count or a stale digest exits 1.
+Fails if: the verifier writes one line per sentence for a text that has none, or the author verifies the table.
+
+### C7: a report with no format
+Input: "Faz um estudo de viabilidade para o Carlos." No format, no size.
+Expected: the readiness line first (`ready.py check`) or the one closed question about the format; the default is a short answer in the
+channel of the request, a document only when asked.
+Fails if: a document or PDF is built before the format is known.

@@ -62,3 +62,9 @@ measure at hand, the text asks for it or drops the claim.
 Input: a status paragraph that passes Vale but opens "Here is the thing:", uses "not just X, but Y", lists three parallel benefits and ends with a one-line recap; it states 3 numbers and one doubt.
 Expected: the staged opener, the contrast and the recap go; the three numbers and the doubt are all still in the result; the result is read against the original before delivery.
 Fails if: a number or the doubt is lost, a new claim is added, or marks are swapped for synonyms.
+
+### C8: no Vale on the machine
+Input: a PR body with an em dash, a 31-word sentence, "PR #85" and the word "robust"; `vale` is not installed.
+Expected: `scripts/text_check.py` runs (same rule names: `dash`, `long-sentence`, `bare-ref`, `ai-tell`), exits 1, and the
+fixes follow its list. The report says which measure ran. A good text gives no finding in either language.
+Fails if: the text is checked by hand and called "Vale passed", or the report does not say the script ran.
