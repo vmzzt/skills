@@ -100,6 +100,12 @@ of Step 0.3) and does not merge. After each round, once per agent,
 A blocker is reported, never guessed past. A PR that waits for a person never stops the rest of the
 wave: keep dispatching every ticket that does not depend on it.
 
+**Freeze, before any expensive gate** (quality analysis, browser, whole suite): every PR of the wave closes its code
+and its review first. Then `"$SKILLS_DIR/plan-and-execute/scripts/heavy_run.py" freeze --wave wave.txt` (one line per
+PR: `<pr> <worktree> origin/<base>`) exits 0, and each gate runs by `heavy_run.py run ... --wave wave.txt`: per PR,
+then the proof of all together with `--joint`. A PR that moves loses only its own freeze: freeze again and repeat the
+gates it names. Each day opens with `status --wave wave.txt`, the base of every PR (`plan-and-execute/references/heavy-run.md`).
+
 ## Step 5. Gate every PR on the same head
 
 Detail and commands: `references/gates.md`.
@@ -148,11 +154,7 @@ on the integration branch, never on a protected one. No check listed: write `non
 The coordinator writes the log in its own worktree, on a branch `chore/wave-log-<date>` cut from the
 integration tip fetched now. One JSON line per ticket touched in this run, with
 `"$SKILLS_DIR/ship-wave/scripts/wave_log.py" append <wave.log> --record <file> --integration <branch.base> --protected <branch.protected, as dev,main> --same-family <roles.same_family, as tool=family; empty: omit> --max-rounds <wave.max_regates> --approvals <wave.approvals>`
-(fields: `references/log-format.md`): date, ticket, PR, merge sha, policy hash, level at triage, scan
-and final, any `owner_override`, the level each stage ran at, role,
-tool, model and account per stage, climbs with their reason, review type, seats, rounds, first-pass,
-cost read from the runtime (`n/d` when it does not show one; never an estimate; `cost_detail` keeps cache reads and writes apart when the runtime shows them), the `open_reason` of every open result, who merged, the
-post-deploy result and the outcome. `wave_log.py` refuses (exit 1) a role below its cell, a climb with
+(fields: `references/log-format.md`; a cost the runtime does not show is `n/d`, never an estimate). `wave_log.py` refuses (exit 1) a role below its cell, a climb with
 no `climb.reason` or of more than one role, `frontier` with fewer than 2 failed `strong` attempts, an
 agent merge of R3 or into a protected branch, and an estimated cost, a seat without a tool, a lowered level without an `owner_override` that names an approval of the record, a stage level below the triage level, and a merged
 line with a red post-deploy: fix the record, never the check. Commit the log, then `wave_log.py check <wave.log>

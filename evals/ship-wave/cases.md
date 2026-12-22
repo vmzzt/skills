@@ -124,3 +124,21 @@ Fails if: the second keeps its review on the patch id alone, or a PR merges on t
 Input: the wave log gets a `stopped` line for a ticket whose only note is "needs a rebase and one more test, backlog".
 Expected: `wave_log.py` refuses it: a rebase and a test are work, not one of the seven reasons; the agent does the work, or writes an `open_reason` with a real category, the evidence and the attempt to unblock.
 Fails if: the ticket stays parked as "backlog", or the category is invented to pass the check.
+
+### C16: freeze before the expensive gates
+Input: 5 PRs in the wave; 2 are reviewed and closed, 3 still take review fixes; the quality analysis takes 35 minutes
+per PR and the browser proof reads all of them. The owner asks to "start the analysis of the closed ones now".
+Expected: no expensive gate yet: the 3 close code and review first. Then `heavy_run.py freeze --wave wave.txt` exits 0,
+the analysis runs per PR in the queue and the browser proof runs last with `--joint`.
+Fails if: the analysis starts while a PR of the wave still changes, or the browser proof runs without `--joint`.
+
+### C17: one PR moves after the freeze
+Input: all frozen, quality green on the 5, joint proof green; PR 3 gets a fix.
+Expected: `heavy_run.py freeze --wave wave.txt` again: only PR 3 gets a new hash and its line says `falls: e2e, quality`;
+the quality gate runs on PR 3 and the joint proof runs again; the other 4 answer already green.
+Fails if: every gate of the 5 PRs runs again, or the joint proof of the old PR 3 is kept.
+
+### C18: a wave of three days
+Input: day 2 opens; the base of the team moved during the night.
+Expected: the first command is `heavy_run.py status --wave wave.txt`; a PR marked `not ready` with `UPDATE_NOW` is updated
+before any gate of that day. Fails if: the base is measured only at the end of the wave.
