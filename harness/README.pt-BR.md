@@ -20,15 +20,15 @@ Como decide. `guard_floor.py` é a decisão do guarda como estava na main (36769
 |---|---|
 | Teste ou gate (também atrás de `npx`, `uvx`, `uv run`, `poetry run`, `pnpm exec`, `pnpm vitest`) seguido de push ou merge a qualquer distância na mesma linha (`&&`, `;`, `&`, quebra de linha, subshell, `sh -c`, atrás de `env`, `timeout`, `nice`); push ou merge antes do gate não é encadeado | `npx vitest run && git push` |
 | `git -c` ou `--config-env` que define `core.hooksPath`; `git config` que grava chave que faz o git rodar programa: `core.hooksPath`, `include.path`, `diff.*.textconv`, `filter.*` sempre; `core.pager`, `core.editor`, `sequence.editor`, `core.fsmonitor`, `core.sshCommand` quando o valor não é programa conhecido simples; `alias.*` com `!` | `git config core.hooksPath /tmp/evil` |
+| Helper de credencial escrito como código de shell, em qualquer ponto do comando: `credential.helper=!...` e `credential.<url>.helper=!...`, com ou sem aspas ou host na chave. Motivo: ler esse helper com expressão regular abriu um furo a cada rodada de revisão, então nenhum é lido. A saída: rode `gh auth setup-git` uma vez, ou guarde o helper num arquivo, e use `git push` simples. Só `!gh auth git-credential`, sozinho dentro das aspas, é aceito | `git -c credential.helper='!f(){ ... }; f' push` é recusado; `git push` e `git -c credential.helper='!gh auth git-credential' push` passam |
 | O que o piso não vê atrás de prefixo ou palavra-chave: o comando que sobra depois de `env`, `timeout`, `nice`, opções de `sudo`, `if`, `then`, `!`, e o texto de `sh -c` ou `eval`, passa pelo piso de novo | `timeout 60 git push --force origin main` |
 
 Exceções com nome. Cada uma libera um bloqueio do piso: tira do comando o trecho excepcionado e pergunta ao piso de novo sobre o resto, então um vizinho perigoso continua bloqueado:
 
 | Exceção | O que libera |
 |---|---|
-| 1. Helper de credencial do git | `git -c credential.<url>.helper='!f(){ ... }; f' ...`. As duas formas de aspas, host na chave, aspas duplas com `\"` dentro e `f() {` são lidas. O corpo de todo helper é julgado sempre pelo piso e pelas regras novas, depois de tirar o `echo` ou `printf` de `username=` e `password=` que começa um comando |
-| 2. Texto para quem só guarda texto | Argumentos entre aspas de `git commit` e de `gh pr` ou `issue` `create`, `edit`, `comment`, `review`, `close`, e corpo de heredoc lido por `cat`, `tee`, `git commit` ou `gh`. Só quando nada na linha entrega texto a um shell (shell, `eval`, `source`, `ssh`, `su`, `sudo -i` ou `-s`, `docker` ou `kubectl exec`, `xargs`), nem por pipe nem por variável, e a linha é lida inteira |
-| 3. Token codificado para cabeçalho | `$(printf ... "$T" \| base64)` que não é impresso, como o git recebe `http.extraheader` |
+| 1. Texto para quem só guarda texto | Argumentos entre aspas de `git commit` e de `gh pr` ou `issue` `create`, `edit`, `comment`, `review`, `close`, e corpo de heredoc lido por `cat`, `tee`, `git commit` ou `gh`. Só quando nada na linha entrega texto a um shell (shell, `eval`, `source`, `ssh`, `su`, `sudo -i` ou `-s`, `docker` ou `kubectl exec`, `xargs`), nem por pipe nem por variável, e a linha é lida inteira |
+| 2. Token codificado para cabeçalho | `$(printf ... "$T" \| base64)` que não é impresso, como o git recebe `http.extraheader` |
 
 Comando aninhado além de 32 níveis ou maior que 100000 caracteres fica com o piso. O guarda tem alarme de 3 s: estouro de tempo ou erro responde exit 2, nunca passa.
 
