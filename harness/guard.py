@@ -15,6 +15,9 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
       program (core.hooksPath, include.path, diff.*.textconv, filter.* always; core.pager, core.editor,
       sequence.editor, core.fsmonitor, core.sshCommand when the value is not a plain known program; alias.*
       with !)
+      a credential helper written as shell code (`credential.helper=!...`, with or without a host in the key, in
+      any quote form, anywhere in the command); only `!gh auth git-credential` is accepted. The message says the
+      way out: `gh auth setup-git` once, or the helper in a file, and a plain `git push`
       what the floor misses behind a wrapper: the command left after env, timeout, nice, sudo options, shell
       keywords (if, then, !) and the script text of sh -c or eval is judged by the floor again
   - an event it cannot read (not JSON, truncated, no tool_name, tool_input not an object): fail closed
@@ -22,12 +25,11 @@ Blocks (exit 2, the reason on stderr, which Claude Code shows to the agent):
 
 Named exceptions. They only lift a block of the floor, never a block of a new rule. Each removes the excepted
 piece of the command and asks the floor again about the rest, so a dangerous neighbour still blocks:
-  1. the credential helper of git, `-c credential.<url>.helper=!...`
-  2. text handed to a program that only stores it: the quoted arguments of git commit and of gh pr or issue
+  1. text handed to a program that only stores it: the quoted arguments of git commit and of gh pr or issue
      create, edit, comment, review, close, and the body of a heredoc read by cat, tee, git commit or gh. Only
      when nothing on the line hands text to a shell (a shell, eval, source, ssh, su, sudo -i or -s, docker or
      kubectl exec, xargs), by pipe or by variable, and the line parses
-  3. a token printed into base64 inside a substitution that is not itself printed, the way git is given a
+  2. a token printed into base64 inside a substitution that is not itself printed, the way git is given a
      header: `-c http.extraheader="Authorization: Basic $(printf ... "$T" | base64)"`
 Every other block of the floor stays, false positive or not: that is the behaviour of main.
 A command nested deeper than 32 levels or longer than 100000 characters is left to the floor.
@@ -690,6 +692,9 @@ def ask_floor(event, command):
 def new_rule(event, command):
     """What blocks on its own, whatever the floor says: a gate before a push, a config key that makes git run
     a program, and what the floor misses behind a wrapper or a keyword or inside sh -c."""
+    why = helper_rule(command)
+    if why:
+        return why
     meta = Meta()
     try:
         statements = split_statements(command, meta=meta)
@@ -712,27 +717,28 @@ def new_rule(event, command):
     return ""
 
 
-HELPER = re.compile(r"""-c\s+(['"])credential[^'"]*?\.helper=!.*?\1|\b\w+=(['"])credential[^'"]*?\.helper=!.*?\2""", re.S)
+# A credential helper that is a piece of shell, `credential.helper=!...` or `credential.<url>.helper=!...`, with or
+# without quotes, wherever the text is. The only helper accepted is the one of gh, alone inside its quotes.
+HELPER_OPEN = re.compile(r"credential(?:\.[^\s'\"=]*)?\.helper(?:\s*=\s*|\s+)(['\"]?)!", re.I)
+GH_HELPER = re.compile(r"(?:[\w.~-]*/)*gh auth git-credential")
+HELPER_MESSAGE = ("a credential helper written as shell code is refused: run `gh auth setup-git` once, or keep the "
+                  "helper in a file, and use a plain `git push`. Only `!gh auth git-credential` is accepted")
 
 
-def except_credential_helper(command):
-    """Exception 1: the credential helper of git written with !. The helper is cut out of the command; the
-    floor judges what is left."""
-    return HELPER.sub(" ", command)
-
-
-# inside the helper, only what hands the name and the password to git: no substitution, no separator
-HELPER_PRINT = re.compile(r"\b(?:echo|printf)\s+(?:\\?[\"'])?(?:username|password)=(?:(?!\$\(|\\?[;|&`<>()\n]).)*")
-
-
-def helper_bodies(command):
-    """The text of each credential helper without the echo or printf that hands the name and the password to
-    git. The floor judges it, so a helper that does anything else is not lifted."""
-    return [HELPER_PRINT.sub(" : ", m.group(0)) for m in HELPER.finditer(command)]
+def helper_rule(command):
+    """New rule, no exception: refuse a credential helper that is shell code, anywhere in the command. Reading
+    such a helper with a pattern opened a hole in every round, so none is read: the helper of gh is accepted,
+    and everything else is refused."""
+    for m in HELPER_OPEN.finditer(command):
+        quote = m.group(1) or (command[m.start() - 1] if m.start() and command[m.start() - 1] in "'\"" else "")
+        gh = GH_HELPER.match(command, m.end())
+        if not (quote and gh and command[gh.end():gh.end() + 1] == quote):
+            return HELPER_MESSAGE
+    return ""
 
 
 def except_text_holders(command):
-    """Exception 2: text handed to a program that only stores it. The text is blanked out, the floor judges
+    """Exception 1: text handed to a program that only stores it. The text is blanked out, the floor judges
     the rest. Nothing is blanked when any piece of the line may hand text to a shell, or the line did not parse."""
     meta = Meta()
     try:
@@ -750,7 +756,7 @@ def except_text_holders(command):
 
 
 def except_encoded_token(command):
-    """Exception 3: a token printed into base64 inside a substitution that is not itself printed, the way git
+    """Exception 2: a token printed into base64 inside a substitution that is not itself printed, the way git
     is given a header (`-c http.extraheader="Authorization: Basic $(printf ... "$T" | base64)"`). The
     substitution is blanked out, the floor judges the rest."""
     meta = Meta()
@@ -777,9 +783,8 @@ def verdict(event):
         if why:
             return why
         if floor_why:
-            rest = except_encoded_token(except_text_holders(except_credential_helper(command)))
-            if rest != command and not ask_floor(event, rest) and not any(
-                    ask_floor(event, body) for body in helper_bodies(command)):
+            rest = except_encoded_token(except_text_holders(command))
+            if rest != command and not ask_floor(event, rest):
                 return ""
     return floor_why
 
