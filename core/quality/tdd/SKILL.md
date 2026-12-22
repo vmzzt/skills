@@ -144,11 +144,10 @@ Template and partial-revert technique: `references/revert-proof.md`.
 
 Wait for a state, never for a clock. A fix of a flaky test counts only with the cause proved (catalog in
 `references/flaky.md`) and N rounds green under load:
-`"$SKILLS_DIR/tdd/scripts/area_test.py" run --repeat 30 --load --report <report> -- <test command> <file>`
-(screen, time or concurrency tests especially). It stops at the first failure and prints the round and the
-seed (`AREA_TEST_SEED`, read it in the test to replay). Never retry in the runner, `skip`, or raise a
-timeout without a cause. `flaky.sh -n 10 -- <cmd>` is the bare rate (`-x` stops at the first failure).
-Many flaky tests: quarantine by `test-strategy` step 6.
+`"$SKILLS_DIR/tdd/scripts/area_test.py" run --files <test file> --report <report> --repeat 30 --load -- <test command>`.
+It stops at the first failing round and prints its seed (`AREA_TEST_SEED`: read it in the test, replay with it).
+Never retry in the runner, `skip`, or raise a timeout without a cause. The bare rate of a command that writes
+no report: `"$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10 -- <cmd>`. Many flaky tests: quarantine by `test-strategy` step 6.
 
 ## Step 7. Fixtures without personal data
 
@@ -178,15 +177,16 @@ fix or print the seed, and treat a failure as a claim to reproduce and classify.
 
 ## Step 10. Run discipline
 
-During work only the tests of the touched area, always through
-`"$SKILLS_DIR/tdd/scripts/area_test.py" run --report <junit.xml|jest.json> -- <test command> <files>`:
-it refuses (exit 2) a command that names no file, folder or filter (all tests need `--all "<reason>"`),
-fails (exit 1) a false green (a suite that did not run, no test run, a missing or old report, a lost exit
-code of the command) and a new or changed case over the ceiling (`--max-case-s`, else
-the case ceiling of the profile, else a quarter of the executor deadline; an old slow case only warns).
-The full suite runs once per final code state, at the gate. Read the summary line; installed dependencies
-match the lockfile; test processes capped in memory and time, workers by the profile rule (else 4 with
-8 GB free, 2 below), never two heavy suites at once. Coverage is a consequence, never a goal (`references/layers.md`).
+During work only the tests of the touched area, through
+`"$SKILLS_DIR/tdd/scripts/area_test.py" run --files <test files> --report <junit.xml|jest.json> -- <test command>`.
+You name the files; it appends them to the command. No `--files`: refused (all tests need `--all "<reason>"`).
+It fails a false green (no test ran, a suite did not run, a file not in the report, a lost exit code) and a
+case over the ceiling (`--max-case-s`, else the profile, else 5 s) in a file new or changed since the
+merge-base (`--base`). A runner that writes no report: `--no-report "<why>"` checks only the target and the
+exit code; a report with no paths: `--report-has-no-paths "<why>"`. The full suite runs once per final code
+state, at the gate. Read the summary line; installed dependencies match the lockfile; test processes capped in
+memory and time, workers by the profile rule (else 4 with 8 GB free, 2 below), never two heavy suites at once.
+Coverage is a consequence, never a goal (`references/layers.md`).
 
 ## Step 11. Definition of done (G4 and test part of G7)
 

@@ -24,6 +24,6 @@ makes it fail. Record the pair in the report.
 ## Proof
 
 Cause proved first (the run that fails, with its seed or round), then N rounds green under load:
-`"$SKILLS_DIR/tdd/scripts/area_test.py" run --repeat N --load --report <report> -- <cmd> <file>` must print
+`"$SKILLS_DIR/tdd/scripts/area_test.py" run --files <file> --report <report> --repeat N --load -- <cmd>` must print
 `N/N rounds passed`. For a rare race, raise N (50 or 100) and say so in the report. A fix that only moves a
 wait to a longer clock is not a fix: wait for the state (event, flag, poll with a deadline).
