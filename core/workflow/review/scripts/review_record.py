@@ -217,6 +217,37 @@ def usage(p, a):
         p.error("--mutants closes a test-only delta with no reviewer: --round 2 --verdict merge --repo R --base B --since <reviewed commit>")
 
 
+def write(a, records, code_id):
+    """Append the record, or say which rule refuses it. The exit code of `record`."""
+    if a.round == 3:
+        print("third round refused: the fix of round 2 is confirmed by who asked for it (--round 2 --confirms <hash>)")
+        return 3
+    try:
+        refusal, extra = rules(a, records)
+    except (ValueError, OSError) as e:
+        print(f"review_record: {e}", file=sys.stderr)
+        return 2
+    if refusal:
+        print(refusal)
+        return 3
+    entry = {"at": dt.datetime.now().isoformat(timespec="seconds"), "hash": a.hash,
+             "verdict": a.verdict, "round": a.round, "risk": a.risk,
+             "reviewers": [x for x in a.reviewers.split(",") if x], "note": a.note,
+             "owner_ok": a.owner_ok, "patch_id": a.patch_id}
+    if code_id:
+        entry.update(code_id=code_id, excepts=a.excepts)
+    entry.update(extra)
+    try:
+        os.makedirs(a.dir, exist_ok=True)
+        with open(os.path.join(a.dir, FILE), "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"review_record: cannot write: {e.strerror or e}", file=sys.stderr)
+        return 2
+    print(f"recorded: round {a.round} {a.verdict} for {a.hash[:12]}")
+    return 0
+
+
 def main(argv=None):
     p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dir")
@@ -268,33 +299,7 @@ def main(argv=None):
     records = read(a.dir)
 
     if a.cmd == "record":
-        if a.round == 3:
-            print("third round refused: the fix of round 2 is confirmed by who asked for it (--round 2 --confirms <hash>)")
-            return 3
-        try:
-            refusal, extra = rules(a, records)
-        except (ValueError, OSError) as e:
-            print(f"review_record: {e}", file=sys.stderr)
-            return 2
-        if refusal:
-            print(refusal)
-            return 3
-        entry = {"at": dt.datetime.now().isoformat(timespec="seconds"), "hash": a.hash,
-                 "verdict": a.verdict, "round": a.round, "risk": a.risk,
-                 "reviewers": [x for x in a.reviewers.split(",") if x], "note": a.note,
-                 "owner_ok": a.owner_ok, "patch_id": a.patch_id}
-        if code_id:
-            entry.update(code_id=code_id, excepts=a.excepts)
-        entry.update(extra)
-        try:
-            os.makedirs(a.dir, exist_ok=True)
-            with open(os.path.join(a.dir, FILE), "a", encoding="utf-8") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except OSError as e:
-            print(f"review_record: cannot write: {e.strerror or e}", file=sys.stderr)
-            return 2
-        print(f"recorded: round {a.round} {a.verdict} for {a.hash[:12]}")
-        return 0
+        return write(a, records, code_id)
 
     if a.patch_id and not a.repo:
         print("review_record: --patch-id on check needs --repo and --base: the current patch is computed, "

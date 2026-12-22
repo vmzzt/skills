@@ -136,27 +136,33 @@ def changed_runs(repo, merge_base, head, path, old):
     return runs
 
 
+def idle(ext, s):
+    """True for a line with no logic: blank, brackets alone, or a whole-line comment of that language."""
+    comment = {**dict.fromkeys(HASH, r"#(?!!).*"), **dict.fromkeys(DASH, r"--(\s.*)?"),
+               **dict.fromkeys(SLASH, r"//.*|/\*((?!\*/).)*\*/")}.get(ext)
+    return bool(NO_WORDS.fullmatch(s) or comment and re.fullmatch(comment, s))
+
+
+def comment_block(texts):
+    """Positions of the lines of each /* */ that this run opens. A lone `* x` may be a product: it is not one."""
+    inside, found = False, set()
+    for i, s in enumerate(t.strip() for t in texts):
+        goes_on = inside and s.startswith("*") and s.find("*/") in (-1, len(s) - 2)
+        inside = "*/" not in s and (goes_on or s.startswith("/*"))
+        if goes_on or inside:
+            found.add(i)
+    return found
+
+
 def logic(path, runs):
     """(sign, line number, text) of each logic line."""
     name = path.rsplit("/", 1)[-1].lower()
-    ext = name.rsplit(".", 1)[-1]
-    if name.startswith("dockerfile"):
-        ext = "dockerfile"
+    ext = "dockerfile" if name.startswith("dockerfile") else name.rsplit(".", 1)[-1]
     for sign, start, texts in runs:
-        block = False  # inside a /* */ that this run opened; a lone `* x` may be a product
-        for n, text in enumerate(texts, start):
-            s = text.strip()
-            if ext in SLASH:
-                if block and s.startswith("*") and (s.endswith("*/") or "*/" not in s):
-                    block = not s.endswith("*/")
-                    continue
-                block = s.startswith("/*") and "*/" not in s
-                if block or s.startswith("//") or re.fullmatch(r"/\*((?!\*/).)*\*/", s):
-                    continue
-            if NO_WORDS.fullmatch(s) or (ext in HASH and s.startswith("#") and not s.startswith("#!")) \
-                    or (ext in DASH and re.match(r"--(\s|$)", s)):
-                continue
-            yield sign, n, text
+        hidden = comment_block(texts) if ext in SLASH else set()
+        for i, text in enumerate(texts):
+            if i not in hidden and not idle(ext, text.strip()):
+                yield sign, start + i, text
 
 
 def effects(path, text):
@@ -186,17 +192,31 @@ def scan(repo, base, head):
     return found + ([f"risk_scan.py is incomplete: {w}" for w in out["warnings"]] if out["incomplete"] else [])
 
 
+def changed_files(repo, merge_base, head):
+    """(path, its path at the base) of each changed file; they differ only when the file moved."""
+    raw = iter(git(repo, "diff", "--name-status", "-M", "-z", merge_base, head).split("\0")[:-1])
+    files = []
+    for status in raw:
+        old = next(raw)
+        files.append((next(raw) if status[0] in "RC" else old, old))
+    return files
+
+
+def read_file(repo, merge_base, head, path, old):
+    """(logic lines, reasons that block the compact form) of one product file."""
+    runs = changed_runs(repo, merge_base, head, path, old)
+    if runs is None:
+        return 0, [f"{path}: binary or submodule, its change cannot be counted"]
+    found = list(logic(path, runs))
+    return len(found), [f"{path}:{n}{' (removed)' if sign == '-' else ''}: {e}" for sign, n, text in found for e in effects(path, text)]
+
+
 def measure(repo, base, head="HEAD"):
     """{lines, files, left_out, blocks}; ValueError when there is nothing to count or the tree is not committed."""
     if git(repo, "status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"):
         raise ValueError("uncommitted work in the tree: commit it locally (no push), then count")
     merge_base = git(repo, "merge-base", base, head).strip()
-    raw = git(repo, "diff", "--name-status", "-M", "-z", merge_base, head).split("\0")
-    files, i = [], 0
-    while i < len(raw) - 1:
-        step = 3 if raw[i][0] in "RC" else 2
-        files.append((raw[i + step - 1], raw[i + 1]))
-        i += step
+    files = changed_files(repo, merge_base, head)
     if not files:
         raise ValueError("empty diff: nothing committed between the merge base and the head")
     made = generated(repo, base, merge_base, head)
@@ -206,13 +226,8 @@ def measure(repo, base, head="HEAD"):
         if why:
             left_out.append(f"{path} ({why})")
             continue
-        runs = changed_runs(repo, merge_base, head, path, old)
-        if runs is None:
-            blocks.append(f"{path}: binary or submodule, its change cannot be counted")
-            continue
-        for sign, n, text in logic(path, runs):
-            counted[path] = counted.get(path, 0) + 1
-            blocks += [f"{path}:{n}{' (removed)' if sign == '-' else ''}: {e}" for e in effects(path, text)]
+        counted[path], reasons = read_file(repo, merge_base, head, path, old)
+        blocks += reasons
     total = sum(counted.values())
     if total > LIMIT:
         blocks.insert(0, f"{total} logic lines, more than {LIMIT}")

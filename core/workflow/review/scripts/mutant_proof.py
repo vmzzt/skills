@@ -145,22 +145,29 @@ def load(repo, path):
         raise ValueError(f"{path}: expected a list of mutants")
     tracked = set(paths(repo, "ls-files"))
     for i, m in enumerate(data, 1):
-        if not isinstance(m, dict) or not all(isinstance(m.get(k), str) for k in ("test", "file", "find", "replace")) or "::" not in m["test"]:
-            raise ValueError(f"mutant {i}: needs test (path::name), file, find and replace, as text")
-        if not isinstance(m.get("run"), list) or not m["run"] or not all(isinstance(x, str) for x in m["run"]):
-            raise ValueError(f"mutant {i}: run is a list, one program and its arguments")
-        if not isinstance(m.get("timeout", 1), (int, float)) or m.get("timeout", 1) <= 0 or not isinstance(m.get("covers", ""), str):
-            raise ValueError(f"mutant {i}: timeout is a number of seconds above 0, covers is the path of a changed fixture")
-        full = os.path.join(repo, m["file"])
-        if m["file"] not in tracked or os.path.islink(full) or seats.kind(m["file"]) or TYPES.search(m["file"]):
-            raise ValueError(f"mutant {i}: {m['file']} is not a tracked production file of this repository")
-        if m["find"] == m["replace"]:
-            raise ValueError(f"mutant {i}: replace is the same text as find")
-        with open(full, "rb") as f:
-            n = f.read().count(m["find"].encode("utf-8")) if m["find"] else 0
-        if n != 1:
-            raise ValueError(f"mutant {i}: find must occur once in {m['file']}, it occurs {n} times")
+        why = malformed(m) or misplaced(repo, m, tracked)
+        if why:
+            raise ValueError(f"mutant {i}: {why}")
     return data
+
+
+def malformed(m):
+    if not isinstance(m, dict) or not all(isinstance(m.get(k), str) for k in ("test", "file", "find", "replace")) or "::" not in m["test"]:
+        return "needs test (path::name), file, find and replace, as text"
+    if not isinstance(m.get("run"), list) or not m["run"] or not all(isinstance(x, str) for x in m["run"]):
+        return "run is a list, one program and its arguments"
+    if not isinstance(m.get("timeout", 1), (int, float)) or m.get("timeout", 1) <= 0 or not isinstance(m.get("covers", ""), str):
+        return "timeout is a number of seconds above 0, covers is the path of a changed fixture"
+    return "replace is the same text as find" if m["find"] == m["replace"] else ""
+
+
+def misplaced(repo, m, tracked):
+    full = os.path.join(repo, m["file"])
+    if m["file"] not in tracked or os.path.islink(full) or seats.kind(m["file"]) or TYPES.search(m["file"]):
+        return f"{m['file']} is not a tracked production file of this repository"
+    with open(full, "rb") as f:
+        n = f.read().count(m["find"].encode("utf-8")) if m["find"] else 0
+    return "" if n == 1 else f"find must occur once in {m['file']}, it occurs {n} times"
 
 
 def run(repo, m):

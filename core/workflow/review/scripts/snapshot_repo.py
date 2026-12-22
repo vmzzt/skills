@@ -137,16 +137,24 @@ def judge(names, size, faults, limit):
         raise Refused("\n".join(faults[:20] + [f"and {len(faults) - 20} more"] * (len(faults) > 20)))
 
 
+def unpack(path, limit):
+    try:
+        return from_folder(path, limit) if os.path.isdir(path) else from_zip(path, limit)
+    except Refused as e:
+        raise Refused(f"{path}\n{e}")
+
+
 def read(path, limit):
+    """(files, the line with the SHA-256 of what was delivered) of a folder or a zip."""
     if path == "-":
         return {}, ""
+    files = unpack(path, limit)
     if os.path.isdir(path):
-        files = from_folder(path, limit)
         listed = "".join(f"{hashlib.sha256(files[n][0]).hexdigest()}  ./{n}\n" for n in sorted(files, key=os.fsencode))
         return files, (f"sha256 {hashlib.sha256(os.fsencode(listed)).hexdigest()}  {path} (list of {len(files)} files)\nrepeat: "
                        f"cd {shlex.quote(os.path.abspath(path))} && find . -type f -print0 | LC_ALL=C sort -z | xargs -0 -r sha256sum | sha256sum")
     with open(path, "rb") as f:
-        return from_zip(path, limit), f"sha256 {hashlib.file_digest(f, 'sha256').hexdigest()}  {path}"
+        return files, f"sha256 {hashlib.file_digest(f, 'sha256').hexdigest()}  {path}"
 
 
 def git(out, *args, stdin=None):
@@ -171,6 +179,33 @@ def commit(out, files, branch, parent):
     return sha
 
 
+def check_place(out, *given):
+    if os.path.lexists(out):
+        raise ValueError(f"{out} exists: give a new folder, nothing is overwritten")
+    for path in map(os.path.realpath, (g for g in given if os.path.isdir(g))):
+        if os.path.commonpath([os.path.realpath(out), path]) == path:
+            raise ValueError(f"{out} is inside {path}: the snapshot would be part of the delivery")
+
+
+def build(out, old, new):
+    """The repository of two commits, with the second one checked out."""
+    if {n: d for n, (d, _) in old.items()} == {n: d for n, (d, _) in new.items()}:
+        raise ValueError("before and after are the same files: there is nothing to review")
+    os.makedirs(out)
+    git(out, "init", "-q", "-b", "after")
+    for key, value in (("core.autocrlf", "false"), ("core.hooksPath", os.devnull), ("core.fsmonitor", "false")):
+        git(out, "config", key, value)
+    with open(os.path.join(out, ".git", "info", "attributes"), "w", encoding="ascii") as f:
+        f.write(RAW)
+    commit(out, new, "after", commit(out, old, "before", ""))
+    for name, (data, _) in new.items():
+        full = os.path.join(out, name)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as f:
+            f.write(data)
+    git(out, "update-index", "-q", "--refresh")
+
+
 def main(argv=None):
     p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("before", "after", "out"):
@@ -179,35 +214,12 @@ def main(argv=None):
     a = p.parse_args(argv)
     out = os.path.realpath(a.out)
     try:
-        if os.path.lexists(a.out):
-            raise ValueError(f"{a.out} exists: give a new folder, nothing is overwritten")
-        for given in (a.before, a.after):
-            if given != "-" and os.path.isdir(given) and os.path.commonpath([out, os.path.realpath(given)]) == os.path.realpath(given):
-                raise ValueError(f"{a.out} is inside {given}: the snapshot would be part of the delivery")
-        sides = []
-        for given in (a.before, a.after):
-            try:
-                sides.append(read(given, a.max_mb << 20))
-            except Refused as e:
-                print(f"delivery refused: {given}\n{e}")
-                return 1
-        (old, old_sha), (new, new_sha) = sides
-        if {n: d for n, (d, _) in old.items()} == {n: d for n, (d, _) in new.items()}:
-            raise ValueError("before and after are the same files: there is nothing to review")
-        os.makedirs(out)
-        git(out, "init", "-q", "-b", "after")
-        for key, value in (("core.autocrlf", "false"), ("core.hooksPath", os.devnull), ("core.fsmonitor", "false")):
-            git(out, "config", key, value)
-        with open(os.path.join(out, ".git", "info", "attributes"), "w", encoding="ascii") as f:
-            f.write(RAW)
-        first = commit(out, old, "before", "")
-        commit(out, new, "after", first)
-        for name, (data, _) in new.items():
-            full = os.path.join(out, name)
-            os.makedirs(os.path.dirname(full), exist_ok=True)
-            with open(os.open(full, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644), "wb") as f:
-                f.write(data)
-        git(out, "update-index", "-q", "--refresh")
+        check_place(a.out, a.before, a.after)
+        (old, old_sha), (new, new_sha) = (read(given, a.max_mb << 20) for given in (a.before, a.after))
+        build(out, old, new)
+    except Refused as e:
+        print(f"delivery refused: {e}")
+        return 1
     except (ValueError, OSError, zipfile.BadZipFile) as e:
         print(f"snapshot_repo: {e}", file=sys.stderr)
         return 2
