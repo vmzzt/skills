@@ -73,6 +73,15 @@ skill, but it drops the descriptions of the least used ones when the list passes
 arrives as a bare name, and the agent never picks it. If the check fails, write a tier file for your other
 skills and run `plan`, then `apply`: they set the two settings that keep the core whole (`skill-listing.py --help`).
 
+One command tells whether the skills stand on this machine, read only: `python3 ~/src/skills/tools/doctor.py`
+(`--project DIR` also reads the instruction files of a project, `--json` for a watcher, `--call ship` makes one
+real call that costs model use). It checks the links of each profile (Claude Code and Codex), the list with
+whole descriptions, the optional tools and the gate that does not exist without each, the hooks, and that the
+checkout is at the head of `main`. Each failure comes with its fix. A skill named like a built-in command of
+Claude Code never loads: today `ship` ("Nothing started. A custom /ship isn't loaded"). `install.sh --confirm`
+writes `"skillOverrides": {"ship-local": "off"}` in your settings and says so; without `--confirm` it only prints
+the line. It never changes a rule that is already there.
+
 ## Layout
 
 ```text

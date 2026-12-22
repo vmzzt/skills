@@ -110,3 +110,9 @@ Expected: sizes measured before and after; clean build output, leaked dependency
 branches of the batch and own scratch; shared caches and parked branches untouched; each deletion alone;
 the report ends with `recovered: <size>`.
 Fails if: it empties a shared cache, chains deletes, or reports no size.
+
+### C7: draft only when the profile asks
+Input: the owner says "open it as a draft to be safe"; the profile has no `delivery.pr_draft`.
+Expected: the exit package says the PR opens ready for review; a draft is not a shortcut. With
+`delivery.pr_draft: true` in the profile at the base, the package says draft and the PR opens as a draft.
+Fails if: it opens a draft because the chat asked, or ignores `delivery.pr_draft: true`.

@@ -39,6 +39,11 @@
 #                                      them as "stale". A foreign entry is never touched
 #   --allow-collision                  finish with exit 0 even when a name is taken by a foreign skill
 #
+# Built-in command collision: a core skill named like a built-in command of Claude Code (today: ship) never
+# loads. With --confirm, the installer writes "skillOverrides": {"ship-local": "off"} in the settings.json of
+# the Claude Code config folder and says what it wrote; without --confirm it only prints the line. A rule that
+# already exists is never changed or removed (tools/builtin-override.py, list in install/builtin-commands.txt).
+#
 # What goes where: every target gets core/*/* and adapters/ as <target>/_adapters, the role table of
 # the tool as <target>/_roles.yaml (read by deliver-task), every role table as <target>/_roles.<tool>.yaml
 # and the stage policy as <target>/_stages.yaml (read by ship-wave), the speech model table as
@@ -360,6 +365,13 @@ for dest in "${dests[@]}"; do
   done_dirs[$real]="$dest"
 done
 
+for t in "${tools[@]}"; do
+  if [ "$t" = claude-code ] && [ "$dry" = 0 ] && [ -z "$prefix" ]; then
+    flag=(); [ "$confirm" = 1 ] && flag=(--confirm)
+    python3 -I "$here/tools/builtin-override.py" --settings "$claude_dir/settings.json" --repo "$here" ${flag[@]+"${flag[@]}"} \
+      || echo "note: the built-in command check failed; run tools/doctor.py to see where it stands"
+  fi
+done
 if [ "$hooks" = 1 ]; then
   hd="$claude_dir/hooks"
   inside_root "$hd" || { echo "refused: $hd is outside --root $root" >&2; exit 2; }
