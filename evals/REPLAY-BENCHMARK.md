@@ -206,8 +206,9 @@ Two tasks did not count.
 
 - One task of the first list never ran: its validation did not finish on the machines at hand. Another task took its
   place after the first results were known.
-- The tenth task is out of the totals. Its hidden test reads one side of a contract, and the agent without the skills
-  fixed the other side, so its verdict (wrong) is not fair. A fair test needs a build that did not fit the machine.
+- The tenth task is out of the totals, and it is a tie too. Its hidden test reads one side of a contract, and both
+  arms fixed the other side, so both verdicts (wrong) are not fair. A fair test needs a build that did not fit the
+  machine.
 
 What the round teaches:
 
