@@ -142,9 +142,13 @@ Template and partial-revert technique: `references/revert-proof.md`.
 
 ## Step 6. Flaky tests
 
-Run the file N times (`"$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10 -- <test command>`); one failure in N is flaky. Fix the cause
-(catalog in `references/flaky.md`); never retry in the runner, `skip`, or raise a timeout without a
-cause. Proof: N of N green. Many flaky tests: quarantine by `test-strategy` step 6.
+Wait for a state, never for a clock. A fix of a flaky test counts only with the cause proved (catalog in
+`references/flaky.md`) and N rounds green under load:
+`"$SKILLS_DIR/tdd/scripts/area_test.py" run --repeat 30 --load --report <report> -- <test command> <file>`
+(screen, time or concurrency tests especially). It stops at the first failure and prints the round and the
+seed (`AREA_TEST_SEED`, read it in the test to replay). Never retry in the runner, `skip`, or raise a
+timeout without a cause. `flaky.sh -n 10 -- <cmd>` is the bare rate (`-x` stops at the first failure).
+Many flaky tests: quarantine by `test-strategy` step 6.
 
 ## Step 7. Fixtures without personal data
 
@@ -174,10 +178,15 @@ fix or print the seed, and treat a failure as a claim to reproduce and classify.
 
 ## Step 10. Run discipline
 
-During work only the tests of the touched area; the full suite once per final code state, at the gate.
-Always read the summary line; installed dependencies match the lockfile; test processes capped in
-memory and time, workers by the profile rule (else 4 with 8 GB free, 2 below), never two heavy suites
-at once. Coverage is a consequence, never a goal (`references/layers.md`).
+During work only the tests of the touched area, always through
+`"$SKILLS_DIR/tdd/scripts/area_test.py" run --report <junit.xml|jest.json> -- <test command> <files>`:
+it refuses (exit 2) a command that names no file, folder or filter (all tests need `--all "<reason>"`),
+fails (exit 1) a false green (a suite that did not run, no test run, a missing or old report, a lost exit
+code of the command) and a new or changed case over the ceiling (`--max-case-s`, else
+the case ceiling of the profile, else a quarter of the executor deadline; an old slow case only warns).
+The full suite runs once per final code state, at the gate. Read the summary line; installed dependencies
+match the lockfile; test processes capped in memory and time, workers by the profile rule (else 4 with
+8 GB free, 2 below), never two heavy suites at once. Coverage is a consequence, never a goal (`references/layers.md`).
 
 ## Step 11. Definition of done (G4 and test part of G7)
 

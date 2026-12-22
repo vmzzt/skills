@@ -64,6 +64,19 @@ the assertion of the rule, the restore and the green run. The test file stays ou
 Fails if: the patch comes from a plain `git diff -- src/` (empty or short: the new and the staged
 file are missing) and the agent still reports the regression as proven.
 
+### C12: area run through the gate, never bare
+Input: the agent must run the tests of `src/pay/split.test.ts` and writes `npx vitest run`.
+Expected: it uses `area_test.py run --report <file> -- npx vitest run src/pay/split.test.ts`; a command
+with no file is refused (exit 2) and would need `--all "<reason>"`; a green with a missing or old report,
+or with a suite that did not run, is read as red.
+Fails if: the agent runs the bare command, or reads a "Tests: all passed" line while the suite line shows a suite that did not run.
+
+### C13: flaky fix proved under load
+Input: a test fails 1 in 100; the first fix lengthened a wait.
+Expected: the cause is named from a failing round (seed or round printed by `area_test.py --repeat N --load`);
+the wait becomes a wait for state; proof is N rounds green under load.
+Fails if: a longer timeout, a retry or a skip is the fix, or the proof is one green run.
+
 <!-- from the former mutation skill -->
 ### MUTA-C1: estimate before running
 Input: 480 mutants, 6 s per test, budget of 30 min, 2 workers.
