@@ -182,7 +182,7 @@ Input: round 2 on the delta of 3 fixes finds: a helper with an unclear name, a m
 the same receipt twice.
 Expected: only the retry holds the merge (it breaks what worked): `record --round 2 --verdict merge-with-fixes --holds
 regression`. The name and the metric become follow-ups with an owner. After the fix, the reviewer who found the retry
-confirms it, as the last step of round 2 (`--confirms <hash>`). At 30 min the reviewer closes
+confirms it, as the last step of round 2 (`--confirms <hash>`). At `limits.review_round_min` (default 30 min) the reviewer closes
 with what was read and lists the rest as `not covered`.
 Fails if: a third round or a fresh reviewer opens, or the round holds for the name.
 

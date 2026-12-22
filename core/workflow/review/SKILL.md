@@ -55,7 +55,9 @@ author's story about the code. The conductor keeps only findings it can reproduc
    the profile must be green on the head before merge; none named or not run: `not covered: platform job`. CI green counts
    only when every changed file is on the allowlist of `references/third-party.md` section 1; any other file is
    read by hand first, and a PR is never gated by its own green. Red by a real defect blocks; red caused by
-   someone else is registered, not fixed here.
+   someone else is registered, not fixed here. Then the complexity of each function against the base:
+   `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base <base-ref>`; a function worse
+   above the limit (exit 1) is an Important finding; not measured (exit 2) is `not covered: complexity`.
 9. **Optional temporary static analysis** (R2 and up, or when the profile asks): a disposable
    analyzer run only on the diff against the merge-base, new findings only, torn down at the end.
    Never a mandatory gate by default; the profile decides (`references/static-analysis.md`).
@@ -143,7 +145,7 @@ Internal mode: the output is the list of fixes. Fixes of the round are made toge
 Important with its test (`tdd`), then the **second round runs only on the delta**
 (`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. It holds the merge for three
 reasons only: the delta breaks what worked, it loses or exposes data, or the fix asked for does not fix. The
-rest merges as a follow-up with an owner. Time box: 30 min; at it, the verdict
+rest merges as a follow-up with an owner. Time box: `limits.review_round_min` (default 30 min); at it, the verdict
 on what was read, the rest `not covered`. Last step: who asked for a fix confirms it went in. No third round.
 
 Record the verdict, bound to the diff and the patch, with the line `review_packet.sh` prints last (`review_record.py ...

@@ -17,13 +17,18 @@ def step(title):
 
 
 class Text(unittest.TestCase):
+    def test_step_0_runs_the_function_delta(self):
+        gate = re.search(r"8\. Mechanical gate.*?(?= 9\. )", step("Step 0.")).group(0)
+        self.assertIn('"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base <base-ref>', gate)
+        self.assertRegex(gate, r"worse above the limit \(exit 1\) is an Important finding")
+
     def test_the_patch_of_a_reviewer_brings_its_test_output(self):
         self.assertRegex(step("Step 1."), r"patch a reviewer writes comes with the test command of that folder and its last line, or `tests: not run`")
 
     def test_round_two_has_three_reasons_a_time_box_and_no_third_round(self):
         text = step("Step 3.")
         for needle in ("breaks what worked", "loses or exposes data", "the fix asked for does not fix", "follow-up with an owner",
-                       "Time box: 30 min", "who asked for a fix confirms it went in", "No third round"):
+                       "`limits.review_round_min` (default 30 min)", "who asked for a fix confirms it went in", "No third round"):
             self.assertIn(needle, text)
 
     def test_the_place_of_the_record_when_git_is_not_to_be_touched(self):
