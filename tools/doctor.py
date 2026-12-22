@@ -8,7 +8,9 @@ Usage:
 
 Checks (each line: OK, WARN or FAIL; a FAIL line is followed by the fix):
   links      every core skill is linked in the skills folder of each profile (Claude Code, Codex): missing,
-             broken link, or a folder with no SKILL.md. A tool that is not installed here is skipped
+             broken link, or a folder with no SKILL.md. Codex: asked to `codex debug prompt-input` when the
+             program is installed (no quota spent), else the folders ~/.codex/skills, $CODEX_HOME/skills and
+             ~/.agents/skills (it passes when all are in one). A tool that is not installed here is skipped
   builtin    a core skill whose name is also a built-in command of the program (the built-in wins and the
              skill never loads) and whether the setting that turns the built-in off is on. The names come
              from install/builtin-commands.txt (dated); the installed program is probed for its version
@@ -20,8 +22,8 @@ Checks (each line: OK, WARN or FAIL; a FAIL line is followed by the fix):
   tools      optional tools (Vale, lizard, gitleaks, semgrep, osv-scanner and the others the skills cite):
              present with the version, or absent with the gate that does not exist without it. Absent is
              WARN (exit stays 0); --strict-tools makes it FAIL
-  hooks      each hook of harness/: the file linked and wired in settings.json (one without the other is FAIL;
-             both absent is WARN, because hooks are optional)
+  hooks      each hook of harness/: the file linked and wired in settings.json (one without the other is FAIL,
+             except prompt_log, which is optional: WARN; both absent is WARN, because hooks are optional)
   repo       the checkout the links point to is on main, clean, and at the head of origin/main
              (git ls-remote: nothing is fetched or written)
   --call     one real call (costs model use, never on by default): runs `claude -p` once, asks it to load
@@ -123,35 +125,83 @@ def run(cmd, cwd=None, timeout=10, env=None):
 
 # ---- links -------------------------------------------------------------------------------------------
 
+def folder_state(c, folder):
+    missing, broken, no_file = [], [], []
+    for name in c.core:
+        p = os.path.join(folder, name)
+        if os.path.islink(p) and not os.path.exists(p):
+            broken.append(name)
+        elif not os.path.exists(p):
+            missing.append(name)
+        elif not os.path.isfile(os.path.join(p, "SKILL.md")):
+            no_file.append(name)
+    return missing, broken, no_file
+
+
+def describe_bad(missing, broken, no_file):
+    parts = []
+    for label, names in (("missing", missing), ("broken link", broken), ("no SKILL.md", no_file)):
+        if names:
+            parts.append(f"{len(names)} {label} ({', '.join(names)})")
+    return "; ".join(parts)
+
+
 def check_links(c):
     out = []
-    profiles = (("claude-code", c.skills_claude, c.claude_dir), ("codex", c.skills_codex, c.codex_marker))
-    for tool, folder, marker in profiles:
-        cid = f"links.{tool}"
-        if not os.path.isdir(folder) and not any(os.path.exists(m) for m in marker if m):
-            out.append(Check(cid, OK, f"{tool} is not installed on this machine (no {folder}): skipped"))
-            continue
-        missing, broken, no_file = [], [], []
-        for name in c.core:
-            p = os.path.join(folder, name)
-            if os.path.islink(p) and not os.path.exists(p):
-                broken.append(name)
-            elif not os.path.exists(p):
-                missing.append(name)
-            elif not os.path.isfile(os.path.join(p, "SKILL.md")):
-                no_file.append(name)
+    folder, tool, cid = c.skills_claude, "claude-code", "links.claude-code"
+    if not os.path.isdir(folder) and not os.path.exists(c.claude_dir):
+        out.append(Check(cid, OK, f"{tool} is not installed on this machine (no {folder}): skipped"))
+    else:
+        missing, broken, no_file = folder_state(c, folder)
         bad = missing + broken + no_file
         if not bad:
             out.append(Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills linked in {folder}"))
+        else:
+            pre = f" --prefix {c.prefix}" if c.prefix else ""
+            out.append(Check(cid, FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} linked in {folder}: " + describe_bad(missing, broken, no_file),
+                             f"bash {c.repo}/install/install.sh --tool {tool}{pre} --confirm   (add --prune to drop stale links)"))
+    return out + check_codex(c)
+
+
+def codex_listed(c):
+    """Names Codex lists for a session, asked to the program (`codex debug prompt-input`, which spends no
+    quota): (names, error). None when the program is not installed."""
+    binary = shutil.which("codex", path=c.path)
+    if not binary:
+        return None, ""
+    with tempfile.TemporaryDirectory() as cwd:
+        code, text, err = run([binary, "debug", "prompt-input", "x"], cwd=cwd, timeout=40)
+    if code != 0 or "(file: " not in text:
+        return None, (err or "no skill list in the answer").strip()[:100]
+    return set(re.findall(r"- ([^\\\n:][^\\\n]*?): \(file: r\d+/", text)), ""
+
+
+def check_codex(c):
+    cid = "links.codex"
+    names, why = codex_listed(c)
+    if names is not None:
+        absent = [n for n in c.core if n not in names]
+        if not absent:
+            return [Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills in the list that `codex debug prompt-input` shows")]
+        return [Check(cid, FAIL, f"{len(c.core) - len(absent)}/{len(c.core)} in the list of `codex debug prompt-input`: {len(absent)} absent ({', '.join(absent)})",
+                      f"bash {c.repo}/install/install.sh --target {c.skills_codex_home} --roles codex --confirm   (Codex reads {c.skills_codex_home})")]
+    folders = [c.skills_codex_home, c.skills_codex_env, c.skills_codex] if c.skills_codex_env else [c.skills_codex_home, c.skills_codex]
+    folders = list(dict.fromkeys(folders))
+    best = None
+    for folder in folders:
+        if not os.path.isdir(folder):
             continue
-        parts = []
-        for label, names in (("missing", missing), ("broken link", broken), ("no SKILL.md", no_file)):
-            if names:
-                parts.append(f"{len(names)} {label} ({', '.join(names)})")
-        pre = f" --prefix {c.prefix}" if c.prefix else ""
-        out.append(Check(cid, FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} linked in {folder}: " + "; ".join(parts),
-                         f"bash {c.repo}/install/install.sh --tool {tool}{pre} --confirm   (add --prune to drop stale links)"))
-    return out
+        missing, broken, no_file = folder_state(c, folder)
+        bad = missing + broken + no_file
+        if not bad:
+            return [Check(cid, OK, f"{len(c.core)}/{len(c.core)} core skills linked in {folder}" + (f" (`codex debug prompt-input` not read: {why})" if why else ""))]
+        if best is None or len(bad) < len(best[1]):
+            best = (folder, bad, (missing, broken, no_file))
+    if best is None:
+        return [Check(cid, OK, "codex is not installed on this machine (no " + ", ".join(folders) + "): skipped")]
+    folder, bad, parts = best
+    return [Check(cid, FAIL, f"{len(c.core) - len(bad)}/{len(c.core)} linked in {folder}, the best of {len(folders)} folders Codex may read: " + describe_bad(*parts),
+                  f"bash {c.repo}/install/install.sh --target {c.skills_codex_home} --roles codex --confirm")]
 
 
 # ---- built-in command collision ----------------------------------------------------------------------
@@ -333,6 +383,9 @@ def check_hooks(c):
         elif wired:
             out.append(Check(cid, FAIL, f"{h}: wired in settings.json, but {c.claude_dir}/hooks/{h}.py is missing: the hook fails on every call",
                              f"bash {c.repo}/install/install.sh --hooks --confirm"))
+        elif h == "prompt_log":
+            out.append(Check(cid, WARN, f"{h}: file linked, but settings.json does not call it (optional hook: only the prompt log is off)",
+                             f"merge the {h} entry of {c.repo}/harness/settings.example.json into settings.json"))
         else:
             out.append(Check(cid, FAIL, f"{h}: file linked, but settings.json does not call it: the rule is off",
                              f"merge the {h} entry of {c.repo}/harness/settings.example.json into settings.json"))
@@ -428,8 +481,10 @@ def build_context(a):
         c.claude_dir = os.path.join(c.home, ".claude")
     agents = os.path.abspath(a.agents_dir or os.path.join(c.home, ".agents"))
     c.skills_claude = os.path.join(c.claude_dir, "skills")
-    c.skills_codex = os.path.join(agents, "skills")
-    c.codex_marker = (os.path.join(c.home, ".codex"), agents)
+    c.skills_codex = os.path.join(agents, "skills")  # the folder install.sh --tool codex links into
+    c.skills_codex_home = os.path.join(c.home, ".codex", "skills")  # the root `codex debug prompt-input` reports on our machines
+    ce = os.environ.get("CODEX_HOME") if not a.home else ""
+    c.skills_codex_env = os.path.join(os.path.abspath(ce), "skills") if ce else ""
     c.prefix = a.prefix
     c.project = os.path.abspath(a.project) if a.project else ""
     c.strict_tools, c.claude_bin, c.model, c.timeout = a.strict_tools, a.claude_bin, a.model, a.timeout

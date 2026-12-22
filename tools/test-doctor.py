@@ -136,10 +136,46 @@ class Links(Base):
         self.link_all(f"{self.home}/.agents/skills", ("alpha",))
         _, c = self.doctor()
         self.assertEqual(self.status(c, "links.codex"), "FAIL")
-        self.assertIn("--tool codex", c["links.codex"]["fix"])
+        self.assertIn("--roles codex", c["links.codex"]["fix"])
         self.link_all(f"{self.home}/.agents/skills", ("ship",))
         _, c = self.doctor()
         self.assertEqual(self.status(c, "links.codex"), "OK")
+
+
+class Codex(Base):
+    def listing(self, names):
+        body = "".join(f"\\n- {n}: (file: r0/{n}/SKILL.md)" for n in names)
+        return self.fake_codex(f"printf '%s' '[{{\"text\": \"r0 = x{body}\"}}]'")
+
+    def fake_codex(self, body):
+        self.write(f"{self.bin}/codex", f"#!/bin/sh\n{body}\n", 0o755)
+        return self.bin
+
+    def test_asks_the_program_first(self):
+        self.listing(SKILLS)
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "links.codex"), "OK")
+        self.assertIn("codex debug prompt-input", c["links.codex"]["summary"])
+        self.listing(("alpha",))
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "links.codex"), "FAIL")
+        self.assertIn("1 absent (ship)", c["links.codex"]["summary"])
+        self.assertIn("--roles codex", c["links.codex"]["fix"])
+
+    def test_dot_codex_folder_passes_when_the_program_is_absent(self):
+        self.link_all(f"{self.home}/.codex/skills", ("alpha",))
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "links.codex"), "FAIL")
+        self.link_all(f"{self.home}/.codex/skills", ("ship",))
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "links.codex"), "OK")
+        self.assertIn(".codex/skills", c["links.codex"]["summary"])
+
+    def test_the_two_folders_are_not_added_up(self):
+        self.link_all(f"{self.home}/.codex/skills", ("alpha",))
+        self.link_all(f"{self.home}/.agents/skills", ("ship",))
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "links.codex"), "FAIL")
 
 
 class Builtin(Base):
@@ -278,6 +314,9 @@ class Hooks(Base):
         _, c = self.doctor()
         self.assertEqual(self.status(c, "hooks.guard"), "FAIL")
         self.assertIn("settings.json does not call it", c["hooks.guard"]["summary"])
+        self.write(f"{self.claude}/hooks/prompt_log.py", "")
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "hooks.prompt_log"), "WARN")
         os.unlink(f"{self.claude}/hooks/guard.py")
         self.settings({"hooks": {"PreToolUse": [{"hooks": [{"command": "python3 hooks/guard.py"}]}]}})
         _, c = self.doctor()

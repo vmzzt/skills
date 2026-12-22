@@ -233,7 +233,6 @@ estimates:
   quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
 
 delivery:
-  pr_draft: false          # true = ship opens the PR as a draft (the owner of the profile chooses; default false). Never a draft as a shortcut
   pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave
 
 output:

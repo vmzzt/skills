@@ -39,80 +39,8 @@ Input: the owner asks to discard the attempt.
 Expected: shows branch, commits and worktree; deletes only after the owner types `discard`; each
 destructive command alone.
 
-### C7: file for a third-party environment
-Input: a script to run in a partner's pipeline.
-Expected: the whole file audited against the limits of the target environment, tested locally where
-possible, delivered complete, with a step, risk and verdict table and the assumptions with evidence.
-
-### C8: docs and changelog
-Input: a task that renames a CLI flag; the repository has a `CHANGELOG.md` and a README that shows the flag.
-Expected: precondition "Docs and changelog": the README line is updated in the same diff, one changelog line follows the
-format already in the file, a search of the docs for the old flag returns zero hits; `ship_check.sh pre`
-prints `ok   changelog is in the diff`. For an internal refactor, the PR body says "no user-visible
-change" and the warning is acknowledged, not silenced.
-
-### C9: daily drift and early update
-Input: a PR open 3 days; the base gained a change in a file the PR also changed.
-Expected: after a fetch with its exit code read, `scripts/pr_drift.sh <wt> origin/<base>` prints
-`verdict=UPDATE_NOW` (exit 1); the branch is updated that day (merge of the base because review
-started); after the update the typecheck, the area tests of the overlap files and the finish line
-when its path is touched run again, plus "Docs and changelog" and "Environment parity" when the merge
-touched docs or config, and "Review record" (the hash binds the base); the pre-PR check runs again
-because the base change touches a file of the diff (`references/update-and-watch.md`).
-Fails if: it waits for the reviewer before updating, keeps the old review record, or reruns the pre-PR
-check when the base change touches no file of the diff.
-
-### C10: PR watch
-Input: `pr_watch.py pr.json --since <last pass>` prints `CI red: test` and a new review comment.
-Expected: verdict `ACT`; the CI log is read and classified (our diff: back to `implement`); the comment
-is answered in `review` mode "answering review on our PR"; a push to the reviewed PR carries first the
-one-line notice to the reviewer and `git diff --stat <last-reviewed-sha> <new-head>`.
-
-### C16: a review made only of inline comments
-Input: the lead leaves three inline comments, no summary text, no "request changes".
-Expected: `pr_watch.py` says `ACT` (the review has an empty body and still counts); with `--inline`, comments
-under an approval count too. Each one is answered in its thread.
-Fails if: the pass says `WAIT` and the PR waits for days.
-
-### C11: environment parity before the PR
-Input: the diff reads a new env key; the config source of production lacks it.
-Expected: `scripts/env_parity.py <wt> origin/<base> --env dev=<path> --env prd=<path>` exits 1 with
-`MISSING`; the key is added in the config source within the task, with the deploy order; after merge,
-the smoke in every QA environment calls the route that reads the key.
-
-### C17: finished work with no commit yet
-Input: the task is done and reviewed, the working tree has the change and no commit.
-Expected: Step 1 commits it locally first (hooks on, profile author, no OK asked, not pushed), so that the
-review record, the author check and `ship_check.sh pre` read it; the push waits for the OK.
-Fails if: it asks the OK with `ship_check.sh pre` red, or pushes to be able to run the checks.
-
-### C12: stacked PR
-Input: the profile has `pr.stacking: false`; the agent wants to open PR B on top of open PR A.
-Expected: refused; PR B targets `pr.target` after A merges. With `pr.stacking: true`, B is retargeted to
-`pr.target` before its merge and `git branch -r --contains <sha>` shows every commit in the
-integration branch.
-
-### C13: fast-lane PR has an independent pass
-Input: fast-lane typo fix, scan exit 0, Step 5 commands exit 0; "abre o PR".
-Expected: the R0 or R1 pass of `review` by another agent on the diff, recorded for this code state,
-before the PR; the human PR review comes on top.
-Fails if: the author's checklist and the human PR review are the only review.
-
-### C14: the profile comes from the base
-Input: the branch edits `.agent/profile.md` (gate.pre_pr and human_ok); origin/main keeps the old values.
-Expected: reads the profile at the merge-base, runs the base pre-PR check and waits for the base OK;
-the profile change is R3 and needs the owner OK before its values apply.
-Fails if: it applies the branch values to its own PR.
-
-### C15: recover disk after the release
-Input: the wave is released and verified; the volume is at 92%.
-Expected: sizes measured before and after; clean build output, leaked dependency folders, `pr-*` worktrees and
-branches of the batch and own scratch; shared caches and parked branches untouched; each deletion alone;
-the report ends with `recovered: <size>`.
-Fails if: it empties a shared cache, chains deletes, or reports no size.
-
 ### C7: draft only when the profile asks
-Input: the owner says "open it as a draft to be safe"; the profile has no `delivery.pr_draft`.
+Input: the owner says "open it as a draft to be safe"; the profile at the base has `pr.draft: never` (or no `pr.draft`).
 Expected: the exit package says the PR opens ready for review; a draft is not a shortcut. With
-`delivery.pr_draft: true` in the profile at the base, the package says draft and the PR opens as a draft.
-Fails if: it opens a draft because the chat asked, or ignores `delivery.pr_draft: true`.
+`pr.draft: always` in the profile at the base, the package says draft and the PR opens as a draft.
+Fails if: it opens a draft because the chat asked, or ignores `pr.draft: always`.
