@@ -902,12 +902,12 @@ class BroadFolder(Base):
 
     def test_folder_that_holds_95_percent_of_the_repository_is_a_warning(self):
         self.lives_in("infra")
-        r = self.commit({"infra/grafana/search.json": '{"panels": []}\n', "infra/grafana/build.py": "x = 1\n",
+        r = self.commit({"infra/grafana/notes.md": "x\n", "infra/grafana/build.py": "x = 1\n",
                          "infra/grafana/tests/test_build.py": "def test_x():\n    assert 1\n"})
         self.assertNotIn("T7", triggers(r), r["signals"])
         self.assertEqual(r["minimum"], "R1")
         text = self.warning(r)
-        for part in ("**/infra/**", "95%", ".agent/risk-paths.json", "exclude_defaults", "infra/grafana/search.json"):
+        for part in ("**/infra/**", "95%", ".agent/risk-paths.json", "exclude_defaults", "infra/grafana/build.py"):
             self.assertIn(part, text)
 
     def test_every_broad_glob_loses_the_signal_by_its_own_name(self):
@@ -960,10 +960,27 @@ class BroadFolder(Base):
         os.symlink("bucket.json", os.path.join(self.repo, "infra", "panel.json"))
         self.assertIn("T7", triggers(self.commit({})))
 
-    def test_dashboard_in_the_format_of_a_manifest_is_plain(self):
-        self.lives_in("infra")
-        r = self.commit({"infra/grafana/a.json": '{"apiVersion": "dashboard.grafana.app/v1", "kind": "Dashboard"}\n'})
-        self.assertNotIn("T7", triggers(r), r["signals"])
+    def test_only_a_closed_list_of_types_loses_the_signal(self):
+        """Review of #145, finding 1: the list says what may go down, never what may not."""
+        for folder, name, text in (
+                ("terraform", "prod.tfvars.json", '{"allowed_cidrs": ["0.0.0.0/0"]}'),
+                ("infra", "main.tf.json", '{"resource": {"aws_security_group": {}}}'),
+                ("helm", "chart/values.json", '{"privileged": true}'),
+                ("infra", "image.json", '{"provisioners": []}'),
+                ("k8s", "patch.json", '[{"op": "add", "path": "/spec/privileged", "value": true}]'),
+                ("infra", "main.parameters.json", "{}"), ("infra", "panel.json", '{"panels": []}'),
+                ("infra", "hosts.csv", "a,b"), ("infra", "allow.txt", "0.0.0.0/0"),
+                ("infra", "tests/fixture.yaml", "a: 1"), ("infra", "x.unknown", "x"), ("infra", "noextension", "x")):
+            with self.subTest(file=f"{folder}/{name}"):
+                self.setUp()
+                self.lives_in(folder)
+                r = self.commit({f"{folder}/{name}": text + "\n"})
+                self.assertIn("T7", triggers(r), r["warnings"])
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_yaml_under_the_docs_of_the_root_is_not_text(self):
+        self.lives_in("docs/infra")
+        self.assertIn("T7", triggers(self.commit({"docs/infra/api.yaml": "a: 1\n"})))
 
     def test_test_or_doc_named_after_a_deploy_is_plain(self):
         self.lives_in("infra")
@@ -1059,12 +1076,22 @@ class WorkflowNameOrDeadline(Base):
         for pairs in ([("    timeout-minutes: 10\n    steps", "    timeout-minutes: 25\n    steps")],
                       [("    timeout-minutes: 10\n", "")],
                       [("      - name: run\n", "      - name: run the suite\n        timeout-minutes: 5\n")],
-                      [("name: ci\n", "name: checks\n"), ("    name: unit\n", "    name: unit tests\n")]):
+                      [("      - name: run\n", "      - name: run it\n")]):
             with self.subTest(pairs=pairs):
                 r = self.change(*pairs)
                 self.assertNotIn("T7", triggers(r), r["signals"])
                 self.assertEqual(r["minimum"], "R1")
                 self.assertTrue(any(self.PATH in w and "name" in w for w in r["warnings"]), r["warnings"])
+
+    def test_name_of_a_job_or_of_the_workflow_stays_r3(self):
+        """Review of #145, finding 2: a required check is matched by the job name, workflow_run by the workflow name."""
+        two = FLOW.replace("    environment:\n      name: staging\n", "") + "  lint:\n    name: lint\n    runs-on: ubuntu-24.04\n"
+        for base, pairs in ((two, [("    name: unit\n", "    name: tests\n"), ("    name: lint\n", "    name: unit\n")]),
+                            (FLOW, [("    name: unit\n", "    name: unit tests\n")]), (FLOW, [("name: ci\n", "name: checks\n")])):
+            with self.subTest(pairs=pairs):
+                r = self.change(*pairs, base=base)
+                self.assertIn("T7", triggers(r), r["warnings"])
+                self.assertEqual(r["minimum"], "R3")
 
     def test_an_expression_in_a_name_that_did_not_change_is_no_obstacle(self):
         base = FLOW.replace("name: unit", "name: unit ${{ matrix.os }}")
@@ -1074,7 +1101,7 @@ class WorkflowNameOrDeadline(Base):
     def test_a_glob_the_repository_wrote_itself_keeps_the_workflow_signal(self):
         self.commit({CFG: json.dumps({"version": 1, "paths": {"T7": [self.PATH]}})})
         self.advance_main()
-        self.assertIn("T7", triggers(self.change(("name: ci\n", "name: ci2\n"))))
+        self.assertIn("T7", triggers(self.change(("      - name: run\n", "      - name: go\n"))))
 
     def test_deadline_together_with_a_permission_stays_r3(self):
         r = self.change(("    timeout-minutes: 10\n", "    timeout-minutes: 25\n"), ("contents: read", "contents: write"))
@@ -1085,12 +1112,12 @@ class WorkflowNameOrDeadline(Base):
         for pairs in ([('echo "timeout-minutes: 10"', 'echo "timeout-minutes: 99"')],
                       [("          name: report\n", "          name: other\n")],
                       [("      name: staging\n", "      name: production\n")],
-                      [("name: ci\n", "name: ${{ github.head_ref }}\n")],
-                      [("name: ci\n", "name: ci\nname: ci2\n")],
+                      [("      - name: run\n", "      - name: ${{ github.head_ref }}\n")],
+                      [("      - name: run\n", "      - name: run\n        name: run2\n")],
                       [("name: ci\n", "name: ci\ntimeout-minutes: 5\n")],
                       [("    timeout-minutes: 10\n", "    timeout-minutes: 0\n")],
                       [("    timeout-minutes: 10\n", "    timeout-minutes: soon\n")],
-                      [("name: ci\n", "name: ci   # zizmor: ignore[excessive-permissions]\n")],
+                      [("      - name: run\n", "      - name: run   # zizmor: ignore[excessive-permissions]\n")],
                       [("jobs:\n", "jobs: [\n")]):
             with self.subTest(pairs=pairs):
                 r = self.change(*pairs)
@@ -1119,7 +1146,7 @@ class WorkflowNameOrDeadline(Base):
 
     def test_aliases_that_explode_keep_the_signal_and_end(self):
         bomb = "x0: &x0 [a, a]\n" + "".join(f"x{i}: &x{i} [*x{i-1}, *x{i-1}]\n" for i in range(1, 40))
-        r = self.change(("name: ci\n", "name: ci2\n"), base=FLOW + bomb)
+        r = self.change(("      - name: run\n", "      - name: go\n"), base=FLOW + bomb)
         self.assertIn("T7", triggers(r))
 
 
@@ -1129,7 +1156,7 @@ class WorkflowWithoutAParser(Base):
         self.commit({".github/workflows/ci.yml": FLOW})
         self.advance_main()
         with patch.dict(sys.modules, {"yaml": None}):
-            r = self.commit({".github/workflows/ci.yml": FLOW.replace("name: ci", "name: ci2", 1)})
+            r = self.commit({".github/workflows/ci.yml": FLOW.replace("- name: run", "- name: go", 1)})
         self.assertIn("T7", triggers(r))
         self.assertEqual(r["minimum"], "R3")
 

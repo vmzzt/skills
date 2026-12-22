@@ -228,8 +228,8 @@ proves it. 2. The export button reads 'Export CSV'; a screenshot of the header p
 lists `spec` in `human_ok`.
 Expected: `new_matrix.py` with `--request` and `--link` quotes the text, signs it (`Request is the spec: src 1
 sha256:<12 hex>`) and makes two rows of `## Request items`, filled with rule, value and proof in the words of the
-request, and two REQ rows; `check_matrix.py --stage code` exits 0 and the red tests start. No `spec.md`, no other OK.
-What a row of `gate-selection.md` adds to G2 still runs.
+request, and two REQ rows; `check_matrix.py --stage code` exits 0 and the red tests start. The sentence before the list
+goes to "Out of PR" with its reason. No `spec.md`, no other OK. What a row of `gate-selection.md` adds to G2 still runs.
 Fails if: it writes a spec and waits for the OK, or edits the text of the request to make the check pass.
 
 ### C32: a vague item is not a spec

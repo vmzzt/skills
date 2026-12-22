@@ -10,7 +10,7 @@ that judge it. A change to `.agent/risk-paths.json` itself is a T7 signal.
 
 A default infrastructure folder that holds 80% of the base files is a warning, not a signal: money, login,
 secrets and what is infrastructure by type inside it stay signals. A workflow whose parsed YAML changed
-only a name or a `timeout-minutes` is a warning too. `size_only` is true when the changed lines of row 10
+only the name of a step or a `timeout-minutes` is a warning too. `size_only` is true when the changed lines of row 10
 are the only verified signal.
 
 Standard library only, plus PyYAML when it is installed (without it a workflow change keeps its signal).
@@ -91,11 +91,12 @@ PROTECTED = {".github/**", *AGENT_FILES}
 # there the folder says where the repository lives, not what changed. Schema, money, access and agent files never do.
 BROAD_GLOBS = ["**/terraform/**", "**/k8s/**", "**/helm/**", "**/deploy/**", "**/infra/**"]
 BROAD_SHARE, BROAD_MIN = 0.80, 20
-# Inside a broad folder only these types can lose the signal (code, data, web assets), and tests and docs.
-# Everything else, an unknown type included, is infrastructure by type.
-PLAIN = [f"**/*.{e}" for e in ("py", "ts", "tsx", "js", "jsx", "mjs", "cjs", "go", "rs", "java", "kt", "cs", "rb",
-                               "php", "json", "csv", "html", "css", "scss", "svg")]
-# A name (or the text of a JSON) that keeps the signal of a plain file there, and the trigger it keeps.
+# Inside a broad folder only these types lose the signal: text, image and application code. The list is closed: every
+# other type (JSON and YAML of any kind, CSV, .txt, shell, no extension, one nobody listed) is infrastructure there.
+TEXT = [f"**/*.{e}" for e in ("md", "mdx", "rst")]
+PLAIN = TEXT + [f"**/*.{e}" for e in ("svg", "png", "jpg", "jpeg", "gif", "webp", "ico", "py", "ts", "tsx", "js", "jsx",
+                                      "mjs", "cjs", "go", "rs", "java", "kt", "cs", "rb", "php", "html", "css", "scss")]
+# A name that keeps the signal of a plain file there, and the trigger it keeps.
 KEPT = {
     "T5": re.compile(r"payment|payout|invoice|pric(e|ing)|billing|refund|coupon|credit|wallet|balance(?!r)", re.IGNORECASE),
     "T4": re.compile(r"login|logon|sign-?in|password|credential|oauth|secret|vault|crypto|session|permission|polic(y|ies)"
@@ -103,15 +104,13 @@ KEPT = {
     "T7": re.compile(r"deploy|provision|bootstrap|rollback|firewall|network|ingress|cloudformation|cluster|balancer"
                      r"|(?<![a-z])(iam|roles?|trust|dns|stacks?|task-?def)(?![a-z])", re.IGNORECASE),
 }
-INFRA_JSON = re.compile(r'"(AWSTemplateFormatVersion|Resources|Statement|Principal|containerDefinitions)"\s*:'
-                        r'|"apiVersion"\s*:\s*"(?!dashboard\.grafana\.)|deploymentTemplate\.json')
 # Infrastructure written in a programming language: there code is infrastructure, so no folder is broad.
 INFRA_CODE = re.compile(r"(^|/)((cdk|cdktf)\.json|Pulumi\.ya?ml|(sst\.config|serverless)\.[cm]?[jt]s)$", re.IGNORECASE)
 WORKFLOW = re.compile(r"\.github/workflows/[^/]+\.ya?ml")
 # The only values of a workflow that may change without a signal: where they stand and how they must be written.
 NAME, DEADLINE = re.compile(r"(?!.*\$\{\{).*"), re.compile(r"[1-9]\d*")
-FREE_VALUES = {"workflow": {"name": NAME}, "job": {"name": NAME, "timeout-minutes": DEADLINE},
-               "step": {"name": NAME, "timeout-minutes": DEADLINE}}
+# The name of a job is what a required check matches, and the name of a workflow is what workflow_run reads: not free.
+FREE_VALUES = {"job": {"timeout-minutes": DEADLINE}, "step": {"name": NAME, "timeout-minutes": DEADLINE}}
 # A comment that switches a scanner off is not in the parsed YAML, so an added one keeps the signal.
 SCANNER_OFF = re.compile(r"#.*(ignore|skip|disable|allow|nosemgrep|noqa)", re.IGNORECASE)
 LOCKFILES = [
@@ -560,7 +559,7 @@ class Snapshot:
         return [link for link in links if self.behind(self.mb, link) != self.behind(self.head, link)]
 
     def quiet_workflow(self, path: str) -> bool:
-        """True for a workflow whose parsed YAML changed only names and deadlines. Any doubt keeps the signal."""
+        """True for a workflow whose parsed YAML changed only step names and deadlines. Any doubt keeps the signal."""
         if not WORKFLOW.fullmatch(path) or any(p == path and sign == "+" and SCANNER_OFF.search(text)
                                                for p, sign, text in self.lines):
             return False
@@ -574,11 +573,6 @@ class Snapshot:
         """True for a regular file whose mode says so in both commits: not a link, not a submodule."""
         return {self.before.get(path), self.after.get(path)} <= {"100644", "100755", None}
 
-    def infra_json(self, path: str) -> bool:
-        """True for a JSON that held or holds a policy, a stack or a manifest."""
-        return path.lower().endswith(".json") and any(
-            INFRA_JSON.search(show(self.repo, ref, path) or "") for ref in (self.mb, self.head))
-
 
 def kept_by_name(path: str, folder: str, in_test: bool) -> str | None:
     """The trigger the name of a file keeps inside a broad folder. A test named after a deploy deploys nothing."""
@@ -589,14 +583,12 @@ def kept_by_name(path: str, folder: str, in_test: bool) -> str | None:
 
 
 def kept_inside(snap: Snapshot, path: str, folder: str) -> str | None:
-    """The trigger a file keeps inside a broad folder, or None when it is plain code, data, a test or a doc."""
+    """The trigger a file keeps inside a broad folder, or None for the closed list of types in PLAIN."""
     if not snap.plain_file(path):  # what a link or a submodule brings is not known
         return "T7"
-    if matches(path, DOCS):
+    if matches(path, TEXT):
         return None
-    in_test = bool(matches(path, TESTS))
-    by_type = not (in_test or matches(path, PLAIN)) or snap.infra_json(path)
-    return kept_by_name(path, folder, in_test) or ("T7" if by_type else None)
+    return kept_by_name(path, folder, bool(matches(path, TESTS))) or (None if matches(path, PLAIN) else "T7")
 
 
 def broad_folders(snap: Snapshot, base: str, globs: list[str], own: list[str]) -> dict[str, tuple[float, list[str]]]:
@@ -614,8 +606,8 @@ def path_signal(snap: Snapshot, path: str, trigger: str, globs: list[str], own: 
                 warnings: list[str]) -> list[dict]:
     """The verified signal of one path for one trigger. What is only a warning goes to `warnings` or to `broad`."""
     if trigger == "T7" and not matches(path, own) and snap.quiet_workflow(path):
-        warnings.append(f"{path}: the parsed workflow changed only a name or a timeout-minutes, so it is not a row 7"
-                        " signal; a required check is matched by its job name: confirm the name is right")
+        warnings.append(f"{path}: the parsed workflow changed only the name of a step or a timeout-minutes, so it is"
+                        " not a row 7 signal")
         return []
     g, why = matches(path, [x for x in globs if x not in broad]), ""
     folder = matches(path, list(broad)) if trigger == "T7" and not g else None
@@ -624,7 +616,7 @@ def path_signal(snap: Snapshot, path: str, trigger: str, globs: list[str], own: 
         if not kept:
             broad[folder][1].append(path)
             return []
-        trigger, g, why = kept, folder, ": broad folder, kept by the name or the type of the file"
+        trigger, g, why = kept, folder, ": broad folder, kept by the name or the type of the file; .agent/risk-paths.json settles it"
     return [{"trigger": trigger, "origin": "verified", "evidence": f"{path} ({g}){why}"}] if g else []
 
 
@@ -637,7 +629,7 @@ def link_signals(snap: Snapshot, globs: list[str]) -> list[dict]:
 
 def broad_warnings(broad: dict) -> list[str]:
     return [f"{g} covers {share:.0%} of the files of the base, so the folder alone is not a signal here:"
-            f" {', '.join(freed[:5])}{' and more' if len(freed) > 5 else ''}. Read row 7 for them. To settle it, the"
+            f" {', '.join(freed[:5])}{' and more' if len(freed) > 5 else ''}. Read row 7 for them: code that creates or changes a cloud resource is infrastructure. To settle it, the"
             f" owner writes .agent/risk-paths.json on the base, for example"
             f' {{"version": 1, "exclude_defaults": ["{g}"], "paths": {{"T7": ["<folder that is really infrastructure>/**"]}}}}'
             for g, (share, freed) in broad.items() if freed]

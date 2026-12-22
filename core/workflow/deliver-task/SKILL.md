@@ -41,7 +41,7 @@ first line; without it this skill failed.
    (all fields: `profiles/_template/profile.md` of the skills repository). Never guess a value.
 3. Roles, never models: `mechanical`, `standard`, `strong`, `frontier` (`../_roles.yaml`; none: the session
    model, said in the first status). Each stage takes the cell of `../_stages.yaml` (`ship-wave/scripts/roles.py`
-   checks it), one role above only with a written reason; `unset` is `needs-human`.
+   checks it), one role above only with a written reason; `unset` is `needs-human`, never another model in silence.
 
 ## Step 1. Intake (before any code)
 
@@ -49,8 +49,8 @@ Open with `ready.py check <card.json>` of `task-intake`: 0 go on, 3 ask the one 
 
 1. Users harmed in production now: `incident-response` first; the fix comes back here, incident file
    linked in the matrix.
-2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. **The written
-   request of the owner is the spec** when each item brings rule, value and proof: the command of item 7 with
+2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
+   the brief in 3 lines: what changes, for whom, how it is proven. **The written request of the owner is the spec** when each item brings rule, value and proof: the command of item 7 with
    `--request <file with the text> --link <where it is>` makes one row per item; complete them, and
    `check_matrix.py` passes with no `--spec` and no other OK. What it refuses is vague: `spec-bdd` and the owner OK.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
@@ -82,7 +82,7 @@ Size S, M or L: `references/gate-selection.md` section Size.
 | R0 | No behavior change: text, docs, comment, formatting, config value validated elsewhere |
 | R1 | Internal behavior, few callers, nothing outside the module; no contract, data or permission |
 | R2 | User-visible behavior, contract between front and back or repos, new route or persisted field |
-| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change (only a name or a `timeout-minutes`: R1), agent instruction file, new dependency or major upgrade |
+| R3 | Money, auth, permission, tenant, secrets, signing or update channel, migration of existing data, destructive or hard-to-reverse data operation, privileged screen action, cloud perimeter or identity, infrastructure that holds data, CI, workflow or pipeline change (only a step name or a `timeout-minutes`: R1), agent instruction file, new dependency or major upgrade |
 
 | Gate | Owner skill | R0 | R1 | R2 | R3 |
 |---|---|---|---|---|---|
@@ -110,7 +110,7 @@ Rules of the tables: `references/gate-selection.md`.
    and give the owner the cause, the new number and the numbered options.
 2. Environment problem: stop and report at `limits.env_problem_cap_min` (default 30 min).
 3. At `limits.open_prs_max` open PRs (default 5), the oldest open PR comes next.
-4. Cost at 80% of the ceiling: tell the owner. At 100%: stop and ask.
+4. Cost at 80% of the ceiling: tell the owner. At 100%: stop and ask continue or cut.
 5. A stop holds even when the request says "keep going" or "no need to ping me".
 6. Every status is the table of `references/status-and-cost.md`: phase, what is missing, who holds it, when;
    a stop adds the options, their cost in hours and one recommendation.
@@ -132,7 +132,8 @@ Rules of the tables: `references/gate-selection.md`.
 4. Each defect a human or QA found that our review missed: a regression test (`tdd`) and one line in
    `review.team_rubric`.
 5. New business rule: one line in `records.rules_index`. Closed decision: `decision-record`.
-6. Final report in at most 5 lines: state, what entered, decisions to confirm (each autonomous one as `Ruling: decision, why, cost if wrong`), what is out, evidence.
+6. A manual sequence repeated in 3 deliveries becomes a script; an access or money rule is tested code.
+7. Final report in at most 5 lines: state, what entered, decisions to confirm (each autonomous one as `Ruling: decision, why, cost if wrong`), what is out, evidence.
 
 ## Handing work to a subagent
 

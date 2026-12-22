@@ -33,4 +33,4 @@ Same PR, same task: never a new PR, never a new task, no new intake.
 6. When `human_ok` lists push, PR or tracker writes: state `awaiting owner OK` and show the commit
    list and every reply in full. Nothing goes out before the OK.
 7. After the OK: push the commits to the same branch, post each reply in its thread on the same PR,
-   then report with `deliver-task` Step 5 items 1, 4 and 6.
+   then report with `deliver-task` Step 5 items 1, 4 and 7.

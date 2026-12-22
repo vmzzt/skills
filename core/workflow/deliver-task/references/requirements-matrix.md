@@ -27,7 +27,8 @@ line and the same table, so nothing is written twice (rules: `check_matrix.py --
 
 - `> src 1, verbatim:` holds the text of the owner, unedited but for a secret or personal data; row 1 of `## Sources` has
   the link and the author role `owner`; `Request is the spec: src 1 sha256:<12 hex>` takes the place of the approval line.
-- `## Request items` has one row per item (`# | Rule | Value | Proof`), each cell in the exact words of the text. An item the
-  task leaves out goes, in quotes, to "Out of PR".
+- `## Request items` has one row per item (`# | Rule | Value | Proof`), each cell in the exact words of the text. Every
+  sentence of the text, title and prose too, is quoted whole in a row or in "Out of PR" with its reason (context, title,
+  where it went); a sentence with two asks may take two rows. A rule cut to a word or two quotes nothing.
 - Each REQ row reads `request <item>` in Source and names the test or the `command` that proves it. No scenario is needed.
 - A value or a proof is missing: ask the owner once. The answer joins the quoted text with its date, and the hash is taken again.

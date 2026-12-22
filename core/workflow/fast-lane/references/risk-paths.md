@@ -80,16 +80,20 @@ files picked at random. In 38 repositories measured, the largest share of any de
 The folder then becomes a warning that shows the `.agent/risk-paths.json` to write. Inside it the signal stays for:
 
 - every other glob of the table, and names of money, login and secrets (`invoice`, `login`, `token`, `password`);
-- infrastructure by type: any file that is not code, JSON, CSV, a web asset, a test or a doc (so a manifest, a
-  shell script, a template and an unknown extension stay), a JSON that holds a policy or a stack, and names such
-  as `iam`, `role`, `network` or `deploy`.
+- infrastructure by type. The list of what may go down is closed: text (`.md`, `.mdx`, `.rst`), image and application
+  code. Every other type stays, whatever its content or name: JSON (`.tf.json`, `.tfvars.json`, `values.json`, a
+  dashboard too), YAML, CSV, `.txt`, shell, no extension, an extension nobody listed;
+- names such as `iam`, `role`, `network` or `deploy`, also on code.
+
+A folder of dashboards or fixtures that should not count is a decision of the owner, in `.agent/risk-paths.json`.
 
 Never a warning: schema, money and access globs, agent files, a glob of `paths`, and any folder of a repository
 that writes its infrastructure in code (`cdk.json`, `Pulumi.yaml`, `sst.config.ts`). The share is read from the base,
 so a branch cannot move it.
 
 A workflow of `.github/workflows/` is also only a warning when its parsed YAML changed nothing but the `name`
-of the workflow, a job or a step, or a `timeout-minutes` in whole minutes. An expression in the new value, a repeated
+of a step or a `timeout-minutes` in whole minutes. The name of a job (a required check matches it) and the name of the
+workflow (`workflow_run` reads it) stay signals. An expression in the new value, a repeated
 key, a comment that switches a scanner off, YAML that does not parse or no PyYAML installed keeps the signal.
 
 ## Default sensitive paths

@@ -37,6 +37,8 @@ ITEM_1 = "| 1 | The page size goes from 20 to 50 rows | 50 rows | the listing te
 ITEM_2 = '| 2 | The export button reads "Export CSV" in the header | Export CSV | a screenshot of the header |'
 ROW_1 = "| REQ-1 | request 1 | The list shows 50 rows | | tests/orders.spec.ts::page 2 starts at row 51 | list | link | in code |"
 ROW_2 = "| REQ-2 | [request 2] | The button reads Export CSV | | `npm run shot -- header` | header | link | in code |"
+OUT = ("## Out of PR\n\n| Item | Why | Where it went |\n|---|---|---|\n"
+       "| Orders page | title | |\n| Two small changes, for the sales team. | context | |\n")
 DISCOVERY = "\n".join(f"| D{i} | question | not applicable: a label, src 1 |" for i in range(1, 12))
 
 
@@ -62,7 +64,7 @@ class Case(unittest.TestCase):
             f.write(text)
         return path
 
-    def matrix(self, rows=(ROW_1, ROW_2), items=(ITEM_1, ITEM_2), line=None, discovery=DISCOVERY, tail="",
+    def matrix(self, rows=(ROW_1, ROW_2), items=(ITEM_1, ITEM_2), line=None, discovery=DISCOVERY, tail="", out=OUT,
                request=REQUEST, signed=None, where=LINK, role="owner"):
         line = f"Request is the spec: src 1 {sha(signed or request)}" if line is None else line
         return self.put("matrix.md", "\n".join([
@@ -73,7 +75,7 @@ class Case(unittest.TestCase):
             "| # | Rule | Value | Proof |", "|---|---|---|---|", *items, "", "## Requirements", "",
             "| ID | Source (quote) | Requirement | Scenario(s) | How I prove | Consumer(s) | Evidence | State |",
             "|---|---|---|---|---|---|---|---|", *rows, "", "## Discovery", "", "| ID | Question | Answer |", "|---|---|---|",
-            discovery, "", tail, ""]))
+            discovery, "", out, tail, ""]))
 
     def check(self, matrix, *extra, stage="code", cwd=None):
         return run(CHECK, matrix, "--stage", stage, *extra, cwd=cwd)
@@ -109,11 +111,44 @@ class TheRequestIsTheSpec(Case):
         self.refused("item 1: rule, value and proof are the same words", items=(f"| 1 | {words} | {words} | {words} |", ITEM_2))
 
     def test_item_left_out_is_refused_unless_it_is_out_of_the_pr(self):
-        self.refused('the request also asks "The export button reads', rows=(ROW_1,), items=(ITEM_1,))
-        tail = ('## Out of PR\n\n| Item | Why | Where it went |\n|---|---|---|\n'
-                '| "The export button reads" | the header is frozen this week | TRK-8 |')
-        code, out = self.check(self.matrix(rows=(ROW_1,), items=(ITEM_1,), tail=tail))
+        gone = '| "The export button reads "Export CSV" in the header, proven by a screenshot of the header." | {} | TRK-8 |\n'
+        ask = 'not in a row nor in "## Out of PR" with its reason: "The export button reads'
+        self.refused(ask, rows=(ROW_1,), items=(ITEM_1,))
+        self.refused(ask, rows=(ROW_1,), items=(ITEM_1,), out=OUT + gone.format("<reason>"))
+        self.refused(ask, rows=(ROW_1,), items=(ITEM_1,), out=OUT + '| "The export button" | frozen | TRK-8 |\n')
+        code, out = self.check(self.matrix(rows=(ROW_1,), items=(ITEM_1,), out=OUT + gone.format("the header is frozen this week")))
         self.assertEqual(code, 0, out)
+
+    def test_short_words_of_one_item_never_cover_another(self):
+        """Review of #145, finding 4: with the rule of item 1 cut to one word, item 2 left in silence."""
+        text = ("1. The save button of the order turns green, proven by the button test.\n"
+                "2. The status of the order shows in a table, proven by the button test.\n")
+        whole = "| 1 | The save button of the order turns green | green | the button test |"
+        for item in (whole, whole.replace("The save button of the order turns green", "order"),
+                     whole.replace("The save button of the order turns green", "of the order")):
+            with self.subTest(item=item):
+                out = self.refused('with its reason: "The status of the order', request=text, rows=(ROW_1,), items=(item,), out="")
+                self.assertEqual("The save button" in out, item != whole, out)
+
+    def test_a_sentence_of_two_words_is_not_covered_by_one_of_them(self):
+        text = "1. The page lists the orders by date, proven by the list test.\n2. Delete orders.\n"
+        whole = "| 1 | The page lists the orders by date | {} | the list test |"
+        for items, out in (((whole.format("orders"),), ""), ((whole.format("by date"), "| 3 | orders | by date | the list test |"), ""),
+                           ((whole.format("by date"),), OUT + "| orders | context | |\n")):
+            with self.subTest(items=items, out=out):
+                self.refused('with its reason: "Delete orders.', request=text, rows=(ROW_1,), items=items, out=out)
+        row = "| REQ-2 | request 2 | Orders go | | tests/orders.spec.ts::gone | list | link | in code |"
+        code, out = self.check(self.matrix(request=text, rows=(ROW_1, row), out="", items=(
+            whole.format("by date"), "| 2 | Delete orders | orders | the list test |")))
+        self.assertEqual(code, 0, out)
+
+    def test_every_sentence_counts_the_prose_the_title_and_the_end_of_a_sentence(self):
+        self.refused('with its reason: "Two small changes, for the sales team.', out=OUT.replace("| context |", "| |"))
+        self.refused('with its reason: "Orders page', out=OUT.replace("| Orders page | title | |\n", ""))
+        text = REQUEST.replace("the header.\n", "the header.\n\nAlso delete the old report route.\n")
+        self.refused('with its reason: "Also delete the old report route.', request=text)
+        text = REQUEST.replace("page 2.", "page 2, and the old report route goes away.")
+        self.refused('with its reason: "The page size goes from 20 to 50 rows', request=text)
 
     def test_every_item_has_a_requirement_and_every_requirement_an_item(self):
         self.refused("item 2 of the request has no REQ row", rows=(ROW_1,))
@@ -125,7 +160,7 @@ class TheRequestIsTheSpec(Case):
 
     def test_request_without_a_list_counts_each_sentence(self):
         text = "The limit goes from 20 to 50 rows, proven by the test of page 2. The old limit leaves the README.\n"
-        self.refused('the request also asks "The old limit leaves the README', request=text, rows=(ROW_1,),
+        self.refused('with its reason: "The old limit leaves the README', out="", request=text, rows=(ROW_1,),
                      items=("| 1 | The limit goes from 20 to 50 rows | 50 | the test of page 2 |",))
 
     def test_row_with_no_test_and_no_command_is_refused(self):
@@ -282,11 +317,13 @@ class MatrixBornFromTheRequest(RepoCase):
         self.assertEqual(re.findall(r"^\| REQ-\d+ \| (request \d+) \|", text, re.M), ["request 1", "request 2"])
         self.assertIn("## Discovery", text)
         self.assertNotIn("Spec approved by owner at", text)
+        out_of = text.split("## Out of PR")[1]
+        self.assertEqual(re.findall(r"^\| ([^|<]+) \| <why", out_of, re.M), ["Orders page", "Two small changes, for the sales team."])
         # born incomplete on purpose: the value, the proof and the test of each row are still to write
         code, out = self.check(os.path.join(self.dir, "born.md"))
         self.assertEqual(code, 1, out)
         self.assertIn("item 1 of the request gives no value", out)
-        for wrong in ("changed", "also asks", "no link", "not of the owner", "is not in the text"):
+        for wrong in ("changed", "The page size", "no link", "not of the owner", "is not in the text"):
             self.assertNotIn(wrong, out)
 
     def test_nested_line_code_block_and_prose_are_not_items(self):

@@ -116,18 +116,21 @@ def quote_free(quote):
 def from_request(template, cm, request, link, short):
     """The template with the request as the spec: its line, its source and one row per item."""
     def rule(item):  # up to a character that would break the table or the dash rule
-        words = next((w.strip() for w in re.split("[|\u2014]", item) if re.search(r"\w", w)), "")
-        return words if len(words) <= 160 else words[:160].rsplit(" ", 1)[0]
+        return next((w.strip() for w in re.split("[|\u2014]", item) if re.search(r"\w", w)), "")
     asked = [rule(i) for i in cm.request_items(request)]
     quote = "\n".join(f"> {line}".rstrip() for line in request.strip("\n").splitlines())
     items = "\n".join(f"| {n} | {words} | <exact words> | <exact words> |" for n, words in enumerate(asked, 1))
     rows = "\n".join(f"| REQ-{n} | request {n} | <one testable sentence> | | <test name or `command`> | <file:line or system> "
                      "| | in code |" for n in range(1, len(asked) + 1))
+    rest = [s for s in cm.sentences(request) if not any(cm.places(words, s) for words in asked if len(cm.tokens(words)) > 2)]
+    out = "\n".join(f"| {re.sub('[|\u2014]', ' ', s)} | <why it is not a requirement, or where it went> | |" for s in rest)
     steps = [(r"^\| 1 \| <tracker card.*$", f"| 1 | written request | {link} | dd/mm | owner |"),
              (r"^> <the text of the source, unedited>$", quote),
              (r"^Spec approved by owner at:.*$", f"Request is the spec: src 1 {cm.request_hash(quote_free(quote))}"),
              (r"^## Requirements$", f"## Request items\n\n| # | Rule | Value | Proof |\n|---|---|---|---|\n{items}\n\n## Requirements"),
-             (r"^\| REQ-1 \|.*$", rows)]
+             (r"^\| REQ-1 \|.*$", rows),
+             (r"^## Out of PR\n\n.*\n\|---\|---\|---\|$", None)]
+    steps[-1] = (steps[-1][0], re.search(steps[-1][0], template, re.M).group(0) + ("\n" + out if out else ""))
     if short:
         steps += [(rf"^## {name}\n.*?(?=^## |\Z)", "") for name in ("Questions for the owner", "Discovery", "Open questions")]
         steps += [(r"^## Brief\n.*?(?=^Size:|^## )", ""),

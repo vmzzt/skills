@@ -34,8 +34,8 @@ Options:
 The written request of the owner is the spec when the matrix holds, in place of the approval line, its own line
 "Request is the spec: src N sha256:<12 hex>", the line check_brief.py of task-intake reads: the hash of the text quoted
 after "> src N, verbatim:", with the link and the author role "owner" in row N of "## Sources". Each row of
-"## Request items" (# | Rule | Value | Proof) holds words of that text; each list item of the text (each sentence, with
-no list) is in a row or, in quotes, in "## Out of PR"; each REQ row names in Source its "request <item>", and in 'How
+"## Request items" (# | Rule | Value | Proof) holds words of that text; every sentence of the text, title and prose too,
+is quoted whole in a row or in "## Out of PR" with its reason; each REQ row names in Source its "request <item>", and in 'How
 I prove' a test or a `command`. A row that a review or QA comment adds later starts its Source with "review" or "QA".
 An item with no rule, value or proof is vague: it takes the spec and the owner OK.
 Label precedence: --approval-label, --base or --profile, default. The approval is one own line (not
@@ -347,6 +347,7 @@ def approval(text, label):
 
 
 REQUEST_LINE = re.compile(r"^ {0,3}Request is the spec:(.*)$")
+LOOSE = 2   # words in a row that may stay out of a quote: "proven by"
 EMPTY = re.compile(r"(unknown|\?+|-+|<[^>]*>)?", re.I)
 ITEM = re.compile(r" {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(?=\S)")
 ADDED_LATER = re.compile(r"(QA|review|.*after G2)\b", re.I)
@@ -402,13 +403,31 @@ def list_items(text):
 
 
 def sentences(text):
-    body = "\n".join("" if line.startswith("#") else line for line in text.splitlines())
-    return [s for block in re.split(r"\n\s*\n", body) for s in re.split(r"(?<=[.!?])\s+", plain(block))]
+    """Every sentence of the text: of a paragraph, a title, a list item (nested too), a table line or a code block."""
+    blocks, joined, fence = [], False, False
+    for line in text.splitlines():
+        if line.strip().startswith(("```", "~~~")):
+            fence, joined = not fence, False
+            continue
+        alone = not fence and line.lstrip().startswith(("#", "|"))
+        marker = None if fence else re.match(r"[ \t]*(?:[-*+]|\d{1,3}[.)])[ \t]+(?=\S)", line)
+        if joined and line.strip() and not alone and not marker:
+            blocks[-1] += "\n" + line
+        else:
+            blocks.append(line[marker.end():] if marker else line.lstrip("# \t") if alone else line)
+        joined = bool(line.strip()) and not alone
+    return [s for block in blocks for s in re.split(r"(?<=[.!?])\s+", plain(block)) if tokens(s)]
+
+
+def tokens(text):
+    """The words of a text, without case, quotes, marks and punctuation."""
+    return [w for w in (re.sub(r"^\W+|\W+$", "", w) for w in bare(text).split()) if w]
 
 
 def request_items(text):
     """What the request asks, in words: its list items or, with no list, each sentence outside a heading."""
-    return [words for words in map(plain, list_items(text) or sentences(text)) if words]
+    prose = "\n".join("" if line.startswith("#") else line for line in text.splitlines())
+    return [words for words in map(plain, list_items(text) or sentences(prose)) if words]
 
 
 def item_errors(item, words):
@@ -437,14 +456,38 @@ def row_errors(req, source, prove, known):
     return errs
 
 
+def places(cell, sentence):
+    """Positions of the words of the sentence that the cell quotes, or that quote the sentence whole."""
+    a, b = tokens(cell), tokens(sentence)
+    if len(a) >= len(b):
+        return set(range(len(b))) if any(a[k:k + len(b)] == b for k in range(len(a) - len(b) + 1)) else set()
+    return {k + n for k in range(len(b) - len(a) + 1) if a and b[k:k + len(a)] == a for n in range(len(a))}
+
+
+def is_quoted(sentence, items, out):
+    """True when rows of '## Request items' or a line out of the PR quote the sentence: half of its words or more, and
+    never more than LOOSE words in a row left out. A rule of one or two words quotes only a sentence of that size, and
+    the value and the proof count only beside the rule of their row or with more than two words."""
+    size, held = len(tokens(sentence)), set()
+    for cell in out:
+        held |= places(cell, sentence) if len(tokens(cell)) > 2 or len(tokens(cell)) == size else set()
+    for rule, value, proof in items:
+        by_rule = places(rule, sentence) if len(tokens(rule)) > 2 or len(tokens(rule)) == size else set()
+        held |= by_rule
+        for cell in (value, proof):
+            held |= places(cell, sentence) if by_rule or len(tokens(cell)) > 2 else set()
+    gaps = "".join("x" if n in held else "." for n in range(size)).split("x")
+    return 2 * len(held) >= size and max(map(len, gaps)) <= LOOSE
+
+
 def coverage_errors(text, items, req_rows, sources, words):
-    """Items with no REQ row, and what the request asks that is in no item and not out of the PR."""
+    """Items with no REQ row, and every sentence of the request in no item and not out of the PR with its reason."""
     cited = {n for source in sources for n in re.findall(r"\brequest (\d+)", source)}
     errs = [f"item {item[0]} of the request has no REQ row" for item in items if item[0] not in cited]
-    held = [bare(cell) for item in items for cell in (item[1:2] + item[3:4]) if not EMPTY.fullmatch(cell)]
-    held += [bare(q) for row in rows_under(text, "Out of PR") for q in re.findall(r'"([^"]+)"', row[0])]
-    return errs + [f"the request also asks \"{asked[:80]}\": add it to '## Request items', or quote it in '## Out of PR'"
-                   for asked in request_items(words) if not any(h and (h in bare(asked) or bare(asked) in h) for h in held)]
+    rows = [["" if EMPTY.fullmatch(c) else c for c in (item[1:4] + [""] * 3)[:3]] for item in items]
+    out = [row[0] for row in rows_under(text, "Out of PR") if len(row) > 1 and not EMPTY.fullmatch(row[1])]
+    return errs + [f"not in a row nor in \"## Out of PR\" with its reason: \"{asked[:80]}\" (quote the whole sentence)"
+                   for asked in sentences(words) if not is_quoted(asked, rows, out)]
 
 
 def request_errors(text, header, req_rows, line):

@@ -42,7 +42,7 @@ Any line true sends the task to `deliver-task`. Check each against the task text
 | 4 | Authentication, session, token, permission or tenant | the diff touches auth middleware, guards, roles or policies |
 | 5 | Money: payment, balance, refund, credit, coupon, price | the area holds a money amount or a payment client |
 | 6 | Personal data reaches a new audience or sink | a role, user or system that did not see it gets it (another role, export, report, log, analytics, third party), or a government id, health, financial or precise location field enters. A contact field the person edits on their own record, behind the existing guard, is not this trigger (Step 6 lines 2 and 4 apply) |
-| 7 | Infrastructure, CI workflow, container, network or identity | a change under IaC, `Dockerfile`, manifests, cloud roles or pipeline files (more than a name or a `timeout-minutes`) |
+| 7 | Infrastructure, CI workflow, container, network or identity | a change under IaC, `Dockerfile`, manifests, cloud roles or pipeline files (more than a step name or a `timeout-minutes`) |
 | 8 | New runtime dependency, or a major upgrade | the manifest gains a package or a package changes its major version |
 | 9 | Ambiguous requirement | two readings of the task give different behavior, or a business value no source states |
 | 10 | Large change | over 1 day, over 1 repository, a public contract change, or about 300 changed lines |
@@ -56,7 +56,7 @@ No diff yet: check the rows against the task and go on to Step 3. After Step 4, 
 WIP commit of the task branch (never pushed, no owner OK, hooks on, profile author; amended into the
 exit package before the approved push) and read every row again. A verified signal is the trigger of its row, never argued
 away; a hint is confirmed by reading the change or stays a trigger (a `pii_paths` file: who sees it
-and where it goes, row 6). A warning (a broad folder, a workflow name) is no signal: read row 7.
+and where it goes, row 6). A warning (a broad folder, a workflow deadline) is no signal: read row 7.
 
 | Exit | Do |
 |---|---|
@@ -105,7 +105,7 @@ At most 10 minutes. Write 3 lines in the PR notes.
 First the scan of Step 2 on the WIP commit, resolved by its exit table.
 Run the SAME commands as CI (lint, typecheck, tests), scoped to the changed area when the tool allows
 (path, project or test filter); never another linter or a looser flag. Every command exits 0 before the
-PR, and "tested" names the command and where it ran. A red command unrelated to the change: say so with the
+PR. A red command unrelated to the change: say so with the
 output, do not fix it here. Code changed in this step: scan again. Scanners (secrets, dependencies, static
 analysis) run in pre-commit and CI; `--no-verify` is forbidden.
 
@@ -156,3 +156,9 @@ Answer each line `ok`, `n/a` or the fix made. A `no` the task cannot fix: slow l
 ## Handing work to a subagent
 
 Open the brief with the three lines of `plan-and-execute/references/subagent-brief.md`: first action, invoke `fast-lane` with the skill mechanism of the tool (none: read its `SKILL.md`); a root cause only with evidence from the real environment, never inferred; the report lists the skills used.
+
+## Never
+
+- Keep in the fast lane a task with a trigger of Step 2.
+- Skip the red run of a bug test, or report "tested" without the command and where it ran.
+- Run a command other than CI's to get green.
