@@ -42,5 +42,8 @@ Replace the sample id and sentence with one rule from the Requirement cell of th
 matrix row. Repeat the scenario block for each rule. Omit Story and AC for technical scenarios
 without a rule. The test path and name together identify a single runnable case.
 
+Money, a document with legal value, a message out or a write in a system that is not ours: add the
+`External effect:` line under the title and the `## Writes` section, from `references/writes-table.md`.
+
 Section names are checked by `scripts/check_spec.py`. Keep them in English as written above, or keep
 the same order and pass `--sections` with the translated names the profile uses.

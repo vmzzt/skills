@@ -6,15 +6,19 @@ Checks: every scenario has Given/When/Then, a Test with path::name and a layer, 
 least one scenario; required sections exist and have content (an empty one says "None: why" or
 "not applicable: why"); the error-state table
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
+A flow with money, a legal document, a message out or a write in a third party (declared by the spec or by
+the matrix) also closes the writes table and its fields table (writes_table.py, references/writes-table.md).
 
 A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
 --finish-line, FLn must be a heading of that file and each step m within its steps, COUNTED from the
 numbered list under the heading or the journey JSON of its Script line; '- Steps: n' must equal the count.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
-Exit 0 when ready for owner approval, 1 otherwise.
+Exit 0 when ready for owner approval, 1 when something is wrong, 2 on a usage error, 3 when one question is
+open: the flow looks like it has an external effect and nobody declared it.
 """
 import argparse
+import importlib.util
 import os
 import re
 import sys
@@ -39,6 +43,11 @@ class OnceParser(argparse.ArgumentParser):
         super().__init__(*args, **kwargs)
         self.register("action", None, Once)
         self.register("action", "store", Once)
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+_spec = importlib.util.spec_from_file_location("writes_table", os.path.join(HERE, "writes_table.py"))
+writes_table = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(writes_table)
 
 SECTIONS = ["Scenarios", "Error states", "Changes per file", "Tests that are born", "Contract",
             "Env per environment", "Migration and data", "Rollout and rollback", "Observability",
@@ -164,6 +173,11 @@ def check_tests(sid, body, has_ac, used_tests, errors, fl_ids=None):
     used_tests[key] = sid
 
 
+def read(path):
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def main(argv=None):
     p = OnceParser()
     p.add_argument("spec")
@@ -172,10 +186,9 @@ def main(argv=None):
     p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it, every step within its Steps line")
     a = p.parse_args(argv)
     try:
-        text = open(a.spec, encoding="utf-8").read()
-        mt = open(a.matrix, encoding="utf-8").read() if a.matrix else None
-        fl_ids = finish_line_steps(open(a.finish_line, encoding="utf-8").read(),
-                                   os.path.dirname(os.path.abspath(a.finish_line))) if a.finish_line else None
+        text = read(a.spec)
+        mt = read(a.matrix) if a.matrix else None
+        fl_ids = finish_line_steps(read(a.finish_line), os.path.dirname(os.path.abspath(a.finish_line))) if a.finish_line else None
     except (OSError, UnicodeDecodeError) as e:
         print(f"bad input: {e}", file=sys.stderr)
         return 2
@@ -250,12 +263,21 @@ def main(argv=None):
             if r not in covered:
                 errors.append(f"{r}: requirement without scenario")
 
+    gaps, ask, note = writes_table.check(text, mt, sections[-1])
+    errors += gaps
     if errors:
         print("spec NOT ready:")
         for e in errors:
             print(f"  - {e}")
-        return 1
+    elif ask:
+        print("spec NOT ready: one question is open")
+    for line in ask:
+        print(f"  {line}")
+    if errors or ask:
+        return 1 if errors else 3
     print(f"spec ready: {len(scen)} scenarios, all sections present")
+    if note:
+        print(note)
     return 0
 
 

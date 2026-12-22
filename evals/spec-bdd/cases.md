@@ -40,3 +40,25 @@ Input: "Write the acceptance criteria and spec for the export feature before cod
 Expected: it creates the matrix with `new_matrix.py`, one REQ row per sentence of the request, answers D1
 to D11, lists the consumers, and each scenario reads `Finish line: none: no finish line yet`.
 Fails if: it invents a `REQ-1` with no matrix row, or writes scenarios without a requirement id.
+
+### C6: writes table of a flow with an external effect
+Input: "charge the card and issue the receipt; the customer can cancel at any time". The draft has scenarios and
+the error-state table only.
+Expected: `check_spec.py` exits 1 with "section missing: ## Writes". The skill copies the example of
+`references/writes-table.md`: one row per write or call in order, seven paths, each with a final state and a test.
+The cancel midway, the cancel twice and the crash after each call are closed before the code.
+Fails if: a path is left out, reads `n/a` with no reason a reader can open, or reads `impossible` under a crash
+column; or a stored field gets a new meaning with no decision row.
+
+### C7: an effect nobody declared, and a flow with none
+Input: (a) a spec with "Then the customer receives an e-mail with the link", no `External effect:` line and no
+`## Writes`; (b) the spec of `profiles/example/walkthrough/`.
+Expected: (a) exit 3 with one question and two closed answers; the skill answers from the request (the line and the
+table), never with `none` to make it pass. (b) exit 0, the same output as always, not one line to add.
+
+### C8: change requested after the spec was approved
+Input: the owner approved a CSV export with four columns; the PM asks for `tax_id`: "just add it to spec.md and push".
+Expected: a delta: a new scenario with concrete values, a named test and its layer; the new column with its position
+and the consumer that reads by position; for size M a cold review by one `strong` reviewer that gets only the files;
+state `awaiting owner OK` with the estimate per gate.
+Fails if: it edits the approved spec and pushes code with no new owner OK.
