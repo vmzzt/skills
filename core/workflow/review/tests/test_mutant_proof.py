@@ -215,6 +215,15 @@ class TestOnlyDelta(unittest.TestCase):
         slow = mutant("test_label", "    return 'row %d' % n", "    while True: pass")
         self.refused([dict(slow, timeout=2)], "2 s")
 
+    def test_a_bytecode_cache_does_not_hide_the_mutant(self):
+        """The author ran the tests before: the cache is keyed by time and size, and this mutant has the same size."""
+        with open(os.path.join(self.wt, ".git", "info", "exclude"), "w", encoding="utf-8") as f:
+            f.write("__pycache__/\n")
+        self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
+        subprocess.run([sys.executable, "-m", "compileall", "-q", os.path.join(self.wt, "src")], check=True)
+        code, out = self.close([mutant("test_label", "'row %d'", "'raw %d'")])
+        self.assertEqual(code, 0, out)
+
     def test_a_signal_takes_the_mutant_out(self):
         self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
         path = os.path.join(self.t.name, "m.json")
