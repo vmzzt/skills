@@ -276,7 +276,7 @@ def check_builtin(c):
         else:
             out.append(Check(f"builtin.{name}", FAIL, f"/{name} collides with a built-in command: the call answers \"Nothing started\" and the skill never loads",
                              f'bash {c.repo}/install/install.sh --tool claude-code --confirm   (writes "{key}": "off" in skillOverrides; the line is: "skillOverrides": {{"{key}": "off"}})'))
-    m = re.search(r"claude (\S+)", stamp)
+    m = re.search(r"claude (\d[\w.]*\d)", stamp)
     if version and m and version != m.group(1):
         out.append(Check("builtin.list", WARN, f"the list of built-in names was checked against claude {m.group(1)}; installed is {version}",
                          f"check the new version for a built-in with the name of a skill, then update {c.builtins}"))

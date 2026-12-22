@@ -25,7 +25,7 @@ DOCTOR = os.path.join(HERE, "doctor.py")
 OVERRIDE = os.path.join(HERE, "builtin-override.py")
 GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "commit.gpgsign=false"]
 SKILLS = ("alpha", "ship")
-BUILTINS = "# checked 2026-12-22 against claude 2.1.355\nship ship-local CLAUDE_CODE_DISABLE_SHIP\n"
+BUILTINS = "# checked 2026-12-22 against claude 2.1.355, from the program\nship ship-local CLAUDE_CODE_DISABLE_SHIP\n"
 
 
 def sh(*cmd, cwd=None):
@@ -210,6 +210,11 @@ class Builtin(Base):
         _, c = self.doctor(path=fake)
         self.assertEqual(self.status(c, "builtin.list"), "WARN")
         self.assertIn("9.9.9", c["builtin.list"]["summary"])
+
+    def test_same_version_as_the_list_does_not_warn(self):
+        fake = self.fake_bin("claude", "echo '2.1.355 (Claude Code)'")
+        _, c = self.doctor(path=fake)
+        self.assertNotIn("builtin.list", c)
 
     def test_broken_settings_is_reported_not_hidden(self):
         self.write(f"{self.claude}/settings.json", "{not json")
