@@ -35,6 +35,8 @@ cat wave.txt
 "$hr" run --name e2e --repo ../web-34 --base origin/dev --wave wave.txt --joint --priority critical -- <command>
 ```
 
+Keep `wave.txt` outside the worktrees: inside one it is an uncommitted file, and every gate there is refused.
+
 `--joint` says the command reads every PR: all of them are checked, and a change in any of them makes
 the proof run again. Without it, a proof of the whole wave would stay green after a change in another
 PR. A PR that moves after the freeze stops every gate of the wave until `freeze` runs again; the line

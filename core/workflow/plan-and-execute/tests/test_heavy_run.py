@@ -577,7 +577,7 @@ class HeavyRun(unittest.TestCase):
         with open(w, "w", encoding="utf-8") as f:
             f.write("api#1 " + self.api + "\n")
         for a in ([], ["run"], [*ok], [*ok, "--"], [*ok, "--", "no-such-command-here"], [*ok, "--deadline", "0", "--", "true"],
-                  [*ok, "--deadline", "nan", "--", "true"], [*ok, "--slots", "0", "--", "true"], [*ok, "--joint", "--", "true"],
+                  [*ok, "--deadline", "nan", "--", "true"], [*ok, "--stall-min", "inf", "--", "true"], [*ok, "--slots", "0", "--", "true"], [*ok, "--joint", "--", "true"],
                   [*ok, "--name", "y", "--", "true"], [*ok[:-1], "HEAD~1", "--", "true"], [*ok[:-1], "local-only", "--", "true"],
                   [*ok[:-1], "nope", "--", "true"], ["run", "--name", "a b", *ok[3:], "--", "true"],
                   [*ok[:4], self.d, *ok[5:], "--", "true"], ["freeze", "--wave", w], ["freeze", "--wave", w + ".none"],
