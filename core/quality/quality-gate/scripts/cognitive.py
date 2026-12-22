@@ -269,8 +269,9 @@ def newest(pattern):
 
 def csharp(sources, _repo):
     install = "install the .NET SDK (dotnet, 8 or newer)"
-    roots = [os.environ.get("DOTNET_ROOT", ""), os.path.dirname(os.path.realpath(shutil.which("dotnet") or "")),
-             os.path.join(HOME, ".dotnet"), "/usr/share/dotnet", "/usr/lib/dotnet"]
+    on_path = shutil.which("dotnet")                # a system SDK is here too: the link leads to its folder
+    roots = [os.environ.get("DOTNET_ROOT"), on_path and os.path.dirname(os.path.realpath(on_path)),
+             os.path.join(HOME, ".dotnet")]
     exe = "dotnet.exe" if os.name == "nt" else "dotnet"
     for root in filter(None, roots):
         csc = newest(os.path.join(root, "sdk", "*", "Roslyn", "bincore", "csc.dll"))
