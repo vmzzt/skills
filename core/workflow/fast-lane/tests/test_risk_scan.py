@@ -781,11 +781,19 @@ class DocumentedGlobs(Base):
         for n in (3, 4, 5, 7, 8, 11):
             with self.subTest(row=n):
                 want = {*risk_scan.DEFAULTS.get(f"T{n}", []), *risk_scan.HINTS.get(f"T{n}", [])}
-                self.assertEqual(self.row(n), want)
+                got = self.row(n) | (self.row("7, agent files") if n == 7 else set())
+                self.assertEqual(got, want)
 
     def test_protected_list_equals_the_script(self):
-        text = self.DOC.split("can never be\n  excluded:")[1].split("\n- `version`")[0]
-        self.assertEqual(set(re.findall(r"`([^`]+)`", text)), risk_scan.PROTECTED)
+        self.assertIn("`.github/**` and the agent files of row 7 can never be excluded", " ".join(self.DOC.split()))
+        self.assertEqual(self.row("7, agent files") | {".github/**"}, risk_scan.PROTECTED)
+
+    def test_broad_folder_numbers_equal_the_script(self):
+        text = self.DOC.split("## A folder that holds almost the whole repository")[1].split("\n## ")[0]
+        self.assertIn(f"{risk_scan.BROAD_SHARE:.0%}", text)
+        self.assertIn(f"{risk_scan.BROAD_MIN} files", text)
+        for g in risk_scan.BROAD_GLOBS:
+            self.assertIn(f"`{g}`", text)
 
     def test_install_scripts_are_all_named(self):
         for name in risk_scan.INSTALL_SCRIPTS:
@@ -795,6 +803,363 @@ class DocumentedGlobs(Base):
         glob = next(g for g in self.row(8) if "package.json" in g)
         self.set_base_config(json.dumps({"version": 1, "exclude_defaults": [glob]}), "cfg")
         self.assertEqual(risk_scan.load_config(self.repo, "main")["exclude_defaults"], [glob])
+
+
+INSTRUCTION_FILES = os.path.join(os.path.dirname(os.path.dirname(HERE)), "security", "agent-defense",
+                                 "scripts", "instruction_files.py")
+
+
+class AgentFilesAtAnyDepth(Base):
+    """Issue #133, first row: T7 did not see an agent folder below the root, a local variant or a link."""
+
+    def test_agent_file_below_the_root_or_local_variant_forces_r3(self):
+        for path in ("pkg/.claude/settings.json", "pkg/.claude/commands/ship.md", "CLAUDE.local.md",
+                     "pkg/CLAUDE.local.md", "AGENTS.override.md", ".cursorrules", "pkg/.cursorrules",
+                     ".devcontainer.json", "apps/web/.agents/skills/x/notes.md", "pkg/.codex/config.toml",
+                     "pkg/.vscode/settings.json", "pkg/.agent-guard.json", ".windsurf/rules/a.md"):
+            with self.subTest(path=path):
+                self.reset()
+                r = self.commit({path: "change\n"})
+                self.assertIn("T7", triggers(r))
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_product_file_with_a_similar_name_is_not_agent_config(self):
+        r = self.commit({"src/claude.py": "x\n", "src/agent/run.py": "x\n", "docs/agent/notes.md": "x\n"})
+        self.assertNotIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R1")
+
+    def link(self, name, target):
+        path = os.path.join(self.repo, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        os.symlink(target, path)
+
+    def test_new_link_named_as_an_agent_folder_forces_r3(self):
+        for name in (".claude", "pkg/.claude", ".agents"):
+            with self.subTest(name=name):
+                self.reset()
+                self.link(name, "docs")
+                r = self.commit({})
+                self.assertIn("T7", triggers(r))
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_change_behind_an_agent_link_forces_r3(self):
+        self.link("pkg/.claude", "../shared/agent")
+        self.link("CLAUDE.md", "docs/house-rules.md")
+        self.link("shared", "real/shared")          # the first link goes through another link
+        self.commit({"real/shared/agent/settings.json": "{}\n", "docs/house-rules.md": "a\n",
+                     "real/other.json": "{}\n"})
+        self.advance_main()
+        for path in ("real/shared/agent/settings.json", "docs/house-rules.md"):
+            with self.subTest(path=path):
+                self.reset()
+                r = self.commit({path: "changed\n"})
+                self.assertIn("T7", triggers(r), r["signals"])
+                self.assertEqual(r["minimum"], "R3")
+        self.reset()
+        self.assertNotIn("T7", triggers(self.commit({"real/other.json": "[]\n"})))
+
+    def test_agent_link_that_did_not_change_is_not_a_signal(self):
+        self.link(".claude", "../outside/agent")     # leaves the repository
+        self.link("pkg/.claude", "missing")          # dangling
+        self.commit({"src/a.py": "x\n"})
+        self.advance_main()
+        r = self.commit({"src/a.py": "y\n"})
+        self.assertNotIn("T7", triggers(r), r["signals"])
+        self.assertEqual(r["minimum"], "R1")
+
+    def test_every_name_agent_defense_lists_is_a_row_7_path(self):
+        """One list of agent files, read by two skills: a name in only one of them is the defect of #133."""
+        mod_spec = importlib.util.spec_from_file_location("instruction_files", INSTRUCTION_FILES)
+        mod = importlib.util.module_from_spec(mod_spec)
+        mod_spec.loader.exec_module(mod)
+        text = mod.INSTRUCTION.pattern
+        folders = re.search(r"\(\^\|/\)\\\.\(([a-z?|-]+)\)\(/\|\$\)", text).group(1).replace("agents?", "agent|agents")
+        names = [f".{f}/a.md" for f in folders.split("|")]
+        names += [f"{n}{v}.md" for n in ("AGENTS", "CLAUDE", "GEMINI") for v in ("", ".local", ".override")]
+        names += ["SKILL.md", ".mcp.json", ".devcontainer.json", "opencode.json", "hooks/hooks.json",
+                  ".cursorrules", ".windsurfrules", ".clinerules", ".clinerules/a.md", ".agent-guard.json", "prompts/a.md"]
+        self.assertGreater(len(names), 25)
+        globs = risk_scan.DEFAULTS["T7"]
+        for name in names:
+            for path in (name, "x/y/" + name):
+                self.assertTrue(mod.INSTRUCTION.search(path), path)
+                self.assertTrue(risk_scan.matches(path, globs), f"{path} is an agent file and no row 7 glob matches it")
+
+
+class BroadFolder(Base):
+    """A default folder glob that covers 80% of the base says where the repository lives, not what changed:
+    it becomes a warning. Money, login, secrets and what is infrastructure by type inside stay signals."""
+
+    def lives_in(self, folder, inside=95, outside=5, **extra):
+        files = {f"{folder}/app/f{i}.py": "x\n" for i in range(inside)}
+        files.update({f"src/g{i}.py": "x\n" for i in range(outside - 1)})   # README.md is the other one
+        files.update(extra.get("files", {}))
+        self.commit(files)
+        self.advance_main()
+
+    def warning(self, r):
+        return next((w for w in r["warnings"] if "risk-paths.json" in w), "")
+
+    def test_folder_that_holds_95_percent_of_the_repository_is_a_warning(self):
+        self.lives_in("infra")
+        r = self.commit({"infra/grafana/search.json": '{"panels": []}\n', "infra/grafana/build.py": "x = 1\n",
+                         "infra/grafana/tests/test_build.py": "def test_x():\n    assert 1\n"})
+        self.assertNotIn("T7", triggers(r), r["signals"])
+        self.assertEqual(r["minimum"], "R1")
+        text = self.warning(r)
+        for part in ("**/infra/**", "95%", ".agent/risk-paths.json", "exclude_defaults", "infra/grafana/search.json"):
+            self.assertIn(part, text)
+
+    def test_every_broad_glob_loses_the_signal_by_its_own_name(self):
+        self.assertEqual(len(risk_scan.BROAD_GLOBS), 5)
+        for g in risk_scan.BROAD_GLOBS:
+            folder = g.strip("*/")
+            with self.subTest(glob=g):
+                self.setUp()
+                self.lives_in(f"platform/{folder}")
+                r = self.commit({f"platform/{folder}/app/n.py": "x\n"})
+                self.assertNotIn("T7", triggers(r), r["signals"])
+                self.assertIn(g, self.warning(r))
+                self.reset()
+                r = self.commit({f"platform/{folder}/app/login.py": "x\n"})
+                self.assertIn("T4", triggers(r))
+
+    def test_login_money_and_secret_inside_stay_verified(self):
+        self.lives_in("infra")
+        for path, trigger in (("infra/app/login.py", "T4"), ("infra/app/auth/user.py", "T4"),
+                              ("infra/app/UserPassword.ts", "T4"), ("infra/app/api_token.json", "T4"),
+                              ("infra/app/payments/refund.py", "T5"), ("infra/app/invoice.py", "T5"),
+                              ("infra/app/secrets.json", "T4"), ("infra/app/user_session.py", "T4"),
+                              ("infra/app/admin-permission.ts", "T4"), ("infra/app/wallet.py", "T5"),
+                              ("infra/app/coupon.ts", "T5"), ("infra/app/price_table.csv", "T5")):
+            with self.subTest(path=path):
+                self.reset()
+                r = self.commit({path: "x\n"})
+                self.assertIn(trigger, triggers(r), r["signals"])
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_infrastructure_by_type_inside_stays_verified(self):
+        self.lives_in("infra")
+        for path, text in (("infra/main.tf", "x\n"), ("infra/k8s/api.yaml", "x: 1\n"), ("infra/bin/apply.sh", "x\n"),
+                           ("infra/Dockerfile", "x\n"), ("infra/nginx/site.conf", "x\n"), ("infra/unknown.zzz", "x\n"),
+                           ("infra/iam/task.json", "{}\n"), ("infra/bucket.json", '{"Statement": []}\n'),
+                           ("infra/deploy.py", "x\n"), ("infra/app/load_balancer.py", "x\n"),
+                           ("infra/app/pod.json", '{"apiVersion": "v1", "kind": "Pod"}\n')):
+            with self.subTest(path=path):
+                self.reset()
+                r = self.commit({path: text})
+                self.assertIn("T7", triggers(r), r["signals"])
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_removed_policy_and_a_link_inside_stay_verified(self):
+        self.lives_in("infra", files={"infra/bucket.json": '{"Statement": []}\n'})
+        self.git("rm", "-q", "infra/bucket.json")
+        self.git("commit", "-qm", "remove")
+        self.assertIn("T7", triggers(risk_scan.scan(self.repo, "main", "HEAD")))
+        self.reset()
+        os.symlink("bucket.json", os.path.join(self.repo, "infra", "panel.json"))
+        self.assertIn("T7", triggers(self.commit({})))
+
+    def test_dashboard_in_the_format_of_a_manifest_is_plain(self):
+        self.lives_in("infra")
+        r = self.commit({"infra/grafana/a.json": '{"apiVersion": "dashboard.grafana.app/v1", "kind": "Dashboard"}\n'})
+        self.assertNotIn("T7", triggers(r), r["signals"])
+
+    def test_test_or_doc_named_after_a_deploy_is_plain(self):
+        self.lives_in("infra")
+        r = self.commit({"infra/tests/test_deploy.py": "def test_x():\n    assert 1\n", "infra/docs/deploy.md": "x\n"})
+        self.assertNotIn("T7", triggers(r), r["signals"])
+
+    def test_below_the_cut_the_folder_is_still_a_signal(self):
+        self.lives_in("infra", inside=79, outside=21)
+        r = self.commit({"infra/grafana/build.py": "x\n"})
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(self.warning(r), "")
+
+    def test_at_the_cut_it_is_a_warning(self):
+        self.lives_in("infra", inside=80, outside=20)
+        r = self.commit({"infra/grafana/build.py": "x\n"})
+        self.assertNotIn("T7", triggers(r))
+
+    def test_a_branch_cannot_make_a_folder_broad(self):
+        self.lives_in("infra", inside=10, outside=30)
+        files = {f"infra/app/n{i}.py": "x\n" for i in range(400)}
+        r = self.commit(files)
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_schema_agent_files_and_a_small_repository_never_lose_the_signal(self):
+        for folder, path, trigger in ((".claude", ".claude/app/n.json", "T7"), ("skills", "skills/app/n.py", "T7"),
+                                      ("db/migrations", "db/migrations/0001.py", "T3"),
+                                      ("app/auth", "app/auth/n.py", "T4"), ("app/billing", "app/billing/n.py", "T5")):
+            with self.subTest(folder=folder):
+                self.setUp()
+                self.lives_in(folder)
+                r = self.commit({path: "x\n"})
+                self.assertIn(trigger, triggers(r))
+                self.assertEqual(r["minimum"], "R3")
+        self.setUp()
+        self.lives_in("infra", inside=9, outside=1)
+        self.assertIn("T7", triggers(self.commit({"infra/app/n.py": "x\n"})))
+
+    def test_infrastructure_written_in_code_keeps_the_signal(self):
+        self.lives_in("infra", files={"infra/cdk.json": "{}\n"})
+        r = self.commit({"infra/lib/api.ts": "x\n"})
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_a_glob_the_repository_wrote_itself_never_loses_the_signal(self):
+        self.lives_in("infra", files={CFG: json.dumps({"version": 1, "paths": {"T7": ["**/infra/**"]}})})
+        r = self.commit({"infra/grafana/build.py": "x\n"})
+        self.assertIn("T7", triggers(r))
+
+
+FLOW = """name: ci
+on: [push]
+permissions:
+  contents: read
+jobs:
+  test:
+    name: unit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: run
+        run: |
+          make test
+          echo "timeout-minutes: 10"
+      - uses: org/upload@0123456789012345678901234567890123456789
+        with:
+          name: report
+    environment:
+      name: staging
+"""
+HAS_YAML = importlib.util.find_spec("yaml") is not None
+
+
+@unittest.skipUnless(HAS_YAML or os.environ.get("CI"),  # the CI installs it, so there a missing PyYAML fails
+                     "PyYAML not installed: the scan keeps the signal (tested below)")
+class WorkflowNameOrDeadline(Base):
+    """A workflow that changes only a name or a deadline is a warning. The parsed YAML is compared, never the line."""
+    PATH = ".github/workflows/ci.yml"
+
+    def change(self, *pairs, base=FLOW, path=None):
+        self.reset()
+        self.write(path or self.PATH, base)
+        self.git("add", "-A")
+        self.git("commit", "-q", "--allow-empty", "-m", "base workflow")
+        self.advance_main()
+        text = base
+        for old, new in pairs:
+            self.assertIn(old, text)
+            text = text.replace(old, new, 1)
+        return self.commit({path or self.PATH: text})
+
+    def test_only_the_deadline_or_a_name_is_a_warning(self):
+        for pairs in ([("    timeout-minutes: 10\n    steps", "    timeout-minutes: 25\n    steps")],
+                      [("    timeout-minutes: 10\n", "")],
+                      [("      - name: run\n", "      - name: run the suite\n        timeout-minutes: 5\n")],
+                      [("name: ci\n", "name: checks\n"), ("    name: unit\n", "    name: unit tests\n")]):
+            with self.subTest(pairs=pairs):
+                r = self.change(*pairs)
+                self.assertNotIn("T7", triggers(r), r["signals"])
+                self.assertEqual(r["minimum"], "R1")
+                self.assertTrue(any(self.PATH in w and "name" in w for w in r["warnings"]), r["warnings"])
+
+    def test_an_expression_in_a_name_that_did_not_change_is_no_obstacle(self):
+        base = FLOW.replace("name: unit", "name: unit ${{ matrix.os }}")
+        r = self.change(("    timeout-minutes: 10\n", "    timeout-minutes: 25\n"), base=base)
+        self.assertNotIn("T7", triggers(r), r["signals"])
+
+    def test_a_glob_the_repository_wrote_itself_keeps_the_workflow_signal(self):
+        self.commit({CFG: json.dumps({"version": 1, "paths": {"T7": [self.PATH]}})})
+        self.advance_main()
+        self.assertIn("T7", triggers(self.change(("name: ci\n", "name: ci2\n"))))
+
+    def test_deadline_together_with_a_permission_stays_r3(self):
+        r = self.change(("    timeout-minutes: 10\n", "    timeout-minutes: 25\n"), ("contents: read", "contents: write"))
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_text_that_only_looks_like_a_name_or_a_deadline_stays_r3(self):
+        for pairs in ([('echo "timeout-minutes: 10"', 'echo "timeout-minutes: 99"')],
+                      [("          name: report\n", "          name: other\n")],
+                      [("      name: staging\n", "      name: production\n")],
+                      [("name: ci\n", "name: ${{ github.head_ref }}\n")],
+                      [("name: ci\n", "name: ci\nname: ci2\n")],
+                      [("name: ci\n", "name: ci\ntimeout-minutes: 5\n")],
+                      [("    timeout-minutes: 10\n", "    timeout-minutes: 0\n")],
+                      [("    timeout-minutes: 10\n", "    timeout-minutes: soon\n")],
+                      [("name: ci\n", "name: ci   # zizmor: ignore[excessive-permissions]\n")],
+                      [("jobs:\n", "jobs: [\n")]):
+            with self.subTest(pairs=pairs):
+                r = self.change(*pairs)
+                self.assertIn("T7", triggers(r), r["warnings"])
+                self.assertEqual(r["minimum"], "R3")
+
+    def test_new_removed_or_other_yaml_stays_r3(self):
+        r = self.commit({self.PATH: FLOW})
+        self.assertEqual(r["minimum"], "R3")
+        self.advance_main()
+        self.git("rm", "-q", self.PATH)
+        self.git("commit", "-qm", "remove")
+        self.assertIn("T7", triggers(risk_scan.scan(self.repo, "main", "HEAD")))
+        self.git("switch", "-qC", "work", "main")
+        r = self.change(("name: ci\n", "name: x\n"), path=".github/actions/a/action.yml")
+        self.assertIn("T7", triggers(r))
+
+    def test_workflow_turned_into_a_link_keeps_the_signal(self):
+        self.commit({self.PATH: FLOW, "ci/real.yml": FLOW})
+        self.advance_main()
+        os.remove(os.path.join(self.repo, self.PATH))
+        os.symlink("../../ci/real.yml", os.path.join(self.repo, self.PATH))
+        r = self.commit({})
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+    def test_aliases_that_explode_keep_the_signal_and_end(self):
+        bomb = "x0: &x0 [a, a]\n" + "".join(f"x{i}: &x{i} [*x{i-1}, *x{i-1}]\n" for i in range(1, 40))
+        r = self.change(("name: ci\n", "name: ci2\n"), base=FLOW + bomb)
+        self.assertIn("T7", triggers(r))
+
+
+class WorkflowWithoutAParser(Base):
+    def test_without_pyyaml_the_signal_stays(self):
+        from unittest.mock import patch
+        self.commit({".github/workflows/ci.yml": FLOW})
+        self.advance_main()
+        with patch.dict(sys.modules, {"yaml": None}):
+            r = self.commit({".github/workflows/ci.yml": FLOW.replace("name: ci", "name: ci2", 1)})
+        self.assertIn("T7", triggers(r))
+        self.assertEqual(r["minimum"], "R3")
+
+
+class OnlySize(Base):
+    """`size_only` is true when the changed lines of row 10 are the only verified signal: the code stays."""
+
+    def test_only_the_line_count_is_size_only(self):
+        r = self.commit({"src/report.py": "x = 1\n" * 350})
+        self.assertIs(r.get("size_only"), True)
+        self.assertEqual(r["minimum"], "R2")
+
+    def test_any_other_signal_or_an_incomplete_scan_is_not(self):
+        big = {"src/report.py": "x = 1\n" * 350}
+        for extra in ({"src/auth/login.py": "x\n"}, {"tests/test_a.py": "@pytest.mark.skip\n"},
+                      {"requirements.txt": "newlib==1.0\n"}):
+            with self.subTest(extra=list(extra)):
+                self.reset()
+                self.assertIs(self.commit({**big, **extra}).get("size_only"), False)
+        self.reset()
+        self.assertIs(self.commit({"src/small.py": "x\n"}).get("size_only"), False)
+        self.set_base_config(json.dumps({"services": ["api/**", "web/**"]}), "svc", commit_change=False)
+        self.assertIs(self.commit({"api/a.py": "x\n" * 350, "web/b.py": "y\n"}).get("size_only"), False)
+
+    def test_size_with_work_left_out_of_the_commit_is_not_size_only(self):
+        self.assertIs(self.commit({"src/report.py": "x = 1\n" * 350}).get("size_only"), True)
+        self.write("src/not-committed.py", "x\n")
+        r = risk_scan.scan(self.repo, "main", "HEAD")
+        self.assertIs(r.get("size_only"), False)
+        self.assertEqual(r["minimum"], "R3")
 
 
 if __name__ == "__main__":
