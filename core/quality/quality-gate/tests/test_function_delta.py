@@ -601,6 +601,20 @@ class NotMeasured(unittest.TestCase):
         self.assertEqual(code, 2, out)
         self.assertRegex(out, "not measured: javascript, .*typescript")
 
+    def test_a_linked_worktree_uses_the_compiler_of_its_main_checkout(self):
+        if not TYPESCRIPT:
+            self.skipTest("typescript")
+        repo = Repo({"packages/app/a.ts": ifs("ts", 16)})
+        linked = os.path.join(tempfile.mkdtemp(prefix="linked-"), "wt")
+        repo.git("worktree", "add", "-q", "-b", "other", linked, "main")
+        self.assertFalse(os.path.exists(os.path.join(linked, "node_modules")))
+        with open(os.path.join(linked, "packages", "app", "a.ts"), "w", encoding="utf-8") as f:
+            f.write(ifs("ts", 20))
+        r = subprocess.run([sys.executable, "-I", DELTA, "--repo", os.path.join(linked, "packages"), "--base", "main"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+        self.assertIn("packages/app/a.ts:1 | calc | 16 | 20", r.stdout)
+
     def test_a_compiler_that_the_change_itself_brings_is_not_run(self):
         if not shutil.which("node"):
             self.skipTest("node")
