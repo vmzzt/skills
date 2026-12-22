@@ -214,9 +214,9 @@ What the round teaches:
 - Most tasks were too easy for that model: both arms got them right, trap included. The next round needs tasks like
   the security one, the only task of the nine that any arm got wrong: the open path appears only to an agent that
   goes looking for it.
-- An observation of three small tasks, not a rule: without the skills, the cheapest model got the same three right
-  for USD 0.27 in all, and the strongest for USD 3.98. On those tasks the choice of the model weighed more than the
-  skills.
+- An observation of four small tasks, not a rule: the cheapest model got all four right, with the skills and without
+  them. Without them it cost USD 0.32 in all, and the strongest model USD 5.07. On those tasks the choice of the
+  model weighed more than the skills.
 
 ## Run it
 
