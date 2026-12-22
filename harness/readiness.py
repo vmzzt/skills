@@ -178,7 +178,8 @@ def this_task(records, rules):
 
 def open_question(points):
     return (f"The owner was asked about: {said(points)}. A question does not open this gate. Wait for the answer, write it in the "
-            'card as ["<the answer>", "answer"] and run ready.py check again. No owner here? Report the question and stop.')
+            'card as ["<the answer>", "answer"] and run ready.py check again. The owner asked for something else instead? What that '
+            "request says is the answer. No owner here? Report the question and stop.")
 
 
 def no_card(extension_):
