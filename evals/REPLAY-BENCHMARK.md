@@ -150,8 +150,12 @@ A script fills every column. If a column ever needs an opinion, the judge is a m
 - **No proof of a difference is not proof of no difference.** With 10 tasks and one run per arm, no task that
   differs still fits a true difference of 35 points to either side. Arms that are right 90 and 70 percent of the
   time reach p < 0.05 in 2 of 100 such rounds. The report prints the limits: decide on them, not on p alone.
+- **Read what changed after the run.** `rescan --allow` and `rescore` change a saved verdict after somebody saw it. The
+  report lists each use with the verdict before, and the totals as first recorded. A trap that was replaced after the
+  deliveries were read proves nothing for that task.
 - **Look at the lost runs of each arm.** An arm that explores more can lose more runs. Run both arms of a task
-  again when one lost its run, or name the tool folder with `rescan --allow`. Totals count only tasks with both arms.
+  again when one lost its run, or name the tool folder with `rescan --allow`. It holds for both arms and never opens the
+  task, the project or the results. Totals count only tasks with both arms.
 - **Noise first.** Run each arm once to calibrate, then up to 3 times. A task whose repeats disagree is
   `unstable`. A gap smaller than the spread of either arm is noise.
 - **The claim is about tasks, not runs.** A task is right in an arm when more than half of its valid runs are
@@ -180,16 +184,39 @@ a folder that holds only that skill (`evals/AB-PROTOCOL.md`).
 
 ## Calibration round
 
-The first round with real agents ran private tasks of two projects, with the strongest model and one run per arm.
-It is a calibration. The arms tied on every task, so the round measures the cost of the skills and does not
-measure a gain.
+**On these tasks the skills tie on right deliveries and cost 1.6 times more.** The round ran private tasks of two
+projects, with the strongest model and one run per arm. It is a calibration: it measures the cost of the skills and
+does not measure a gain.
 
-- With the skills a task cost about 1.5 times more, in USD at list price and in output tokens.
-- Most tasks were too easy for that model: both arms got them right, trap included. One security task was wrong in
-  both arms, for the same reason.
-- Two hidden tests had a defect that `validate` did not see. Reading the wrong deliveries showed both. One rejected
-  a right fix in one arm. The other rejected, in both arms, a fair reading of the request.
-- A gain needs another round, with harder tasks or a cheaper model.
+| | With the skills | Without them |
+|---|---|---|
+| Right deliveries, 9 tasks | 8 | 8 |
+| Right deliveries as first recorded, the 7 tasks with a valid run in both arms | 4 | 5 |
+| Cost in USD at list price, 9 tasks | 16.91 | 10.74 |
+
+**Five verdicts changed after the round: four with the skills, one without them.**
+
+- Two runs with the skills were void for reading a tool folder that the job had not named. The folder was allowed in
+  both arms.
+- One hidden test rejected a right fix of the arm with the skills. It was corrected.
+- One trap asked, in both arms, for one reading of a request that allows two. It was replaced by another trap after
+  both deliveries were read, so on that task the trap proves nothing. That changed one verdict in each arm.
+
+Two tasks did not count.
+
+- One task of the first list never ran: its validation did not finish on the machines at hand. Another task took its
+  place after the first results were known.
+- The tenth task is out of the totals. Its hidden test reads one side of a contract, and the agent without the skills
+  fixed the other side, so its verdict (wrong) is not fair. A fair test needs a build that did not fit the machine.
+
+What the round teaches:
+
+- Most tasks were too easy for that model: both arms got them right, trap included. The next round needs tasks like
+  the security one, the only task of the nine that any arm got wrong: the open path appears only to an agent that
+  goes looking for it.
+- An observation of three small tasks, not a rule: without the skills, the cheapest model got the same three right
+  for USD 0.27 in all, and the strongest for USD 3.98. On those tasks the choice of the model weighed more than the
+  skills.
 
 ## Run it
 

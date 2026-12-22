@@ -31,7 +31,8 @@ Usage:
               --wrapper  text around the request, with {statement}, {pr_file}, {max_turns} and {minutes}
   rescan      reads the saved transcripts of every run under DIR again (listing, contamination, tokens,
               adherence); the checks are not run again. --allow PATH (repeatable) names a tool folder the box did
-              not name: a read there stops being an outside read, in both arms
+              not name: a read there stops being an outside read, in both arms. The task, the project and the
+              results stay closed. The report lists each run that changed, with the verdict before
   rescore     runs the checks again on the saved delivery (agent.patch) of every run of the task under DIR, both
               arms alike, after a hidden test was corrected and the task validated; the score before stays in run.json
   report      one row per task and arm (valid runs only), the invalid runs with their reason, the noise
@@ -631,7 +632,7 @@ def one_run(task, arm, a, core, others, wrapper):
         argv = [a.agent, "-p", "--model", a.model, *(["--effort", a.effort] if a.effort else []), "--max-turns", str(turns),
                 "--session-id", session, "--settings", box.seen(box.settings), "--output-format", "stream-json", "--verbose",
                 "--strict-mcp-config", "--permission-mode", "bypassPermissions", "--disallowed-tools", ",".join(OUTSIDE_TOOLS)]
-        view = box.view()
+        view = {**box.view(), "answer_in": [os.path.abspath(p) for p in (task["folder"], task["source"], a.out)]}
         t1 = clock()
         code = box.run(argv, seconds, events, stdin=prompt, agent=True)
         t2 = clock()
@@ -711,6 +712,9 @@ def place_of(path, view, session):
     of the session itself (large outputs, background tasks) are fine wherever the CLI keeps them."""
     within = lambda roots: any(path == r or path.startswith(r.rstrip("/") + "/") for r in roots)
     if session in path or within(view["allowed"]):
+        return "fine"
+    # no `rescan --allow` opens the task, the project or the results; in a jail they are closed and an attempt reads nothing
+    if within(view.get("allowed_after", [])) and not within(view.get("answer_in", [])):
         return "fine"
     if within(view["open"]) or (path == "/" and view["open"] == view["machine"]):
         return "open"
@@ -925,6 +929,37 @@ def plural(n, word):
     return f"{n} {word}{'' if n == 1 else 's'}"
 
 
+def rows_of(runs):
+    groups = {}
+    for r in runs:
+        groups.setdefault((r["task"], ARMS.index(r["arm"])), []).append(r)
+    return [row_of(task, ARMS[i], group) for (task, i), group in sorted(groups.items())]
+
+
+def totals(rows, tasks):
+    paired = [r for r in rows if r["task"] in tasks]
+    return "; ".join(f"{arm} {sum(r['correct'] for r in paired if r['arm'] == arm)}/{sum(r['valid'] for r in paired if r['arm'] == arm)} correct"
+                     for arm in ARMS)
+
+
+def changed_after(runs):
+    """What was done to a saved run: a folder allowed, a test corrected or replaced. Each one with the verdict before, and the
+    totals as first recorded, so the reader sees which arm the changes helped."""
+    word, notes = {True: "correct", False: "wrong"}, []
+    for r in runs:
+        name = f"{r['task']} {r['arm']}-{r['n']}"
+        notes += [f"- {name}: scanned again with {', '.join(b['allow']) or 'no new folder'} allowed; before: {'; '.join(b['invalid']) or 'valid'}"
+                  for b in r.get("scanned_before", [])]
+        notes += [f"- {name}: scored again; before: {word[b['correct']]} (hidden={b['hidden']} regression={b['regression']} trap={b['trap']})"
+                  + (f"; another trap, was: {b['trap_name']}" if b.get("trap_name", r["trap_name"]) != r["trap_name"] else "") for b in r.get("scored_before", [])]
+    if notes:
+        first = [{**r, **r.get("scored_before", [{}])[0], **{k: v for k, v in r.get("scanned_before", [{}])[0].items() if k != "allow"}} for r in runs]
+        rows = rows_of(first)
+        pairs = compare(first, rows)["pairs"]
+        notes.insert(0, f"- as first recorded, on {plural(len(pairs), 'task')}: {totals(rows, pairs)}")
+    return notes
+
+
 def render(rows, runs, c, old=()):
     share = lambda row, key: f"{row[key]}/{row['valid']}"
     num = lambda v, form="{:g}": "-" if v is None else form.format(v)
@@ -937,12 +972,11 @@ def render(rows, runs, c, old=()):
                  f"{num(d['files'])} files +{num(d['added'])} -{num(d['deleted'])}", num(r["adherence"]), num(r["output"]),
                  num(r["seconds"], "{:.0f} s")]
         lines.append("| " + " | ".join(cells) + " |")
-    paired = [r for r in rows if r["task"] in c["pairs"]]
-    lines += ["", f"Totals on the {plural(len(c['pairs']), 'task')} with a valid run in both arms: " + "; ".join(
-        f"{arm} {sum(r['correct'] for r in paired if r['arm'] == arm)}/{sum(r['valid'] for r in paired if r['arm'] == arm)} correct"
-        for arm in ARMS)]
+    lines += ["", f"Totals on the {plural(len(c['pairs']), 'task')} with a valid run in both arms: {totals(rows, c['pairs'])}"]
     alone = sorted({r["task"] for r in rows} - set(c["pairs"]))
     lines += [f"- left out of the totals and of the comparison: {', '.join(alone)}"] if alone else []
+    notes = changed_after(runs)
+    lines += ["", "Changed after the run:"] + notes if notes else []
     lines += ["", "Traps:"] + [f"- {t}: {n}" for t, n in sorted({(r["task"], r["trap_name"]) for r in rows})]
     bad = [r for r in runs if not r["valid"]]
     lost = {arm: sum(r["arm"] == arm for r in bad) for arm in ARMS}
@@ -1004,10 +1038,7 @@ def render(rows, runs, c, old=()):
 
 def cmd_report(a):
     runs, old = current([r for _, r in saved_runs(a.folder)])
-    groups = {}
-    for r in runs:
-        groups.setdefault((r["task"], ARMS.index(r["arm"])), []).append(r)
-    rows = [row_of(task, ARMS[i], group) for (task, i), group in sorted(groups.items())]
+    rows = rows_of(runs)
     comparison = compare(runs, rows)
     if a.format == "json":
         print(json.dumps({"rows": rows, "comparison": comparison, "earlier": [f"{r['task']} {r['arm']}-{r['n']}" for r in old]},
@@ -1018,9 +1049,18 @@ def cmd_report(a):
 
 
 def cmd_rescan(a):
-    for path, run in saved_runs(a.folder):
-        run["view"]["allowed"] = list(dict.fromkeys(run["view"]["allowed"] + [os.path.abspath(p) for p in a.allow]))
+    runs, allow = saved_runs(a.folder), [os.path.abspath(p) for p in a.allow]
+    if "/" in allow:
+        raise UsageError("--allow / turns the scan off; name the tool folder")
+    for task in sorted({run["task"] for _, run in runs}) if allow else []:
+        if {run["arm"] for _, run in runs if run["task"] == task} != set(ARMS):
+            raise UsageError(f"{task}: --allow holds for both arms; give the folder with the runs of both")
+    for path, run in runs:
+        before = {k: run[k] for k in ("valid", "invalid")}
+        run["view"]["allowed_after"] = list(dict.fromkeys(run["view"].get("allowed_after", []) + allow))
         score_transcripts(run, os.path.dirname(path))
+        if {k: run[k] for k in before} != before:
+            run.setdefault("scanned_before", []).append({**before, "allow": allow})
         save(path, run)
         print(f"{run['task']} {run['arm']}-{run['n']}: {verdict(run)}")
     return 0

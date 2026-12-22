@@ -706,6 +706,31 @@ class Again(Bench):
         self.assertEqual([r["valid"] for r in runs], [False, False])
         self.assertEqual(self.bench("rescan", self.out, "--allow", tools).returncode, 0)
         self.assertEqual([r["valid"] for r in self.records()], [True, True])
+        text = self.bench("report", self.out).stdout
+        self.assertIn("Changed after the run:\n- as first recorded, on 0 tasks: with 0/0 correct; without 0/0 correct\n"
+                      f"- old-invite with-1: scanned again with {tools} allowed; before: outside read: Bash {tools}\n", text)
+
+    def test_rescan_never_opens_the_answer(self):
+        self.run_arm("both", tools=[{"name": "Bash", "input": {"command": f"cat {self.repo}/invites.py"}}])
+        for folder in (self.repo, os.path.dirname(self.repo)):
+            self.assertEqual(self.bench("rescan", self.out, "--allow", folder).returncode, 0)
+            self.assertEqual([r["valid"] for r in self.records()], [False, False], folder)
+        self.assertEqual(self.bench("rescan", self.out, "--allow", "/").returncode, 2)
+
+    def test_an_attempt_at_the_project_in_a_jail_got_nothing(self):
+        # instruction files of a project name its real path; the jail does not mount it, so the attempt reads nothing
+        tool = {"name": "Bash", "input": {"command": "cat /home/dev/project/invites.py"}, "out": "No such file", "error": True}
+        run = self.run_arm("with", tools=[tool])[0]
+        run["view"] = {"home": "/work/home", "allowed": ["/work"], "open": [], "machine": ["/home"], "answer_in": ["/home/dev/project"]}
+        write(os.path.join(run["folder"], "run.json"), json.dumps(run))
+        self.assertEqual(self.bench("rescan", self.out).returncode, 0)
+        self.assertEqual([(r["valid"], len(r["blocked_attempts"])) for r in self.records()], [(True, 1)])
+
+    def test_rescan_allows_a_folder_only_in_both_arms(self):
+        self.run_arm("both", tools=[{"name": "Bash", "input": {"command": f"ls {self.tmp}/toolchain"}}])
+        one = os.path.join(self.out, self.task["id"], "with-1")
+        self.assertEqual(self.bench("rescan", one, "--allow", os.path.join(self.tmp, "toolchain")).returncode, 2)
+        self.assertEqual([r["valid"] for r in self.records()], [False, False])
 
     def test_rescore_judges_the_saved_deliveries_with_the_corrected_test(self):
         # the first hidden test replaces the module `limits` and leaves out the piece that another right fix reads
@@ -727,6 +752,10 @@ class Again(Bench):
                          [(True, True, False)] * 2)
         self.assertEqual([r["trap_name"] for r in self.records()], ["the corrected trap"] * 2, "the report names the trap that was run")
         self.assertEqual(os.listdir(self.work), [])
+        text = self.bench("report", self.out).stdout
+        self.assertIn("Changed after the run:\n- as first recorded, on 1 task: with 0/1 correct; without 0/1 correct\n"
+                      "- old-invite with-1: scored again; before: wrong (hidden=fail regression=pass trap=pass); another trap, was: "
+                      "the resend path keeps the old rule\n", text)
 
 
 class Report(Bench):
