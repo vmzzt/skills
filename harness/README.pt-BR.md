@@ -56,6 +56,7 @@ lê transcript.
 | `skill_reminder.py` | UserPromptSubmit, SubagentStart | põe um lembrete de até 400 caracteres: qual skill abre a tarefa |
 | `entry_gate.py` | PreToolUse em Skill, UserPromptExpansion | registra cada skill chamada por agente |
 | `entry_gate.py` | PreToolUse em Write, Edit, NotebookEdit, Bash | nega a primeira edição ou `git commit` dentro de repositório git até o agente chamar `deliver-task`, `fast-lane` ou `ship-wave`; depois de 2 rodadas negadas libera e registra `gave_up` |
+| `entry_gate.py` com `readiness.py`, desligado por padrão | PreToolUse nas mesmas ferramentas, nas que disparam subagente e nas que chegam a uma pessoa | o cartão de prontidão (abaixo): na dúvida o agente não faz, pergunta |
 | `exit_gate.py` | SubagentStop | o autor que pulou skill da pista ouve a lista uma vez e depois para |
 | `merge_gate.py` | PreToolUse em Bash | recusa `gh pr merge` e `gh api .../merge` crus e aponta `tools/merge-pr.py` |
 
@@ -72,6 +73,22 @@ nas worktrees dos repositórios dela. O que passa pelas travas está em `harness
 O merge passa por `tools/merge-pr.py --repo DONO/REPO --pr N`: CI verde no head, última review com a linha
 `APROVADO` e `Head: <sha>` atual, e revisor local que não é autor. As saídas `--revisor-externo` e
 `--ok-dono` ficam gravadas em `<state>/merge-exceptions.md`. Regras completas e limites: `harness/README.md`.
+
+### Cartão de prontidão (desligado por padrão)
+
+Com a chave ligada, a tarefa precisa de um cartão que o `ready.py check` aprove (skill `task-intake`; o `ready.py --help`
+mostra um): quem lê, formato, tamanho, o que entra, o que fica fora, como saber que acabou, cada um com a origem.
+
+Para ligar, copie o bloco `ready` de `harness/skill-gate.example.json` para o arquivo local, ponha `"on": true` e copie
+o matcher da trava de entrada de `harness/settings.example.json`.
+
+- Pedem cartão: a primeira edição e o primeiro commit depois da skill de entrada, o disparo de subagente, a ferramenta que
+  chega a uma pessoa (mensagem ou rascunho, página, arquivo) e o documento novo. Leitura nunca é bloqueada.
+- Quem lê o cartão é a trava, com as regras do `ready.py`. Uma pergunta em aberto não abre e não é liberada depois de 2
+  rodadas: abre o cartão novo, com a resposta do dono na origem `answer` (ou `resposta`).
+- Documento que sai precisa da extensão no formato do cartão: um cartão que diz três linhas de texto não envia `.docx`.
+- Sem cartão nenhum, depois de 2 rodadas negadas a chamada passa e fica gravado `let_go`.
+- Cada skill de entrada começa uma tarefa e pede cartão novo. O cartão da sessão principal cobre os subagentes dela.
 
 ## Instalação
 

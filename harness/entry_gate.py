@@ -10,6 +10,9 @@ types never reaches PreToolUse).
     study gives no pass: a reviewer reports, it does not fix.
   - After 2 denied rounds the agent is released and `gave_up` is recorded. Parallel calls of one turn
     are one round.
+  - With `"ready": {"on": true}` in the configuration, the first change after the entry skill, a dispatch of
+    a subagent, a tool that reaches a person and a new document also need a card that ready.py passes
+    (readiness.py). An open question is not released: only the answer of the owner opens it.
   - Not covered: a file outside a git repository, an ignored folder, a clone in a temp folder, a commit
     in a folder only the shell knows, a file written by a Bash command (its commit is).
 A broken event, state or configuration lets the call pass. SKILLS_GATE=off turns the gates off.
@@ -79,6 +82,8 @@ def targets(tool, data, cwd):
             return []
         from shell_words import commands
         return [("commit", f) for f in map(commit_folder, commands(text, cwd)) if f]
+    if tool not in ("Write", "Edit", "NotebookEdit"):
+        return []
     file = data.get("file_path") or data["notebook_path"]
     return [("edit", os.path.dirname(os.path.join(cwd, file)))]
 
@@ -90,12 +95,32 @@ def denial(extra):
             "Reviewing or studying? Report the change instead, and keep notes outside the repository.")
 
 
+def is_ignored(folder):
+    folder = os.path.realpath(folder)
+    return state.folder_rules(folder, *filter(None, [repository(folder)]))[1]
+
+
+def undelivered(event, rules, now):
+    """The reason to hold what the call launches, sends or makes, None when it goes on."""
+    import readiness
+    for folder, ext in readiness.deliveries(event, rules):
+        why = "" if is_ignored(folder) else readiness.hold(event, rules, now, ext)
+        if why:
+            return why
+    return None
+
+
 def check(event, now):
-    session, agent, tool = event["session_id"], event.get("agent_id") or "main", event["tool_name"]
+    (session, agent), tool = state.who(event), event["tool_name"]
     if tool == "Skill":
         state.add_skill(session, agent, event["tool_input"]["skill"], event["tool_input"].get("args"))
         return None
-    records = None
+    records, rules = None, state.ready_rules()
+    if rules and tool == "Bash" and "ready.py" in event["tool_input"]["command"]:
+        from readiness import read_cards
+        why = read_cards(event, rules)
+        if why and not is_ignored(event.get("cwd") or "/"):
+            return why
     for kind, folder in targets(tool, event["tool_input"], event.get("cwd") or "/"):
         folder = os.path.realpath(folder)
         git = repository(folder)
@@ -116,10 +141,15 @@ def check(event, now):
                 return denial(extra)
             state.add(session, agent, "gave_up")
             records.append({"kind": "gave_up"})
+        if rules:
+            from readiness import hold
+            why = hold(event, rules, now)
+            if why:
+                return why
         if kind not in kinds:
             state.add(session, agent, kind)
             records.append({"kind": kind})
-    return None
+    return undelivered(event, rules, now) if rules else None
 
 
 def handle(event, now=None):

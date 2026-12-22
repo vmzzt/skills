@@ -2,5 +2,13 @@
   "folders": [
     {"path": "/srv/example/house-app", "entry": ["house-delivery", "house-hotfix"]},
     {"path": "/srv/example/scratch-clones", "ignore": true}
-  ]
+  ],
+  "ready": {
+    "on": false,
+    "dispatch": ["Agent", "Task", "Workflow"],
+    "read_only_agents": ["Explore", "Plan"],
+    "deliver": ["SendUserFile", "Artifact", "mcp__*__create_draft", "mcp__*__update_draft", "mcp__*send_message*",
+                "mcp__*schedule_message*", "mcp__*__reply", "mcp__*__forward", "mcp__*__publish_*", "mcp__*complete_file_upload*"],
+    "documents": ["docx", "odt", "pdf", "pptx", "xlsx"]
+  }
 }
