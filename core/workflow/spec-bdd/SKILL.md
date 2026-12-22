@@ -83,12 +83,12 @@ Before any error handling or stateful flow exists, the error-state table is comp
 
 Mandatory rows (missing data, malformed response, transient vs definitive errors, 202 accepted, concurrency, replay, order, tabs, leaving mid-flow): `references/error-states.md`. Transient is only network failure, 408, 429 and 5xx.
 
-**The writes table** closes before the code when the flow moves money, issues a document with legal value,
-sends a message out or writes in a system that is not ours: the `External effect:` line under the title and
-the `## Writes` section, one row per write or call in the order they happen, and in each row the final state
-and the test of seven paths, the cancel that arrives midway among them. Its fields table says who else reads
-each stored field; a field that changes meaning is a decision row, with the reason for no new field. Copy the
-example of `references/writes-table.md` and change it. A flow with no such effect writes nothing here.
+Every spec says under the title `External effect: none`, or the name of each effect: money that moves, a document
+with legal value, a message out, a write in a system that is not ours. With an effect, **the writes table** closes
+before the code: the `## Writes` section, one row per write or call in the order they happen, each with the final
+state and the test of seven paths, the cancel that arrives midway among them, and the rows of the undo. Its fields
+table says who else reads each stored field; a changed meaning is a decision row, with the reason for no new field.
+Copy the example of `references/writes-table.md` and change it.
 
 ## Step 4. The rest of the spec
 
@@ -122,9 +122,9 @@ approval.
 
 Write each scenario id in the `Scenario(s)` cell of its REQ row, then run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`, then
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>` (add `--money` when
-money moves). Both must exit 0 before the owner sees the spec. Exit 3 of `check_spec.py` is one question: an
-external effect shows and nobody declared it. Answer it from the sources, never with `none` to pass; ask the
-owner only when the sources are silent. Send the owner: state `awaiting owner OK`, the spec, the estimate as
+money moves). Both must exit 0 before the owner sees the spec. Exit 3 of `check_spec.py` is one question: the
+spec has no `External effect:` line. Answer it from the sources, never with `none` to pass; ask the owner only when
+they are silent. Send the owner: state `awaiting owner OK`, the spec, the estimate as
 numbers per gate in 30 min steps in this same message (`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the
 decisions to confirm. With the OK, write
 `Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from

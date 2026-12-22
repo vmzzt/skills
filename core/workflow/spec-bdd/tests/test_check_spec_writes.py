@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """check_spec.py and the writes table (spec-bdd Step 3, references/writes-table.md).
 
-The expected values come from the rule, not from the script: a flow with money or an external effect has
-one row per write or call and seven closed paths in each; an effect nobody declared is one question
-(exit 3); a flow with no external effect gets the output it always had. The base text is the example the
-reference tells the agent to copy, and FourFailures holds the four holes that reviews found one by one.
+The expected values come from the rule, not from the script: every spec says whether it has an external effect; with
+one, each effect has its row and each row closes seven paths, in closed forms that need no guess about a sentence.
+The base text is the example the reference tells the agent to copy. FourFailures holds the holes that reviews found
+one by one; ReviewFindings holds the attacks that passed the first version of the checker.
 
 Run: python3 -I core/workflow/spec-bdd/tests/test_check_spec_writes.py
 """
@@ -52,7 +52,7 @@ REST = "\n".join(f"## {s}\n\nNone: not touched here.\n" for s in (
 DECISIONS = "## Decisions to confirm\n\nNone: nothing open.\n"
 
 
-def spec(body="", then=THEN, decisions=DECISIONS):
+def spec(body="External effect: none", then=THEN, decisions=DECISIONS):
     """A complete spec with no external effect; `body` goes under the title."""
     return f"# Spec: TRK-77 orders\n\n{body}\n\n## Scenarios\n\n{SCENARIO.replace(THEN, then)}\n{REST}\n{decisions}"
 
@@ -62,19 +62,24 @@ def paid(example=EXAMPLE):
     return spec(example, decisions="")
 
 
-def table(text):
-    """(lines, index of the header) of the writes table."""
+def table(text, k=0):
+    """(lines, index of the header) of the writes table number k + 1."""
     lines = text.split("\n")
-    return lines, next(i for i, x in enumerate(lines) if x.startswith("| # | Write or call"))
+    return lines, [i for i, x in enumerate(lines) if x.startswith("| # | Write or call")][k]
 
 
 def cells(line):
     return line.strip().strip("|").split("|")
 
 
-def with_cell(row, path, value, text=EXAMPLE):
-    """The example with one cell of the writes table replaced."""
+def cell(row, path, text=EXAMPLE):
     lines, h = table(text)
+    return cells(lines[h + 1 + row])[2 + PATHS.index(path)].strip()
+
+
+def with_cell(row, path, value, text=EXAMPLE, k=0):
+    """The example with one cell of the writes table replaced; path "Write or call" is the second column."""
+    lines, h = table(text, k)
     c = cells(lines[h + 1 + row])
     c[[x.strip() for x in cells(lines[h])].index(path)] = f" {value} "
     lines[h + 1 + row] = "|" + "|".join(c) + "|"
@@ -89,6 +94,17 @@ def without_column(path, text=EXAMPLE):
         c = cells(lines[i])
         del c[k]
         lines[i] = "|" + "|".join(c) + "|"
+        i += 1
+    return "\n".join(lines)
+
+
+def without_row(n, text=EXAMPLE):
+    """The example with row n of the first table out and the next rows renumbered."""
+    lines, h = table(text)
+    del lines[h + 1 + n]
+    i = h + 1 + n
+    while lines[i].startswith("|"):
+        lines[i] = re.sub(r"^\| \d+", f"| {i - h - 1}", lines[i])
         i += 1
     return "\n".join(lines)
 
@@ -131,9 +147,9 @@ def req(requirement, head="Size: M   Risk: R2   Gates: G0, G1, G2"):
 class Cli(unittest.TestCase):
     def test_exit_codes_of_the_command(self):
         """The other tests call main() in this process; an agent reads the exit code of the command."""
-        ask = spec(then="Then the provider charges the card once")
+        ask = spec("")
         with tempfile.TemporaryDirectory(prefix="writes-") as d:
-            for text, code in ((spec(), 0), (spec("External effect: money: x"), 1), (None, 2), (ask, 3)):
+            for text, code in ((spec(), 0), (spec("External effect: charge card"), 1), (None, 2), (ask, 3)):
                 p = os.path.join(d, f"spec-{code}.md")
                 if text is not None:
                     with open(p, "w", encoding="utf-8") as f:
@@ -145,27 +161,23 @@ class Cli(unittest.TestCase):
         self.assertIn("check_spec.py", r.stderr)
 
 
+NOTE = "writes table: 4 effects, 8 rows, 7 paths each, 5 fields"
+
+
 class Example(Case):
     def test_the_example_passes_as_written(self):
-        out = self.ready(paid())
-        self.assertIn("writes table: 4 rows, 7 paths each, 4 fields", out)
-
-    def test_the_example_shows_the_seven_paths(self):
-        lines, h = table(EXAMPLE)
-        self.assertEqual([c.strip() for c in cells(lines[h])][2:], PATHS)
-
+        self.assertIn(NOTE, self.ready(paid()))
 
     def test_the_answers_of_the_behavior_case_say_the_same(self):
         """The trap case of evals/spec-bdd: its reference answer passes the checker, the naive one is stopped by it."""
         trap = re.split(r"^## B\d+: ", read(ROOT, "evals", "spec-bdd", "behavior.md"), flags=re.M)[2]
         good, naive = (re.search(label + r" answer:\n```text\n(.*?)^```$", trap, re.M | re.S).group(1) for label in ("Reference", "Naive"))
-        self.assertIn("writes table: 4 rows, 7 paths each, 4 fields", self.ready(paid(good)))
-        code, out = self.run_spec(spec("External effect: money, legal document\n\n## Writes\n\n" + naive))
-        self.assertEqual(code, 1, out)
+        self.assertIn(NOTE, self.ready(paid(good)))
+        self.refused(spec("External effect: charge card, issue receipt\n\n## Writes\n\n" + naive), "no table")
 
 
 class FourFailures(Case):
-    """The holes of the four repair rounds, in the vocabulary of the example. Each one passed the old checker."""
+    """The holes of the four repair rounds, in the vocabulary of the example."""
 
     def test_crash_and_resume_are_not_in_the_table(self):
         self.refused(paid(without_column("Crash after", without_column("Crash before"))),
@@ -174,9 +186,9 @@ class FourFailures(Case):
 
     def test_receipt_born_after_the_cancel(self):
         self.refused(paid(without_column("Opposite request midway")), "Opposite request midway: no column")
-        self.refused(paid(with_cell(3, "Opposite request midway", "")), "row 3, Opposite request midway: empty")
-        self.refused(paid(with_cell(3, "Opposite request midway", "n/a: the button is off")),
-                     "row 3, Opposite request midway")
+        for bad in ("", "n/a", "n/a: the button is off"):
+            with self.subTest(bad):
+                self.refused(paid(with_cell(3, "Opposite request midway", bad)), "row 3, Opposite request midway")
 
     def test_order_cancelled_twice(self):
         self.refused(paid(without_column("Opposite request twice")), "Opposite request twice: no column")
@@ -189,205 +201,162 @@ class FourFailures(Case):
         self.refused(paid(reused), "payments.paid_at", "decision")
 
 
-class Declared(Case):
-    def test_no_table(self):
-        for line in ("External effect: money: the card is charged", "External effect: legal document: a receipt",
-                     "External effect: outbound message: an e-mail", "External effect: third-party write: the CRM",
-                     "**External effect:** money: the card is charged", "- External effect: money: the card is charged",
-                     "Efeito externo: dinheiro: cobra o cartão"):
+class ReviewFindings(Case):
+    """One test per finding of the review of the first version; each attack passed with exit 0."""
+
+    def test_1_each_declared_effect_has_its_row(self):
+        self.refused(paid(without_row(3)), "`issue receipt` is an external effect and has no row")
+        self.refused(paid(EXAMPLE.replace("External effect: charge card, ", "External effect: ")), "row 2", "`External effect:` line")
+
+    def test_2_a_field_is_compared_by_its_name(self):
+        write = "write `payments.status` = paying, `payments.key`, `payments.started_at`"
+        self.refused(paid(with_cell(1, "Write or call", write + ", `paid_at`")), "paid_at: written by")
+        self.refused(paid(with_cell(1, "Write or call", write + ", `payments.notes[].number`")), "payments.notes[].number: written by")
+        self.refused(paid(with_cell(1, "Write or call", write + ", `items[].price`")), "items[].price: written by")
+        self.ready(paid(with_cell(1, "Write or call", write.replace("payments.started_at", "started_at"))))
+        self.ready(paid(EXAMPLE.replace("| `payments.started_at` | none", "| `started_at` | none")))
+        self.ready(paid(EXAMPLE.replace("payments.", "order-payments.")))
+
+    def test_2_an_ambiguous_name_asks_for_the_table(self):
+        two = EXAMPLE.replace("| `payments.key` | none", "| `orders.started_at` | none: new field | new |\n| `payments.key` | none")
+        two = two.replace("`payments.key`, `payments.started_at` |", "`payments.key`, `started_at` |")
+        self.refused(paid(two), "orders.started_at, payments.started_at", "write the table")
+        other = EXAMPLE.replace("| `payments.started_at` | none", "| `orders.started_at` | none")
+        self.refused(paid(other), "payments.started_at: written by")
+
+    def test_2_a_call_row_that_also_saves(self):
+        for act in ("call the tax registry: issue the receipt, then save the time in `payments.paid_at`",
+                    "call issue receipt with key `payments.key`, then save `payments.paid_at`", "call issue receipt and save `payments.paid_at`"):
+            with self.subTest(act):
+                self.refused(paid(with_cell(3, "Write or call", act)), "row 3", "`write` row of its own")
+
+    def test_3_each_cell_has_its_own_test(self):
+        self.refused(paid(with_cell(3, "Opposite request midway", cell(2, "Opposite request midway"))),
+                     "row 3, Opposite request midway: same test as table 1, row 2, Opposite request midway")
+        self.refused(paid(with_cell(3, "Crash before", cell(2, "Crash after"))), "row 3, Crash before: same test")
+        self.refused(paid(with_cell(3, "Opposite request twice", "cancelled: x; ./tests/x/../pay.spec.ts::\"cancel while the receipt is issued\".")),
+                     "row 3, Opposite request twice: same test")
+        self.refused(paid(with_cell(2, "Crash after", cell(2, "Crash after"), k=1)), "table 2, row 2, Crash after: same test")
+
+    def test_4_impossible_has_a_closed_list_of_reasons(self):
+        attacks = ("the screen is locked while the job runs (src/orders/page.ts:40)", "the button is disabled (src/orders/page.ts:40)",
+                   "the page hides the link (src/orders/page.ts:40)", "the interface blocks it (src/orders/page.ts:40)",
+                   "the form cannot be sent (src/orders/page.ts:40)", "nobody cancels inside those 40 seconds (src/orders/cancel.ts:12)",
+                   "rare, see row 2", "same transaction as row 2", "transaction", "transaction (see the code)", "",
+                   "lock: the screen is locked (src/orders/page.ts:40)", "lock (src/orders/page.ts:40), the button is off")
+        for why in attacks:
+            with self.subTest(why):
+                self.refused(paid(with_cell(3, "Opposite request midway", "impossible: " + why)), "row 3, Opposite request midway", "only accepted form")
+        for why in ("constraint `payments_order_id` (migrations/012_payments.sql:8)", "lock `payment_job` (src/pay.ts:12)",
+                    "transaction (src/pay.ts:20)", "idempotency key `payments.key` (src/pay.ts:30)"):
+            with self.subTest(why):
+                self.ready(paid(with_cell(3, "Read midway", "impossible: " + why)))
+
+    def test_5_the_question_does_not_depend_on_a_verb(self):
+        """With no line it is always one question; with the line no sentence raises it."""
+        sentences = ("Then the order is refunded", "Then the invoice is cancelled", "Then the user is notified by e-mail", "Then a nota é cancelada",
+                     "Then o pedido é estornado", "Then the card is billed once", "Then the job cancels the invoice", "Then a venda é lançada no ERP",
+                     "Then the refund button is disabled", "Then the payout report is exported to CSV", "Then o motivo do estorno é obrigatório")
+        for s in sentences:
+            with self.subTest(s):
+                code, out = self.run_spec(spec("", then=s))
+                self.assertEqual((code, out.count("?")), (3, 1), out)
+                for part in ("a)", "b)", "`External effect: none`"):
+                    self.assertIn(part, out)
+                self.assertEqual(self.ready(spec(then=s)), "spec ready: 1 scenarios, all sections present\n")
+
+    def test_6_the_undo_has_its_rows(self):
+        lines, h = table(EXAMPLE, 1)
+        self.assertEqual([cells(x)[1].strip().split(" with")[0] for x in lines[h + 3:h + 5]], ["call void receipt", "call refund card"])
+        self.assertIn("crash between the void and the refund", lines[h + 4])
+        self.refused(paid("\n".join(lines[:h] + lines[h + 6:])), "`void receipt` is an external effect and has no row", "Opposite flow")
+
+    def test_6_the_opposite_flow_is_named(self):
+        line = "Opposite flow: table 2"
+        for bad in ("", "Opposite flow: later", "Opposite flow: table 1", "Opposite flow: table 3", "Opposite flow: <where>"):
+            with self.subTest(bad):
+                self.refused(paid(EXAMPLE.replace(line, bad)), "`Opposite flow:`")
+        for good in ("Opposite flow: task TRK-78", "Opposite flow: none"):
+            with self.subTest(good):
+                self.ready(paid(EXAMPLE.replace(line, good)))
+
+    def test_7_the_line_is_read_in_every_form_or_is_an_error(self):
+        for line in ("* External effect: charge card", "- External effect: charge card", "> External effect: charge card",
+                     "**External effect:** charge card", "External effects: charge card", "external effect: `Charge card`."):
             with self.subTest(line):
-                self.refused(spec(line), "## Writes")
+                self.refused(spec(line), "## Writes, for charge card")
+        for line in ("External effect (money): the card", "External effect", "External effect:", "External effect: <none | names>",
+                     "External effect: none, charge card", "External effect: none: internal", "External effect: money: the card is charged",
+                     "External effect: none\nExternal effect: charge card"):
+            with self.subTest(line):
+                self.refused(spec(line), "under the title" if "\n" in line or ":" not in line or "(" in line else "External effect")
 
-    def test_the_section_alone_is_a_declaration(self):
-        self.refused(spec("## Writes\n\nLater."), "## Writes")
+    def test_7_the_gates_line_with_text_around(self):
+        for gates in ("Gates: G0, G1, G2 (threat-model, money), G4, G5, G7, G8 sem PR", "Gates: G0, money, no G3", "**Gates**: G0 to G8, money row",
+                      "Size: M   Risk: R3   Gates: G0 (dinheiro), without screen"):
+            with self.subTest(gates):
+                self.refused(spec(), "matrix", "Gates", matrix=req("pays", head=gates))
 
-    def test_a_table_says_what_leaves(self):
-        self.refused(paid(re.sub(r"^External effect:.*\n", "", EXAMPLE, flags=re.M)), "`External effect:` line missing")
 
-    def test_a_table_with_no_row(self):
-        lines, h = table(EXAMPLE)
-        self.refused(paid("\n".join(lines[:h + 2] + lines[h + 6:])), "no row")
-
-    def test_the_effect_itself_is_a_row(self):
-        lines, h = table(EXAMPLE)
-        del lines[h + 3:h + 5]
-        only_writes = "\n".join(lines).replace("| 4 | write", "| 2 | write")
-        self.refused(paid(only_writes), "no `call` row")
-        inside = only_writes.replace("External effect: money, legal document:", "External effect: money:")
-        self.assertIn("2 rows", self.ready(paid(inside)))  # a transfer between two balances of the same database
-
-    def test_unknown_kind_and_two_lines(self):
-        self.refused(spec("External effect: maybe"), "External effect")
-        self.refused(paid(EXAMPLE + "\nExternal effect: none: internal\n"), "External effect", "2 times")
-
+class Declared(Case):
     def test_the_matrix_declares_money(self):
-        for m in (req("two parallel payments charge once (double spend)"), req("gasto duplo: dois pagamentos, uma cobrança"),
-                  req("pays an order", head="Size: M   Risk: R3   Gates: G0 to G8, money row (threat-model)")):
+        for m in (req("two parallel payments charge once (double spend)"), req("gasto duplo: dois pagamentos, uma cobrança")):
             with self.subTest(m):
-                self.refused(spec(), "matrix", "money", matrix=m)
+                self.refused(spec(), "matrix", "double spend", matrix=m)
+                code, out = self.run_spec(spec(""), m)
+                self.assertEqual(code, 3, out)
+                self.assertIn("The matrix says that money moves", out)
 
     def test_a_matrix_with_no_money_declares_nothing(self):
         for m in (req("the same key returns the stored order (replay)"),
                   req("rounds once", head="Size: S   Risk: R3   Gates: slow lane (money rule); R3 pure logic: no threat-model"),
                   req("lists orders", head="Size: S   Risk: R1   Gates: G0, G1; no money, no route"),
-                  req("lists orders", head="Size: S   Risk: R1   Gates: G0, G1; no row for a screen, a route or money"),
-                  req("lists orders", head="Size: S   Risk: R1   Gates: G0, G1, without money"),
+                  req("lists orders", head="Size: S   Risk: R1   Gates: G0, G1, sem dinheiro"),
                   req("double spend", head="Size: S   Risk: R1   Gates: G0").replace("S1 |", "out of scope |")):
             with self.subTest(m):
                 self.ready(spec(), matrix=m)
 
-    def test_none_against_the_matrix(self):
-        self.refused(spec("External effect: none: internal"), "matrix", "none",
-                     matrix=req("two parallel payments charge once (double spend)"))
+    def test_none_with_a_writes_section(self):
+        self.refused(paid(EXAMPLE.replace("External effect: charge card, issue receipt, void receipt, refund card", "External effect: none")), "## Writes")
 
-
-class Undeclared(Case):
-    EFFECTS = {
-        "money": ["Then the provider charges the card once", "Then the customer is refunded in full",
-                  "Then the balance of the wallet is debited", "Then o cartão do cliente é cobrado uma vez",
-                  "Then o estorno sai no mesmo dia", "Then the payout of 120.00 is scheduled for Friday",
-                  "Then the seller receives the payout on day 30"],
-        "legal document": ["Then the invoice is issued with the number 41", "Then the job issues one receipt",
-                           "Then a nota fiscal é emitida", "Then o sistema emite o recibo"],
-        "outbound message": ["Then the customer receives an e-mail with the link", "Then one SMS is sent",
-                             "Then the service sends the webhook to the partner", "Then o cliente recebe um e-mail",
-                             "Then a vigia manda a notificação para o celular"],
-        "third-party write": ["Then it calls POST https://api.example.com/contacts",
-                              "Then the job creates the contact in the CRM",
-                              "Then o pedido é gravado no sistema do parceiro", "Then a nota é cancelada na prefeitura"],
-    }
-    # sentences of flows with no external effect; the words look alike
-    LOOKALIKE = ["Then the partner sends the same request again and gets 200", "Then the receipt file says `kept: 3`",
-                 "Then the export has the column invoice_id", "Then the list shows only paid invoices",
-                 "Then the page shows the charge level of the battery", "Then the message \"Invitation expired\" is on the screen",
-                 "Then the page shows \"The refund is sent to your card\"", "Then the user gets a notification in the app",
-                 "Then the issue of the module contract is listed", "Then o recibo diz `retidos: 3`",
-                 "Then a cópia traz a nota e a mensagem do quadro", "Then a regra que ninguém cobra sai da lista",
-                 "Then a conta do espaço continua ligada", "Then the job calls the external API to read the rate"]
-
-    def test_one_question(self):
-        for kind, sentences in self.EFFECTS.items():
-            for s in sentences:
-                with self.subTest(s):
-                    code, out = self.run_spec(spec(then=s))
-                    self.assertEqual(code, 3, f"an effect nobody declared passed or was not a question:\n{out}")
-                    self.assertIn(s[:40], out)
-                    self.assertIn(kind, out)
-                    self.assertEqual(out.count("?"), 1, out)
-                    self.assertIn("a)", out)
-                    self.assertIn("b)", out)
-
-    def test_the_question_names_every_effect_of_the_line(self):
-        code, out = self.run_spec(spec(then="Then the provider charges the card once and the job issues one receipt"))
+    def test_the_line_counts_only_under_the_title(self):
+        code, out = self.run_spec(spec("").replace("## Contract\n", "## Contract\n\nExternal effect: none\n"))
         self.assertEqual(code, 3, out)
-        self.assertIn("`External effect: money, legal document: <what leaves>`", out)
 
-    def test_no_alarm(self):
-        for s in self.LOOKALIKE:
-            with self.subTest(s):
-                self.assertEqual(self.ready(spec(then=s)), "spec ready: 1 scenarios, all sections present\n")
+    def test_the_question_does_not_hide_an_error(self):
+        out = self.refused(spec("").replace("Finish line: none: no finish line yet\n", ""), "S1: 'Finish line")
+        self.assertIn("a) yes", out)
 
-    def test_the_example_specs_have_no_extra_work(self):
+    def test_the_example_specs_cost_one_line(self):
         for folder, n in ((WALK, 5), (os.path.join(WALK, "invoice-rounding"), 4)):
             with self.subTest(folder):
                 out = self.ready(read(folder, "spec.md"), matrix=read(folder, "requirements.md"))
                 self.assertEqual(out, f"spec ready: {n} scenarios, all sections present\n")
 
-    def test_a_message_that_comes_in_is_not_an_effect(self):
-        for when in ("When the provider sends the same webhook twice", "When o parceiro envia o webhook de novo"):
-            with self.subTest(when):
-                self.ready(spec().replace("When the buyer opens the page", when))
-
-    def test_the_second_line_of_a_step(self):
-        code, out = self.run_spec(spec(then="Then the page shows the total,\n  and the customer receives an e-mail with the link"))
-        self.assertEqual(code, 3, out)
-        given = spec().replace('Given an order "o-1" with two items', "Given an order,\n  whose customer was charged yesterday")
-        self.ready(given)
-
-    def test_the_rule_the_contract_and_the_error_states_count(self):
-        """The effect may show outside a Then line."""
-        for old, new in (("Given an order", "Story: As a buyer I pay once.\nAC: R-orders-1 Charge the customer once.\nGiven an order"),
-                         ("## Contract\n\nNone: not touched here.", "## Contract\n\nThe job calls POST https://api.example.com/charges."),
-                         ("## Error states\n\nNone: not touched here.", "## Error states\n\n| State | Input | Expected | Test |\n|---|---|---|---|\n"
-                          "| definitive: 402 | refused card | the customer receives an e-mail | t.py::a |")):
-            with self.subTest(new):
-                code, out = self.run_spec(spec().replace(old, new))
-                self.assertEqual(code, 3, out)
-
-    def test_a_given_line_and_the_out_of_scope_section_are_not_the_flow(self):
-        text = spec().replace('Given an order "o-1" with two items', "Given an order whose card was charged yesterday")
-        self.ready(text.replace("## Out of scope\n\nNone: not touched here.", "## Out of scope\n\nRefund of the customer (TRK-78)."))
-
-    def test_the_system_the_matrix_names(self):
-        row = "| D3 | Which other system is involved? | {} |\n"
-        for system in ("the payment provider, POST /charges", "the webhook of the partner", "SMTP of the company", "a prefeitura"):
-            with self.subTest(system):
-                code, out = self.run_spec(spec(), req("pays") + row.format(system))
-                self.assertEqual(code, 3, out)
-                self.assertIn("D3", out)
-        for quiet in ("the agent CLI, its transcript format", "not applicable: no payment provider; source: request",
-                      "nenhum: sem gateway de pagamento"):
-            self.ready(spec(), matrix=req("lists") + row.format(quiet))
-
-    def test_none_with_a_reason_closes_the_question(self):
-        text = spec("External effect: none: the provider is a fake of the test bench", then="Then the provider charges the card once")
-        out = self.ready(text)
-        self.assertIn("the provider is a fake of the test bench", out)
-        self.assertIn("charges the card once", out)
-
-    def test_none_without_a_reason_does_not(self):
-        self.refused(spec("External effect: none", then="Then the provider charges the card once"), "reason")
-        self.ready(spec("External effect: none"))
-
-    def test_the_question_does_not_hide_an_error(self):
-        text = spec(then="Then the provider charges the card once").replace("Finish line: none: no finish line yet\n", "")
-        out = self.refused(text, "S1: 'Finish line")
-        self.assertIn("charges the card once", out)
+    def test_a_transfer_between_two_balances_of_ours(self):
+        """A write may be the effect itself; there is no call."""
+        lines, h = table(EXAMPLE)
+        body = "\n".join(["External effect: move balance", "", "## Writes", "", "Final states: open; done; cancelled", "Opposite flow: none", ""]
+                         + lines[h:h + 3]) + "\n\n| Field | Who else reads it | Meaning |\n|---|---|---|\n| accounts.balance | none: only this job | same |\n"
+        text = with_cell(1, "Write or call", "write move balance: `accounts.balance` = balance - 10", body)
+        self.assertIn("1 effects, 1 rows", self.ready(spec(text)))
+        self.refused(spec(with_cell(1, "Write or call", "write `accounts.balance`", body)), "`move balance`")
 
 
 class Cells(Case):
-    def test_impossible_needs_a_reason_that_can_be_checked(self):
-        for word in ("n/a", "not applicable", "impossible", "não se aplica", "impossível", "impossible:", "none", "N/A."):
-            with self.subTest(word):
-                self.refused(paid(with_cell(3, "Read midway", word)), "row 3, Read midway", "has no reason")
-        for vague in ("impossible: it never happens", "impossible: nobody cancels and/or pays here", "n/a: e.g. no cancel"):
-            with self.subTest(vague):
-                self.refused(paid(with_cell(3, "Read midway", vague)), "row 3, Read midway", "can open")
-        for good in ("impossible: same transaction as row 2", "not applicable: `payments_order_id` is unique",
-                     "impossível: o provedor não tem cancelamento, https://docs.example.com/cancel",
-                     "impossible: nobody reads it (src/orders/list.ts)"):
-            with self.subTest(good):
-                self.ready(paid(with_cell(3, "Read midway", good)))
-
-    def test_a_disabled_button_is_no_reason(self):
-        """Another tab, a retry or the API gets past the screen."""
-        for why in ("impossible: the button is disabled while the job runs (src/orders/page.ts:40)",
-                    "impossível: o botão fica desligado (src/orders/page.ts:40)"):
-            for path in ("Opposite request midway", "Same request again"):
-                with self.subTest(why=why, path=path):
-                    self.refused(paid(with_cell(3, path, why)), f"row 3, {path}", "screen")
-
-    def test_a_crash_is_never_impossible(self):
-        why = "impossible: the job is atomic (src/pay.ts:10)"
+    def test_a_crash_and_the_late_answer_of_a_call_are_never_impossible(self):
         for row, path in ((1, "Crash before"), (3, "Crash after"), (3, "Late answer")):
             with self.subTest(path):
-                self.refused(paid(with_cell(row, path, why)), f"row {row}, {path}")
+                self.refused(paid(with_cell(row, path, "impossible: transaction (src/pay.ts:10)")), f"row {row}, {path}: never impossible")
 
     def test_a_cell_names_its_test(self):
         self.refused(paid(with_cell(3, "Opposite request midway", "cancelled: the receipt is voided")),
                      "row 3, Opposite request midway", "path::name")
 
     def test_a_cell_opens_with_a_final_state(self):
-        for vague in ("handled; tests/pay.spec.ts::cancel while issuing", "tests/pay.spec.ts::cancel while issuing",
-                      "retry; tests/pay.spec.ts::cancel while issuing"):
+        for vague in ("handled; tests/a.spec.ts::b", "tests/a.spec.ts::b", "not applicable: transaction (src/pay.ts:10)"):
             with self.subTest(vague):
-                self.refused(paid(with_cell(3, "Opposite request midway", vague)),
-                             "row 3, Opposite request midway", "open, done, cancelled")
-
-    def test_two_paths_of_a_row_never_share_a_test(self):
-        self.refused(paid(with_cell(3, "Opposite request twice",
-                                    "cancelled: one void; tests/pay.spec.ts::cancel while the receipt is issued")),
-                     "row 3, Opposite request twice", "Opposite request midway")
+                self.refused(paid(with_cell(3, "Opposite request midway", vague)), "row 3, Opposite request midway", "open, done, cancelled")
 
     def test_a_placeholder_is_an_empty_cell(self):
         for blank in ("<state>: <how>; <test>", "TBD", "todo", "?", "..."):
@@ -400,22 +369,18 @@ class Cells(Case):
         self.refused(paid("\n".join(lines)), "row 1", "8 cells", "9")
 
     def test_rows_are_numbered_in_order_and_say_write_or_call(self):
-        self.refused(paid(EXAMPLE.replace("| 4 | write", "| 7 | write")), "row 7", "order")
-        self.refused(paid(EXAMPLE.replace("| 3 | call the", "| 3 | the")), "row 3", "`write` or `call`")
+        self.refused(paid(with_cell(4, "#", "7")), "row 7", "order")
+        self.refused(paid(with_cell(3, "Write or call", "issue receipt")), "row 3", "`write` or `call`")
+
+    def test_a_table_with_no_row(self):
+        lines, h = table(EXAMPLE)
+        self.refused(paid("\n".join(lines[:h + 2] + lines[h + 6:])), "the writes table has no row")
 
     def test_final_states_line(self):
-        self.refused(paid(re.sub(r"^Final states:.*\n", "", EXAMPLE, flags=re.M)), "Final states")
+        self.refused(paid(re.sub(r"^Final states:.*\n", "", EXAMPLE, flags=re.M)), "`Final states:`")
 
-    def test_portuguese_headers(self):
-        pt = EXAMPLE
-        for en, br in zip(PATHS, ("Caiu antes", "Caiu depois", "A resposta chegou tarde", "O mesmo pedido de novo",
-                                  "O contrário no meio", "O contrário duas vezes", "Leram no meio")):
-            pt = pt.replace(f"| {en} |", f"| {br} |").replace(f"| {en} |", f"| {br} |")
-        pt = (pt.replace("## Writes", "## Gravações").replace("Final states:", "Estados finais:")
-              .replace("| Field | Who else reads it | Meaning |", "| Campo | Quem mais lê | Sentido |")
-              .replace("| write ", "| grava ").replace("| call ", "| chama ")
-              .replace("External effect: money, legal document", "Efeito externo: dinheiro, documento legal"))
-        self.assertIn("4 rows", self.ready(paid(pt)))
+    def test_a_column_name_is_exact(self):
+        self.refused(paid(EXAMPLE.replace("| Crash before | Crash after", "| Crash before the deploy | Crash after", 1)), "Crash before: no column")
 
     def test_translated_section_names(self):
         """--sections gives the names of the profile; the decisions are the last one."""
@@ -424,45 +389,34 @@ class Cells(Case):
         for en, br in zip(["Scenarios", "Error states", "Changes per file", "Tests that are born", "Contract", "Env per environment",
                            "Migration and data", "Rollout and rollback", "Observability", "Out of scope", "Decisions to confirm"], names):
             text = text.replace(f"## {en}\n", f"## {br}\n")
-        code, out = self.run_spec(text, options=("--sections", ",".join(names)))
-        self.assertEqual(code, 0, out)
-        code, out = self.run_spec(text.replace("| 1 | `payments.status` gains", "| 7 | `payments.status` gains"),
-                                  options=("--sections", ",".join(names)))
-        self.assertEqual(code, 1, out)
+        for body, want in ((text, 0), (text.replace("| 1 | `payments.status` gains", "| 7 | `payments.status` gains"), 1)):
+            code, out = self.run_spec(body, options=("--sections", ",".join(names)))
+            self.assertEqual(code, want, out)
         self.assertIn("## Decisões", out)
-
-    def test_two_flows_two_tables(self):
-        lines, h = table(EXAMPLE)
-        second = "\n".join(lines[h:h + 6])
-        both = EXAMPLE.replace("| Field | Who", second.replace("::", "::cancel flow ") + "\n\n| Field | Who")
-        self.assertIn("8 rows", self.ready(paid(both)))
-        self.refused(paid(both.replace("::cancel flow double click", "")), "row 1, Same request again")
 
 
 class Fields(Case):
     def test_every_written_field_is_listed(self):
         self.refused(paid(EXAMPLE.replace("| `payments.key` | none: new field | new |\n", "")), "payments.key", "fields table")
 
-    def test_a_write_names_its_fields(self):
-        self.refused(paid(EXAMPLE.replace("write `payments.status` = done, `payments.receipt_number`", "write the result")),
-                     "row 4", "table.field")
+    def test_a_write_names_only_its_fields(self):
+        for act in ("write the result", "write", "write move money: `payments.status`", "write the number, `payments.status`"):
+            with self.subTest(act):
+                self.refused(paid(with_cell(4, "Write or call", act)), "row 4")
 
     def test_no_fields_table(self):
-        cut = re.sub(r"^\| Field \|.*?\n\n", "", EXAMPLE, flags=re.M | re.S)
-        self.refused(paid(cut), "fields table")
+        self.refused(paid(re.sub(r"^\| Field \|.*?\n\n", "", EXAMPLE, flags=re.M | re.S)), "no fields table")
 
     def test_readers_can_be_opened(self):
         row = "| `payments.receipt_number` | customer page (src/orders/page.ts:52) | same |"
         for readers in ("", "none", "several screens", "<who>"):
             with self.subTest(readers):
-                self.refused(paid(EXAMPLE.replace(row, f"| `payments.receipt_number` | {readers} | same |")),
-                             "payments.receipt_number")
+                self.refused(paid(EXAMPLE.replace(row, f"| `payments.receipt_number` | {readers} | same |")), "payments.receipt_number: say who")
 
     def test_a_changed_meaning_is_a_decision(self):
-        changed = "| changed: decision 1 |"
         for bad in ("| changed |", "| changed: see below |", "| changed: decision 9 |", "| changed: decision 2 |", "| other |", "| |"):
             with self.subTest(bad):
-                self.refused(paid(EXAMPLE.replace(changed, bad)), "payments.status")
+                self.refused(paid(EXAMPLE.replace("| changed: decision 1 |", bad)), "payments.status")
 
     def test_the_decision_says_why_not_a_new_field(self):
         silent = EXAMPLE.replace("b) a new field `cancel_requested`", "b) keep it").replace("with a new field, ", "")

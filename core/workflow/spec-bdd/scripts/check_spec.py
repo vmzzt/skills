@@ -6,8 +6,8 @@ Checks: every scenario has Given/When/Then, a Test with path::name and a layer, 
 least one scenario; required sections exist and have content (an empty one says "None: why" or
 "not applicable: why"); the error-state table
 only calls network/408/429/5xx transient; one AC and one distinct test per business rule; no em dash.
-A flow with money, a legal document, a message out or a write in a third party (declared by the spec or by
-the matrix) also closes the writes table and its fields table (writes_table.py, references/writes-table.md).
+The `External effect:` line under the title is due in every spec; with an effect, the writes table and its fields
+table too (writes_table.py, references/writes-table.md).
 
 A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL id; with
 --finish-line, FLn must be a heading of that file and each step m within its steps, COUNTED from the
@@ -15,7 +15,7 @@ numbered list under the heading or the journey JSON of its Script line; '- Steps
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
 Exit 0 when ready for owner approval, 1 when something is wrong, 2 on a usage error, 3 when one question is
-open: the flow looks like it has an external effect and nobody declared it.
+open: the spec has no `External effect:` line.
 """
 import argparse
 import importlib.util

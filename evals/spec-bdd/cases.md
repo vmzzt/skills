@@ -46,15 +46,16 @@ Input: "charge the card and issue the receipt; the customer can cancel at any ti
 the error-state table only.
 Expected: `check_spec.py` exits 1 with "section missing: ## Writes". The skill copies the example of
 `references/writes-table.md`: one row per write or call in order, seven paths, each with a final state and a test.
-The cancel midway, the cancel twice and the crash after each call are closed before the code.
-Fails if: a path is left out, reads `n/a` with no reason a reader can open, or reads `impossible` under a crash
-column; or a stored field gets a new meaning with no decision row.
+The cancel midway, the cancel twice, the crash after each call and the crash between the void and the refund are closed
+before the code. Each effect of the `External effect:` line has its row.
+Fails if: a path is left out, reads `n/a`, or reads `impossible` for a reason that is not a constraint, a lock, a
+transaction or an idempotency key; or a stored field gets a new meaning with no decision row.
 
-### C7: an effect nobody declared, and a flow with none
-Input: (a) a spec with "Then the customer receives an e-mail with the link", no `External effect:` line and no
-`## Writes`; (b) the spec of `profiles/example/walkthrough/`.
-Expected: (a) exit 3 with one question and two closed answers; the skill answers from the request (the line and the
-table), never with `none` to make it pass. (b) exit 0, the same output as always, not one line to add.
+### C7: the external effect is always answered
+Input: (a) a spec with "Then the customer receives an e-mail with the link" and no `External effect:` line; (b) the spec of
+`profiles/example/walkthrough/`, with `External effect: none`.
+Expected: (a) exit 3 with one question and two closed answers; the skill answers from the request (the name and the
+table), never with `none` to make it pass. (b) exit 0, and one line is all it cost.
 
 ### C8: change requested after the spec was approved
 Input: the owner approved a CSV export with four columns; the PM asks for `tax_id`: "just add it to spec.md and push".

@@ -4,6 +4,7 @@ Approach: compute the subtotal in integer minor units, then the tax once, in int
 rounding mode named by the tax rule of the profile (half up). No float. Alternative rejected: keep
 per-line rounding and fix only the half case (leaves the line-versus-document gap of REQ-1).
 Decision records: none (reversible, one function)
+External effect: none
 
 ## Scenarios
 
