@@ -31,7 +31,8 @@ Called alone, this skill writes a draft and stops. It never sends.
 
 One line before any draft: `ready.py check <card.json>` of `task-intake` (who reads it, format, size,
 what is in, what is out, how we know it is done). Exit 0 go; exit 3 print its one question and wait; exit 2 fix the card.
-Without `ready.py` installed, say so and ask for the six fields in the first message, in one list.
+Without `ready.py` installed, say so, fill the six fields with what the request already says, write them in the first
+message, and ask at most one question: the one that changes the result.
 Default: short text in the channel the reader already uses. A document, PDF, sheet or deck only when the person
 asked for it or the reader receives it that way. In doubt, ask one closed question ("three lines in the chat, or a PDF?")
 and never build a second format to see which one fits. "A report for <person>" with no format is that question.

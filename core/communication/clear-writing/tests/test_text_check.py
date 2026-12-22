@@ -73,6 +73,7 @@ GOOD = [
     "- <full URL of PR 1>: <effect in one sentence>.\n- <full URL of PR 2>: <effect in one sentence>.",
     "1. Rode o comando:\n\n   ```bash\n   gh pr view #85 --json state\n   ```\n\n2. Leia a saída.",
     "- Passo 1: abra o arquivo.\n  ```\n  git log --oneline -- a \u2014 b\n  ```\n- Passo 2: salve.",
+    "1. ```bash\n   gh pr view #85 --json state\n   ```\n2. Depois, leia a saída e a nota.",
     "O CPF e o CNPJ vão no cadastro. O PIX cai em 1 min. Fale com o RH ou com o TI. A fase II e a fase III saem em SP e em MG.",
     "O arquivo pesa 3 GB. Rode o job UMA vez, com o ID do card e o JSON de saída.",
 ]

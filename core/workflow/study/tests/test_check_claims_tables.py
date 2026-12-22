@@ -106,11 +106,11 @@ def one_row(source, header="Source"):
 
 
 for ornament in ("sem fonte", "a confirmar", "pendente", "não sei", "n/d", "N/A", "TODO", "...", "`-`", "none", "tbd", "to confirm",
-                 "pending", "see above", "unknown", "?"):
+                 "pending", "see above", "unknown", "?", "23/12/2026", "a confirmar em 23/12/2026", "pendente (21/12/2026)", "n.a.", "e.g."):
     code, out = one_row(ornament)
     check(f"an ornamental source fails: {ornament}", code == 1 and "no source" in out, out)
 for place in ("https://git.example.com/acme/api/pull/9", "docs/report.md:12", "src/app/billing/retry.py", "`git log --since 2026-12-21`",
-              "`make test`", "a1b2c3d4", "PR 9", "issue #412", "#77", "see `docs/hours.csv`", "www.example.com/hours"):
+              "`make test`", "`uptime`", "`date`", "a1b2c3d4", "PR 9", "issue #412", "#77", "see `docs/hours.csv`", "www.example.com/hours"):
     code, out = one_row(place)
     check(f"a place someone opens passes: {place}", code == 0, out)
 for header in ("**Fonte**", "Fontes", "Sources", "Origem", "Evidências"):

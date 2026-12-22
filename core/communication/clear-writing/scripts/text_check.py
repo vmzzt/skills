@@ -119,7 +119,7 @@ def blank(m):
 def strip_code(text):
     """Front matter, fenced code and inline code become spaces: line and column numbers stay true."""
     text = re.sub(r"\A---\n.*?\n---\n", blank, text, flags=re.S)
-    text = re.sub(r"^[ \t>]*(```+|~~~+).*?^[ \t>]*\1[^\n]*$", blank, text, flags=re.S | re.M)   # also inside a list item
+    text = re.sub(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(```+|~~~+).*?^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?\1[^\n]*$", blank, text, flags=re.S | re.M)   # also inside a list item
     text = re.sub(r"`[^`\n]*`", blank, text)
     return re.sub(r"<[^<>\n]{1,80}>", blank, text)   # a slot of a mold: <full URL of the PR>
 

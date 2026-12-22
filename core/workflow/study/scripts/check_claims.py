@@ -102,8 +102,10 @@ SOURCE_COLUMNS = {"source", "sources", "fonte", "fontes", "origem", "evidence", 
 # No word list: "no source", "to confirm" and "pending" fail because none of these shapes is in them.
 PLACE = [
     re.compile(r"https?://\S+|\bwww\.\S+"),
-    re.compile(r"`[^`]*[A-Za-z0-9][^`]*[\s/.:=_-][^`]*`|`[^`\s]*[A-Za-z0-9][^`\s]*[/.:=_-][^`\s]*`"),   # a command or a path in backticks
-    re.compile(r"(?<![\w/])(?:\.{0,2}/|~/)?[\w.-]+(?:/[\w.-]+){2,}|(?<![\w/])[\w.-]*[\w-]\.[A-Za-z]{1,6}(?::\d+)?(?![\w/])|(?<![\w/])[\w.-]+(?:/[\w.-]+)*/[\w-]+\.[A-Za-z]{1,6}(?::\d+)?(?![\w/])|(?<![\w/])(?:\.{1,2}|~)?/[\w.-]+"),   # a path
+    re.compile(r"`[^`]*[A-Za-z0-9][^`]*`"),   # a command in backticks, even one word (`uptime`); a dash in backticks is none
+    # a path needs a letter (a date is not a path) and a real extension of 2 to 6 letters ("n.a." is not a file)
+    re.compile(r"(?<![\w/])(?=[\w./~-]*[A-Za-z])(?:(?:\.{0,2}/|~/)?[\w.-]+(?:/[\w.-]+){2,}|[\w.-]*[\w-]\.[A-Za-z]{2,6}(?::\d+)?(?![\w/])"
+               r"|[\w.-]+(?:/[\w.-]+)*/[\w-]+\.[A-Za-z]{2,6}(?::\d+)?(?![\w/])|(?:\.{1,2}|~)?/[\w.-]+)"),
     re.compile(r"(?<![\w])(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{7,40}(?![\w])"),   # a hash
     re.compile(r"(?<![\w])#\d+\b|\b(?:PR|MR|issue|pull)\s*#?\d+\b", re.I),
 ]
