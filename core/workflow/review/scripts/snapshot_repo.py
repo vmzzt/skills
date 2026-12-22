@@ -161,7 +161,7 @@ def git(out, *args, stdin=None):
 def commit(out, files, branch, parent):
     """One commit from the bytes themselves: no `git add`, so no ignore rule, filter or hook has a say."""
     git(out, "read-tree", "--empty")
-    index = b"".join(b"100644 %s\t%s\0" % (git(out, "hash-object", "-w", "--no-filters", "--stdin", stdin=data).strip(), os.fsencode(n))
+    index = b"".join(b"100644 %s\t%s\0" % (git(out, "hash-object", "-w", "--stdin", stdin=data).strip(), os.fsencode(n))
                      for n, (data, _) in files.items())
     git(out, "update-index", "-z", "--index-info", stdin=index)
     tree = git(out, "write-tree").decode().strip()

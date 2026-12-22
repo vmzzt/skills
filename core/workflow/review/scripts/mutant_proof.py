@@ -11,7 +11,8 @@ FILE is a JSON list, one object per changed test, written by the author:
 A list with no object ([]) closes a delta of type declarations (.d.ts, .pyi) only.
 
 It closes when, since the reviewed commit (a rebase brings nothing of the base into the delta):
-  * every changed file is a test or a type declaration; no test is removed, skipped or focused;
+  * every changed file is a test or a type declaration; no test is removed, skipped or focused, and no file has
+    fewer assertions than the reviewer read;
   * each changed test passes as it is, and fails, by name, with its mutant in the production file. A file that no
     longer loads or builds (syntax, import, name, type error) is red for another reason and proves nothing.
 The mutant is written in the worktree and taken out at once, also after a deadline or a signal. It runs the tests:
@@ -68,6 +69,7 @@ MARKED = re.compile(r"^\s*(\[(Fact|Theory|Test|TestMethod|TestCase|DataTestMetho
 METHOD = re.compile(r"(\w+)\s*(?:<[^>]*>)?\s*\(")
 WEAKER = re.compile(r"pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|unittest\.skip|\.skipTest\(|\b(it|test|describe)\.(skip|only|todo)\b"
                     r"|\b[xf](it|describe)\(|@Disabled\b|\[(Ignore|Skip)\b|\bSkip\s*=\s*\"|\bt\.Skip(f|Now)?\(|#\[ignore")
+ASSERTION = re.compile(r"assert|\bexpect\w*\s*\(|\.should\b|\bverify\w*\(|\brequire\.", re.I)
 FAILED = re.compile(r"FAIL|[Ff]ailed|✕|✖|✗|×|●|not ok|^\s*\d+\) |^rspec ")
 OTHER_REASON = re.compile(r"SyntaxError|IndentationError|ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|ReferenceError"
                           r"|Cannot find module|cannot find symbol|error (?:TS|CS)\d+|error\[E\d+\]|could not compile|[Bb]uild (?:FAILED|failed)"
@@ -117,15 +119,18 @@ def changed_tests(repo, since, head, name):
     tests = list(declared(new))
     problems = [f"{name}::{n}: test removed or renamed" for _, n in declared(old or []) if n not in {t for _, t in tests}]
     diff = git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0", since, head, "--", f":(literal){name}")
-    touched = set()
+    touched, asserted = set(), 0
     for hunk in re.split(r"^(?=@@ -)", diff, flags=re.M)[1:]:
-        start, count = re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))?", hunk).groups()
-        if any(WEAKER.search(x[1:]) for x in hunk.split("\n")[1:] if x.startswith("+")):
+        start, count = (int(x or 1) for x in re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))?", hunk).groups())
+        body = hunk.split("\n")[1:]
+        if any(WEAKER.search(x[1:]) for x in body if x.startswith("+")):
             problems.append(f"{name}:{start}: a skip or a focus was added")
-        for line in range(int(start), int(start) + max(int(count or 1), 1)):
-            if line > len(new) or not new[line - 1].strip():
-                continue
-            touched.add(next((t for at, t in reversed(tests) if at <= line), None))
+        asserted += sum({"+": 1, "-": -1}.get(x[:1], 0) for x in body if ASSERTION.search(x))
+        # a hunk that only removes lines touches the test around the line above it, blank or not
+        lines = [n for n in range(start, start + count) if new[n - 1].strip()] if count else [start]
+        touched |= {next((t for at, t in reversed(tests) if at <= n), None) for n in lines}
+    if asserted < 0:
+        problems.append(f"{name}: {-asserted} assertion(s) fewer than the reviewer read")
     return problems, touched or {None}
 
 
@@ -144,6 +149,8 @@ def load(repo, path):
             raise ValueError(f"mutant {i}: needs test (path::name), file, find and replace, as text")
         if not isinstance(m.get("run"), list) or not m["run"] or not all(isinstance(x, str) for x in m["run"]):
             raise ValueError(f"mutant {i}: run is a list, one program and its arguments")
+        if not isinstance(m.get("timeout", 1), (int, float)) or m.get("timeout", 1) <= 0 or not isinstance(m.get("covers", ""), str):
+            raise ValueError(f"mutant {i}: timeout is a number of seconds above 0, covers is the path of a changed fixture")
         full = os.path.join(repo, m["file"])
         if m["file"] not in tracked or os.path.islink(full) or seats.kind(m["file"]) or TYPES.search(m["file"]):
             raise ValueError(f"mutant {i}: {m['file']} is not a tracked production file of this repository")
@@ -208,6 +215,7 @@ def killed(repo, m):
 
 def prove(repo, base, since, mutants, head="HEAD"):
     """(reasons to call a reviewer, summary, lines to show). ValueError or OSError: a usage error."""
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # the mutant is taken out by `finally`, here and in review_record.py
     if not re.fullmatch(r"[0-9a-f]{7,64}", since) or subprocess.run(
             ["git", "-C", repo, "cat-file", "-e", since + "^{commit}"], capture_output=True).returncode:
         raise ValueError(f"--since {since}: no such commit here (a force push?): the delta goes to a reviewer")
@@ -248,7 +256,6 @@ def main(argv=None):
     for name in ("--repo", "--base", "--since", "--mutants"):
         p.add_argument(name, required=True)
     a = p.parse_args(argv)
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # the mutant is taken out by `finally`
     try:
         needs, summary, shown = prove(a.repo, a.base, a.since, a.mutants)
     except (ValueError, OSError) as e:

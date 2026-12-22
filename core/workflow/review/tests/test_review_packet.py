@@ -136,6 +136,28 @@ r = subprocess.run(["bash", SH, wt, "HEAD~1", tempfile.mkdtemp(prefix="packet-ou
 check("the packet writes nothing in .git", r.returncode == 0 and git_folder(wt) == before,
       [k for k, v in git_folder(wt).items() if before.get(k) != v])
 
+# the last line is the record command with the values of this packet: the reviewer fills four words, nothing else
+RECORD = os.path.join(os.path.dirname(SH), "review_record.py")
+wt = repo()
+write(wt, "a.txt", "base\nmore\n")
+git(wt, "add", "-A"); git(wt, "commit", "-qm", "more")
+for records in (None, os.path.join(tempfile.mkdtemp(prefix="packet-rec-"), "my records")):
+    out = tempfile.mkdtemp(prefix="packet-out-")
+    r = subprocess.run(["bash", SH, wt, "HEAD~1", out, *([records] if records else [])], capture_output=True, text=True)
+    line = r.stdout.rstrip("\n").splitlines()[-1]
+    blank = subprocess.run(["bash", "-c", line], capture_output=True, text=True, cwd="/")
+    for word, value in (("VERDICT", "merge"), ("ROUND", "1"), ("RISK", "R1"), ("NAMES", "r1")):
+        line = line.replace(word, value)
+    done = subprocess.run(["bash", "-c", line], capture_output=True, text=True, cwd="/")
+    folder = records or os.path.join(wt, ".git", "review-records")
+    sha = open(os.path.join(out, "diff.sha256")).read().strip()
+    valid = subprocess.run(["python3", "-I", RECORD, folder, "check", "--hash", sha], capture_output=True, text=True)
+    check(f"the printed record line works ({'given' if records else 'default'} folder)",
+          (blank.returncode, done.returncode, valid.returncode) == (2, 0, 0), (r.stdout, blank.stderr, done.stderr, valid.stdout))
+write(wt, "a.txt", "edited\n")
+r = subprocess.run(["bash", SH, wt, "HEAD~1", tempfile.mkdtemp(prefix="packet-out-")], capture_output=True, text=True)
+check("uncommitted work is told before the record refuses it", "commit first" in r.stdout, r.stdout)
+
 # usage error stays exit 2 with no traceback
 r = subprocess.run(["bash", SH], capture_output=True, text=True)
 check("usage error exits 2", r.returncode == 2 and "Traceback" not in r.stderr)

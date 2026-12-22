@@ -122,18 +122,20 @@ class Rules(unittest.TestCase):
     def test_the_fix_is_confirmed_by_the_same_reviewer(self):
         self.commit(61)
         three = ("--reviewers", "spec,guard,security")
-        self.assertEqual(self.record(*three, "--holds", "fix-failed", h="held-hash", rnd="2", verdict="block")[0], 0)
+        held = "held-hash" + "0" * 55
+        self.assertEqual(self.record(*three, "--holds", "fix-failed", h=held, rnd="2", verdict="block")[0], 0)
         self.commit(62)
-        code, out = self.record("--reviewers", "guard", "--confirms", "held-hash", h="h9", rnd="1")
+        code, out = self.record("--reviewers", "guard", "--confirms", held, h="h9", rnd="1")
         self.assertEqual(code, 2, out)                      # the confirmation is a step of round 2
-        code, out = self.record("--reviewers", "fresh", "--confirms", "held-hash", h="h9", rnd="2")
+        code, out = self.record("--reviewers", "fresh", "--confirms", held, h="h9", rnd="2")
         self.assertEqual(code, 3, out)
         self.assertIn("guard", out)                         # says who can confirm
-        self.assertEqual(self.record("--reviewers", "guard", "--confirms", "other", h="h9", rnd="2")[0], 3)
+        for other in ("other", "held", "held-hash-2"):      # a short piece of a hash names nothing
+            self.assertEqual(self.record("--reviewers", "guard", "--confirms", other, h="h9", rnd="2")[0], 3)
         self.assertEqual(len(self.saved()), 1)
-        code, out = self.record("--reviewers", "guard", "--confirms", "held-hash", "--owner-ok", "22/12 20:30", h="h9", rnd="2")
+        code, out = self.record("--reviewers", "guard", "--confirms", held[:12], "--owner-ok", "22/12 20:30", h="h9", rnd="2")  # as `record` prints it
         self.assertEqual(code, 0, out)
-        self.assertEqual((self.saved()[-1]["round"], self.saved()[-1]["confirms"]), (2, "held-hash"))
+        self.assertEqual((self.saved()[-1]["round"], self.saved()[-1]["confirms"]), (2, held[:12]))
         self.assertTrue(self.saved()[-1]["seats"].startswith("3"), self.saved()[-1])
         code, out = self.record("--reviewers", "guard", "--confirms", "h9", h="h10", rnd="2")
         self.assertEqual(code, 3, "a merge verdict holds nothing to confirm")

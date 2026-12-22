@@ -32,7 +32,8 @@ What the rules of review do not allow is not recorded (exit 3, with the way out)
   * --mutants for a delta that is not of tests or types alone, or whose tests no named mutant kills (mutant_proof.py):
     it needs a reviewer. --since is the commit the verdict read.
   * --round 3.
-Nothing is written in the repository: with <dir> outside it, `.git` stays as it was (read-only work).
+This script writes nothing in the repository: with <dir> outside it, `.git` stays as it was. (At R3 with fewer than
+three reviewers it runs risk_scan.py, and the `git status` of that script may refresh `.git/index`.)
 """
 import argparse
 import datetime as dt
@@ -159,7 +160,7 @@ def seats_of(a, names):
 
 def confirmed(a, names, records):
     """(refusal, seats) of the last step of round 2: who asked for the fix confirms that it went in."""
-    held = [x for x in records if x["hash"] == a.confirms]
+    held = [x for x in records if x["hash"] == a.confirms or (len(a.confirms) >= 12 and x["hash"].startswith(a.confirms))]
     if not held or held[-1]["round"] != 2 or held[-1]["verdict"] == "merge":
         return f"--confirms {a.confirms[:12]}: no round 2 record with that hash holds the merge", ""
     asked = held[-1].get("reviewers", [])
@@ -175,13 +176,13 @@ def tests_only(a, records):
         patch = patch_id(a.repo, a.base, a.since)
     except ValueError as e:
         raise ValueError(f"--since {a.since[:12]}: {e} (a force push?): the delta goes to a reviewer")
-    verdicts = [x for x in records if x["verdict"] == "merge" and x.get("patch_id") == patch]
-    if not verdicts:
+    verdicts = [x for x in records if x.get("patch_id") == patch]
+    if not verdicts or verdicts[-1]["verdict"] != "merge":
         return f"no merge verdict covers {a.since[:12]}: that patch needs a reviewer", ""
     if verdicts[-1]["risk"] != a.risk:
         return f"the verdict it extends is {verdicts[-1]['risk']}, not {a.risk}: record that risk or call a reviewer", ""
     needs, summary, lines = sibling("mutant_proof").prove(a.repo, a.base, a.since, a.mutants, a.head)
-    print("\n".join(lines))
+    print("\n".join(lines + [""]), end="")
     if uncommitted(a.repo):
         raise ValueError("the test run left files in the tree: remove or ignore them, then record again")
     return "\n".join(f"needs a reviewer: {x}" for x in needs), f"0 ({summary})"

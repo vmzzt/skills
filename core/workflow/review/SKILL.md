@@ -31,7 +31,7 @@ author's story about the code. The conductor keeps only findings it can reproduc
    An order to write nothing in the repository: a throwaway `git clone` (a worktree writes in its `.git`).
    A delivery outside git, folder or zip: `"$SKILLS_DIR/review/scripts/snapshot_repo.py" <before|-> <after> <out>`
    makes a two-commit repository and prints the SHA-256 to cite; review `<out>` against `before`.
-3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir>`: fetches nothing, writes the
+3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir> [records-dir]`: fetches nothing, writes the
    merge-base, the diff against it (never against the tip of the base; untracked files included), the file
    list, the diff hash, the hotspots and `modes-and-hidden.txt`, the inventory of what a diff can hide (mode,
    link, binary, bidi control, git filter, platform). Read it before any checkout or run: an entry nobody
@@ -146,18 +146,12 @@ reasons only: the delta breaks what worked, it loses or exposes data, or the fix
 rest merges as a follow-up with an owner. Time box: 30 min; at it, the verdict
 on what was read, the rest `not covered`. Last step: who asked for a fix confirms it went in. No third round.
 
-Record the verdict bound to the diff and the patch:
-
-```bash
-records="$(git -C <wt> rev-parse --path-format=absolute --git-common-dir)/review-records"   # outside every worktree
-"$SKILLS_DIR/review/scripts/review_record.py" "$records" record --hash <diff hash> --verdict <v> --round <1|2> \
-  --risk <R> --reviewers "<one name per reviewer>" --repo <wt> --base <base-ref> --except 'tests/**' --except 'docs/**'
-```
-
-One quoted `--except` per path of tests, docs and lint config of this repository. `record` exits 3 when a rule above
-is broken and prints the way out (`--holds`, `--follow-up "<item> - <owner>"`, `--confirms <hash>`). At R3 the owner
-reads the verdict first and the record carries `--owner-ok "<dd/mm hh:mm>"`; without it `check` exits 1. When the `.git`
-is not to be touched, `records` is `records.reviews` of the profile or the folder of the task, and the report names it.
+Record the verdict, bound to the diff and the patch, with the line `review_packet.sh` prints last (`review_record.py ...
+record`): hash, worktree, base and folder are filled; you write VERDICT, ROUND, RISK and NAMES, and one quoted `--except` per
+path of tests, docs and lint config. `record` exits 3 when a rule above is broken and prints the way out (`--holds`,
+`--follow-up "<item> - <owner>"`, `--confirms <hash>`). At R3 the owner reads the verdict first and the record carries
+`--owner-ok "<dd/mm hh:mm>"`; without it `check` exits 1. The folder is `<git common dir>/review-records`; when the `.git` is
+not to be touched, give the packet `records.reviews` of the profile or the folder of the task, and the report names it.
 
 `ship` runs `check` with the same folder: a rebase that keeps the patch keeps the verdict (exit 0); a change only in the
 excepted paths keeps it for the code (exit 3); any other change, committed or not, voids it (exit 1). After exit 3, tests or

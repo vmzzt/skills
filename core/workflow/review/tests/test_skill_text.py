@@ -27,7 +27,7 @@ class Text(unittest.TestCase):
             self.assertIn(needle, text)
 
     def test_the_place_of_the_record_when_git_is_not_to_be_touched(self):
-        self.assertIn("`records` is `records.reviews` of the profile or the folder of the task", step("Step 3."))
+        self.assertIn("when the `.git` is not to be touched, give the packet `records.reviews` of the profile or the folder of the task", step("Step 3."))
 
 
 if __name__ == "__main__":
