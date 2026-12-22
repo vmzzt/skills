@@ -127,5 +127,7 @@ else
 fi
 # the results block of evals/PROSE-AUDIT.md is printed from the runs, never typed
 want '^(tools/(prose-audit-table|test-prose-audit-table)|evals/(PROSE-AUDIT|prose-audit-runs))' && step "prose audit: block from the runs" python3 -I tools/test-prose-audit-table.py
+# replay benchmark: tools/replay-bench.py on a synthetic project with a fake agent (no model call, no network)
+want '^tools/(replay-bench|test-replay-bench|skill-adherence|eval_support)' && step "replay benchmark (synthetic project, fake agent)" python3 -I tools/test-replay-bench.py
 echo "time: $(( $(date +%s) - start )) s"
 [ $failed = 0 ] && echo "verify: ok" || { echo "verify: FAILED"; exit 1; }

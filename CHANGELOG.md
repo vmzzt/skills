@@ -69,6 +69,7 @@ red before when a script is involved, and was reviewed by another agent. Two mov
   risk (slow), ticket count (wave) or bug flag (fast); only a reviewer transcript other than the author's
   is a review seat. First run: 3.7 percent mean adherence on the 16 tasks that owed a chain; the review
   gate skipped in 15 of 16.
+- `evals/REPLAY-BENCHMARK.md` and `tools/replay-bench.py`: replays merged changes with and without the skills, scored by tests the agent never sees.
 
 ### Added (enforce, do not describe)
 
