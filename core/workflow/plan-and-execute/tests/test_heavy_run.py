@@ -29,6 +29,11 @@ GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test", "GIT_CO
            "GIT_COMMITTER_EMAIL": "t@example.test", "GIT_CONFIG_GLOBAL": os.devnull}
 
 
+def until_exists(path):
+    """Shell loop that waits for a file, one minute at most: a broken script never leaves it running for good."""
+    return f"i=0; while [ ! -e {path} ] && [ $i -lt 1200 ]; do i=$((i+1)); sleep 0.05; done"
+
+
 def alive(pid):
     try:
         os.kill(pid, 0)
@@ -124,7 +129,7 @@ class HeavyRun(unittest.TestCase):
 
     def hold(self, name, opts=()):
         """A gate that runs until its file go-<name> exists."""
-        cmd = ["sh", "-c", f"touch {self.path('on-' + name)}; while [ ! -e {self.path('go-' + name)} ]; do sleep 0.05; done"]
+        cmd = ["sh", "-c", f"touch {self.path('on-' + name)}; {until_exists(self.path('go-' + name))}"]
         p = self.bg(name, opts=opts, cmd=cmd)
         self.until(lambda: os.path.exists(self.path("on-" + name)), f"{name} did not start")
         return p
@@ -518,7 +523,7 @@ class HeavyRun(unittest.TestCase):
 
     def test_the_deadline_ends_the_command_and_its_children(self):
         pid = self.path("pid")
-        cmd = ["sh", "-c", f"trap '' TERM; sleep 60 & echo $! > {pid}; while :; do sleep 0.1; done"]
+        cmd = ["sh", "-c", f"trap '' TERM; sleep 60 & echo $! > {pid}; for i in $(seq 300); do sleep 0.1; done"]
         code, _, err = self.gate("stuck", opts=("--deadline", "0.02"), cmd=cmd)
         self.assertEqual(code, 124, err)
         self.assertIn("deadline", err)
@@ -545,7 +550,7 @@ class HeavyRun(unittest.TestCase):
 
     def test_the_state_is_private_outside_the_repository_and_never_holds_the_command(self):
         go = self.path("go-secret")
-        p = self.bg("secret", cmd=["sh", "-c", f": {WORD}; echo {WORD}; while [ ! -e {go} ]; do sleep 0.05; done"])
+        p = self.bg("secret", cmd=["sh", "-c", f": {WORD}; echo {WORD}; {until_exists(go)}"])
         self.until(lambda: "secret" in self.call("status")[1], "it did not start")
         time.sleep(0.5)
         during = self.files()
