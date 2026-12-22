@@ -3,7 +3,15 @@
 
 Usage:
   new_matrix.py <task-id> [--title TEXT] [--base REV | --profile PATH] [--out PATH]
+                [--request FILE --link PLACE [--scan FILE]]
 
+The written request of the owner is the spec (rules: check_matrix.py --help):
+  --request FILE   the text of the request, unedited: the matrix is born with the text as source 1, the line
+                   "Request is the spec: src 1 sha256:<12 hex>", one row of "## Request items" and one REQ row per
+                   item; you write the value, the proof and the test of each one
+  --link PLACE     where the owner wrote it: a URL or a path
+  --scan FILE      output of risk_scan.py with "size_only": true: the short matrix, with no brief and no discovery
+                   (any other trigger is exit 1 and nothing is created)
 Where the file goes (first that applies):
   --out PATH       exactly this file
   --base REV       `records.matrix` of the profile as REV has it, read like check_matrix.py --base:
@@ -101,6 +109,58 @@ def matrix_pattern(profile=None, text=None):
     return first(m) or None if m else None
 
 
+def quote_free(quote):
+    return "\n".join(re.sub(r"^> ?", "", line) for line in quote.splitlines())
+
+
+def from_request(template, cm, request, link, short):
+    """The template with the request as the spec: its line, its source and one row per item."""
+    def rule(item):  # up to a character that would break the table or the dash rule
+        words = next((w.strip() for w in re.split("[|\u2014]", item) if re.search(r"\w", w)), "")
+        return words if len(words) <= 160 else words[:160].rsplit(" ", 1)[0]
+    asked = [rule(i) for i in cm.request_items(request)]
+    quote = "\n".join(f"> {line}".rstrip() for line in request.strip("\n").splitlines())
+    items = "\n".join(f"| {n} | {words} | <exact words> | <exact words> |" for n, words in enumerate(asked, 1))
+    rows = "\n".join(f"| REQ-{n} | request {n} | <one testable sentence> | | <test name or `command`> | <file:line or system> "
+                     "| | in code |" for n in range(1, len(asked) + 1))
+    steps = [(r"^\| 1 \| <tracker card.*$", f"| 1 | written request | {link} | dd/mm | owner |"),
+             (r"^> <the text of the source, unedited>$", quote),
+             (r"^Spec approved by owner at:.*$", f"Request is the spec: src 1 {cm.request_hash(quote_free(quote))}"),
+             (r"^## Requirements$", f"## Request items\n\n| # | Rule | Value | Proof |\n|---|---|---|---|\n{items}\n\n## Requirements"),
+             (r"^\| REQ-1 \|.*$", rows)]
+    if short:
+        steps += [(rf"^## {name}\n.*?(?=^## |\Z)", "") for name in ("Questions for the owner", "Discovery", "Open questions")]
+        steps += [(r"^## Brief\n.*?(?=^Size:|^## )", ""),
+                  (r"^Size:.*$", "Size: S|M|L   Risk: R2   Gates: G4 G5 G7 G8 (row 10 by size, found after the diff)")]
+        # the line of the size stood under the questions: it opens the short matrix
+        size = re.search(r"^Size:.*?(?=^## )", template, re.M | re.S).group(0)
+        template = template.replace(size, "", 1).replace("## Brief\n", size + "## Brief\n", 1)
+    for pattern, text in steps:
+        template, n = re.subn(pattern, lambda _: text, template, count=1, flags=re.M | re.S if ".*?" in pattern else re.M)
+        if n != 1:
+            raise ValueError(f"the template has no line for {pattern}")
+    return template
+
+
+def read_request(p, cm, a):
+    """(text of the request, why the short matrix is refused). A file that cannot be read is a usage error."""
+    if bool(a.request) != bool(a.link) or (a.scan and not a.request):
+        p.error("--request and --link go together, and --scan goes with them")
+    if not a.request:
+        return None, []
+    if re.search(r"[|<>\n]", a.link) or "/" not in a.link:
+        p.error("the link is a URL or a path, on one line, with no '|', '<' or '>'")
+    try:
+        with open(a.request, encoding="utf-8") as f:
+            request = f.read()
+        refused = cm.scan_errors(a.scan, a.base) if a.scan else []
+    except (OSError, ValueError) as e:
+        p.error(f"cannot read the request or the scan: {e}")
+    if not cm.request_items(request):
+        p.error(f"{a.request} asks nothing: no list item and no sentence")
+    return request, refused
+
+
 def main(argv=None):
     p = Parser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("task")
@@ -108,10 +168,14 @@ def main(argv=None):
     p.add_argument("--profile")
     p.add_argument("--base")
     p.add_argument("--out")
+    p.add_argument("--request")
+    p.add_argument("--link")
+    p.add_argument("--scan")
     a = p.parse_args(argv)
     if a.profile and a.base:
         p.error("give --base or --profile, not both")
-    cm = check_matrix() if (a.profile or a.base) else None
+    cm = check_matrix()
+    request, refused = read_request(p, cm, a)
     if a.profile and cm.inside_worktree(a.profile):
         p.error(f"{a.profile} is inside the repository: read the profile of the base with --base <base>")
     if not TASK.match(a.task):
@@ -139,7 +203,12 @@ def main(argv=None):
     if os.path.exists(path):
         print(f"new_matrix.py: {path} already exists; it is not overwritten", file=sys.stderr)
         return 1
+    if refused:
+        print(f"new_matrix.py: no short matrix: {refused[0]}", file=sys.stderr)
+        return 1
     template = template.replace("# <task id>: <title>", f"# {a.task}: {a.title}", 1)
+    if request is not None:
+        template = from_request(template, cm, request, a.link, bool(a.scan))
     try:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
         with open(path, "w", encoding="utf-8") as f:

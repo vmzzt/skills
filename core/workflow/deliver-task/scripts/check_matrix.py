@@ -28,7 +28,16 @@ Options:
                           section of REV:CLAUDE.md, then REV:AGENTS.md. Never the branch copy.
   --profile PATH          a profile file OUTSIDE the repository (a path inside it is exit 2: use --base)
   --spec FILE             the spec of G2; required by --digest and by stages code, ship and close
-                          unless --g2-skipped
+                          unless --g2-skipped or the written request is the spec
+  --scan FILE             output of fast-lane/scripts/risk_scan.py on the commit checked out, with a written request:
+                          when "size_only" is true, the discovery rows are not required
+The written request of the owner is the spec when the matrix holds, in place of the approval line, its own line
+"Request is the spec: src N sha256:<12 hex>", the line check_brief.py of task-intake reads: the hash of the text quoted
+after "> src N, verbatim:", with the link and the author role "owner" in row N of "## Sources". Each row of
+"## Request items" (# | Rule | Value | Proof) holds words of that text; each list item of the text (each sentence, with
+no list) is in a row or, in quotes, in "## Out of PR"; each REQ row names in Source its "request <item>", and in 'How
+I prove' a test or a `command`. A row that a review or QA comment adds later starts its Source with "review" or "QA".
+An item with no rule, value or proof is vague: it takes the spec and the owner OK.
 Label precedence: --approval-label, --base or --profile, default. The approval is one own line (not
 quoted, not a table row, not in a code block or comment):
 "<label>: dd/mm hh:mm sha256:<12 hex>", the digest that --digest prints for the ID, Source (quote),
@@ -39,6 +48,7 @@ text before ':' in the first '# ' heading).
 """
 import argparse
 import hashlib
+import json
 import os
 import re
 import subprocess
@@ -301,10 +311,9 @@ def spec_digest(header, req_rows, spec_text):
     return "sha256:" + hashlib.sha256(("\n".join(lines) + "\nspec\t" + spec).encode("utf-8")).hexdigest()[:12]
 
 
-def approval(text, label):
-    """(time, digest, count) of the approval line: its own line, not quoted, not a table row, not inside
-    a fenced or indented code block (4 spaces or a tab) or an HTML comment. count > 1 is an error of the caller (which OK counts?)."""
-    rx = re.compile(r"^ {0,3}" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$")
+def own_lines(text, rx):
+    """Matches of rx on the document's own lines: not quoted, not a table row, not inside a fenced or
+    indented code block (4 spaces or a tab) or an HTML comment."""
     found, fence, comment = [], None, False
     for line in text.splitlines():
         s = line.strip()
@@ -323,11 +332,217 @@ def approval(text, label):
         m = rx.match(line)
         if m:
             found.append(m)
+    return found
+
+
+def approval(text, label):
+    """(time, digest, count) of the approval line. count > 1 is an error of the caller (which OK counts?)."""
+    found = own_lines(text, re.compile(
+        r"^ {0,3}" + re.escape(label) + r"[ \t]*:?[ \t]*(\d{2}/\d{2}[ \t]+\d{2}:\d{2})\b([^\n]*)$"))
     if not found:
         return None, None, 0
     m = found[0]
     d = re.search(r"sha256:[0-9a-f]{12}\b", m.group(2))
     return m.group(1), d.group(0) if d else None, len(found)
+
+
+REQUEST_LINE = re.compile(r"^ {0,3}Request is the spec:(.*)$")
+EMPTY = re.compile(r"(unknown|\?+|-+|<[^>]*>)?", re.I)
+ITEM = re.compile(r" {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(?=\S)")
+ADDED_LATER = re.compile(r"(QA|review|.*after G2)\b", re.I)
+
+
+def plain(text):
+    """Text in single spaces, with no emphasis or code marks."""
+    return " ".join(re.sub(r"[*`]", "", text).split())
+
+
+def bare(text):
+    """What two texts are compared by: `plain`, in lower case and with no quotes, as check_brief.py does."""
+    return plain(re.sub(r"[\"\u201c\u201d]", "", text)).lower()
+
+
+def quoted_source(text, n):
+    """The text of source `n`, quoted in the matrix after `> src N, verbatim:`; "" when it is not there."""
+    m = re.search(rf"^>[ \t]*src {n}\b[^\n]*verbatim[^\n]*\n((?:>[^\n]*(?:\n|\Z))+)", text, re.M | re.I)
+    return "\n".join(re.sub(r"^> ?", "", line) for line in m.group(1).splitlines()) if m else ""
+
+
+def request_hash(words):
+    lines = "\n".join(line.strip() for line in words.splitlines()).strip()
+    return "sha256:" + hashlib.sha256(lines.encode("utf-8")).hexdigest()[:12]
+
+
+def rows_under(text, heading):
+    """Rows of the table under '## <heading>', without its header."""
+    m = re.search(rf"^##[ \t]+{heading}[ \t]*$(.*?)(?=^##[ \t]|\Z)", text, re.M | re.S)
+    rows = [[c.strip() for c in line.strip().strip("|").split("|")]
+            for line in (m.group(1) if m else "").splitlines() if line.lstrip().startswith("|")]
+    return [r for r in rows[1:] if not set(r[0]) <= set("-: ")]
+
+
+def list_items(text):
+    """Each top-level list item with its continuation lines, nested items and code blocks."""
+    items, fence, inside, blank = [], False, 0, False   # inside: the column where the text of the open item starts
+    for line in text.splitlines():
+        marker = None if fence else ITEM.match(line)
+        if marker and inside and len(line) - len(line.lstrip()) >= inside:
+            marker = None   # nested: part of the open item
+        if line.strip().startswith(("```", "~~~")):
+            fence = not fence
+        if marker:
+            items.append(line[marker.end():])
+            inside = marker.end()
+        elif inside and (fence or not line.strip() or line[0] in " \t" or not (blank or line.startswith("#"))):
+            items[-1] += "\n" + line
+        else:
+            inside = 0
+        blank = not line.strip()
+    return items
+
+
+def sentences(text):
+    body = "\n".join("" if line.startswith("#") else line for line in text.splitlines())
+    return [s for block in re.split(r"\n\s*\n", body) for s in re.split(r"(?<=[.!?])\s+", plain(block))]
+
+
+def request_items(text):
+    """What the request asks, in words: its list items or, with no list, each sentence outside a heading."""
+    return [words for words in map(plain, list_items(text) or sentences(text)) if words]
+
+
+def item_errors(item, words):
+    """What one row of '## Request items' lacks: a rule, a value and a proof, each in the words of the request."""
+    errs, cells = [], (item[1:4] + [""] * 3)[:3]
+    for part, cell in zip(("rule", "value", "proof"), cells):
+        if EMPTY.fullmatch(cell):
+            errs.append(f"item {item[0]} of the request gives no {part}: it is vague, write its spec with spec-bdd and ask "
+                        "the owner OK")
+        elif bare(cell) not in words:
+            errs.append(f"item {item[0]}: the {part} is not in the text of the request: \"{cell[:80]}\"")
+    rule, value, proof = map(bare, cells)
+    if not errs and (rule == value or proof in (rule, value)):
+        errs.append(f"item {item[0]}: rule, value and proof are the same words; quote each one where the request says it")
+    return errs
+
+
+def row_errors(req, source, prove, known):
+    """What keeps one REQ row from serving the request."""
+    errs = []
+    if prove and not TEST_REF.search(prove) and not re.search(r"`[^`]+`", prove):
+        errs.append(f"{req}: 'How I prove' names no test and no command")
+    cited = set(re.findall(r"\brequest (\d+)", source))
+    if not ADDED_LATER.match(source) and (not cited or cited - known):
+        errs.append(f"{req}: names no item of the request (write 'request <item>', a row of '## Request items')")
+    return errs
+
+
+def coverage_errors(text, items, req_rows, sources, words):
+    """Items with no REQ row, and what the request asks that is in no item and not out of the PR."""
+    cited = {n for source in sources for n in re.findall(r"\brequest (\d+)", source)}
+    errs = [f"item {item[0]} of the request has no REQ row" for item in items if item[0] not in cited]
+    held = [bare(cell) for item in items for cell in (item[1:2] + item[3:4]) if not EMPTY.fullmatch(cell)]
+    held += [bare(q) for row in rows_under(text, "Out of PR") for q in re.findall(r'"([^"]+)"', row[0])]
+    return errs + [f"the request also asks \"{asked[:80]}\": add it to '## Request items', or quote it in '## Out of PR'"
+                   for asked in request_items(words) if not any(h and (h in bare(asked) or bare(asked) in h) for h in held)]
+
+
+def request_errors(text, header, req_rows, line):
+    """What keeps the written request from being the spec."""
+    m = re.fullmatch(r"[ \t]*src (\d+)[ \t]+(sha256:[0-9a-f]{12})[ \t]*", line)
+    words = quoted_source(text, m.group(1)) if m else ""
+    if not words.strip():
+        return ["the line is 'Request is the spec: src N sha256:<12 hex>', with the text of the request quoted after "
+                "'> src N, verbatim:'"]
+    n, signed, now = m.group(1), m.group(2), request_hash(words)
+    source = next((r for r in rows_under(text, "Sources") if r[0] == n), []) + [""] * 5
+    items, errs = rows_under(text, "Request items"), []
+    if signed != now:
+        errs.append(f"the text of the request changed: signed {signed}, the quoted text is now {now}; a changed request is a "
+                    "new decision of the owner")
+    if "/" not in source[2] or EMPTY.fullmatch(source[2]):
+        errs.append(f"src {n} has no link in the Where column of '## Sources'")
+    if not re.search(r"\b(owner|dono|dona)\b", source[4], re.I):
+        errs.append(f"src {n} is not of the owner (Author role: {source[4] or 'empty'})")
+    for item in items:
+        errs += item_errors(item, bare(words))
+    sources = []
+    for r in req_rows:
+        cells = dict(zip(header, r))
+        sources.append(cells.get("Source (quote)", ""))
+        errs += row_errors(r[0], sources[-1], cells.get("How I prove", ""), {item[0] for item in items})
+    return errs + coverage_errors(text, items, req_rows, sources, words)
+
+
+def approval_errors(text, label, source, now):
+    """What is wrong with the owner approval line: missing, twice, with no digest or stale."""
+    when, signed, count = approval(text, label)
+    if not when:
+        return [f"'{label}: dd/mm hh:mm {now}' missing, an own line (label from {source}; "
+                "--g2-skipped only when the matrix reads Risk R0 or R1 and its Gates line has no G2)"]
+    if count > 1:
+        return [f"'{label}' appears {count} times; keep one approval line (the current OK)"]
+    if not signed:
+        return [f"'{label}' has no digest; after the OK write '{label}: {when} {now}' (--digest)"]
+    if signed != now:
+        return [f"approval is stale: approved {signed}, requirements are now {now}; show the change to the owner again"]
+    return []
+
+
+def load_scan(path):
+    """The output of risk_scan.py. ValueError: unreadable, or not that output."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            scan = json.load(f)
+    except (OSError, ValueError) as e:
+        raise ValueError(f"cannot read the scan {path}: {e}")
+    if not isinstance(scan, dict) or not isinstance(scan.get("size_only"), bool) or not isinstance(scan.get("signals"), list):
+        raise ValueError(f"{path} is not the output of fast-lane/scripts/risk_scan.py")
+    return scan
+
+
+def scan_errors(path, base=None):
+    """Why the scan does not prove, for the commit checked out, that the size is the only trigger."""
+    scan = load_scan(path)
+    if not scan["size_only"]:
+        found = sorted({str(s.get("trigger")) for s in scan["signals"] if isinstance(s, dict) and s.get("origin") == "verified"})
+        return [f"the size is not the only trigger ({', '.join(found) or 'none, or the scan is incomplete'}): "
+                "take the normal path of deliver-task, discovery rows included"]
+    head = (git_out("rev-parse", "HEAD") or "").strip()
+    if not head or scan.get("head_sha") != head:
+        return [f"the scan is of {str(scan.get('head_sha'))[:12]} and the branch is at {head[:12] or 'no commit'}: scan again"]
+    tip = (git_out("rev-parse", "-q", "--verify", f"{base}^{{commit}}") or "").strip() if base else None
+    if base and (not tip or tip not in (scan.get("base_sha"), scan.get("merge_base_sha"))):
+        return [f"the scan used another base ({str(scan.get('base_sha'))[:12]}, not {base}): scan again with --base {base}"]
+    return []
+
+
+def read_origin(a, text):
+    """(lines that make a written request the spec, what the scan does not prove or None with no scan).
+    ValueError: the options do not go with the matrix."""
+    asked = [] if a.g2_skipped else own_lines(text, REQUEST_LINE)
+    if a.stage in ("code", "ship", "close") and not (a.g2_skipped or asked or a.spec):
+        raise ValueError("--spec <spec file> is required: the owner OK covers the matrix rows and the spec")
+    if a.scan and not asked:
+        raise ValueError("--scan goes with a written request: the matrix has no line 'Request is the spec: src N sha256:<12 hex>'")
+    return asked, scan_errors(a.scan, a.base) if a.scan else None
+
+
+def discovery_errors(text):
+    """D1 to D11: missing, unanswered, or 'not applicable' with no reason."""
+    found, errs = {}, []
+    for line in text.splitlines():
+        m = re.match(r"\|\s*(D\d+)\s*\|([^|]*)\|([^|]*)\|", line)
+        if m:
+            found[m.group(1)] = m.group(3).strip()
+    for d in DISCOVERY_IDS:
+        if d not in found:
+            errs.append(f"{d}: discovery row missing")
+        elif not found[d] or re.fullmatch(r"<[^>]*>", found[d]):
+            errs.append(f"{d}: unanswered (answer or 'not applicable: reason, source')")
+        elif found[d].lower().startswith("not applicable") and ":" not in found[d]:
+            errs.append(f"{d}: 'not applicable' without reason and source")
+    return errs
 
 
 def main(argv=None):
@@ -344,6 +559,7 @@ def main(argv=None):
     p.add_argument("--profile")
     p.add_argument("--base")
     p.add_argument("--spec")
+    p.add_argument("--scan")
     a = p.parse_args(argv)
 
     def usage(msg):
@@ -355,17 +571,20 @@ def main(argv=None):
         return usage("--g2-skipped with --money: a money change is R3 and G2 applies; give --spec")
     if a.profile and inside_worktree(a.profile):
         return usage(f"{a.profile} is inside the repository: read the profile of the base with --base <base>")
-    needs_spec = a.digest or (a.stage in ("code", "ship", "close") and not a.g2_skipped)
-    if needs_spec and not a.spec:
+    if a.digest and not a.spec:
         return usage("--spec <spec file> is required: the owner OK covers the matrix rows and the spec")
     try:
         text = open(a.matrix, encoding="utf-8").read()
         spec_text = open(a.spec, encoding="utf-8").read() if a.spec else ""
     except (OSError, UnicodeDecodeError) as e:
         return usage(f"cannot read {e.filename or a.matrix}: {getattr(e, 'strerror', None) or e}")
-    errors = []
+    try:
+        asked, sized = read_origin(a, text)
+    except ValueError as e:
+        return usage(str(e))
+    errors = list(sized or [])
 
-    if "\u2014" in text:
+    if any("\u2014" in line for line in text.splitlines() if not line.startswith(">")):  # a source is quoted unedited
         errors.append("em dash found; rewrite the sentence")
 
     header, reqs = table_rows(text, "ID")
@@ -386,23 +605,13 @@ def main(argv=None):
                 errors.append(f"{r[0]}: source quote empty")
             if not cell("How I prove"):
                 errors.append(f"{r[0]}: 'How I prove' empty")
-            if a.stage in ("spec", "code") and not a.g2_skipped and not cell("Scenario(s)"):
+            if a.stage in ("spec", "code") and not a.g2_skipped and not asked and not cell("Scenario(s)"):
                 errors.append(f"{r[0]}: no scenario linked")
             if a.stage in ("ship", "close") and not cell("Evidence"):
                 errors.append(f"{r[0]}: no evidence link")
 
-    found = {}
-    for line in text.splitlines():
-        m = re.match(r"\|\s*(D\d+)\s*\|([^|]*)\|([^|]*)\|", line)
-        if m:
-            found[m.group(1)] = m.group(3).strip()
-    for d in DISCOVERY_IDS:
-        if d not in found:
-            errors.append(f"{d}: discovery row missing")
-        elif not found[d] or re.fullmatch(r"<[^>]*>", found[d]):
-            errors.append(f"{d}: unanswered (answer or 'not applicable: reason, source')")
-        elif found[d].lower().startswith("not applicable") and ":" not in found[d]:
-            errors.append(f"{d}: 'not applicable' without reason and source")
+    if sized != []:   # [] is a scan that proved the size is the only trigger
+        errors.extend(discovery_errors(text))
 
     for line in text.splitlines():
         m = re.match(r"\|\s*\d+\s*\|([^|]*)\|\s*(yes|sim)\s*\|([^|]*)\|([^|]*)\|", line, re.I)
@@ -418,31 +627,27 @@ def main(argv=None):
     if a.g2_skipped:
         errors.extend(g2_skip_errors(text))
 
-    if a.stage in ("code", "ship", "close") and not a.g2_skipped:
+    if asked or (a.stage in ("code", "ship", "close") and not a.g2_skipped):
         try:
             label, source = approval_label(a)
         except (OSError, ValueError) as e:
             return usage(str(e))
         label = label.rstrip().rstrip(":").rstrip()
-        when, signed, count = approval(text, label)
-        now = spec_digest(header, req_rows, spec_text)
-        if not when:
-            errors.append(f"'{label}: dd/mm hh:mm {now}' missing, an own line (label from {source}; "
-                          "--g2-skipped only when the matrix reads Risk R0 or R1 and its Gates line has no G2)")
-        elif count > 1:
-            errors.append(f"'{label}' appears {count} times; keep one approval line (the current OK)")
-        elif not signed:
-            errors.append(f"'{label}' has no digest; after the OK write '{label}: {when} {now}' (--digest)")
-        elif signed != now:
-            errors.append(f"approval is stale: approved {signed}, requirements are now {now}; "
-                          "show the change to the owner again")
+        if asked:
+            if len(asked) > 1 or approval(text, label)[2]:
+                errors.append("one origin for the spec: keep one line, 'Request is the spec' or the owner approval")
+            errors.extend(request_errors(text, header, req_rows, asked[0].group(1)))
+        else:
+            errors.extend(approval_errors(text, label, source, spec_digest(header, req_rows, spec_text)))
 
     if errors:
         print(f"matrix NOT ready for stage '{a.stage}':")
         for e in errors:
             print(f"  - {e}")
         return 1
-    print(f"matrix ready for stage '{a.stage}': {len(req_rows)} requirements, 11 discovery rows answered")
+    print(f"matrix ready for stage '{a.stage}': {len(req_rows)} requirements, "
+          + ("size only, no discovery rows" if sized == [] else "11 discovery rows answered")
+          + (", the spec is the written request" if asked else ""))
     return 0
 
 

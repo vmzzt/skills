@@ -1,0 +1,334 @@
+"""The written request of the owner as the spec, and the short matrix of a change whose only trigger is its size.
+
+Sources of the expected values:
+- deliver-task SKILL.md Step 1 item 2 and references/requirements-matrix.md "The written request as the spec": every
+  item brings the rule, the value and the proof in the words of the request; link and hash of the text; one row per
+  item; what is vague takes the path of today. The line and the items table are the ones task-intake signs.
+- deliver-task references/special-paths.md "Size found after the diff": only when the changed lines of row 10 are
+  the only signal of risk_scan.py.
+
+Run: python3 -I core/workflow/deliver-task/tests/test_written_request.py
+"""
+import hashlib
+import json
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+CHECK = os.path.join(HERE, "scripts", "check_matrix.py")
+NEW = os.path.join(HERE, "scripts", "new_matrix.py")
+SCAN = os.path.join(os.path.dirname(HERE), "fast-lane", "scripts", "risk_scan.py")
+GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"]
+LINK = "https://tracker.example.com/TRK-7"
+
+REQUEST = """# Orders page
+
+Two small changes, for the sales team.
+
+1. The page size goes from 20 to **50 rows**, proven by
+   the listing test that asks for page 2.
+2. The export button reads "Export CSV" in the header, proven by a screenshot of the header.
+"""
+ITEM_1 = "| 1 | The page size goes from 20 to 50 rows | 50 rows | the listing test that asks for page 2 |"
+ITEM_2 = '| 2 | The export button reads "Export CSV" in the header | Export CSV | a screenshot of the header |'
+ROW_1 = "| REQ-1 | request 1 | The list shows 50 rows | | tests/orders.spec.ts::page 2 starts at row 51 | list | link | in code |"
+ROW_2 = "| REQ-2 | [request 2] | The button reads Export CSV | | `npm run shot -- header` | header | link | in code |"
+DISCOVERY = "\n".join(f"| D{i} | question | not applicable: a label, src 1 |" for i in range(1, 12))
+
+
+def sha(text):
+    words = "\n".join(line.strip() for line in text.splitlines()).strip()
+    return "sha256:" + hashlib.sha256(words.encode("utf-8")).hexdigest()[:12]
+
+
+def run(script, *args, cwd=None):
+    r = subprocess.run([sys.executable, "-I", script, *args], capture_output=True, text=True, cwd=cwd)
+    return r.returncode, r.stdout + r.stderr
+
+
+class Case(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = tmp.name
+
+    def put(self, name, text):
+        path = os.path.join(self.dir, name)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return path
+
+    def matrix(self, rows=(ROW_1, ROW_2), items=(ITEM_1, ITEM_2), line=None, discovery=DISCOVERY, tail="",
+               request=REQUEST, signed=None, where=LINK, role="owner"):
+        line = f"Request is the spec: src 1 {sha(signed or request)}" if line is None else line
+        return self.put("matrix.md", "\n".join([
+            "# TRK-7: orders page", "", "## Sources", "", "| # | Kind | Where | Date | Author role |", "|---|---|---|---|---|",
+            f"| 1 | card | {where} | 22/12 | {role} |", "", "> src 1, verbatim:",
+            *("> " + text if text else ">" for text in request.splitlines()), "",
+            "Size: S   Risk: R2   Gates: G0 G1 G2 G4 G5 G7 G8", line, "", "## Request items", "",
+            "| # | Rule | Value | Proof |", "|---|---|---|---|", *items, "", "## Requirements", "",
+            "| ID | Source (quote) | Requirement | Scenario(s) | How I prove | Consumer(s) | Evidence | State |",
+            "|---|---|---|---|---|---|---|---|", *rows, "", "## Discovery", "", "| ID | Question | Answer |", "|---|---|---|",
+            discovery, "", tail, ""]))
+
+    def check(self, matrix, *extra, stage="code", cwd=None):
+        return run(CHECK, matrix, "--stage", stage, *extra, cwd=cwd)
+
+    def refused(self, words, *extra, **matrix):
+        code, out = self.check(self.matrix(**matrix), *extra)
+        self.assertEqual(code, 1, out)
+        self.assertIn(words, out)
+        return out
+
+
+class TheRequestIsTheSpec(Case):
+    def test_complete_request_needs_no_spec_file_and_no_other_ok(self):
+        for stage in ("spec", "code", "ship"):
+            code, out = self.check(self.matrix(), stage=stage)
+            self.assertEqual(code, 0, (stage, out))
+            self.assertIn("written request", out)
+
+    def test_vague_item_goes_back_to_the_owner_ok(self):
+        text = REQUEST.split("2. ")[0] + "2. Make the page feel faster.\n"
+        out = self.refused("item 2 of the request gives no value", request=text,
+                           items=(ITEM_1, "| 2 | Make the page feel faster | unknown | <how it is proven> |"))
+        self.assertIn("item 2 of the request gives no proof", out)
+        self.assertIn("spec-bdd", out)
+        self.assertNotIn("item 1", out)
+
+    def test_words_the_owner_did_not_write_are_refused(self):
+        self.refused('item 1: the value is not in the text of the request: "100 rows"',
+                     items=(ITEM_1.replace("| 50 rows |", "| 100 rows |"), ITEM_2))
+
+    def test_one_quote_repeated_as_rule_value_and_proof_is_refused(self):
+        words = "The page size goes from 20 to 50 rows"
+        self.refused("item 1: rule, value and proof are the same words", items=(f"| 1 | {words} | {words} | {words} |", ITEM_2))
+
+    def test_item_left_out_is_refused_unless_it_is_out_of_the_pr(self):
+        self.refused('the request also asks "The export button reads', rows=(ROW_1,), items=(ITEM_1,))
+        tail = ('## Out of PR\n\n| Item | Why | Where it went |\n|---|---|---|\n'
+                '| "The export button reads" | the header is frozen this week | TRK-8 |')
+        code, out = self.check(self.matrix(rows=(ROW_1,), items=(ITEM_1,), tail=tail))
+        self.assertEqual(code, 0, out)
+
+    def test_every_item_has_a_requirement_and_every_requirement_an_item(self):
+        self.refused("item 2 of the request has no REQ row", rows=(ROW_1,))
+        self.refused("REQ-2: names no item of the request", rows=(ROW_1, ROW_2.replace("[request 2]", "it makes sense")))
+        self.refused("REQ-2: names no item of the request", rows=(ROW_1, ROW_2.replace("[request 2]", "request 9")))
+        third = ROW_2.replace("REQ-2", "REQ-3").replace("[request 2]", "request 1, request 2")
+        code, out = self.check(self.matrix(rows=(ROW_1, ROW_2, third)))
+        self.assertEqual(code, 0, out)
+
+    def test_request_without_a_list_counts_each_sentence(self):
+        text = "The limit goes from 20 to 50 rows, proven by the test of page 2. The old limit leaves the README.\n"
+        self.refused('the request also asks "The old limit leaves the README', request=text, rows=(ROW_1,),
+                     items=("| 1 | The limit goes from 20 to 50 rows | 50 | the test of page 2 |",))
+
+    def test_row_with_no_test_and_no_command_is_refused(self):
+        self.refused("REQ-1: 'How I prove' names no test and no command",
+                     rows=(ROW_1.replace("tests/orders.spec.ts::page 2 starts at row 51", "by hand"), ROW_2))
+
+    def test_request_edited_after_the_signature_is_refused(self):
+        self.refused("the text of the request changed", request=REQUEST.replace("page 2", "page 3"), signed=REQUEST,
+                     items=(ITEM_1.replace("page 2", "page 3"), ITEM_2))
+
+    def test_line_needs_the_source_the_hash_the_link_and_the_owner(self):
+        for line in (f"Request is the spec: {sha(REQUEST)}", "Request is the spec: src 1", "Request is the spec: src 7 " + sha(REQUEST)):
+            with self.subTest(line=line):
+                self.assertEqual(self.check(self.matrix(line=line))[0], 1)
+        self.refused("src 1 has no link", where="<link or place>")
+        self.refused("src 1 is not of the owner", role="colleague")
+
+    def test_quoted_or_fenced_line_does_not_count_and_two_origins_are_refused(self):
+        good = f"Request is the spec: src 1 {sha(REQUEST)}"
+        spec = self.put("spec.md", "x\n")
+        for line in (f"> {good}", f"```text\n{good}\n```", f"| {good} |"):
+            with self.subTest(line=line):
+                self.assertEqual(self.check(self.matrix(line=line), "--spec", spec)[0], 1)
+        self.refused("one origin", line=f"{good}\nSpec approved by owner at: 07/12 16:40 sha256:000000000000")
+        self.refused("one origin", "--approval-label", "Fine by the owner at",
+                     line=f"{good}\nFine by the owner at: 07/12 16:40 sha256:000000000000")
+
+    def test_close_needs_the_same_records_as_any_task(self):
+        m = self.matrix(tail="Missed by internal review: 0")
+        code, out = self.check(m, stage="close")
+        self.assertEqual(code, 1, out)
+        self.assertIn("--deliveries", out)
+        code, out = self.check(m, "--deliveries", self.put("deliveries.md", "TRK-7: 1 h, 1 h\n"), stage="close")
+        self.assertEqual(code, 0, out)
+
+    def test_row_of_a_review_or_qa_comment_may_join_later(self):
+        late = '| REQ-3 | review: "page 2 shows the header twice" | Header once | | tests/orders.spec.ts::one header | list | link | in code |'
+        code, out = self.check(self.matrix(rows=(ROW_1, ROW_2, late)))
+        self.assertEqual(code, 0, out)
+
+    def test_other_rules_of_the_matrix_still_hold(self):
+        self.refused("D9: discovery row missing", discovery=DISCOVERY.replace("| D9 | question | not applicable: a label, src 1 |", ""))
+        code, out = self.check(self.matrix(rows=(ROW_1.replace("| link |", "| |"), ROW_2)), stage="ship")
+        self.assertEqual(code, 1, out)
+        self.assertIn("REQ-1: no evidence link", out)
+        self.refused("no REQ row for double spend", "--money")
+
+    def test_long_dash_is_refused_in_our_text_and_kept_in_the_quote_of_the_owner(self):
+        text = REQUEST.replace("Two small changes, for", "Two small changes \u2014 for")
+        code, out = self.check(self.matrix(request=text))
+        self.assertEqual(code, 0, out)
+        self.refused("em dash found", rows=(ROW_1.replace("The list shows", "The list \u2014 shows"), ROW_2))
+
+    def test_without_the_line_the_spec_file_is_still_required(self):
+        code, out = self.check(self.matrix(line=""))
+        self.assertEqual(code, 2, out)
+        self.assertIn("--spec", out)
+
+
+class RepoCase(Case):
+    def repo(self, files):
+        subprocess.run(GIT + ["init", "-q", "-b", "main", self.dir], check=True)
+        self.commit({"README.md": "x\n"})
+        subprocess.run(GIT + ["-C", self.dir, "switch", "-qc", "work"], check=True)
+        self.commit(files)
+        return self.scan()
+
+    def commit(self, files):
+        for name, text in files.items():
+            os.makedirs(os.path.dirname(os.path.join(self.dir, name)), exist_ok=True)
+            self.put(name, text)
+            subprocess.run(GIT + ["-C", self.dir, "add", name], check=True)
+        subprocess.run(GIT + ["-C", self.dir, "commit", "-qm", "c"], check=True)
+
+    def scan(self, base="main"):
+        out = subprocess.run([sys.executable, "-I", SCAN, "--repo", self.dir, "--base", base], capture_output=True, text=True)
+        os.makedirs(os.path.join(self.dir, ".git", "x"), exist_ok=True)
+        return self.put(".git/x/scan.json", out.stdout)
+
+
+class SizeFoundAfterTheDiff(RepoCase):
+    """The code is ready and the changed lines are the only signal: a short matrix, no discovery table."""
+
+    def test_only_the_size_needs_no_discovery(self):
+        scan = self.repo({"src/orders.py": "x = 1\n" * 350})
+        code, out = self.check(self.matrix(discovery=""), "--scan", scan, stage="ship", cwd=self.dir)
+        self.assertEqual(code, 0, out)
+        self.assertIn("size only", out)
+        code, out = self.check(self.matrix(discovery=""), stage="ship", cwd=self.dir)
+        self.assertEqual(code, 1, out)
+        self.assertIn("D1: discovery row missing", out)
+
+    def test_any_other_trigger_takes_the_normal_path(self):
+        scan = self.repo({"src/orders.py": "x = 1\n" * 350, "src/auth/user.py": "x\n"})
+        code, out = self.check(self.matrix(discovery=""), "--scan", scan, stage="ship", cwd=self.dir)
+        self.assertEqual(code, 1, out)
+        self.assertIn("T4", out)
+        self.assertIn("D1: discovery row missing", out)
+
+    def test_scan_of_another_commit_or_a_broken_file_is_refused(self):
+        scan = self.repo({"src/orders.py": "x = 1\n" * 350})
+        self.commit({"src/auth/user.py": "x\n"})
+        code, out = self.check(self.matrix(discovery=""), "--scan", scan, cwd=self.dir)
+        self.assertEqual(code, 1, out)
+        self.assertIn("scan again", out)
+        for text in ("", "[]", '{"size_only": "yes"}'):
+            code, out = self.check(self.matrix(discovery=""), "--scan", self.put(".git/x/bad.json", text), cwd=self.dir)
+            self.assertNotEqual(code, 0, (text, out))
+            self.assertNotIn("Traceback", out)
+
+    def test_scan_against_another_base_is_refused(self):
+        self.repo({"src/auth/user.py": "x\n"})
+        self.commit({"src/orders.py": "x = 1\n" * 350})
+        scan = self.scan("HEAD~1")
+        with open(scan, encoding="utf-8") as f:
+            self.assertIs(json.load(f)["size_only"], True)   # the access file of the first commit is out of sight
+        code, out = self.check(self.matrix(discovery=""), "--scan", scan, "--base", "main", cwd=self.dir)
+        self.assertEqual(code, 1, out)
+        self.assertIn("another base", out)
+        code, out = run(NEW, "TRK-7", "--out", os.path.join(self.dir, "b.md"), "--request", self.put("request.md", REQUEST),
+                        "--link", LINK, "--scan", scan, "--base", "main", cwd=self.dir)
+        self.assertEqual(code, 1, out)
+        self.assertIn("another base", out)
+
+    def test_scan_goes_only_with_a_written_request(self):
+        scan = self.repo({"src/orders.py": "x = 1\n" * 350})
+        m = self.matrix(line="Spec approved by owner at: 07/12 16:40 sha256:000000000000", discovery="")
+        code, out = self.check(m, "--scan", scan, "--spec", self.put("spec.md", "x\n"), cwd=self.dir)
+        self.assertEqual(code, 2, out)
+        self.assertIn("written request", out)
+
+
+class MatrixBornFromTheRequest(RepoCase):
+    def new(self, *extra, request=REQUEST):
+        out = os.path.join(self.dir, "born.md")
+        if os.path.exists(out):
+            os.remove(out)
+        code, text = run(NEW, "TRK-7", "--title", "orders", "--out", out, "--request", self.put("request.md", request),
+                         "--link", LINK, *extra, cwd=self.dir)
+        return code, text, open(out, encoding="utf-8").read() if os.path.exists(out) else ""
+
+    def rules(self, born):
+        items = born.split("## Request items")[1].split("\n## ")[0]
+        return re.findall(r"^\| \d+ \| ([^|]*) \| <exact words> \| <exact words> \|$", items, re.M)
+
+    def test_one_item_and_one_row_per_item_with_the_text_and_its_hash(self):
+        code, out, text = self.new()
+        self.assertEqual(code, 0, out)
+        self.assertIn(f"\nRequest is the spec: src 1 {sha(REQUEST)}\n", text)
+        self.assertIn(f"| 1 | written request | {LINK} |", text)
+        self.assertIn("> 1. The page size goes from 20 to **50 rows**, proven by\n>    the listing test", text)
+        self.assertEqual(self.rules(text), ["The page size goes from 20 to 50 rows, proven by the listing test that asks for page 2.",
+                                            'The export button reads "Export CSV" in the header, proven by a screenshot of the header.'])
+        self.assertEqual(re.findall(r"^\| REQ-\d+ \| (request \d+) \|", text, re.M), ["request 1", "request 2"])
+        self.assertIn("## Discovery", text)
+        self.assertNotIn("Spec approved by owner at", text)
+        # born incomplete on purpose: the value, the proof and the test of each row are still to write
+        code, out = self.check(os.path.join(self.dir, "born.md"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("item 1 of the request gives no value", out)
+        for wrong in ("changed", "also asks", "no link", "not of the owner", "is not in the text"):
+            self.assertNotIn(wrong, out)
+
+    def test_nested_line_code_block_and_prose_are_not_items(self):
+        text = ("# T\n\nWhy: the team asked.\n\n1. Page size 50.\n   - nested detail\n\n   more of item 1\n```text\n- in a block\n```\n"
+                "2) Button text.\n- Other list.\nstill the other list\n\nEnd of the note.\n")
+        code, out, born = self.new(request=text)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.rules(born), ["Page size 50. - nested detail more of item 1 text - in a block", "Button text.",
+                                            "Other list. still the other list"])
+
+    def test_words_that_would_break_the_table_are_left_out_of_the_rule(self):
+        text = '1. "Export CSV" | bold is the new text.\n2. The limit is 50 \u2014 it was 20.\n'
+        code, out, born = self.new(request=text)
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.rules(born), ['"Export CSV"', "The limit is 50"])
+        code, out = self.check(os.path.join(self.dir, "born.md"))
+        self.assertNotIn("the rule is not in the text", out)
+        self.assertNotIn("dash", out)
+
+    def test_short_matrix_needs_a_scan_with_only_the_size(self):
+        scan = self.repo({"src/orders.py": "x = 1\n" * 350})
+        code, out, text = self.new("--scan", scan)
+        self.assertEqual(code, 0, out)
+        self.assertNotIn("## Discovery", text)
+        self.assertNotIn("## Brief", text)
+        self.assertIn("Risk: R2", text)
+        self.assertIn("## Request items", text)
+        self.commit({"src/auth/user.py": "x\n"})
+        code, out, text = self.new("--scan", self.scan())
+        self.assertEqual((code, text), (1, ""), out)
+        self.assertIn("T4", out)
+
+    def test_request_and_link_go_together(self):
+        for args in (["--request", self.put("request.md", REQUEST)], ["--link", LINK],
+                     ["--request", os.path.join(self.dir, "none.md"), "--link", LINK],
+                     ["--request", self.put("empty.md", "# only a title\n"), "--link", LINK],
+                     ["--request", self.put("request.md", REQUEST), "--link", "no place"]):
+            with self.subTest(args=args):
+                code, out = run(NEW, "TRK-7", *args, cwd=self.dir)
+                self.assertEqual(code, 2, out)
+                self.assertNotIn("Traceback", out)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
