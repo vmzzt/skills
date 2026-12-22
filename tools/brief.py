@@ -6,10 +6,12 @@ core/workflow/plan-and-execute/references/subagent-brief.md, the lane and risk, 
 that lane (chain_for of tools/skill-adherence.py, the one source of the chain; the review seats are
 left to another agent), the no-self-review line, the six fields of the ready card, the task text and the
 closing report fields ending with "Skills used". Check mode rejects a brief that misses any of these.
+The ready card is owed only when it is on in the local gate configuration (harness/README.md, Ready card); off, a
+brief without it is made, or passes the check, with a warning.
 
 Usage:
   brief.py --lane LANE [--risk R0..R3] [--tickets N] [--bug] [--screen] [--build]
-           --card CARD (--task TEXT | --task-file FILE)
+           [--card CARD] (--task TEXT | --task-file FILE)
   brief.py --check FILE          exit 0 complete, 1 missing items (listed), 2 usage error
 
   LANE  slow, fast, wave, round (fixing the review comments of our open PR), study, review, audit
@@ -36,6 +38,7 @@ def load(name, *path):
 
 SA = load("skill_adherence", "skill-adherence.py")
 READY = load("ready", "..", "core", "workflow", "task-intake", "scripts", "ready.py")
+STATE = load("agent_state", "..", "harness", "agent_state.py")
 LANE_LINE = re.compile(r"^\s*lane:\s*([a-z]+)(?:\s*,\s*risk\s+(r[0-3]))?", re.I | re.M)
 CHAIN_LINE = re.compile(r"^\s*chain:\s*(.+)$", re.I | re.M)
 NO_SELF_REVIEW = re.compile(r"do not review your own work", re.I)
@@ -53,7 +56,7 @@ def task_of(lane: str, risk: str | None, tickets: int | None = None, **mods) -> 
 def card_lines(arg: str) -> str:
     """The lines of a card that is ready; a card with an open question makes no brief."""
     try:
-        card = READY.read_card(arg, sys.stdin)
+        card = READY.read_card(arg)
     except READY.CardError as e:
         raise SA.UsageError(str(e)) from None
     wrong = READY.problems(card, os.getcwd()) or [f"{name}: open; ask the owner first (ready.py check)" for name in READY.asked(card)]
@@ -66,7 +69,20 @@ def card_lines(arg: str) -> str:
     return "\n".join(out)
 
 
+def card_owed() -> bool:
+    """True when the ready card is on in the local configuration of the gates."""
+    try:
+        return STATE.ready_rules() is not None
+    except RuntimeError as e:
+        raise SA.UsageError(str(e)) from None
+
+
+def warn_no_card() -> None:
+    print("brief: warning, no ready card (--card): the six fields are owed when the ready card is on", file=sys.stderr)
+
+
 def render(task: dict, card: str, text: str) -> str:
+    card = ("Ready card (in doubt about a line, stop and send the question back; never choose for the owner):\n" + card + "\n\n") if card else ""
     entry = SA.ENTRY_SKILL[task["lane"]]
     skills = SA.author_chain(task)
     lane = task["lane"] + (", risk " + task["risk"] if task["lane"] == "slow" else "")
@@ -85,10 +101,7 @@ Invoke each skill of the chain with the skill mechanism at its step; ship only w
 Do not review your own work: an independent reviewer comes after you, and the merge waits for its APROVADO.
 Token saving does not apply to review, audit or proof: run the real command and read the whole output.
 
-Ready card (in doubt about a line, stop and send the question back; never choose for the owner):
-{card}
-
-Task:
+{card}Task:
 {text.strip()}
 
 Closing report fields:
@@ -100,13 +113,16 @@ Closing report fields:
 """
 
 
+def missing_card(text: str) -> list:
+    block = CARD_BLOCK.search(text)
+    said = {name.strip().lower(): value.strip() for name, value in CARD_LINE.findall(block.group(1) if block else "")}
+    return [f"ready card: {f}" for f in READY.FIELDS if READY.NOT_A_VALUE.fullmatch(said.get(f, ""))]
+
+
 def missing_in_brief(text: str) -> list:
     out = [name for name, rx in FIXED if not rx.search(text)]
     if not NO_SELF_REVIEW.search(text):
         out.append("do not review your own work line")
-    block = CARD_BLOCK.search(text)
-    said = {name.strip().lower(): value.strip() for name, value in CARD_LINE.findall(block.group(1) if block else "")}
-    out += [f"ready card: {f}" for f in READY.FIELDS if READY.NOT_A_VALUE.fullmatch(said.get(f, ""))]
     m = LANE_LINE.search(text)
     if not m:
         return out + ["lane line (Lane: <lane>[, risk Rn])"]
@@ -146,7 +162,12 @@ def main(argv: list) -> int:
         return 0 if e.code == 0 else 2
     try:
         if args.check:
-            gaps = missing_in_brief(read(args.check))
+            text = read(args.check)
+            gaps = missing_in_brief(text)
+            if CARD_BLOCK.search(text) or card_owed():
+                gaps += missing_card(text)
+            else:
+                warn_no_card()
             if gaps:
                 print("brief rejected, missing:")
                 for g in gaps:
@@ -164,8 +185,10 @@ def main(argv: list) -> int:
         task = task_of(args.lane, args.risk, args.tickets, bug=args.bug, screen=args.screen, build=args.build)
         SA.chain_for(task)  # raises on a slow lane without a valid risk
         if not args.card:
-            raise SA.UsageError("give the ready card: --card FILE or JSON (six fields; ready.py --help shows one)")
-        sys.stdout.write(render(task, card_lines(args.card), text))
+            if card_owed():
+                raise SA.UsageError("give the ready card: --card FILE or JSON (six fields; ready.py --help shows one)")
+            warn_no_card()
+        sys.stdout.write(render(task, card_lines(args.card) if args.card else "", text))
         return 0
     except SA.UsageError as e:
         print(f"brief: {e}", file=sys.stderr)

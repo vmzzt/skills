@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Is this task clear enough to start? A doubt that changes the result is asked, never guessed.
 
-Usage: ready.py check CARD     CARD is a JSON file, `-` (stdin) or the JSON itself. A small task is one command:
+Usage: ready.py check CARD     CARD is the JSON itself, on the command line, or a saved file. A small task is one command:
 
-  ready.py check '{"reader":["who uses screen Z","request"],"format":["label of button X","request"],
-    "size":["one text","request"],"in":["X becomes Y","request"],"out":["everything else","house"],
-    "done":["screen Z shows Y","request"]}'
+  ready.py check '{"request":"switch the label of button X to Y on screen Z","reader":["who uses screen Z","request"],
+    "format":["label of button X","request"],"size":["one text","house"],"in":["X becomes Y","request"],
+    "out":["everything else","house"],"done":["screen Z shows Y","request"]}'
 
 The six fields:
   reader  who reads or uses the result        in    what goes in
@@ -22,8 +22,10 @@ A field is one of:
   open, and it does not change the result
              {"looked": [...], "changes_result": false, "default": "what you will do"}
 
-"request" holds the words of the request; a card with a question must have it. "decisions" is optional: an object
-with any other open point (a business rule nobody stated, two sources in conflict), name -> field.
+"request" holds the words of the request. A card with a question must have it, and so must a value with that origin:
+the value has a word of the request in it, and a document format its extension or its name (Word for .docx).
+"decisions" is optional: an object with any other open point (a business rule nobody stated, two sources in conflict),
+name -> field.
 
 When exactly one option is already written in "request" or in a file named in "looked" (`card.md`, or one
 line of it, `card.md:12`), the question is refused: read it, do not ask. Two written options are a conflict.
@@ -42,6 +44,10 @@ ORIGINS = {"request": "request", "pedido": "request", "card": "card", "code": "c
            "padrão da casa": "house", "answer": "answer", "resposta": "answer"}
 NOT_A_VALUE = re.compile(r"(unknown|not known|tbd|desconhecido|n[ãa]o sei|a definir|\?+|-+|<[^>]*>)?", re.I)
 OPEN_KEYS = {"looked", "changes_result", "options", "default", "why"}
+DOCUMENTS = {"docx", "odt", "pdf", "pptx", "xlsx"}
+NAMED = {"word": "docx", "excel": "xlsx", "powerpoint": "pptx"}  # how a person asks for one
+# words that are in any request, so they prove nothing about where a value came from
+SMALL = set("a an the of in on to and or for with is it o os as um uma de do da dos das e em no na para por com que se".split())
 TOO_COMMON = {"yes", "sim", "não", "nao", "all", "none", "tudo"}  # an answer nobody finds by its word
 MAX_POINTS = 7  # more than this is two tasks (SKILL.md Step 4)
 MAX_FILE = 1_000_000
@@ -65,16 +71,15 @@ def parse(text):
     return card
 
 
-def read_card(arg, stdin):
+def read_card(arg):
     if arg.lstrip().startswith("{"):
         return parse(arg)
-    if arg == "-":
-        return parse(stdin.read())
     try:
         with open(arg, encoding="utf-8") as fh:
             return parse(fh.read())
     except (OSError, UnicodeDecodeError) as e:
-        raise CardError(f"cannot read {arg}: {getattr(e, 'strerror', None) or e}") from None
+        raise CardError(f"cannot read {arg}: {getattr(e, 'strerror', None) or e}. The card goes on the command line or in a "
+                        "saved file") from None
 
 
 def points(card):
@@ -93,6 +98,13 @@ def known(field):
 
 def words(text):
     return " ".join(text.lower().split())
+
+
+def in_request(value, request):
+    """True when the request has a word of the value; for a document format, its extension or its name."""
+    has, asks = ({NAMED.get(w, w) for w in re.findall(r"\w+", t.lower())} - SMALL for t in (request, value))
+    documents = asks & DOCUMENTS
+    return documents <= has if documents else bool(asks & has)
 
 
 def sources(card, field, base):
@@ -149,6 +161,10 @@ def problem(card, field, base):
         return f"has a value (from {pair[1]}) and a question at the same time: keep one"
     if not is_text(pair[0]) or NOT_A_VALUE.fullmatch(pair[0].strip()):
         return "has no value: say where you looked and whether it changes the result"
+    if pair[1] == "request" and not card.get("request"):
+        return 'says it came from the request, and the card has no "request" with its words'
+    if pair[1] == "request" and not in_request(pair[0], card["request"]):
+        return "says it came from the request, and is not in its words: repeat them, or say the real origin"
     return "" if pair[1] else "does not say where it came from: " + ", ".join(sorted(set(ORIGINS.values())))
 
 
@@ -200,10 +216,10 @@ def main(argv):
         print(__doc__)
         return 0
     if len(argv) != 2 or argv[0] != "check":
-        print("usage: ready.py check CARD   (a JSON file, - or the JSON itself; see --help)", file=sys.stderr)
+        print("usage: ready.py check CARD   (the JSON itself or a saved file; see --help)", file=sys.stderr)
         return 2
     try:
-        card = read_card(argv[1], sys.stdin)
+        card = read_card(argv[1])
     except CardError as e:
         print(f"ready: {e}", file=sys.stderr)
         return 2

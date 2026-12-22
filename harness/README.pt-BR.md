@@ -49,7 +49,7 @@ pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
 ## Travas de skill (opcional)
 
 As travas agem na primeira mudança, quando o agente ainda pode fazer o trabalho na ordem certa. Nenhuma
-lê transcript.
+lê transcript, a não ser para uma pergunta do cartão de prontidão: o dono escreveu depois dela?
 
 | Peça | Evento | O que faz |
 |---|---|---|
@@ -79,16 +79,21 @@ O merge passa por `tools/merge-pr.py --repo DONO/REPO --pr N`: CI verde no head,
 Com a chave ligada, a tarefa precisa de um cartão que o `ready.py check` aprove (skill `task-intake`; o `ready.py --help`
 mostra um): quem lê, formato, tamanho, o que entra, o que fica fora, como saber que acabou, cada um com a origem.
 
-Para ligar, copie o bloco `ready` de `harness/skill-gate.example.json` para o arquivo local, ponha `"on": true` e copie
-o matcher da trava de entrada de `harness/settings.example.json`.
+Para ligar, ponha `"ready": {"on": true}` no arquivo local e copie o matcher da trava de entrada de
+`harness/settings.example.json`. A lista que faltar é a de `harness/skill-gate.example.json`.
 
 - Pedem cartão: a primeira edição e o primeiro commit depois da skill de entrada, o disparo de subagente, a ferramenta que
-  chega a uma pessoa (mensagem ou rascunho, página, arquivo) e o documento novo. Leitura nunca é bloqueada.
-- Quem lê o cartão é a trava, com as regras do `ready.py`. Uma pergunta em aberto não abre e não é liberada depois de 2
-  rodadas: abre o cartão novo, com a resposta do dono na origem `answer` (ou `resposta`).
+  chega a uma pessoa (mensagem ou rascunho, página, arquivo) e o documento novo. Um script que nomeia um documento que
+  ainda não existe (`python3 build.py out.xlsx`) também pede. Leitura nunca é bloqueada.
+- Quem lê o cartão é a trava, na linha de comando ou num arquivo salvo, com as regras do `ready.py`. Uma pergunta em aberto
+  não abre e não é liberada depois de 2 rodadas: abre o cartão novo, com a origem `answer` (ou `resposta`), e só se o dono
+  escreveu depois da pergunta. No subagente, vale a mensagem de quem o chamou. Transcript que não abre fica como `not checked`.
 - Documento que sai precisa da extensão no formato do cartão: um cartão que diz três linhas de texto não envia `.docx`.
-- Sem cartão nenhum, depois de 2 rodadas negadas a chamada passa e fica gravado `let_go`.
-- Cada skill de entrada começa uma tarefa e pede cartão novo. O cartão da sessão principal cobre os subagentes dela.
+  Padrão da casa e memória não contam.
+- Sem cartão nenhum, depois de 2 rodadas negadas a chamada passa e fica gravado `let_go`. As chamadas em paralelo de uma
+  mesma resposta contam uma rodada só.
+- Cada skill de entrada começa uma tarefa e pede cartão novo. A sessão principal, com cartão ou liberada, cobre os subagentes.
+- Desligado, o `tools/brief.py` só avisa quando falta o cartão.
 
 ## Instalação
 

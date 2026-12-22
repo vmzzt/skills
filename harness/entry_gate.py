@@ -8,8 +8,8 @@ types never reaches PreToolUse).
     fast-lane or ship-wave recorded for that agent, or a house name the local configuration accepts in
     that folder. Without one the call is denied and the message says which skill to call. A review or a
     study gives no pass: a reviewer reports, it does not fix.
-  - After 2 denied rounds the agent is released and `gave_up` is recorded. Parallel calls of one turn
-    are one round.
+  - After 2 denied rounds the agent is released and `gave_up` is recorded. The parallel calls of one
+    answer are one round (agent_state.refuse).
   - With `"ready": {"on": true}` in the configuration, the first change after the entry skill, a dispatch of
     a subagent, a tool that reaches a person and a new document also need a card that ready.py passes
     (readiness.py). An open question is not released: only the answer of the owner opens it.
@@ -26,8 +26,6 @@ import time
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agent_state as state  # noqa: E402
 
-MAX_ROUNDS = 2
-ROUND_SECONDS = 3
 MAKES_COMMITS = {"commit", "merge", "rebase", "cherry-pick", "revert", "am", "pull", "commit-tree"}
 # forms that write no commit; `pull` (an update) and `commit-tree` (moves no branch) are no change either
 NOT_A_CHANGE = {"-h", "--help", "--dry-run", "--no-commit", "-n", "--ff-only", "--abort", "--quit"}
@@ -118,7 +116,7 @@ def check(event, now):
     records, rules = None, state.ready_rules()
     if rules and tool == "Bash" and "ready.py" in event["tool_input"]["command"]:
         from readiness import read_cards
-        why = read_cards(event, rules)
+        why = read_cards(event, rules, now)
         if why and not is_ignored(event.get("cwd") or "/"):
             return why
     for kind, folder in targets(tool, event["tool_input"], event.get("cwd") or "/"):
@@ -133,13 +131,8 @@ def check(event, now):
         kinds = {r["kind"] for r in records}
         called = {r["name"] for r in records if r["kind"] == "skill"}
         if not called & {*state.ENTRY, *extra} and "gave_up" not in kinds:
-            rounds = [r["at"] for r in records if r["kind"] == "denied"]
-            if rounds and 0 <= now - rounds[-1] < ROUND_SECONDS:
+            if state.refuse(session, agent, "denied", "gave_up", now):
                 return denial(extra)
-            if len(rounds) < MAX_ROUNDS:
-                state.add(session, agent, "denied", at=now)
-                return denial(extra)
-            state.add(session, agent, "gave_up")
             records.append({"kind": "gave_up"})
         if rules:
             from readiness import hold

@@ -18,9 +18,11 @@ Rules:
             edit of the brief after the OK makes the approval stale.
             A written request of the owner is that OK when it is complete: an own line "Request is the spec:
             src N sha256:<12 hex>" (--request-digest N), where source N is quoted verbatim, has a link and the
-            author role owner; every row of `## Request items` (# | Rule | Value | Proof) is filled with words
-            of the quoted text; and Objective, Expected, Scope, Out of scope and Proof come from [request <item>]
-            or [owner dd/mm]. Anything vague asks for the OK of the owner, as above.
+            author role owner; every numbered item of the text has its row in `## Request items` (# | Rule |
+            Value | Proof), filled with words of the text; each proof says how it is checked (a value, a quoted text,
+            a path, a state, a command or a measure) and is not a piece of the rule or of the value; and Objective,
+            Expected, Scope, Out of scope and Proof come from [request <item>] or [owner dd/mm]. Anything vague
+            asks for the OK of the owner, as above.
 Exit 0 ready, 1 not ready, 2 usage error.
 """
 import argparse
@@ -57,6 +59,12 @@ TAG = re.compile(r"\[(src \d+|request \d+|repo [^\]]+|PR #\d+|owner \d{2}/\d{2}|
 DEFAULT_LABEL = "Brief approved by owner at"
 REQUEST_LINE = re.compile(r"^ {0,3}Request is the spec:[ \t]*src (\d+)[ \t]+(sha256:[0-9a-f]{12})[ \t]*$")
 VAGUE = re.compile(r"(unknown|\?+|-+|<[^>]*>)?", re.I)
+# how a proof says it is checked: a value, a quoted text, a path, then a command, a state and a measure in words
+CHECKED = re.compile(
+    r"""\d|"[^"]+"|`[^`]+`|\u201c[^\u201d]+\u201d|\w/\w|\w\.[a-z]\w{0,4}\b|\b(?:run|runs|roda[r]?|test\w*|exit|"""
+    r"""green|red|verde|vermelh[oa]|pass(?:es|a)?|fails?|falha|opens?|abre|closed|fechad[oa]|shows?|mostra|appears?|aparece|"""
+    r"""returns?|devolve|prints?|imprime|says|diz|equals?|igual|match(?:es)?|bate|empty|vazi[oa]|"""
+    r"""(?:second|minute|hour|segundo|minuto|hora|line|linha|row|page)s?|p[a\u00e1]ginas?)\b""", re.I)
 
 
 def table(text, heading, first):
@@ -131,7 +139,7 @@ def approval(text, label):
 def quoted(text, n):
     """The words of source `n`, quoted in the brief after `> src N, verbatim:`; "" when it is not."""
     m = re.search(r"^>[ \t]*src " + str(n) + r"\b[^\n]*verbatim[^\n]*\n((?:>[^\n]*(?:\n|\Z))+)", text, re.M | re.I)
-    return "\n".join(l[1:].strip() for l in m.group(1).splitlines()).strip() if m else ""
+    return "\n".join(re.sub(r"^> ?", "", l).rstrip() for l in m.group(1).splitlines()).strip() if m else ""
 
 
 def text_digest(words):
@@ -163,7 +171,11 @@ def request_errors(text, rows, line):
                 errors.append(f"item {item[0]} has no {name}")
             elif plain(cell) not in plain(words):
                 errors.append(f"item {item[0]}: the request does not say this {name}: {cell}")
+            elif name == "proof" and (not CHECKED.search(cell) or any(plain(cell) in plain(other) for other in item[1:3])):
+                errors.append(f"item {item[0]}: the proof does not say how it is checked: {cell} (a value, a quoted text, a path, a "
+                              "state, a command or a measure, and not a piece of the rule or of the value)")
     known = {item[0] for item in items}
+    errors += [f"item {i} of the request has no row in '## Request items'" for i in re.findall(r"^(\d+)[.)]\s", words, re.M) if i not in known]
     for f, (value, src) in rows.items():
         tags = TAG.findall(value + " " + src)
         errors += [f"{f}: item {t[8:]} is not in '## Request items'" for t in tags if t.startswith("request ") and t[8:] not in known]

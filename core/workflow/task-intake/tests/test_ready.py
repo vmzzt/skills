@@ -6,7 +6,8 @@ Source of the expected values: the request of the owner (22/12, "in doubt you do
 and the interface of the wave: exit 0 can start, 3 asks (prints the one question, closed options), 2 the
 card is malformed; six fields (who reads or uses it, format, size, what goes in, what stays out, how to
 know it is finished); a field says where its value came from or that it is not known and where the agent
-looked; a point that does not change the result goes on with a default that is written down.
+looked; a point that does not change the result goes on with a default that is written down. And review 1 of PR 141, as
+the conductor settled it: the card comes on the command line or in a file, and a value of the request is in its words.
 
 Run: python3 -I core/workflow/task-intake/tests/test_ready.py
 """
@@ -21,12 +22,12 @@ import unittest
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "ready.py")
 REPORT = "faz o relatório das horas para o fulano"
-KNOWN = {"reader": ["the person who approves the hours", "request"], "format": ["a table in the chat", "history"],
-         "size": ["one line per day", "history"], "in": ["hours of December, by project", "request"],
+KNOWN = {"reader": ["who approves the hours", "card"], "format": ["a table in the chat", "history"],
+         "size": ["one line per day", "history"], "in": ["hours of December, by project", "card"],
          "out": ["other months", "house"], "done": ["the total matches the time sheet", "house"]}
-BUTTON = {"reader": ["who uses screen Z", "request"], "format": ["label of button X", "request"],
-          "size": ["one text", "request"], "in": ["X becomes Y", "request"], "out": ["everything else", "house"],
-          "done": ["screen Z shows Y", "request"]}
+BUTTON = {"request": "troca o texto do botão X para Y na tela Z", "reader": ["quem usa a tela Z", "request"],
+          "format": ["o texto do botão X", "request"], "size": ["um texto", "request"], "in": ["X vira Y", "request"],
+          "out": ["o resto da tela", "house"], "done": ["a tela Z mostra Y", "request"]}
 
 
 ASKING = {**KNOWN, "request": REPORT}  # a card with a question quotes the request it is about
@@ -146,9 +147,9 @@ class Ready(unittest.TestCase):
     # --- a malformed card -----------------------------------------------------------------------------------
     def test_a_malformed_field_is_refused(self):
         unsaid = {"looked": ["the request"], "options": ["a", "b"]}
-        for name, field in (("no origin", ["a .docx"]), ("origin unknown", ["a .docx", "common sense"]), ("empty", ["", "request"]),
-                            ("not known as a value", ["unknown", "request"]), ("not known, pt", ["não sei", "pedido"]), ("three items", ["text", "request", "card"]),
-                            ("a placeholder", ["<format>", "request"]), ("a number", [3, "request"]), ("a text", "a .docx"),
+        for name, field in (("no origin", ["a .docx"]), ("origin unknown", ["a .docx", "common sense"]), ("empty", ["", "card"]),
+                            ("not known as a value", ["unknown", "card"]), ("not known, pt", ["não sei", "card"]), ("three items", ["text", "card", "card"]),
+                            ("a placeholder", ["<format>", "card"]), ("a number", [3, "card"]), ("a text", "a .docx"),
                             ("null", None), ("changes_result not said", unsaid), ("a word", {**unsaid, "changes_result": "yes"}),
                             ("one option", gap("text")), ("four options", gap("a1", "b1", "c1", "d1")),
                             ("the same option", gap("Text", "text ")), ("an empty option", gap("text", "")),
@@ -159,24 +160,43 @@ class Ready(unittest.TestCase):
     def test_a_missing_field_and_a_name_nobody_reads_are_refused(self):
         for name in KNOWN:
             self.refused({k: v for k, v in KNOWN.items() if k != name}, name)
-        self.refused({**KNOWN, "readers": ["x", "request"]}, "readers")
+        self.refused({**KNOWN, "readers": ["x", "card"]}, "readers")
         self.refused({**KNOWN, "decisions": ["limit"]}, "decisions")
         # a decision never hides one of the six fields
-        self.refused({**KNOWN, "format": gap("text", "a .docx"), "decisions": {"format": ["text", "request"]}}, "decisions", "format")
+        self.refused({**KNOWN, "format": gap("text", "a .docx"), "decisions": {"format": ["text", "card"]}}, "decisions", "format")
         self.refused({**KNOWN, "request": ""}, "request")
 
     def test_the_origins_in_both_languages(self):
         for origin in ("request", "card", "code", "history", "memory", "house", "answer", "pedido", "código",
                        "histórico", "memória", "padrão da casa", "resposta", "Pedido"):
-            self.assertEqual(self.check({**KNOWN, "format": ["a .docx", origin]})[0], 0, origin)
+            self.assertEqual(self.check({**KNOWN, "request": "a report in docx", "format": ["a .docx", origin]})[0], 0, origin)
 
     def test_every_problem_is_listed_at_once(self):
-        self.refused({**KNOWN, "format": ["x"], "size": ["", "request"]}, "format", "size")
+        self.refused({**KNOWN, "format": ["x"], "size": ["", "card"]}, "format", "size")
+
+    # --- a value of the request is in the request ----------------------------------------------------------------
+    def test_the_origin_request_needs_its_words(self):
+        # review 1, finding 5a: the measured case, a .docx nobody asked for
+        self.refused({**KNOWN, "format": ["a .docx", "request"]}, "request", "words")
+        for value in ("a .docx", "um relatório .docx", "um documento do Word", "a slide deck"):
+            self.refused({**ASKING, "format": [value, "request"]}, "format", "request")
+        self.refused({**ASKING, "reader": ["o de sempre", "request"]}, "reader")   # `o` and `de` say nothing
+        for request, value in ((REPORT + " em docx", "a .docx"), (REPORT + " no Word", "a .docx"), (REPORT + " em docx", "um documento do Word"),
+                               (REPORT + ", uma planilha do Excel", "um .xlsx"), (REPORT, "um relatório curto")):
+            self.assertEqual(self.check({**KNOWN, "request": request, "format": [value, "request"]})[0], 0, (request, value))
 
     # --- how the card arrives ----------------------------------------------------------------------------------
-    def test_stdin_and_the_long_form(self):
-        long = {k: {"value": v, "from": o} for k, (v, o) in BUTTON.items()}
-        self.assertEqual(self.run_script("check", "-", stdin=json.dumps(long))[0], 0)
+    def test_the_long_form(self):
+        long = {k: v if k == "request" else {"value": v[0], "from": v[1]} for k, v in BUTTON.items()}
+        self.assertEqual(self.check(long)[0], 0)
+
+    def test_the_card_comes_on_the_command_line_or_in_a_file(self):
+        # review 1, finding 2: the script read stdin and the gate did not, so READY never opened it
+        code, out, err = self.run_script("check", "-", stdin=json.dumps(BUTTON))
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("command line", err)
+        self.assertIn("file", err)
+        self.assertNotIn("stdin", self.run_script("--help")[1])
 
     def test_usage_errors_exit_2(self):
         self.write("list.json", "[]")

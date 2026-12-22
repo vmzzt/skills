@@ -51,7 +51,9 @@ The table records what `ready.py` asked (one question, `SKILL.md` Step 4); it is
 
 When the owner wrote the request and every item has its rule, its value and its proof, these lines take the place of
 the approval line. The row of source N has the link in `Where` and `owner` in `Author role`; each cell of the
-items repeats words of the quoted text, so an invented one is refused; an edit of the quote makes it stale.
+items repeats words of the quoted text, so an invented one is refused; an edit of the quote makes it stale. The proof
+says how it is checked: a value, a quoted text, a path, a state, a command or a measure. "Improve the summary" has none,
+so it is vague and asks for the OK. Each numbered item of the request has its row.
 
 ```markdown
 Request is the spec: src 1 sha256:<check_brief.py --request-digest 1>

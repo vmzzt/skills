@@ -3,7 +3,9 @@
 
 Source of the expected values: the request of the owner (22/12): "the written request counts as the spec:
 accepts the origin request, when each item brings the rule, the value and the proof, with the link and
-the hash of the text. What is vague still asks for the OK."
+the hash of the text. What is vague still asks for the OK." And review 1 of PR 141, finding 1, as the conductor
+settled it: the proof says how it is checked (a value, a quoted text, a path, a state, a command or a measure) and is
+not a piece of the other two cells.
 
 Run: python3 -I core/workflow/task-intake/tests/test_request_origin.py
 """
@@ -46,9 +48,9 @@ class Request(unittest.TestCase):
                     f"> src 2, verbatim:\n> the codes lose the zero\n\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n"
                     f"{brief}\n\n{line}\n\n## Request items\n\n| # | Rule | Value | Proof |\n|---|---|---|---|\n{rows}\n")
 
-    def approved(self, **kw):
+    def approved(self, signed=TEXT, **kw):
         """(exit code, output) of the approved stage, with the hash of the text the brief first quoted."""
-        self.write("sha256:000000000000")
+        self.write("sha256:000000000000", text=signed)
         code, digest = self.run_script("--request-digest", "1")
         self.assertEqual(code, 0, digest)
         self.assertRegex(digest.strip(), r"^sha256:[0-9a-f]{12}$")
@@ -76,6 +78,32 @@ class Request(unittest.TestCase):
     def test_a_cell_the_request_does_not_say_is_vague(self):
         items = [ITEMS[0], ["2", "At most 5000 rows per file", "9000 rows", ITEMS[1][3]]]
         self.refused("item 2", "value", "9000 rows", items=items)
+
+    def test_a_vague_item_is_not_a_spec(self):
+        # review 1, finding 1: any sentence cut in three passed
+        one = {f: "[request 1]" for f in FIELDS}
+        text = "Improve the summary. The team likes it when the summary is better. Run the export twice a day."
+        for item in (["1", "Improve", "the summary", "summary"], ["1", "Improve the summary", "better", "the summary"],
+                     ["1", "Improve the summary", "better", "The team likes it"],
+                     # a word that checks, but only a piece of the rule or of the value
+                     ["1", "Run the export twice", "a day", "Run the export"], ["1", "the export", "Run the export twice", "Run the export"]):
+            self.refused("item 1", "proof", "how it is checked", "OK", signed=text, text=text, items=[item], fields=one)
+
+    def test_a_proof_names_a_way_to_check(self):
+        one = {f: "[request 1]" for f in FIELDS}
+        for proof in ("a file of 5001 rows", "the screen says \"two files\"", "open `out/a.csv`", "see reports/december", "the CI is green",
+                      "a tela mostra o total", "run the export twice", "rodar o teste do export", "under two seconds", "o total bate com o ponto"):
+            text = f"Split the export in two. At most five thousand rows. Prove it: {proof}."
+            code, out = self.approved(signed=text, text=text, items=[["1", "Split the export", "five thousand rows", proof]], fields=one)
+            self.assertEqual(code, 0, proof + out)
+
+    def test_a_vague_third_item_asks_for_the_ok_written_or_left_out(self):
+        # evals/task-intake/cases.md, the case of the written request with a vague third item
+        text = TEXT + "\n\n3. Improve the summary."
+        third = ["3", "Improve the summary", "the summary", "summary"]
+        self.refused("item 3", "proof", "OK", signed=text, text=text, items=[*ITEMS, third])
+        self.refused("item 3", "OK", signed=text, text=text)
+        self.assertNotIn("item 1", self.approved(signed=text, text=text)[1])
 
     def test_an_edit_of_the_quoted_text_makes_it_stale(self):
         self.refused("stale", text=TEXT.replace("5000", "8000"), items=[ITEMS[0], [
