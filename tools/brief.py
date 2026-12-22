@@ -4,16 +4,17 @@
 Prints the brief a conductor hands to a subagent: the three fixed lines of
 core/workflow/plan-and-execute/references/subagent-brief.md, the lane and risk, the author chain of
 that lane (chain_for of tools/skill-adherence.py, the one source of the chain; the review seats are
-left to another agent), the no-self-review line, the task text and the closing report fields ending
-with "Skills used". Check mode rejects a brief that misses any of these.
+left to another agent), the no-self-review line, the six fields of the ready card, the task text and the
+closing report fields ending with "Skills used". Check mode rejects a brief that misses any of these.
 
 Usage:
   brief.py --lane LANE [--risk R0..R3] [--tickets N] [--bug] [--screen] [--build]
-           (--task TEXT | --task-file FILE)
+           --card CARD (--task TEXT | --task-file FILE)
   brief.py --check FILE          exit 0 complete, 1 missing items (listed), 2 usage error
 
   LANE  slow, fast, wave, round (fixing the review comments of our open PR), study, review, audit
         (risk required for slow; tickets for wave, default 1)
+  CARD  the card `ready.py check` passes (skill task-intake): a JSON file, or the JSON itself
 Standard library only. No network.
 """
 from __future__ import annotations
@@ -25,18 +26,21 @@ import re
 import sys
 
 
-def load_adherence():
+def load(name, *path):
     here = os.path.dirname(os.path.realpath(__file__))
-    spec = importlib.util.spec_from_file_location("skill_adherence", os.path.join(here, "skill-adherence.py"))
+    spec = importlib.util.spec_from_file_location(name, os.path.join(here, *path))
     mod = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(mod)
     return mod
 
 
-SA = load_adherence()
+SA = load("skill_adherence", "skill-adherence.py")
+READY = load("ready", "..", "core", "workflow", "task-intake", "scripts", "ready.py")
 LANE_LINE = re.compile(r"^\s*lane:\s*([a-z]+)(?:\s*,\s*risk\s+(r[0-3]))?", re.I | re.M)
 CHAIN_LINE = re.compile(r"^\s*chain:\s*(.+)$", re.I | re.M)
 NO_SELF_REVIEW = re.compile(r"do not review your own work", re.I)
+CARD_BLOCK = re.compile(r"^ready card\b[^\n]*\n((?:[ \t]*-[^\n]*(?:\n|\Z))+)", re.I | re.M)
+CARD_LINE = re.compile(r"^[ \t]*-[ \t]*([^:\n]+):[ \t]*(.*)$", re.M)
 FIXED = [("first action line (invoke the entry skill)", SA.BRIEF_LINES[0]),
          ("root cause line (evidence from the real environment)", SA.BRIEF_LINES[1]),
          ("skills used line in the closing report", SA.BRIEF_LINES[2])]
@@ -46,7 +50,23 @@ def task_of(lane: str, risk: str | None, tickets: int | None = None, **mods) -> 
     return {"lane": lane, "risk": risk, "tickets": tickets or 1, **mods}
 
 
-def render(task: dict, text: str) -> str:
+def card_lines(arg: str) -> str:
+    """The lines of a card that is ready; a card with an open question makes no brief."""
+    try:
+        card = READY.read_card(arg, sys.stdin)
+    except READY.CardError as e:
+        raise SA.UsageError(str(e)) from None
+    wrong = READY.problems(card, os.getcwd()) or [f"{name}: open; ask the owner first (ready.py check)" for name in READY.asked(card)]
+    if wrong:
+        raise SA.UsageError("the card is not ready: " + "; ".join(wrong))
+    out = []
+    for name, field in READY.points(card).items():
+        value, origin = READY.known(field) or (field["default"], "default, nobody said it: write it in the report")
+        out.append(f"- {name.capitalize() if name in READY.FIELDS else name}: {' '.join(value.split())} ({origin})")
+    return "\n".join(out)
+
+
+def render(task: dict, card: str, text: str) -> str:
     entry = SA.ENTRY_SKILL[task["lane"]]
     skills = SA.author_chain(task)
     lane = task["lane"] + (", risk " + task["risk"] if task["lane"] == "slow" else "")
@@ -65,6 +85,9 @@ Invoke each skill of the chain with the skill mechanism at its step; ship only w
 Do not review your own work: an independent reviewer comes after you, and the merge waits for its APROVADO.
 Token saving does not apply to review, audit or proof: run the real command and read the whole output.
 
+Ready card (in doubt about a line, stop and send the question back; never choose for the owner):
+{card}
+
 Task:
 {text.strip()}
 
@@ -81,6 +104,9 @@ def missing_in_brief(text: str) -> list:
     out = [name for name, rx in FIXED if not rx.search(text)]
     if not NO_SELF_REVIEW.search(text):
         out.append("do not review your own work line")
+    block = CARD_BLOCK.search(text)
+    said = {name.strip().lower(): value.strip() for name, value in CARD_LINE.findall(block.group(1) if block else "")}
+    out += [f"ready card: {f}" for f in READY.FIELDS if READY.NOT_A_VALUE.fullmatch(said.get(f, ""))]
     m = LANE_LINE.search(text)
     if not m:
         return out + ["lane line (Lane: <lane>[, risk Rn])"]
@@ -110,6 +136,7 @@ def main(argv: list) -> int:
     ap.add_argument("--tickets", type=int)
     for flag in ("--bug", "--screen", "--build"):
         ap.add_argument(flag, action="store_true")
+    ap.add_argument("--card")
     ap.add_argument("--task")
     ap.add_argument("--task-file")
     ap.add_argument("--check")
@@ -136,7 +163,9 @@ def main(argv: list) -> int:
             raise SA.UsageError("give the task text: --task TEXT or --task-file FILE")
         task = task_of(args.lane, args.risk, args.tickets, bug=args.bug, screen=args.screen, build=args.build)
         SA.chain_for(task)  # raises on a slow lane without a valid risk
-        sys.stdout.write(render(task, text))
+        if not args.card:
+            raise SA.UsageError("give the ready card: --card FILE or JSON (six fields; ready.py --help shows one)")
+        sys.stdout.write(render(task, card_lines(args.card), text))
         return 0
     except SA.UsageError as e:
         print(f"brief: {e}", file=sys.stderr)

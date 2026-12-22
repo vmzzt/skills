@@ -7,8 +7,12 @@ task-intake, finish-line, impact-map, spec-bdd, test-strategy, tdd, implement, r
 secure-review by another agent, ship), and the request of the owner (21/12): the brief says "do not
 review your own work" and the closing report ends with "Skills used".
 
+The ready card (request of the owner, 22/12): the brief is made with the six fields of a card that
+task-intake/scripts/ready.py passes, and --check refuses a brief without them.
+
 Run: python3 -I tools/test-brief.py
 """
+import json
 import os
 import subprocess
 import sys
@@ -20,9 +24,13 @@ SCRIPT = os.path.join(HERE, "brief.py")
 # author part of slow R3 (REAL-WORK-BENCHMARK.md lane table, review slots go to another agent)
 SLOW_R3_AUTHOR = ["deliver-task", "task-intake", "finish-line", "impact-map", "spec-bdd", "test-strategy",
                   "tdd", "implement", "ship"]
+CARD = {"reader": ["the conductor", "request"], "format": ["a pull request", "house"], "size": ["one script", "card"],
+        "in": ["the gate of the harness", "request"], "out": ["the merge gate", "answer"], "done": ["CI green", "house"]}
 
 
-def run(*args):
+def run(*args, card=CARD):
+    if card is not None and "--check" not in args:
+        args = (*args, "--card", json.dumps(card))
     r = subprocess.run([sys.executable, "-I", SCRIPT, *args], capture_output=True, text=True)
     return r.returncode, r.stdout, r.stderr
 
@@ -78,6 +86,27 @@ class Generate(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("second line", out)
 
+    def test_the_brief_carries_the_six_fields_and_the_decisions(self):
+        with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as f:
+            json.dump({**CARD, "size": {"looked": ["the request"], "changes_result": False, "default": "one page"},
+                       "decisions": {"limit of the Pro plan": ["15 invites", "answer"]}}, f)
+        code, out, err = run("--lane", "fast", "--task", "x", "--card", f.name, card=None)
+        self.assertEqual(code, 0, err)
+        lines = out.splitlines()
+        for line in ("- Reader: the conductor (request)", "- Format: a pull request (house)", "- In: the gate of the harness (request)",
+                     "- Out: the merge gate (answer)", "- Done: CI green (house)", "- limit of the Pro plan: 15 invites (answer)"):
+            self.assertIn(line, lines)
+        self.assertTrue(any(l.startswith("- Size: one page (default") for l in lines), out)
+        self.assertLess(out.index("Ready card"), out.index("Task:"))
+
+    def test_a_card_that_is_not_ready_makes_no_brief(self):
+        ask = {"looked": ["the request"], "changes_result": True, "options": ["text", "a .docx"]}
+        for card, word in (({**CARD, "request": "write it up", "format": ask}, "format"), ({k: v for k, v in CARD.items() if k != "done"}, "done"),
+                           (None, "--card")):
+            code, out, err = run("--lane", "fast", "--task", "x", card=card)
+            self.assertEqual((code, out), (2, ""), card)
+            self.assertIn(word, err)
+
     def test_usage_errors_exit_2(self):
         for args in (["--lane", "slow", "--task", "x"],             # slow needs a risk
                      ["--lane", "nope", "--task", "x"],
@@ -105,6 +134,12 @@ class Check(unittest.TestCase):
             "lane": "\n".join(l for l in self.good.splitlines() if not l.startswith("Lane:")),
             "first action": self.good.replace("First action", "Start"),
             "root cause": self.good.replace("root cause only with evidence", "a guess"),
+            "ready card: format": self.good.replace("- Format: a pull request (house)\n", ""),
+            "ready card: size": self.good.replace("- Size: one script (card)", "- Size: unknown"),
+            "ready card: done": self.good.replace("- Done: CI green (house)", "- Done:"),
+            "ready card: reader": self.good.replace("Ready card", "Card"),
+            # a line of the task text is not a line of the card
+            "ready card: out": self.good.replace("- Out: the merge gate (answer)\n", "").replace("add X", "add X\n- Out: y"),
         }
         for item, text in cases.items():
             code, out, err = self.check(text)
