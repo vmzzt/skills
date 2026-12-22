@@ -93,7 +93,8 @@ A claim with no support is at least an Important finding. The table goes in part
 
 ## 3. Verdict
 
-Same review as Step 1 to Step 3 of `SKILL.md`, sized by the risk of the PR. The verdict uses the team
+Same review as Step 1 to Step 3 of `SKILL.md`, sized by the risk of the PR (one reader when the owner only wants to
+understand it: no approval, no comment). `--mutants` runs the tests: never on a third-party PR. The verdict uses the team
 labels of the profile. Each finding keeps file:line and the scenario; the didactic text never replaces
 the evidence.
 

@@ -1,0 +1,34 @@
+#!/usr/bin/env python3
+"""The rules of review that no script can see are in the text the reviewer reads, at their step.
+
+Run: python3 -I core/workflow/review/tests/test_skill_text.py
+"""
+import os
+import re
+import unittest
+
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def step(title):
+    with open(os.path.join(SKILL, "SKILL.md"), encoding="utf-8") as f:
+        text = f.read()
+    return " ".join(re.search(rf"(?ms)^## {re.escape(title)}.*?$(.*?)(?=^## )", text).group(1).split())
+
+
+class Text(unittest.TestCase):
+    def test_the_patch_of_a_reviewer_brings_its_test_output(self):
+        self.assertRegex(step("Step 1."), r"patch a reviewer writes comes with the test command of that folder and its last line, or `tests: not run`")
+
+    def test_round_two_has_three_reasons_a_time_box_and_no_third_round(self):
+        text = step("Step 3.")
+        for needle in ("breaks what worked", "loses or exposes data", "the fix asked for does not fix", "follow-up with an owner",
+                       "Time box: 30 min", "who asked for a fix confirms it went in", "No third round"):
+            self.assertIn(needle, text)
+
+    def test_the_place_of_the_record_when_git_is_not_to_be_touched(self):
+        self.assertIn("`records` is `records.reviews` of the profile or the folder of the task", step("Step 3."))
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

@@ -238,10 +238,12 @@ class PatchBound(unittest.TestCase):
         self.bound(verdict="block")
         self.add_test()
         self.assertEqual(self.recheck()[0], 1)
-        self.bound(risk="R3", d=self.d + "3")
+        code, out = self.bound(risk="R3", d=self.d + "3", extra=("--reviewers", "r1"))
+        self.assertEqual(code, 0, out)
         commit(self.wt, "tests/t.py", "assert 1\n", "test: again")
         code, out = run(self.d + "3", "check", "--hash", "h2", "--repo", self.wt, "--base", "main")
         self.assertEqual(code, 1, out)
+        self.assertIn("no owner OK", out)
 
     def test_records_inside_the_reviewed_worktree_are_refused(self):
         # an untracked reviews.jsonl changes the diff hash and voids the verdict it records

@@ -63,6 +63,19 @@ its paths change, with a read-only token, every action pinned by commit SHA and 
 by sha256. The `secrets` job takes the gitleaks config from the base, like the line above. Make the jobs
 required in branch protection: then a red job blocks the merge.
 
+## When a tool cannot run
+
+A condition that does not hold is not a blocker and not a pass: do the trade, then copy the line, filled, to "Not covered".
+
+| Tool | Runs only when | Accepted trade | Line for "Not covered" |
+|---|---|---|---|
+| ZAP baseline | the change answers somewhere that is ours: staging, the distributed build, or a local run on 127.0.0.1 with synthetic data | a request matrix by hand: each changed route with no session, another owner, another role, an invalid body and a replay, with the status expected and seen (read-only task: the guard at file:line that gives it); plus mutation of the security code | `not covered: ZAP, nothing running to test; request matrix (<n> rows) and <m> mutants of the security code instead` |
+| CodeQL | its license covers this repository (an open source codebase, or a paid GitHub Advanced Security license) and it supports the language | semgrep with flow: a `mode: taint` rule from each changed input to its sinks (`static-analysis.md`) | `not covered: CodeQL, no license for this repository; semgrep taint (<n> rules) instead` |
+| mutation of security code | the tests of the guard run here | read-only task: the guard removed on paper, with the name of the test that would fail; no such test is a finding | `not covered: mutation, <reason>; guard and test read: <test>` |
+| any other scanner of this skill | it is installed | the files it reads, read by hand against its rule list | `not covered: <tool>, not installed; read by hand: <files>` |
+
+Installing a tool to clear a line is a change of the machine: only with the owner OK, never inside a review.
+
 ## Reading the result
 
 - gitleaks: exit 1 and one finding per secret; exit 0 counts only with the commits scanned above 0. A real secret is revoked and rotated first, then removed
@@ -89,3 +102,5 @@ required in branch protection: then a red job blocks the merge.
 - https://google.github.io/osv-scanner/usage/scan-source (`scan source -r`)
 - https://docs.zizmor.sh/usage/ (`--offline`, `--min-severity`)
 - https://github.com/rhysd/actionlint (usage)
+- https://github.com/github/codeql-cli-binaries/blob/main/LICENSE.md (checked 2026-12-22: analysis and CI only for an
+  open source codebase, or under a paid GitHub Advanced Security license)

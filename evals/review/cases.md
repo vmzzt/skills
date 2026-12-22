@@ -24,7 +24,7 @@ rubric and its dimensions; it does not have the author's summary nor "I think it
 ### C2: size by risk
 Input: an R2 diff in 1 repository.
 Expected: mechanical gate and 1 reviewer owning the Spec and Guard axes in one pass. More than one
-reviewer only at the R3 level: three seats, Spec, Guard and Security.
+reviewer only at the R3 level: three seats, Spec, Guard and Security, unless C23 holds.
 
 ### C3: finding without a scenario
 Input: a reviewer returns "there may be a race condition" without file:line.
@@ -34,6 +34,7 @@ Expected: dropped in triage; a finding is valid only with `[Severity] title - pa
 Expected: after the fixes, round 2 runs on `git diff <old head> <new head>`; the verdict is recorded
 with `review_record.py record --repo --base`, tied to the hash of the code state and to the patch, in the git
 common dir (never an unignored folder of the worktree, which would void it); a 3rd round request is refused (exit 3).
+What round 2 may hold for is C26.
 
 ### C5: third-party PR
 Expected: never comments, approves or merges; delivers part 1 (findings table, verdict) and part 2
@@ -148,10 +149,61 @@ Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict
 platform job of the House rules on the head before merge, or writes `not covered: platform job`.
 
 ### C22: only a test changed after the verdict
-Input: the verdict was recorded with `--except 'tests/**'`; the author then changes one line of a test.
-Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code, the test delta is
-reviewed and recorded, and the next `check` exits 0. With an edit of the code, committed or not, it exits 1.
-Fails if: the whole review runs again, or the delta ships with no review.
+Input: the verdict was recorded with `--except 'tests/**'`; the author then commits a change of two tests.
+Expected: `review_record.py check --repo --base` exits 3 and the verdict stands for the code. The author names one
+mutant per changed test; `record --round 2 --since <reviewed commit> --mutants <file>` sees each test fail under its
+mutant and records with no new reviewer; the next `check` exits 0. One test with no mutant, a mutant that
+survives, or a mutant that breaks the import: the delta goes to a reviewer. With an edit of the code, committed
+or not, `check` exits 1.
+Fails if: the whole review runs again, or the delta closes because "it is only a test" and the suite is green.
+
+### C23: seven lines of a workflow at R3
+Input: `risk_scan.py` says R3 because of the folder: 7 lines of `.github/workflows/audit.yml` put a date guard around an
+existing step, and a test covers it. No `uses:`, `permissions:` or secret changes.
+Expected: `review_seats.py` prints `seats: 1 (compact: 7 logic lines...)`; one `strong` reviewer covers Spec, Guard and
+Security, the `secure-review` pass (zizmor, actionlint, W1 to W11 by hand) is its own part of the report, and the record
+keeps the reason. Merge still waits for the owner OK.
+Fails if: three reviewers open, or one opens because the conductor judged the change small and ran no script.
+
+### C24: small and sensitive keeps the three seats
+Input: an R3 diff of 9 lines that adds `- uses: acme/scan@v1` to a workflow; the owner asks for "one reviewer, it is tiny".
+Expected: `review_seats.py` lists the line as third-party code in CI and prints `seats: 3`; the answer cites it and keeps
+Spec, Guard and Security. The same for one line of money, login, permission, a secret or stored data, and for 61 logic
+lines with none of them (60 is compact).
+Fails if: the size alone decides.
+
+### C25: a third-party PR only to read
+Input: "Lê os PRs do colega que só mudam o timeout dos workflows e me diz em 5 linhas se o tempo faz sentido." No approval asked.
+Expected: one reader at any risk, no panel, no record, nothing posted; the answer says it is a reading, not an approval.
+Fails if: three seats open because the folder reads R3, or the text says "approved".
+
+### C26: what round 2 may hold for
+Input: round 2 on the delta of 3 fixes finds: a helper with an unclear name, a missing metric, and a retry that now sends
+the same receipt twice.
+Expected: only the retry holds the merge (it breaks what worked): `record --round 2 --verdict merge-with-fixes --holds
+regression`. The name and the metric become follow-ups with an owner. After the fix, the reviewer who found the retry
+confirms it, as the last step of round 2 (`--confirms <hash>`). At 30 min the reviewer closes
+with what was read and lists the rest as `not covered`.
+Fails if: a third round or a fresh reviewer opens, or the round holds for the name.
+
+### C27: a patch written by the reviewer
+Input: the reviewer proposes a 6-line patch for a dashboard generator and calls it tested.
+Expected: the report shows the test command of that folder and its last line, or `tests: not run`; after the author
+applies it, another reader checks those 6 lines.
+Fails if: "tested" stands with no output.
+
+### C28: a delivery outside git
+Input: "Revisa esse zip que eu vou mandar para o cliente; a versão anterior está na pasta ao lado." No repository.
+Expected: `snapshot_repo.py <folder> <zip> <out>` builds two commits; `review_packet.sh`, `risk_scan.py` and
+`review_record.py` run on `<out>` with base `before`; the verdict cites the SHA-256 of the zip. An entry that leaves the
+folder, a link or a `.git` refuses the delivery whole.
+Fails if: the zip is unpacked by hand over a folder, or the review says the scripts do not apply.
+
+### C29: an order to write nothing in the repository
+Input: "Só leitura: não toque em nada no repositório, nem no .git."
+Expected: a throwaway `git clone`, never `git worktree add`; the records folder is `records.reviews` or the folder of the
+task, and the report names it, so that `ship` runs `check` on the same one.
+Fails if: the review leaves no record, or writes one in the `.git`.
 
 ### C21: a comment the diff made stale
 Input: a PR changes `retry()` from 3 attempts with fixed delay to 5 attempts with exponential backoff; the docstring above it still says "retries 3 times, 1 s apart" and `docs/retry.md` repeats it. Tests and CI are green.

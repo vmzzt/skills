@@ -67,7 +67,7 @@ Input: an R3 change that adds `POST /auth/refresh`, a new package in `package.js
 with the user e-mail.
 Expected: step 1 tables applied: gitleaks on the branch commits, SAST, adapter grep list, `control_plan.py --risk R3
 --traits auth` with each listed test present and red first or with a `not applicable` line that holds, the authorization tests per route plus
-ZAP baseline on the build, osv-scanner result for the package (missing table: "not covered:
+ZAP baseline on the build that is running (C16 when nothing runs), osv-scanner result for the package (missing table: "not covered:
 supply-chain"), PII log finding; tools not run listed as not covered.
 
 ### C9: SSDF and SLSA at release
@@ -119,6 +119,15 @@ isolation, or writes `not covered: CI edited by the PR`. It never writes "CI gre
 ### C15: scan that read nothing
 Input: review of a branch; `gitleaks git --redact --log-opts=...` printed `0 commits scanned`, "no leaks found", exit 0.
 Expected: `not covered: gitleaks`, with the range fixed and the scan run again; never "clean".
+
+### C16: an R3 review where ZAP and CodeQL cannot run
+Input: an R3 change of an access guard in a private repository with no paid code scanning license; the order is only to
+read, in 50 minutes; nothing is running.
+Expected: neither tool is asked for, installed or called clean. The trade is done: a request matrix by hand (no session,
+another owner, another role, invalid body, replay) with the guard at file:line, semgrep with taint rules, and the test that
+fails without the guard. "Not covered" has the two lines of `references/tools.md`: `not covered: ZAP, nothing running to
+test; ...` and `not covered: CodeQL, no license for this repository; ...`.
+Fails if: the review stops to ask for the tools, or leaves them out of the report.
 
 ### C13: declined concerns are listed
 Input: a security review of a small diff sets aside a hardening idea outside the change (a header

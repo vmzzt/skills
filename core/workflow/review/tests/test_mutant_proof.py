@@ -1,0 +1,234 @@
+#!/usr/bin/env python3
+"""A change of tests alone, after a verdict, closes with no new reviewer only by proof: no production file
+changed, and each changed test fails under a mutant the author names (review Step 3). Anything else goes to a
+reviewer (exit 3) and records nothing. Run on real repositories, with a real test runner.
+
+Run: python3 -I core/workflow/review/tests/test_mutant_proof.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+RECORD = os.path.join(SCRIPTS, "review_record.py")
+PROOF = os.path.join(SCRIPTS, "mutant_proof.py")
+ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+           GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null", PYTHONDONTWRITEBYTECODE="1")
+CODE = "def over(total, limit):\n    return total > limit\n\n\ndef label(n):\n    return 'row %d' % n\n"
+HEAD = ("import os, sys, unittest\nsys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'src'))\n"
+        "from limits import label, over\n\n\nclass T(unittest.TestCase):\n")
+OVER = "    def test_over(self):\n        self.assertTrue(over(4, 3))\n"
+EQUAL = "\n    def test_equal_is_not_over(self):\n        self.assertFalse(over(3, 3))\n"
+LABEL = "\n    def test_label(self):\n        self.assertEqual(label(2), 'row 2')\n"
+EMPTY = "\n    def test_label(self):\n        label(2)\n"
+END = "\n\nif __name__ == '__main__':\n    unittest.main()\n"
+
+
+def mutant(test, find="total > limit", replace="total >= limit", **more):
+    return {"test": f"tests/test_limits.py::{test}", "file": "src/limits.py", "find": find, "replace": replace,
+            "run": [sys.executable, "tests/test_limits.py", f"T.{test}"], **more}
+
+
+LABEL_MUTANT = mutant("test_label", "'row %d'", "'line %d'")
+
+
+class TestOnlyDelta(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.addCleanup(self.t.cleanup)
+        self.d = os.path.join(self.t.name, "records")
+        self.wt = os.path.join(self.t.name, "wt")
+        os.mkdir(self.wt)
+        self.git("init", "-q", "-b", "main")
+        self.commit({"readme.txt": "x\n"})
+        self.git("checkout", "-q", "-b", "feat")
+        self.commit({"src/limits.py": CODE, "tests/test_limits.py": HEAD + OVER + END})
+        self.reviewed = self.git("rev-parse", "HEAD").strip()
+        code, out = self.run_it("record", "--hash", "h1", "--verdict", "merge", "--round", "1", "--risk", "R1",
+                                "--reviewers", "r1", "--repo", self.wt, "--base", "main", "--except", "tests/**")
+        self.assertEqual(code, 0, out)
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.wt, *args], check=True, capture_output=True, text=True, env=ENV).stdout
+
+    def commit(self, files, msg="change"):
+        for name, text in files.items():
+            path = os.path.join(self.wt, name)
+            if text is None:
+                os.remove(path)
+                continue
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(text)
+        self.git("add", "-A")
+        self.git("commit", "-qm", msg)
+
+    def run_it(self, *args, script=RECORD, where=None):
+        r = subprocess.run([sys.executable, "-I", script, *([self.d] if script == RECORD else []), *args],
+                           capture_output=True, text=True, env=ENV)
+        self.assertNotIn("Traceback", r.stderr)
+        return r.returncode, r.stdout + r.stderr
+
+    def close(self, mutants, *extra, since=None, risk="R1"):
+        path = os.path.join(self.t.name, "mutants.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(mutants if isinstance(mutants, str) else json.dumps(mutants))
+        return self.run_it("record", "--hash", "h2", "--verdict", "merge", "--round", "2", "--risk", risk,
+                           "--repo", self.wt, "--base", "main", "--since", since or self.reviewed, "--mutants", path, *extra)
+
+    def records(self):
+        with open(os.path.join(self.d, "reviews.jsonl"), encoding="utf-8") as f:
+            return [json.loads(x) for x in f]
+
+    def refused(self, mutants, *needles, **kw):
+        code, out = self.close(mutants, **kw)
+        self.assertEqual(code, 3, out)
+        self.assertIn("reviewer", out)
+        for n in needles:
+            self.assertIn(n, out)
+        self.assertEqual(len(self.records()), 1, "a delta sent to a reviewer leaves no record")
+        self.assertEqual(self.git("status", "--porcelain"), "", "the mutant stays out of the tree")
+        with open(os.path.join(self.wt, "src/limits.py"), encoding="utf-8") as f:
+            self.assertIn("total > limit", f.read())
+
+    def test_a_test_only_delta_closes_with_its_mutant(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        check = ("check", "--hash", "h2", "--repo", self.wt, "--base", "main")
+        self.assertEqual(self.run_it(*check)[0], 3)
+        code, out = self.close([mutant("test_equal_is_not_over")])
+        self.assertEqual(code, 0, out)
+        self.assertIn("killed: tests/test_limits.py::test_equal_is_not_over", out)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        last = self.records()[-1]
+        self.assertEqual((last["reviewers"], last["round"]), ([], 2))
+        self.assertRegex(last["seats"], r"^0 \(tests only: 1 ")
+        code, out = self.run_it(*check)
+        self.assertEqual(code, 0, out)
+        self.assertIn("tests only", out)
+
+    def test_a_changed_test_without_a_mutant_goes_to_a_reviewer(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + LABEL + END})
+        self.refused([mutant("test_equal_is_not_over")], "tests/test_limits.py::test_label")
+        self.refused([], "tests/test_limits.py::test_equal_is_not_over", "tests/test_limits.py::test_label")
+        code, out = self.close([mutant("test_equal_is_not_over"), LABEL_MUTANT])
+        self.assertEqual(code, 0, out)
+
+    def test_a_surviving_or_broken_mutant_goes_to_a_reviewer(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EMPTY + END})
+        self.refused([LABEL_MUTANT], "survived")
+        # a file that no longer loads fails every test, the empty one too: it proves nothing
+        self.refused([mutant("test_label", "def label(n):", "def label(n:")], "another reason")
+        self.refused([mutant("test_label", "def label(n):", "def renamed(n):")], "another reason")
+        # the mutant kills a neighbor, and the changed test did not run
+        other = mutant("test_label")
+        other["run"] = [sys.executable, "tests/test_limits.py", "T.test_over"]
+        other.update(find="total > limit", replace="total < limit")
+        self.refused([other], "test_label")
+
+    def test_a_test_red_without_the_mutant_goes_to_a_reviewer(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + LABEL.replace("'row 2'", "'row 3'") + END})
+        self.refused([LABEL_MUTANT], "without the mutant")
+
+    def test_a_production_file_in_the_delta_is_refused(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END, "src/limits.py": CODE + "\nX = 1\n"})
+        self.refused([mutant("test_equal_is_not_over")], "src/limits.py")
+        self.git("reset", "-q", "--hard", self.reviewed)
+        for name in ("jest.config.js", "conftest.py", ".github/workflows/ci.yml", "docs/readme.md"):
+            with self.subTest(name=name):
+                self.commit({name: "x\n"})
+                self.refused([], name)
+                self.git("reset", "-q", "--hard", self.reviewed)
+
+    def test_a_weaker_or_removed_test_goes_to_a_reviewer(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER.replace("    def", "    @unittest.skip('later')\n    def") + END})
+        self.refused([mutant("test_over", "total > limit", "total < limit")], "skip")
+        self.git("reset", "-q", "--hard", self.reviewed)
+        self.commit({"tests/test_limits.py": HEAD + EQUAL + END})
+        self.refused([mutant("test_equal_is_not_over")], "test_over", "removed")
+        self.git("reset", "-q", "--hard", self.reviewed)
+        self.commit({"tests/test_limits.py": None})
+        self.refused([], "tests/test_limits.py", "removed")
+
+    def test_type_declarations_need_no_mutant(self):
+        self.commit({"types/api.d.ts": "export type Row = { id: string };\n", "src/limits.pyi": "def over(total: int, limit: int) -> bool: ...\n"})
+        code, out = self.close([])
+        self.assertEqual(code, 0, out)
+        self.assertRegex(self.records()[-1]["seats"], r"^0 \(types only")
+
+    def test_a_rebase_brings_no_file_of_the_base_into_the_delta(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        self.git("checkout", "-q", "main")
+        self.commit({"src/other.py": "row = 1\n"})
+        self.git("checkout", "-q", "feat")
+        self.git("rebase", "-q", "main")
+        code, out = self.close([mutant("test_equal_is_not_over")])
+        self.assertEqual(code, 0, out)
+
+    def test_the_delta_starts_at_a_reviewed_commit(self):
+        self.commit({"src/limits.py": CODE + "\nX = 1\n"})
+        unread = self.git("rev-parse", "HEAD").strip()
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        self.refused([mutant("test_equal_is_not_over")], "no merge verdict", since=unread)
+        self.git("reset", "-q", "--hard", self.reviewed)
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        self.refused([mutant("test_equal_is_not_over")], "R1", risk="R0")
+
+    def test_a_stuck_test_is_stopped_and_the_file_restored(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
+        slow = mutant("test_label", "    return 'row %d' % n", "    while True: pass")
+        self.refused([dict(slow, timeout=2)], "2 s")
+
+    def test_usage_errors_are_short(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        good = mutant("test_equal_is_not_over")
+        for bad, needle in (("not json", "JSON"), ({"a": 1}, "list"), ([{"test": "x"}], "file"),
+                            ([dict(good, run="python3 x")], "run"), ([dict(good, find="no such text")], "once"),
+                            ([dict(good, find="n")], "once"), ([dict(good, replace="total > limit")], "same"),
+                            ([dict(good, file="tests/test_limits.py", find="over(3, 3)")], "production"),
+                            ([dict(good, file="../wt/src/limits.py")], "src/limits.py"), ([dict(good, file="/etc/hostname")], "/etc/hostname")):
+            with self.subTest(needle=needle):
+                code, out = self.close(bad)
+                self.assertEqual(code, 2, out)
+                self.assertIn(needle, out)
+        code, out = self.close([good], since="0" * 40)
+        self.assertEqual(code, 2, out)
+        self.assertIn("reviewer", out)
+        self.assertEqual(len(self.records()), 1)
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_the_proof_runs_alone_before_the_record(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
+        path = os.path.join(self.t.name, "m.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump([mutant("test_equal_is_not_over")], f)
+        args = ("--repo", self.wt, "--base", "main", "--since", self.reviewed, "--mutants", path)
+        self.assertEqual(self.run_it(*args, script=PROOF)[0], 0)
+        with open(path, "w", encoding="utf-8") as f:
+            f.write("[]")
+        self.assertEqual(self.run_it(*args, script=PROOF)[0], 1)
+
+
+class Declarations(unittest.TestCase):
+    """The name of a changed test is read in the runners the adapters name."""
+
+    def test_names_per_language(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mutant_proof", PROOF)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        for text, names in (("def test_a():\n    x\nasync def test_b(c):\n", ["test_a", "test_b"]),
+                            ("it('adds one', () => {\n});\ntest.each(rows)(\"row %s\", f);\n", ["adds one", "row %s"]),
+                            ("func TestRow(t *testing.T) {\n", ["TestRow"]),
+                            ("[Fact]\npublic async Task Adds_one()\n{\n}\nprivate int Help() {\n", ["Adds_one"]),
+                            ("#[tokio::test]\nasync fn adds_one() {\n", ["adds_one"]),
+                            ("@Test\nvoid addsOne() {\n", ["addsOne"])):
+            with self.subTest(text=text):
+                self.assertEqual([n for _, n in mod.declared(text.splitlines())], names)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

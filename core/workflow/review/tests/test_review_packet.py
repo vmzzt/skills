@@ -120,6 +120,22 @@ write(wt, "s.py", "x = 1\n")
 r, txt = packet(wt)
 check("removed bidi control is not flagged", r.returncode == 0 and "bidi" not in (txt or ""), txt)
 
+# read-only work: nothing under .git changes, not even an index git would refresh (a touched file, same content)
+wt = repo()
+write(wt, "b.txt", "more\n")
+git(wt, "add", "-A"); git(wt, "commit", "-qm", "more")
+os.utime(os.path.join(wt, "a.txt"), (1000000000, 1000000000))
+
+
+def git_folder(top):
+    return {os.path.join(d, n): open(os.path.join(d, n), "rb").read() for d, _, names in os.walk(os.path.join(top, ".git")) for n in names}
+
+
+before = git_folder(wt)
+r = subprocess.run(["bash", SH, wt, "HEAD~1", tempfile.mkdtemp(prefix="packet-out-")], capture_output=True, text=True)
+check("the packet writes nothing in .git", r.returncode == 0 and git_folder(wt) == before,
+      [k for k, v in git_folder(wt).items() if before.get(k) != v])
+
 # usage error stays exit 2 with no traceback
 r = subprocess.run(["bash", SH], capture_output=True, text=True)
 check("usage error exits 2", r.returncode == 2 and "Traceback" not in r.stderr)

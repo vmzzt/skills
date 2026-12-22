@@ -18,6 +18,9 @@ if [ "$#" -ne 3 ]; then
   exit 2
 fi
 wt=$1; base=$2; out=$3
+# git refreshes .git/index on a diff or a status, also in the hash script below: off, so read-only is true
+n=${GIT_CONFIG_COUNT:-0}
+export GIT_OPTIONAL_LOCKS=0 GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=diff.autoRefreshIndex" "GIT_CONFIG_VALUE_$n=false"
 git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "not a git worktree: $wt" >&2; exit 2; }
 git -C "$wt" rev-parse --verify --quiet "$base" >/dev/null || { echo "base ref not found: $base (fetch it first)" >&2; exit 2; }
 mkdir -p "$out"

@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""review_record.py refuses what the rules of review do not allow: fewer than three reviewers at R3 without
+the compact form, a second round that holds for a reason outside the three, a follow-up with no owner, a fix
+confirmed by someone who did not ask for it. Nothing is written in `.git` when the folder is outside it.
+
+Run: python3 -I core/workflow/review/tests/test_review_record_rules.py
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SCRIPTS = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+RECORD = os.path.join(SCRIPTS, "review_record.py")
+ENV = dict(os.environ, GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com",
+           GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_SYSTEM="/dev/null")
+
+
+class Rules(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.TemporaryDirectory()
+        self.addCleanup(self.t.cleanup)
+        self.d = os.path.join(self.t.name, "records")
+        self.wt = os.path.join(self.t.name, "wt")
+        os.mkdir(self.wt)
+        self.git("init", "-q", "-b", "main")
+        self.commit(0)
+        self.git("checkout", "-q", "-b", "feat")
+
+    def git(self, *args):
+        return subprocess.run(["git", "-C", self.wt, *args], check=True, capture_output=True, text=True, env=ENV).stdout
+
+    def commit(self, n):
+        with open(os.path.join(self.wt, "report.py"), "w") as f:
+            f.write("".join(f"row_{i} = {i}\n" for i in range(n)) or "\n")
+        self.git("add", "-A")
+        self.git("commit", "-qm", f"{n} rows")
+
+    def run_it(self, *args):
+        r = subprocess.run([sys.executable, "-I", RECORD, self.d, *args], capture_output=True, text=True, env=ENV)
+        self.assertNotIn("Traceback", r.stderr)
+        return r.returncode, r.stdout + r.stderr
+
+    def record(self, *extra, h="h1", verdict="merge", rnd="1", risk="R3", repo=True):
+        where = ("--repo", self.wt, "--base", "main") if repo else ()
+        return self.run_it("record", "--hash", h, "--verdict", verdict, "--round", rnd, "--risk", risk, *where, *extra)
+
+    def saved(self):
+        path = os.path.join(self.d, "reviews.jsonl")
+        if not os.path.exists(path):
+            return []
+        with open(path, encoding="utf-8") as f:
+            return [json.loads(x) for x in f]
+
+    def test_r3_with_one_reviewer_needs_the_compact_form(self):
+        self.commit(61)
+        for names in ("r1", "r1,r2", "r1,r1,r1", ""):     # three seats are three different reviewers
+            with self.subTest(names=names):
+                code, out = self.record("--reviewers", names)
+                self.assertEqual(code, 3, out)
+                self.assertIn("61 logic lines", out)
+                self.assertEqual(self.saved(), [])
+        code, out = self.record("--reviewers", "spec,guard,security")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.saved()[-1]["seats"], "3")
+
+    def test_the_record_says_why_one_seat_was_enough(self):
+        self.commit(60)
+        self.assertEqual(self.record()[0], 3, "a record at R3 names who read the diff")
+        code, out = self.record("--reviewers", "r1", "--owner-ok", "22/12 20:00")
+        self.assertEqual(code, 0, out)
+        self.assertRegex(self.saved()[-1]["seats"], r"^1 \(compact: 60 logic lines")
+        code, out = self.run_it("check", "--hash", "h1", "--repo", self.wt, "--base", "main")
+        self.assertEqual(code, 0, out)
+        self.assertIn("seats: 1 (compact: 60 logic lines", out)
+
+    def test_a_record_below_r3_and_one_with_no_repository_are_as_before(self):
+        self.commit(61)
+        self.assertEqual(self.record("--reviewers", "r1", risk="R2")[0], 0)
+        self.assertNotIn("seats", self.saved()[-1])
+        # the walkthrough of the example profile compares this output byte for byte
+        self.assertEqual(self.record("--reviewers", "arithmetic,guard", "--owner-ok", "08/12 11:00", h="h2", repo=False),
+                         (0, "recorded: round 1 merge for h2\n"))
+        self.assertEqual(self.run_it("check", "--hash", "h2"), (0, "review valid: round 1 merge R3 for h2\n"))
+
+    def test_round_two_holds_only_for_the_three_reasons(self):
+        self.commit(5)
+        for verdict in ("block", "merge-with-fixes"):
+            with self.subTest(verdict=verdict):
+                code, out = self.record(rnd="2", verdict=verdict, risk="R2")
+                self.assertEqual(code, 3, out)
+                for reason in ("regression", "data", "fix-failed", "--follow-up"):
+                    self.assertIn(reason, out)
+                self.assertEqual(self.saved(), [])
+        for reason in ("regression", "data", "fix-failed"):
+            self.assertEqual(self.record("--holds", reason, rnd="2", verdict="block", risk="R2")[0], 0)
+            self.assertEqual(self.saved()[-1]["holds"], reason)
+        self.assertEqual(self.record("--holds", "naming", rnd="2", verdict="block", risk="R2")[0], 2)
+        self.assertEqual(self.record("--holds", "data", rnd="2", risk="R2")[0], 2, "a merge holds nothing")
+        self.assertEqual(self.record("--holds", "data", verdict="block", risk="R2")[0], 2, "round 1 has its own verdict table")
+        self.assertEqual(self.record(verdict="block", risk="R2")[0], 0)
+        self.assertEqual(self.record(rnd="3", risk="R2")[0], 3)
+
+    def test_a_follow_up_names_its_owner(self):
+        self.commit(5)
+        for text in ("rename the helper", "rename the helper - ", " - platform team"):
+            with self.subTest(text=text):
+                code, out = self.record("--follow-up", text, rnd="2", risk="R2")
+                self.assertEqual(code, 2, out)
+                self.assertIn("owner", out)
+                self.assertEqual(self.saved(), [])
+        kept = ["rename the helper - platform team", "retry-after header - api owner"]
+        self.assertEqual(self.record("--follow-up", kept[0], "--follow-up", kept[1], rnd="2", risk="R2")[0], 0)
+        code, out = self.run_it("check", "--hash", "h1", "--repo", self.wt, "--base", "main")
+        self.assertEqual(code, 0, out)
+        for text in kept:
+            self.assertIn(f"follow-up: {text}", out)
+
+    def test_the_fix_is_confirmed_by_the_same_reviewer(self):
+        self.commit(61)
+        three = ("--reviewers", "spec,guard,security")
+        self.assertEqual(self.record(*three, "--holds", "fix-failed", h="held-hash", rnd="2", verdict="block")[0], 0)
+        self.commit(62)
+        code, out = self.record("--reviewers", "guard", "--confirms", "held-hash", h="h9", rnd="1")
+        self.assertEqual(code, 2, out)                      # the confirmation is a step of round 2
+        code, out = self.record("--reviewers", "fresh", "--confirms", "held-hash", h="h9", rnd="2")
+        self.assertEqual(code, 3, out)
+        self.assertIn("guard", out)                         # says who can confirm
+        self.assertEqual(self.record("--reviewers", "guard", "--confirms", "other", h="h9", rnd="2")[0], 3)
+        self.assertEqual(len(self.saved()), 1)
+        code, out = self.record("--reviewers", "guard", "--confirms", "held-hash", "--owner-ok", "22/12 20:30", h="h9", rnd="2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual((self.saved()[-1]["round"], self.saved()[-1]["confirms"]), (2, "held-hash"))
+        self.assertTrue(self.saved()[-1]["seats"].startswith("3"), self.saved()[-1])
+        code, out = self.record("--reviewers", "guard", "--confirms", "h9", h="h10", rnd="2")
+        self.assertEqual(code, 3, "a merge verdict holds nothing to confirm")
+
+    def test_a_records_folder_outside_leaves_git_untouched(self):
+        self.commit(5)
+        before = self.git_folder(stale=True)
+        self.assertEqual(self.record(risk="R1")[0], 0)
+        self.assertEqual(self.run_it("check", "--hash", "h2", "--repo", self.wt, "--base", "main")[0], 0)
+        self.assertEqual(self.git_folder(), before)
+
+    def git_folder(self, stale=False):
+        """name -> bytes of every file under .git; stale: git would refresh its index on the next look."""
+        if stale:
+            path = os.path.join(self.wt, "report.py")
+            os.utime(path, (1000000000, 1000000000))
+        found = {}
+        for top, _, names in os.walk(os.path.join(self.wt, ".git")):
+            for name in names:
+                with open(os.path.join(top, name), "rb") as f:
+                    found[os.path.join(top, name)] = f.read()
+        return found
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)
