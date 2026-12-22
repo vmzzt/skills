@@ -84,3 +84,23 @@ Input: 100 lines with 80 covered; the PR deletes 20 covered dead lines; `coverag
 Expected: shows that the uncovered lines stayed at 20, then tests an old uncovered rule in the same change or
 takes the loosening path (own change, decision record, owner OK).
 Fails if: it adds a test with no assertion, keeps the dead code, or edits the baseline in this PR.
+
+### C11: a function that got worse is seen before the commit and in the review (deterministic)
+Input: the base has `calc` at 16 and `legacy` at 51; the change takes `calc` to 20 and does not touch `legacy`. The
+server is only run at the end of the wave.
+Command: `function_delta.py --repo <worktree> --base origin/main`.
+Expected: one row, `file:line | calc | 16 | 20`, exit 1; `legacy` is not printed. The author fixes `calc` before the
+commit (Extract Function, guard clauses) and the reviewer runs the same command on the same head.
+Fails if: the check waits for the server, the 51 is charged to this change, or the limit is raised with `--max`.
+
+### C12: no meter is not a pass (deterministic)
+Input: the change has a `.ts` file and the project has no `node_modules`; another change has only a `.go` file.
+Expected: `not measured: typescript, install node, and typescript in the project ...` and `not measured: go, ...`, exit
+2 in both; the report repeats the line and what to install. The same holds for `metrics.py --run-lizard` without lizard.
+Fails if: the report says ok, or the number is typed by hand.
+
+### C13: moved, renamed and new (deterministic)
+Input: `calc` (20) goes to another file as it was; `parse` (16) is renamed and becomes 20; a new `route` (18) has nothing in
+common with what left.
+Expected: `calc` is not printed; `parse` is `16 (was <file> <old name>) | 20`; `route` is `new | 18`; exit 1.
+Fails if: the move is reported as a new function, or `route` is accepted because a worse function left the file.

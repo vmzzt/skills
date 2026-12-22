@@ -121,6 +121,9 @@ Add to the same `metrics.py` call when the project has them:
 
 Alternative complexity tool: the ESLint `complexity` rule (`["error", 10]`) as a local guard; the gate still reads lizard.
 
+Each function of a change (`function_delta.py`, `quality-gate` step 3) is read with the `typescript` of the project: run
+`npm ci` first. A linked worktree with no `node_modules` uses the one of its main checkout.
+
 ## Security (secure-review)
 
 | Check | Command |

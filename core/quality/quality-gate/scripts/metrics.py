@@ -29,6 +29,7 @@ Exit 0 on success, 2 on usage error (missing file, unreadable report).
 """
 import argparse
 import csv
+import importlib.util
 import json
 import math
 import os
@@ -112,7 +113,13 @@ def run_lizard(root, modules):
     """`lizard --csv` on exactly the measured modules (absolute paths); its output is the report."""
     exe = shutil.which("lizard")
     if not exe:
-        die("--run-lizard: lizard is not on PATH (pip install lizard); max_ccn is not measured")
+        spec = importlib.util.spec_from_file_location("cognitive", os.path.join(os.path.dirname(os.path.abspath(__file__)), "cognitive.py"))
+        cognitive = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cognitive)
+        extensions = {os.path.splitext(m)[1] for m in modules}
+        languages = sorted({cognitive.LANGUAGES.get(e, e) for e in extensions}) or ["complexity"]
+        die(f"not measured: {', '.join(languages)}, --run-lizard needs lizard on PATH (pip install lizard at the version "
+            "the project pins); max_ccn has no value")
     files = [os.path.abspath(os.path.join(root, m)) for m in sorted(modules)]
     if not files:
         return ""
