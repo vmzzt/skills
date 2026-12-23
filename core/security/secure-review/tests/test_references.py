@@ -120,6 +120,34 @@ class FastLaneRun(unittest.TestCase):
         self.assertRegex(line, r"-z .*--no-renames .*\| xargs -0 -r semgrep scan .* --$")
 
 
+class ToolsThatCannotRun(unittest.TestCase):
+    """A tool with a condition is never a bare step of the R3 row: it has a condition, a trade and a line to copy."""
+
+    def table(self):
+        text = read(os.path.join(SKILL, "references", "tools.md"))
+        rows = re.search(r"## When a tool cannot run\n(.*?)\n## ", text, re.S).group(1).splitlines()
+        cells = [[c.strip() for c in r.strip("|").split("|")] for r in rows if r.startswith("|")]
+        self.assertEqual(cells[0], ["Tool", "Runs only when", "Accepted trade", 'Line for "Not covered"'])
+        return {c[0]: c[1:] for c in cells[2:]}
+
+    def test_an_r3_tool_names_its_condition_trade_and_line(self):
+        table = self.table()
+        for tool, condition, trade in (("ZAP baseline", "127.0.0.1", "request matrix by hand"), ("CodeQL", "license", "semgrep with flow")):
+            with self.subTest(tool=tool):
+                self.assertIn(condition, table[tool][0])
+                self.assertIn(trade, table[tool][1])
+                self.assertRegex(table[tool][2], rf"^`not covered: {tool.split()[0]}, .+`$")
+        self.assertIn("mutation of the security code", table["ZAP baseline"][1])
+        self.assertRegex(next(v for k, v in table.items() if k.startswith("any other"))[2], r"^`not covered: <tool>, not installed")
+
+    def test_the_r3_row_asks_for_no_tool_without_its_condition(self):
+        row = next(x for x in read(os.path.join(SKILL, "SKILL.md")).splitlines() if x.startswith("| R3 |"))
+        for step in row.split("|")[2].split(";"):
+            if "ZAP" in step or "CodeQL" in step:
+                self.assertIn("only when", step)
+        self.assertIn("never a required step", " ".join(read(os.path.join(SKILL, "SKILL.md")).split()))
+
+
 class Pointers(unittest.TestCase):
     def test_a_step_of_this_skill_exists_and_is_the_right_one(self):
         steps = dict(re.findall(r"(?m)^## Step (\d+)\. (.*)$", read(os.path.join(SKILL, "SKILL.md"))))

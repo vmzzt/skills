@@ -1,8 +1,7 @@
 # Review dimensions
 
 Give each reviewer only the dimensions it owns. The Spec reviewer owns the Spec axis; the Guard
-reviewer owns the Guard axis. At the R2 review level one reviewer owns both. (R0 to R3 always
-mean risk levels, never reviewer names.)
+reviewer owns the Guard axis. At the R2 review level one reviewer owns both. (R0 to R3 always mean risk levels, never reviewer names.)
 
 ## Spec axis (Spec reviewer)
 
@@ -86,6 +85,14 @@ without the owner's approval: Critical (`secure-coding`, "Data leaving the bound
    primitive obsession, repeated switch, shotgun surgery, divergent change, speculative generality,
    message chains, middle man, refused bequest (implementer ignores most of what it inherits). A
    documented repo standard that endorses one of these wins over the smell.
+
+## Round 2: only the delta, and when it holds
+
+The reviewer holds the merge only for a Critical confirmed with its scenario (inside or outside the delta), or when the
+delta breaks what worked, loses or exposes data, or does not fix what was asked. Anything else is a follow-up with an owner. Measured on one day of real work (305 agent runs, 93
+verdicts): the first round found something serious in 40 of 55, the second in 16 of 24, the third and later in 1 of 14
+(5 targets, a small sample). So the second round pays and a third one does not: what is left after it is the
+confirmation of the fix by who asked for it.
 
 ## Severity mapping
 

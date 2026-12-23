@@ -5,11 +5,13 @@ Usage:
   review_record.py <dir> record --hash H --verdict block|merge-with-fixes|merge --round 1|2 --risk R0..R3
                                 [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"]
                                 [--repo R --base B [--head REF] [--except GLOB]... | --patch-id ID]
+                                [--holds critical|regression|data|fix-failed] [--follow-up "Important|Optional: ITEM - OWNER"]...
+                                [--confirms HASH]
   review_record.py <dir> check --hash H [--repo R --base B [--head REF] [--patch-id ID]]
 
 `record --repo --base` computes the patch id of the committed change and stores it, so nobody copies an id;
 each `--except` (tests, docs, lint config; one glob per option) also stores the id of the code without
-those paths. It exits 2 when the tree has uncommitted work (edited, staged, or new and not ignored: the
+those paths. Its one use is exit 3 of `check`: the delta to read is only in them. It never lowers the number of reviewers. It exits 2 when the tree has uncommitted work (edited, staged, or new and not ignored: the
 patch would not be what was reviewed) or when <dir> is inside that worktree and not ignored (the new file
 would change the diff hash).
 `check` exits 0 only when the latest record for H has verdict merge, and R3 records carry the owner
@@ -20,12 +22,21 @@ typed by hand never validates changed code (exit 1; exit 2 without `--repo` and 
 commits only: with uncommitted work in the tree a record is found by its hash, never by the patch (exit 1).
 `--head` must be the commit checked out in `--repo` (exit 2). `check` exits 3 when the patch differs from
 the reviewed one only in its `--except` paths: the verdict stands for the code, review that delta and record it.
-`record --round 3` is refused (exit 3).
+
+What the rules of review do not allow is not recorded (exit 3, with the way out):
+  * R3 with no --repo and --base, or with fewer than three different --reviewers, in every round.
+  * a --follow-up that does not start with `Important: ` or `Optional: `. A Critical holds the merge (round 2: --holds critical).
+  * round 2 with a verdict that holds the merge and no --holds: critical, regression (breaks what worked), data (loses or
+    exposes data), fix-failed (the fix asked for does not fix). The rest merges with one --follow-up per item.
+  * --confirms HASH, the last step of round 2, by a reviewer who is not in the round 2 record that held.
+  * --round 3.
+This script writes nothing in the repository: with <dir> outside it, `.git` stays as it was.
 """
 import argparse
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -51,11 +62,17 @@ class OnceParser(argparse.ArgumentParser):
         self.register("action", "store", Once)
 
 FILE = "reviews.jsonl"
+SEATS = 3  # Spec, Guard, Security (review Step 1, R3)
+HOLDS = {"regression": "breaks what worked", "data": "loses or exposes data", "fix-failed": "the fix asked for does not fix",
+         "critical": "a Critical confirmed with its scenario, inside or outside the delta"}
+# a closed list: how a follow-up starts. Nothing is searched in its text
+FOLLOW_UP = ("Important: ", "Optional: ")
 
 
 def git(repo, *args, stdin=None):
     """stdout in bytes: text mode turns CRLF into LF before patch-id sees it, and fails outside UTF-8."""
-    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, input=stdin)
+    env = dict(os.environ, GIT_OPTIONAL_LOCKS="0")  # `git status` would refresh .git/index
+    r = subprocess.run(["git", "-C", repo, *args], capture_output=True, input=stdin, env=env)
     if r.returncode != 0:
         err = r.stderr.decode("utf-8", "replace").strip().splitlines()
         raise ValueError(f"git {args[0]} failed: {err[-1] if err else 'unknown error'}")
@@ -70,6 +87,10 @@ def current_patch_id(repo, base, head, excepts=()):
         raise ValueError(f"--head {head}: {e}")
     if not same:
         raise ValueError(f"--head {head} is not the commit checked out in {repo}: check out the code that ships")
+    return patch_id(repo, base, head, excepts)
+
+
+def patch_id(repo, base, head, excepts=()):
     mb = git(repo, "merge-base", base, head).decode("ascii").strip()
     # no textconv and no `ignore` of .gitmodules: the branch never decides what the id sees
     diff = git(repo, "diff", "--no-ext-diff", "--no-textconv", "--ignore-submodules=none", "--binary", mb, head,
@@ -114,6 +135,86 @@ def read(d):
         raise SystemExit(2)
 
 
+def seats_of(names):
+    """(refusal, seats) at R3: three different reviewers, in every round and whatever the --except paths."""
+    if len(names) >= SEATS:
+        return "", str(len(names))
+    return f"R3 needs {SEATS} different --reviewers (Spec, Guard, Security), {len(names)} named", ""
+
+
+def confirmed(a, names, records):
+    """(refusal, seats) of the last step of round 2: who asked for the fix confirms that it went in."""
+    held = [x for x in records if x["hash"] == a.confirms or (len(a.confirms) >= 12 and x["hash"].startswith(a.confirms))]
+    if not held or held[-1]["round"] != 2 or held[-1]["verdict"] == "merge":
+        return f"--confirms {a.confirms[:12]}: no round 2 record with that hash holds the merge", ""
+    asked = held[-1].get("reviewers", [])
+    if not names or not set(names) <= set(asked):
+        return f"the fix is confirmed by who asked for it: {', '.join(asked) or 'that record names no reviewer'}", ""
+    seats = held[-1].get("seats", "")
+    return "", f"{seats}, fix confirmed by {', '.join(names)}" if seats else ""
+
+
+def rules(a, records):
+    """(refusal, extra fields of the entry). A refusal is a rule of review that this record would break."""
+    names = sorted({x.strip() for x in a.reviewers.split(",") if x.strip()})
+    if a.risk == "R3" and not a.repo:
+        return ("R3 is recorded only on the measured diff: commit the work and add --repo <worktree> --base <base-ref> "
+                "(review_packet.sh prints the whole line)"), {}
+    if not all(x.strip().startswith(FOLLOW_UP) for x in a.follow_up):
+        return ('a --follow-up starts with its severity: "Important: <item> - <owner>" or "Optional: <item> - <owner>". '
+                "A Critical is never one: --verdict block, and in round 2 --holds critical"), {}
+    if a.round == 2 and a.verdict != "merge" and not a.holds:
+        return ("round 2 holds a merge only with --holds " + ", ".join(f"{k} ({v})" for k, v in HOLDS.items())
+                + '. Anything else: --verdict merge and --follow-up "Optional: <item> - <owner>"'), {}
+    extra = {k: v for k, v in (("holds", a.holds), ("follow_ups", a.follow_up), ("confirms", a.confirms)) if v}
+    refusal, seats = "", ""
+    if a.confirms:
+        refusal, seats = confirmed(a, names, records)
+    if not refusal and not seats and a.risk == "R3":
+        refusal, seats = seats_of(names)
+    return refusal, dict(extra, seats=seats) if seats else extra
+
+
+def usage(p, a):
+    if a.holds and (a.round != 2 or a.verdict == "merge"):
+        p.error("--holds is the reason of a round 2 whose verdict holds the merge")
+    if a.confirms and a.round != 2:
+        p.error("--confirms is the last step of round 2")
+    if any(not re.fullmatch(r"(?!(\w+:)?\s*- )\S.* - \S.*", x.strip()) for x in a.follow_up):
+        p.error('--follow-up needs its owner: "Optional: <item> - <owner>"')
+
+
+def write(a, records, code_id):
+    """Append the record, or say which rule refuses it. The exit code of `record`."""
+    if a.round == 3:
+        print("third round refused: the fix of round 2 is confirmed by who asked for it (--round 2 --confirms <hash>)")
+        return 3
+    try:
+        refusal, extra = rules(a, records)
+    except (ValueError, OSError) as e:
+        print(f"review_record: {e}", file=sys.stderr)
+        return 2
+    if refusal:
+        print(refusal)
+        return 3
+    entry = {"at": dt.datetime.now().isoformat(timespec="seconds"), "hash": a.hash,
+             "verdict": a.verdict, "round": a.round, "risk": a.risk,
+             "reviewers": [x for x in a.reviewers.split(",") if x], "note": a.note,
+             "owner_ok": a.owner_ok, "patch_id": a.patch_id}
+    if code_id:
+        entry.update(code_id=code_id, excepts=a.excepts)
+    entry.update(extra)
+    try:
+        os.makedirs(a.dir, exist_ok=True)
+        with open(os.path.join(a.dir, FILE), "a", encoding="utf-8") as f:
+            f.write(json.dumps(entry, ensure_ascii=False) + "\n")
+    except OSError as e:
+        print(f"review_record: cannot write: {e.strerror or e}", file=sys.stderr)
+        return 2
+    print(f"recorded: round {a.round} {a.verdict} for {a.hash[:12]}")
+    return 0
+
+
 def main(argv=None):
     p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("dir")
@@ -128,6 +229,9 @@ def main(argv=None):
     r.add_argument("--owner-ok", default="")
     r.add_argument("--patch-id", default="")
     r.add_argument("--except", dest="excepts", action="append", default=[], metavar="GLOB")
+    r.add_argument("--holds", choices=sorted(HOLDS))
+    r.add_argument("--follow-up", action="append", default=[], metavar="'Optional: ITEM - OWNER'")
+    r.add_argument("--confirms", default="", metavar="HASH")
     c = sub.add_parser("check")
     c.add_argument("--hash", required=True)
     c.add_argument("--patch-id", default="")
@@ -144,6 +248,7 @@ def main(argv=None):
             p.error("--except needs --repo and --base")
         if a.repo and a.patch_id:
             p.error("--repo and --base compute the patch id; do not pass --patch-id")
+        usage(p, a)
         try:
             if a.repo:
                 if changes_the_hash(a.repo, a.dir):
@@ -156,31 +261,10 @@ def main(argv=None):
         except (ValueError, OSError) as e:
             print(f"review_record: {e}", file=sys.stderr)
             return 2
-        try:
-            os.makedirs(a.dir, exist_ok=True)
-        except OSError as e:
-            print(f"review_record: cannot create {a.dir}: {e.strerror or e}", file=sys.stderr)
-            return 2
     records = read(a.dir)
 
     if a.cmd == "record":
-        if a.round == 3:
-            print("third round refused: fix the delta, review round 2 only on the delta")
-            return 3
-        entry = {"at": dt.datetime.now().isoformat(timespec="seconds"), "hash": a.hash,
-                 "verdict": a.verdict, "round": a.round, "risk": a.risk,
-                 "reviewers": [x for x in a.reviewers.split(",") if x], "note": a.note,
-                 "owner_ok": a.owner_ok, "patch_id": a.patch_id}
-        if code_id:
-            entry.update(code_id=code_id, excepts=a.excepts)
-        try:
-            with open(os.path.join(a.dir, FILE), "a", encoding="utf-8") as f:
-                f.write(json.dumps(entry, ensure_ascii=False) + "\n")
-        except OSError as e:
-            print(f"review_record: cannot write: {e.strerror or e}", file=sys.stderr)
-            return 2
-        print(f"recorded: round {a.round} {a.verdict} for {a.hash[:12]}")
-        return 0
+        return write(a, records, code_id)
 
     if a.patch_id and not a.repo:
         print("review_record: --patch-id on check needs --repo and --base: the current patch is computed, "
@@ -227,7 +311,10 @@ def main(argv=None):
         print(f"review stands for the code only: the patch differs in {', '.join(last['excepts'])}; "
               "review that delta and record it")
         return 3
-    print(f"review valid: round {last['round']} {last['verdict']} {last['risk']} for {a.hash[:12]}")
+    print(f"review valid: round {last['round']} {last['verdict']} {last['risk']} for {a.hash[:12]}"
+          + (f"; seats: {last['seats']}" if last.get("seats") else ""))
+    for item in last.get("follow_ups", []):
+        print(f"follow-up: {item}")
     return 0
 
 

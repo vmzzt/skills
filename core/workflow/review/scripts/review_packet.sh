@@ -2,8 +2,10 @@
 # Build the review packet for a worktree: merge-base, diff (untracked files included), file list,
 # diff hash and hotspots. Read-only on the repository (does not fetch, does not touch the index).
 #
-# Usage: review_packet.sh <worktree> <base-ref> <out-dir>
+# Usage: review_packet.sh <worktree> <base-ref> <out-dir> [records-dir]
 #   base-ref: e.g. origin/dev. Fetch it yourself first and check the fetch exit code.
+#   records-dir: folder of the record line this script prints last (default: <git common dir>/review-records).
+#     Nothing may be written in the .git: a folder outside the repository.
 # Output files in <out-dir>: merge-base.txt head.txt diff.patch files.txt stat.txt diff.sha256 hotspots.txt
 #   modes-and-hidden.txt
 # modes-and-hidden.txt is the static inventory of the whole diff, read before any checkout or run:
@@ -13,11 +15,14 @@
 # diff.sha256 is the code-state hash from diff_hash.sh (stable across commit, changes with any code change).
 case "${1:-}" in -h|--help) sed -n '2,/^[^#]/s/^# \{0,1\}//p' "$0"; exit 0 ;; esac
 set -u
-if [ "$#" -ne 3 ]; then
-  echo "usage: $0 <worktree> <base-ref> <out-dir>" >&2
+if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
+  echo "usage: $0 <worktree> <base-ref> <out-dir> [records-dir]" >&2
   exit 2
 fi
 wt=$1; base=$2; out=$3
+# git refreshes .git/index on a diff or a status, also in the hash script below: off, so read-only is true
+n=${GIT_CONFIG_COUNT:-0}
+export GIT_OPTIONAL_LOCKS=0 GIT_CONFIG_COUNT=$((n + 1)) "GIT_CONFIG_KEY_$n=diff.autoRefreshIndex" "GIT_CONFIG_VALUE_$n=false"
 git -C "$wt" rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "not a git worktree: $wt" >&2; exit 2; }
 git -C "$wt" rev-parse --verify --quiet "$base" >/dev/null || { echo "base ref not found: $base (fetch it first)" >&2; exit 2; }
 mkdir -p "$out"
@@ -90,3 +95,11 @@ echo "diff hash:  $(cat "$out/diff.sha256")"
 echo "hotspots:   $(grep -vc '^deleted test files:' "$out/hotspots.txt" || true)"
 echo "hidden:     $(grep -vc '^none$' "$out/modes-and-hidden.txt" || true) lead(s) in modes-and-hidden.txt"
 echo "packet:     $out"
+[ -z "$(git -C "$wt" status --porcelain --ignore-submodules=none)" ] || echo "commit first (no push): the record refuses uncommitted work"
+records=${4:-$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)/review-records}
+echo "record: fill VERDICT (block, merge-with-fixes, merge), ROUND (1, 2), RISK (R0 to R3) and NAMES (one per reviewer, by comma);"
+echo "one --follow-up per finding left for later, with its severity and owner, in one of these forms:"
+echo "later: 'Important: ITEM - OWNER'"
+echo "later: 'Optional: ITEM - OWNER'"
+printf '%q %q record --hash %s --verdict VERDICT --round ROUND --risk RISK --reviewers NAMES --repo %q --base %q --except %s --except %s\n' \
+  "$(cd "$(dirname "$0")" && pwd)/review_record.py" "$records" "$(cat "$out/diff.sha256")" "$(cd "$wt" && pwd)" "$base" "'tests/**'" "'docs/**'"

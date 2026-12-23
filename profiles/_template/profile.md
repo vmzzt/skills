@@ -200,6 +200,7 @@ limits:
   task_cost_max: ""        # cost ceiling per task, number and unit (tokens, money or agent hours)
   discovery_min: 45        # time box of task-intake discovery
   study_min: 120           # time box of a study
+  review_round_min: 30     # time box of the second review round (review Step 3)
 
 status:
   states: ["in code", "awaiting owner OK", "PR open", "proven in <env>", "in QA"]

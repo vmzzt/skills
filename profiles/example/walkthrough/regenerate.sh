@@ -90,11 +90,12 @@ mutate() {  # mutate LABEL SED-EXPRESSION
   mutate zero-price-refused 's/unit < 0/unit <= 0/'
 } > "$out2/mutants.txt" 2>&1
 
-# review bound to the diff hash: record it, then check it as ship does
+# review bound to the diff hash: commit the fix, record it, then check it as ship does
+git -C "$repo2" add -A && git -C "$repo2" -c commit.gpgsign=false commit -q -m "fix: round the tax half up"
 h2="$(bash "$core/workflow/review/scripts/diff_hash.sh" "$repo2" "$base2")"
 sub "$repo2" review.txt bash "$core/workflow/review/scripts/diff_hash.sh" "$repo2" "$base2"
 sub "$repo2" review.txt python3 "$core/workflow/review/scripts/review_record.py" "$tmp/reviews" record --hash "$h2" \
-  --verdict merge --round 1 --risk R3 --reviewers "arithmetic,guard" --owner-ok "08/12 11:00"
+  --verdict merge --round 1 --risk R3 --reviewers "spec,guard,security" --repo . --base "$base2" --owner-ok "08/12 11:00"
 sub "$repo2" review.txt python3 "$core/workflow/review/scripts/review_record.py" "$tmp/reviews" check --hash "$h2"
 sed -i -e "s#$base2#<merge-base>#g" -e "s#logs: /[^ ]*#logs: <tmp>#" "$out2"/*.txt
 

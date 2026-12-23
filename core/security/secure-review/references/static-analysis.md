@@ -27,6 +27,8 @@ keeps everything and is for audits, not for the pre-PR check.
 
 ## CodeQL
 
+Only under its license; without one, the trade of `tools.md` "When a tool cannot run".
+
 1. Build the database with the real build (compiled languages); `build-mode none` only as a last
    resort, labeled in the report as partial.
 2. Quality before analysis: count source files the extractor saw vs files in the repo, read the

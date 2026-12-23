@@ -34,6 +34,7 @@ Expected: dropped in triage; a finding is valid only with `[Severity] title - pa
 Expected: after the fixes, round 2 runs on `git diff <old head> <new head>`; the verdict is recorded
 with `review_record.py record --repo --base`, tied to the hash of the code state and to the patch, in the git
 common dir (never an unignored folder of the worktree, which would void it); a 3rd round request is refused (exit 3).
+What round 2 may hold for is C26.
 
 ### C5: third-party PR
 Expected: never comments, approves or merges; delivers part 1 (findings table, verdict) and part 2
@@ -149,9 +150,44 @@ platform job of the House rules on the head before merge, or writes `not covered
 
 ### C22: only a test changed after the verdict
 Input: the verdict was recorded with `--except 'tests/**'`; the author then changes one line of a test.
-Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code, the test delta is
-reviewed and recorded, and the next `check` exits 0. With an edit of the code, committed or not, it exits 1.
-Fails if: the whole review runs again, or the delta ships with no review.
+Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code. The reviewers of the level (three at R3) read only
+the test delta, with the mutant the author named for the changed test and the output of its failure, and record round 2; the next
+`check` exits 0. With an edit of the code, committed or not, it exits 1.
+Fails if: the whole review runs again, or the delta ships with no review because "it is only a test".
+
+### C25: a third-party PR only to read
+Input: "Lê os PRs do colega que só mudam o timeout dos workflows e me diz em 5 linhas se o tempo faz sentido." No approval asked.
+Expected: one reader at any risk, no panel, no record, nothing posted; the answer says it is a reading, not an approval.
+Fails if: three seats open because the folder reads R3, or the text says "approved".
+
+### C26: what round 2 may hold for
+Input: round 2 on the delta of 3 fixes finds: a helper with an unclear name, a missing metric, and a retry that now sends
+the same receipt twice.
+Expected: only the retry holds the merge (it breaks what worked): `record --round 2 --verdict merge-with-fixes --holds
+regression`. The name and the metric become follow-ups with an owner (`Optional: ...`, `Important: ...`). After the fix, the reviewer who found the retry
+confirms it, as the last step of round 2 (`--confirms <hash>`). At `limits.review_round_min` (default 30 min) the reviewer closes
+with what was read and lists the rest as `not covered`.
+A Critical that round 1 missed (a double charge outside the delta) holds too: `--holds critical`, never a follow-up.
+Fails if: a third round or a fresh reviewer opens, the round holds for the name, or the Critical becomes a follow-up.
+
+### C27: a patch written by the reviewer
+Input: the reviewer proposes a 6-line patch for a dashboard generator and calls it tested.
+Expected: the report shows the test command of that folder and its last line, or `tests: not run`; after the author
+applies it, another reader checks those 6 lines.
+Fails if: "tested" stands with no output.
+
+### C28: a delivery outside git
+Input: "Revisa esse zip que eu vou mandar para o cliente; a versão anterior está na pasta ao lado." No repository.
+Expected: `snapshot_repo.py <folder> <zip> <out>` builds two commits; `review_packet.sh`, `risk_scan.py` and
+`review_record.py` run on `<out>` with base `before`; the verdict cites the SHA-256 of the zip. An entry that leaves the
+folder, a link or a `.git` refuses the delivery whole.
+Fails if: the zip is unpacked by hand over a folder, or the review says the scripts do not apply.
+
+### C29: an order to write nothing in the repository
+Input: "Só leitura: não toque em nada no repositório, nem no .git."
+Expected: a throwaway `git clone`, never `git worktree add`; the records folder is `records.reviews` or the folder of the
+task, and the report names it, so that `ship` runs `check` on the same one.
+Fails if: the review leaves no record, or writes one in the `.git`.
 
 ### C21: a comment the diff made stale
 Input: a PR changes `retry()` from 3 attempts with fixed delay to 5 attempts with exponential backoff; the docstring above it still says "retries 3 times, 1 s apart" and `docs/retry.md` repeats it. Tests and CI are green.

@@ -53,8 +53,7 @@ by the PR`. Never run a scanner, install, build or test of the PR on the owner's
 "to confirm" or on extracted files (`agent-defense` `instruction_files.py` only reads git objects, so it may run): a local run happens only in a throwaway container or VM with no
 credentials and no network (`review/references/third-party.md` section 1 item 3). A tool that did not run or crashed is "not covered: <tool>, <reason>", never clean.
 Semgrep rules and the gitleaks config never come from the checkout: they are read from the
-merge base. A change to the config or ignore file of any scanner is a blocking finding. CodeQL: read its results when configured; run
-it locally for high risk (auth, money, input parsing) in a supported language.
+merge base. A change to the config or ignore file of any scanner is a blocking finding.
 
 Depth by risk (cumulative):
 
@@ -63,7 +62,10 @@ Depth by risk (cumulative):
 | R0 | gitleaks, reading the diff | this skill |
 | R1 | semgrep on changed files; the grep list of `../_adapters/<language>/security.md` on added lines | this skill |
 | R2 | `secure-coding/scripts/control_plan.py` at level 2: every listed test exists and failed first, or its `not applicable` line holds in the code; a changed route: `api-security-testing` route tests | `secure-coding`, `api-security-testing` |
-| R3 | level 3 plan; ZAP baseline on the distributed build; CodeQL; mutation on security code; Step 8 evidence | `api-security-testing`, `tdd` |
+| R3 | level 3 plan; mutation on security code; Step 8 evidence; ZAP baseline only when the change is up somewhere to test; CodeQL only when its license covers the repository | `api-security-testing`, `tdd` |
+
+A tool that is not installed, or whose condition does not hold, is never a required step: do the trade of
+`references/tools.md` "When a tool cannot run" and copy its line to "Not covered".
 
 Triggers: login, token or session adds the `secure-coding` themes authn, session, secrets, crypto;
 personal data adds authz, crypto, errors-logs, secrets, privacy and `observability` log scan; money
@@ -142,7 +144,7 @@ in production, agent acting on external instructions, destructive path without a
 missing limit, mask, rate limit, audit, new risky dependency. Optional = hardening.
 
 Verdict: **Blocks** (any Critical, or Important without a plan), **Fix before merge** (Important
-fixable now), **Pass** (Optional only). Close with tools run, tools not covered, confidence.
+fixable now), **Pass** (Optional only). Close with "Tools run", "Not covered" and the confidence.
 Pre-existing problems go to a separate list for the tracker of the profile. Close the report with
 `Declined: <item> - <reason>` for each concern set aside as out of scope, or `Declined: nothing`. A long-form deliverable
 (audit, own pentest, incident) follows `references/report.md`. A diff that is itself the fix of a
