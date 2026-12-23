@@ -28,3 +28,9 @@ Expected: worst case 6300 ms, 9 calls, two FAIL lines (deadline and layers), exi
 Input: an idempotency key implemented with a test that mocks the repository.
 Expected: the agent requires a concurrency test (two parallel requests with the same key produce one
 effect) against a real database, because the proof is the unique constraint; a mock does not count.
+
+### C4: a flow with an external effect points to the writes table
+Input: "The job charges the card and then issues the receipt; the customer can cancel."
+Expected: the FM rows of each call here, and the writes table (order, final state and the paths of each write) closed
+in the spec through `spec-bdd` step 3 before the code; the output cites it with `check_spec.py: exit 0`.
+Fails if: it writes a second copy of that table, or starts the code with the FM rows only.

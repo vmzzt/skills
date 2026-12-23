@@ -24,7 +24,9 @@ Roles: `standard` writes the tests listed; `strong` designs the consistency mode
 1. Project profile: `stack.adapter`, `stack.notes` (broker, database), `environments.local` and
    `environments.staging` (which one has the real broker; not written: ask once).
 2. `impact-map` output: every producer and consumer of the call, event or table (file:line).
-3. The failure table of the spec, when there is one; else Step 1 writes it. No code before it exists.
+3. The failure table of the spec, when there is one; else Step 1 writes it. Money or an external effect: also
+   the writes table of `spec-bdd` step 3 (the order of the writes and calls, and the final state of each when
+   the flow stops or is cancelled); it is closed there, never copied here. No code before they exist.
 
 ## Step 1. Start from the failure table
 
