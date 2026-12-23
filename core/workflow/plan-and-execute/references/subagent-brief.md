@@ -19,6 +19,9 @@ reading its `SKILL.md`.
 Entry skill by task: `fast-lane` for a small task with no trigger, `deliver-task` for anything else,
 the skill the ticket names when the plan says so.
 
+Below them goes the ready card, six lines (Reader, Format, Size, In, Out, Done), from a card that `ready.py check`
+of `task-intake` passes. The subagent cannot ask the owner: a line in doubt comes back as a question, never as a guess.
+
 The conductor reads line 3 first. A report without it, or that lists none of the entry skill, goes back
 unread: the work ran outside the method, so its gates are not evidence.
 Environment of the run (shared box, parallel builds, worktree): `test-strategy/references/shared-environment.md`.

@@ -45,10 +45,30 @@ Brief approved by owner at: <dd/mm hh:mm sha256:<check_brief.py --digest>>
 | 1 | <citations, what is missing or conflicts, question> | a) ... b) ... | a), because <reason> | <answer, role, date, rule id if applicable> |
 ```
 
+The table records what `ready.py` asked (one question, `SKILL.md` Step 4); it is not a second way to ask.
+
+## A written request as the OK
+
+When the owner wrote the request and every item has its rule, its value and its proof, these lines take the place of
+the approval line. The row of source N has the link in `Where` and `owner` in `Author role`; each cell of the
+items repeats words of the quoted text, so an invented one is refused; an edit of the quote makes it stale. The proof
+says how it is checked: a value, a quoted text, a path, a state, a command or a measure. "Improve the summary" has none,
+so it is vague and asks for the OK. Each numbered item of the request has its row.
+
+```markdown
+Request is the spec: src 1 sha256:<check_brief.py --request-digest 1>
+
+## Request items
+
+| # | Rule | Value | Proof |
+|---|---|---|---|
+| 1 | <what must hold> | <the exact value> | <how it is proven> |
+```
+
 ## Rules of a value
 
-- `Source` holds one or more tags: `[src N]`, `[repo path:line]`, `[PR #N]`, `[owner dd/mm]`,
-  `[assumption]`. `unknown` in the Value column means nobody knows yet.
+- `Source` holds one or more tags: `[src N]`, `[request N]` (item N of `## Request items`), `[repo path:line]`,
+  `[PR #N]`, `[owner dd/mm]`, `[assumption]`. `unknown` in the Value column means nobody knows yet.
 - A book source uses `[src N]`. Put the rule id and node in the source row. Keep private paths out of the tracker.
 - "Not applicable" is a value only with its reason: `not applicable: read-only screen, no data written`.
 - One sentence per item; a list is separated by `;`.
