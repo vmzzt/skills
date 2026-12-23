@@ -21,6 +21,7 @@ class Text(unittest.TestCase):
         gate = re.search(r"8\. Mechanical gate.*?(?= 9\. )", step("Step 0.")).group(0)
         self.assertIn('"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base <base-ref>', gate)
         self.assertRegex(gate, r"worse above the limit \(exit 1\) is an Important finding")
+        self.assertIn("Someone else's PR: always `--compiler <folder installed from the base>`", gate)
 
     def test_the_patch_of_a_reviewer_brings_its_test_output(self):
         self.assertRegex(step("Step 1."), r"patch a reviewer writes comes with the test command of that folder and its last line, or `tests: not run`")

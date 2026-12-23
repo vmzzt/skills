@@ -28,7 +28,7 @@ author's story about the code. The conductor keeps only findings it can reproduc
    patch id read only commits. For a PR, create a fresh
    worktree of its head with a detached HEAD (`git worktree add --detach <path> <head sha>`: a branch
    in use elsewhere cannot get a second worktree); never review on top of someone's working copy.
-   An order to write nothing in the repository: a throwaway `git clone` (a worktree writes in its `.git`).
+   An order to write nothing in the repository: a throwaway `git clone`, not a worktree.
    No git (folder or zip): `"$SKILLS_DIR/review/scripts/snapshot_repo.py" <before|-> <after> <out>` makes a
    two-commit repository and prints the SHA-256 to cite; review `<out>` against `before`.
 3. `"$SKILLS_DIR/review/scripts/review_packet.sh" <worktree> <base-ref> <out-dir> [records-dir]`: fetches nothing, writes the
@@ -54,10 +54,10 @@ author's story about the code. The conductor keeps only findings it can reproduc
    `modes-and-hidden.txt`) is not gated by Linux alone: the platform job named in the House rules of
    the profile must be green on the head before merge; none named or not run: `not covered: platform job`. CI green counts
    only when every changed file is on the allowlist of `references/third-party.md` section 1; any other file is
-   read by hand first, and a PR is never gated by its own green. Red by a real defect blocks; red caused by
-   someone else is registered, not fixed here. Function complexity:
+   read by hand first. Red by a real defect blocks; red caused by someone else is registered, not fixed here. Function complexity:
    `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base <base-ref>`; worse
-   above the limit (exit 1) is an Important finding; exit 2 is `not covered: complexity`.
+   above the limit (exit 1) is an Important finding; exit 2 is `not covered: complexity`. Someone else's PR:
+   always `--compiler <folder installed from the base>`.
 9. **Optional temporary static analysis** (R2 and up, or when the profile asks): a disposable
    analyzer run only on the diff against the merge-base, new findings only, torn down at the end.
    Never a mandatory gate by default; the profile decides (`references/static-analysis.md`).
@@ -94,7 +94,7 @@ Never the author: at every level, R0 included, the pass comes from an agent that
 code (principle 5); the author's own checklist never counts as review. Each reviewer is read-only, opens no subagent, and receives exactly: worktree path, merge-base, head,
 the diff file, "what should change" (request, matrix, spec), the team rubric files, the risk, and the
 dimensions it owns from `references/dimensions.md`. Never send your summary, your self-assessment, or
-"I think it is fine". The conductor does the **Rules check** (Step 0 item 10).
+"I think it is fine".
 
 Every level checks stale text: a comment, docstring or doc that describes changed lines and was not
 updated (`references/dimensions.md` 9b), and a constraint comment left as prose (9c: encode or delete).
@@ -156,8 +156,8 @@ reviewer reads only that delta, recorded as round 2; for each changed test the a
 
 ## Modes
 
-- **Third-party PR** (method: `references/third-party.md`): never comment, approve or merge, never run
-  its code on the owner's machine. Output: part 1 for the conductor, part 2 for the author, pasted by the owner. Save at `records.reviews` with the head SHA.
+- **Third-party PR** (method: `references/third-party.md`): never comment, approve or merge, nor run its
+  code on the owner's machine. Output: part 1 for the conductor, part 2 for the author, pasted by the owner. Save at `records.reviews` with the head SHA.
 - **Answering review on our PR** (inside the round of `deliver-task/references/review-round.md` or
   `fast-lane` Step 7, which own the fix; method: `references/answering.md`): read every comment first, verify
   each against the code, one short reply per comment with the commit link. The response table passes
