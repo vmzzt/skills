@@ -179,8 +179,8 @@ def check(a, cases, fails):
     elif a.files:
         problems += [f"not checked: {os.path.relpath(f)} is not in the report" for f in sorted(a.wanted - ran)]
         extra = sorted(os.path.relpath(f) for f in ran - a.wanted)
-        problems += [f"ran without being asked: {', '.join(extra[:3])} ({len(extra)} in all; name them in --files, or give"
-                     " the runner an exact path option, as jest --runTestsByPath)"] if extra else []
+        problems += [f"ran without being asked: {', '.join(extra[:3])} ({len(extra)} in all; name them in --files, or limit"
+                     " the runner: jest --runTestsByPath; vitest, where a path is a filter, --dir <folder> or --exclude '<glob>')"] if extra else []
         if unknown and not a.report_has_no_paths:
             problems.append(f"{len(unknown)} location(s) of the report name no file, or two (--report-root <dir> says where"
                             f" they start; a runner with no paths: --report-has-no-paths): {', '.join(unknown[:3])}")

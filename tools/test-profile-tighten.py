@@ -21,7 +21,7 @@ SCRIPT = os.path.join(HERE, "profile-tighten.py")
 BASE = """# base
 ```yaml
 human_ok: [spec, push, pr, merge_r3, destructive]
-limits: {local_subagents: 2, remote_agents: 0, open_prs_max: 5}
+limits: {local_subagents: 2, remote_agents: 0, open_prs_max: 5, stall_min: 15, test_case_max_s: 5}
 finish_line: {max_rounds: 6}
 commit: {ai_marks: forbidden}
 pr: {stacking: false, text_verifier: true}
@@ -73,6 +73,8 @@ class Tighten(unittest.TestCase):
     def test_raising_a_cap_is_refused(self):
         for old, new, key in (("local_subagents: 2", "local_subagents: 6", "limits.local_subagents"),
                               ("remote_agents: 0", "remote_agents: 2", "limits.remote_agents"),
+                              ("stall_min: 15", "stall_min: 60", "limits.stall_min"),
+                              ("test_case_max_s: 5", "test_case_max_s: 30", "limits.test_case_max_s"),
                               ("max_rounds: 6", "max_rounds: 20", "finish_line.max_rounds")):
             code, out = run(BASE, BASE.replace(old, new))
             self.assertEqual(code, 1, (key, out))

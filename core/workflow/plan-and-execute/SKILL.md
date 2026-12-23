@@ -126,13 +126,13 @@ The rules that never bend:
 3. Worktree checked as ignored, clean lockfile install with the project hooks reinstalled, the
    baseline of `implement` Step 1.3; removal only after merge or a typed discard.
 4. The brief opens with the three fixed lines of `references/subagent-brief.md` (first action: invoke
-   the entry skill with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a
-   bug or defect, a root cause only with evidence from the real environment, never inferred; the final
-   report lists the skills used), then carries the full task text,
+   the entry skill with the skill mechanism, or read its `SKILL.md` when there is none; for a
+   bug or defect, a root cause only with evidence from the real environment, never inferred; the
+   report lists the skills used), then carries the ready card (`tools/brief.py --card`), the task text,
    owned and read-only paths, an exhaustive done criterion; the cheapest role; no nested subagents; at
    most `limits.local_subagents` writers.
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
-   the diff and one command, an edit outside the task sent back; integrate in dependency order with
+   the diff and one command, outside edits sent back; integrate in dependency order with
    one gate run and every background job stopped.
 6. Every heavy command (whole suite, browser, quality analysis, build) enters by one door, one name per command:
    `"$SKILLS_DIR/plan-and-execute/scripts/heavy_run.py" run --name <gate> --repo <wt> --base origin/<base> -- <command>`.

@@ -25,7 +25,7 @@ classify() {
   esac
 }
 
-tmp=$(mktemp)
+tmp=$(mktemp) || { echo "no temporary folder for the hits (TMPDIR=${TMPDIR:-})" >&2; exit 2; }
 trap 'rm -f "$tmp"' EXIT
 for name in "$@"; do
   if git -C "$repo" rev-parse --is-inside-work-tree >/dev/null 2>&1; then

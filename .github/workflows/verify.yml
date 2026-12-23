@@ -44,5 +44,10 @@ jobs:
       - name: Install PyYAML (lint and template tests)
         run: python3 -m pip install --disable-pip-version-check "pyyaml==6.0.2"
 
+      - name: Install the TypeScript 6 parser for the quality-gate tests (pinned, no scripts)
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ts" --ignore-scripts --no-audit --no-fund typescript@6.0.3
+          echo "TYPESCRIPT_DIR=$RUNNER_TEMP/ts/node_modules/typescript" >> "$GITHUB_ENV"
+
       - name: Repository gate (lint, twins, behavior format, catalog, harness, templates, scripts, install, gitleaks)
         run: bash tools/verify.sh

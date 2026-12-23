@@ -26,15 +26,15 @@ Run only what the change touches, from the root of the repository, with the bran
 target=origin/main                                    # the base branch of the PR, fetched
 base="$(git merge-base "$target" HEAD)"               # empty: the scans below refuse to run
 trusted="$(mktemp -d)"                                # scanner config as the base has it, never the branch's copy
-git show "${base:?no merge base}:.gitleaks.toml" >"$trusted/gitleaks.toml" 2>/dev/null \
+git show "${base:?no merge base}:.gitleaks.toml" >"${trusted:?no temporary folder}/gitleaks.toml" 2>/dev/null \
   || printf '[extend]\nuseDefault = true\n' >"$trusted/gitleaks.toml"
 # review: every commit of the branch, what a merge itself typed (--remerge-diff) and files marked binary (--text) included
 head="$(git rev-parse HEAD)"; git_dir="$(git rev-parse --absolute-git-dir)"
-(cd "$trusted" && gitleaks git -v --redact --config gitleaks.toml --gitleaks-ignore-path . --ignore-gitleaks-allow \
+(cd "${trusted:?no temporary folder}" && gitleaks git -v --redact --config gitleaks.toml --gitleaks-ignore-path . --ignore-gitleaks-allow \
   --log-opts="--remerge-diff --text ${base:?no merge base}..$head" "$git_dir")
 gitleaks git -v --staged --redact                     # author, before the commit: the staged diff only
 git archive "${base:?no merge base}" .semgrep | tar -x -C "$trusted"   # the rules path of the repository, as the base has it
-semgrep scan --metrics=off --disable-nosem --x-ignore-semgrepignore-files --config "$trusted/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
+semgrep scan --metrics=off --disable-nosem --x-ignore-semgrepignore-files --config "${trusted:?no temporary folder}/.semgrep" --error --baseline-commit "${base:?no merge base}"   # only findings the branch adds
 osv-scanner scan source -r .                          # when a manifest or lockfile changed
 zizmor --offline .github/workflows && actionlint      # when a workflow changed
 ```

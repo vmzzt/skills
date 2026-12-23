@@ -55,7 +55,7 @@ class FastLane(unittest.TestCase):
 class FastLaneRun(unittest.TestCase):
     """The block run in a throwaway repository with stub scanners: what the review trusts comes from the base."""
 
-    def run_block(self, target="base"):
+    def run_block(self, target="base", tmpdir=None):
         with tempfile.TemporaryDirectory(prefix="secrev-") as d:
             work, bin_dir = os.path.join(d, "w"), os.path.join(d, "bin")
             os.makedirs(bin_dir)
@@ -87,7 +87,8 @@ class FastLaneRun(unittest.TestCase):
             git("checkout", "-q", "-b", "feature")
             put("hostile")
             script = fast_lane().replace("target=origin/main", f"target={target}")
-            r = subprocess.run(["bash", "-c", script], cwd=work, capture_output=True, text=True, env=env)
+            r = subprocess.run(["bash", "-c", script], cwd=work, capture_output=True, text=True,
+                               env=dict(env, TMPDIR=tmpdir) if tmpdir else env)
             return base, git("rev-parse", "HEAD"), r.stdout
 
     def test_review_scans_the_branch_with_the_config_of_the_base(self):
@@ -102,6 +103,12 @@ class FastLaneRun(unittest.TestCase):
         semgrep = next(x for x in out.splitlines() if x.startswith("semgrep"))
         for part in (f"--baseline-commit {base}", "--metrics=off", "--disable-nosem", "--x-ignore-semgrepignore-files", "--error"):
             self.assertIn(part, semgrep)
+
+    def test_no_temporary_folder_runs_no_scan(self):
+        """With an empty `$trusted`, the scans of the review ran in the folder of the branch, not in the clean one."""
+        _, _, out = self.run_block(tmpdir="/nonexistent/tmp")
+        self.assertNotIn("--log-opts", out)
+        self.assertNotIn("semgrep scan", out)
 
     def test_no_merge_base_runs_no_scan(self):
         _, _, out = self.run_block(target="nope")

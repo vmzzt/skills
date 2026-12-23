@@ -38,16 +38,22 @@ BUILTINS = "# checked 2026-12-22 against claude 2.1.355, from the program\nship 
 # model when it has one, writes in HOME and in the folders of its profile, gives the init event with the names and
 # the transcript with the descriptions, and stays alive. The log is at a fixed path: the environment is closed.
 FAKE_CLAUDE = r"""#!/usr/bin/env python3
-import json, os, re, subprocess, sys, time, urllib.request
+import json, os, re, socket, subprocess, sys, time, urllib.parse, urllib.request
 cfg = os.environ.get("CLAUDE_CONFIG_DIR", "")
 def load(path):
     try:
         return json.load(open(path))
     except (OSError, ValueError):
         return {}
+def model():  # what answers at the address of the model that the environment gives
+    at = urllib.parse.urlsplit(os.environ.get("ANTHROPIC_BASE_URL", ""))
+    try:
+        return "open" if at.hostname and socket.create_connection((at.hostname, at.port), 5) else "the real one"
+    except ConnectionRefusedError:
+        return "refused by " + at.hostname
 conf, here = load(os.path.join(cfg, "settings.json")), load(".claude/settings.json")
 row = {"cfg": cfg, "home": os.environ.get("HOME"), "environ": sorted(os.environ), "settings": sorted(conf), "cwd": os.listdir("."),
-       "links": [r for r, d, f in os.walk(cfg) for x in d + f if os.path.islink(os.path.join(r, x))], "pid": os.getpid(), "args": sys.argv[1:]}
+       "links": [r for r, d, f in os.walk(cfg) for x in d + f if os.path.islink(os.path.join(r, x))], "pid": os.getpid(), "model": model(), "args": sys.argv[1:]}
 open("@LOG@", "a").write(json.dumps(row) + "\n")
 open(os.path.join(os.environ["HOME"], ".claude.json"), "w").write("{}")
 call = os.environ.get("FAKE_CALL")
@@ -373,6 +379,7 @@ class Claude(Base):
                 self.assertEqual(set(row["environ"]) - CLOSED_ENV, set())
                 self.assertEqual(row["settings"], ["skillOverrides"])
                 self.assertEqual((row["cwd"], row["links"]), ([], []))
+                self.assertEqual(row["model"], "refused by 127.0.0.1")  # the second barrier: no key, and nobody there
 
     def test_the_server_of_the_test_counts_a_call(self):
         """Positive control: the same fake, started on the real profile, does call the model and run the hook."""

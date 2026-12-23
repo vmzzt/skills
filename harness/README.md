@@ -160,8 +160,9 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
 - **A question does not open the gate** and is not released after 2 rounds. A new card does, when each point asked has the
   origin `answer` and the owner wrote after the question: a prompt, one typed while the agent worked, or the answer of the
   question tool. A tool result, an automatic notice, the summary of a compaction and a message of another session do not
-  count. To check the open card again asks nothing new; another request or other options make a new question. For a subagent, the
-  message is of who launched it. A transcript that does not open is accepted, and the record says `not checked`.
+  count. To check the open card again asks nothing new; another request or other options make a new question, and so does the
+  same open card after it passed once: the owner writes again. For a subagent, the message is of who launched it.
+  A transcript that does not open is accepted, and the record says `not checked`.
 - A value found somewhere else after asking is refused, and so is an answer to a question nobody asked.
 - **A document that goes out needs its extension in the format of the card**: a card that says three lines of text sends
   no `.docx`. A default nobody confirmed, a house standard and a memory do not count.

@@ -294,6 +294,16 @@ case("verify --changed stops when git diff fails instead of skipping checks",
      ["bash", os.path.join(vfix, "tools", "verify.sh"), "--changed", "HEAD"], 2, "git diff",
      absent=("0 file(s)", "verify: ok", "already running"),
      env={"PATH": os.path.dirname(shim) + os.pathsep + os.environ.get("PATH", ""), "SKILLS_VERIFY_ACTIVE": ""})
+# a change of ready.py runs the checks that load it: the brief generator and the skill gates
+write("verifyfix/core/workflow/task-intake/scripts/ready.py", "")
+case("verify --changed runs what loads ready.py", ["bash", os.path.join(vfix, "tools", "verify.sh"), "--changed", "HEAD"], 1,
+     "subagent brief generator", "harness: skill gates", absent=("merge tool",), env={"SKILLS_VERIFY_ACTIVE": ""})
+# a script that goes on with an empty name after a failed mktemp writes in / and reports a result nobody measured
+# (flaky.sh said that `true` fails 3 of 3 runs): each mktemp of a shell script stops the script when it fails
+_loose = [f"{os.path.relpath(f, ROOT)}:{n}" for f in sorted(__import__("glob").glob(os.path.join(ROOT, "**", "*.sh"), recursive=True))
+          for n, x in enumerate(open(f, encoding="utf-8"), 1) if re.search(r"=\"?\$\(mktemp\b", x) and not re.search(r"\$\(mktemp[^)]*\)\"? *\|\|", x)
+          and not re.search(r"^set -\w*e", open(f, encoding="utf-8").read(), re.M)]
+case("every mktemp of a shell script stops the script when it fails", ["echo", "loose:", *_loose, "."], 0, "loose: .")
 # verify.sh never runs inside its own run: a nested call exits 2 at once (an archive tree once looped forever)
 case("verify refuses to run inside a verify run", ["bash", os.path.join(vfix, "tools", "verify.sh")], 2,
      "already running", absent=("ok   lint",), env={"SKILLS_VERIFY_ACTIVE": "1"})

@@ -66,8 +66,8 @@ d=$(mktemp -d) && git -C <repo> archive <merge-base> | tar -x -C "$d" && (cd "$d
 "$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base origin/<target> --compiler "$d/node_modules"
 ```
 
-`--compiler` refuses a folder inside the measured tree, also through a link. With no `package-lock.json` in the base, or
-on TypeScript 7 (a native program with no parser API for node), the command installs `typescript@6.0.3` alone.
+`--compiler` refuses a folder inside the measured tree, also through a link. When the `package-lock.json` of the base
+has no `typescript` 6 or older (version 7 has no parser API for node), the command installs `typescript@6.0.3` alone.
 
 Reviewing a change of someone else, always pass `--compiler`: the script sees what the change touches, not what an
 earlier install of that branch, or an install script it runs, already left in `node_modules`.

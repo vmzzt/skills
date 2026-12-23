@@ -16,6 +16,7 @@ import atexit
 import glob
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -582,7 +583,7 @@ class CompilerOfTheChange(unittest.TestCase):
     """The meter never comes from the change under review: what decides the install of the compiler is as good
     as the compiler. The planted package only writes a mark in the folder of the test."""
 
-    LOCK = json.dumps({"lockfileVersion": 3, "packages": {}})
+    LOCK = json.dumps({"lockfileVersion": 3, "packages": {"node_modules/typescript": {"version": "6.0.0"}}})
 
     def setUp(self):
         if not shutil.which("node"):
@@ -611,7 +612,7 @@ class CompilerOfTheChange(unittest.TestCase):
     def test_what_decides_the_install_changed_so_nothing_installed_is_loaded(self):
         for name in ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
                      "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ".pnpmfile.cjs", "patches/typescript+6.0.0.patch",
-                     ".yarn/releases/yarn.cjs", "tools/ts.tgz", "packages/app/package.json"):
+                     ".yarn/releases/yarn.cjs", "tools/ts.tgz", "tools/ts.tar.gz", "tools/TS.TAR", "packages/app/package.json"):
             with self.subTest(changed=name):
                 repo, mark = self.planted({name: "{ }\n"})
                 code, out = repo.delta()
@@ -626,6 +627,41 @@ class CompilerOfTheChange(unittest.TestCase):
         base = repo.git("rev-parse", "main").strip()
         for part in ("mktemp -d", f"archive {base}", "npm ci --ignore-scripts", '--compiler "$d/node_modules"'):
             self.assertIn(part, line)
+
+    def test_the_command_installs_a_version_6_when_the_lockfile_of_the_base_has_none(self):
+        """`npm ci` from a base of JavaScript only, or on TypeScript 7, leaves --compiler with nothing to load."""
+        for packages, own in (({"node_modules/jest": {"version": "29.0.0"}}, True), ({"node_modules/typescript": {"version": "7.1.2"}}, True),
+                              ({"packages/app/node_modules/typescript": {"version": "6.0.0"}}, True),
+                              ({"node_modules/typescript": {"version": "5.9.3"}}, False),
+                              ({"node_modules/typescript": {"version": "7.1.2"}, "node_modules/@typescript/typescript6": {"version": "6.0.2"}}, False)):
+            with self.subTest(packages=list(packages.values())):
+                repo = Repo({"package.json": "{}\n", "package-lock.json": json.dumps({"lockfileVersion": 3, "packages": packages}), "a.js": "let a;\n"})
+                repo.write("package.json", "{ }\n")
+                repo.write("a.js", "let b;\n")
+                out = repo.delta()[1]
+                self.assertEqual("typescript@6.0.3" in out, own, out)
+                self.assertEqual("npm ci" in out, not own, out)
+
+    def test_the_command_never_installs_in_a_project_above_the_new_folder(self):
+        """npm climbs from an empty folder to the nearest package.json; run for real, with an npm that only says where."""
+        repo, _mark = self.planted({"package.json": "{ }\n", "a.ts": ifs("ts", 3)})
+        repo.git("checkout", "-q", "main")
+        repo.git("rm", "-q", "package-lock.json")
+        repo.commit("no lockfile")
+        repo.git("checkout", "-q", "-B", "change")
+        repo.write("package.json", "{  }\n")
+        repo.write("a.ts", ifs("ts", 4))
+        line = next(x for x in repo.delta()[1].splitlines() if x.startswith("not measured: typescript"))
+        command = line[line.index("d=$("):line.index(", then run this again")]
+        self.assertIn('npm install --prefix "$d"', command)
+        above = tempfile.mkdtemp(dir=TMP)
+        with open(os.path.join(above, "npm"), "w") as f:
+            f.write('#!/bin/sh\necho "$@"\n')
+        os.chmod(os.path.join(above, "npm"), 0o755)
+        r = subprocess.run(["bash", "-c", command], capture_output=True, text=True,
+                           env=dict(os.environ, TMPDIR=above, PATH=above + os.pathsep + os.environ["PATH"]))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertRegex(r.stdout, r"^install --prefix " + re.escape(above) + r"/\S+ --ignore-scripts typescript@6")
 
     def test_a_compiler_from_outside_the_tree_measures_the_same_change(self):
         if not TYPESCRIPT:

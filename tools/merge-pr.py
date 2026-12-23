@@ -130,7 +130,7 @@ def read_transcript(path, repo, number, head, files, commit_times):
     """What one transcript did about the PR: {"author": why or "", "problem": why it is no reviewer or ""}."""
     link = re.compile(rf"{re.escape(repo)}/pulls?/{number}(?!\d)", re.I)
     verdict = re.compile(rf"(?:^|[\n'\"])(APROVADO|{AGAINST})(?:\s|\\n)+Head:\s*{head}")
-    called = cites = numbered = names_repo = False
+    called = cites = numbered = names_repo = wrote_head = False
     last_verdict = ""
     git_calls, author = {}, ""
     with open(path, encoding="utf-8", errors="replace") as fh:
@@ -150,6 +150,7 @@ def read_transcript(path, repo, number, head, files, commit_times):
                 if entry.get("type") == "assistant" and block.get("type") in ("text", "tool_use"):
                     for text in strings(block.get("input") or block.get("text")):
                         last_verdict = (verdict.findall(text) or [last_verdict])[-1]
+                        wrote_head |= bool(re.search(r"Head:\s*[0-9a-f]{40}", text))
                 if block.get("type") == "tool_result" and block.get("tool_use_id") in git_calls:
                     start = git_calls.pop(block["tool_use_id"])
                     if any(start - 1 <= t <= when(entry["timestamp"]) + 1 for t in commit_times):
@@ -171,13 +172,19 @@ def read_transcript(path, repo, number, head, files, commit_times):
                     if any(map(git_verb, run)):
                         git_calls[block.get("id")] = when(entry["timestamp"])
     problem = author and f"is an author: it {author}"
+    return {"author": author, "problem": review_problem(called, cites or numbered and names_repo, wrote_head, last_verdict) or problem}
+
+
+def review_problem(called, cites, wrote_head, last_verdict):
+    """What its review of this head lacks, or ""."""
     if not called:
-        problem = "never called review or secure-review"
-    elif not cites and not (numbered and names_repo):
-        problem = "does not cite this PR"
-    elif last_verdict != "APROVADO":
-        problem = "did not write an APROVADO verdict for this head"
-    return {"author": author, "problem": problem}
+        return "never called review or secure-review"
+    if not cites:
+        return "does not cite this PR"
+    if not wrote_head:
+        return ("called the skill and cites this PR, but no text it wrote has `Head: <sha>` in full: the reviewer writes the"
+                " verdict again with the 40 digits typed out, never a shell variable")
+    return "" if last_verdict == "APROVADO" else "did not write an APROVADO verdict for this head"
 
 
 def throwaway(file):

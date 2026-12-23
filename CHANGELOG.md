@@ -4,6 +4,49 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (friction wave: what two days of real work lost time to, 138 to 146)
+
+- Heavy commands (143): `plan-and-execute/scripts/heavy_run.py` is one door for them. It refuses an old or drifted base,
+  uncommitted code and a pull request off its frozen hash, answers a green gate without running it again, and lets the
+  critical gate go first. `ship-wave` freezes every pull request before the expensive gates.
+- Review (146): `review_record.py` refuses R3 with fewer than three reviewers or without `--repo`; round 2 holds a merge only
+  with a named reason; `snapshot_repo.py` gives a delivery outside git its two commits. `secure-review`: ZAP and CodeQL only
+  under their condition.
+- Complexity per function (142): `quality-gate/scripts/function_delta.py`, cognitive complexity of each function a change
+  touches, base against now. Exit 1 for a function that is new over 15 or got worse above it; what has no meter is named,
+  never ok. It reads the tree of the compiler the project has (TypeScript, JavaScript, Python, C#, Rust) and gives the number
+  of the quality server (`quality-gate/references/cognitive.md`); without a TypeScript 6 or older it prints the command that
+  installs one. It runs before the commit in both lanes, and in the review.
+- Writes table (144): every spec has an `External effect:` line; with an effect, `## Writes` closes before the code, and
+  `check_spec.py` refuses a gap or asks (exit 3) when the line is absent.
+- Lanes (145): the written request of the owner can be the spec; `size_only` keeps the code; a folder with 80% of the base, a
+  step name or a deadline is a warning; T7 sees agent files at any depth and behind links; status by phase.
+- Tests (138): `tdd/scripts/area_test.py`, the gate of an area test run. A green needs a report with exactly the files you
+  named, and a slow case in a new or changed file fails.
+- Text for people (140): `work-communication` asks the format first, keeps the voice of who signs, and makes the before and
+  after board with the sha256 of each capture. `clear-writing`: `text_check.py` when Vale is absent. `study`:
+  `check_claims.py` accepts a table with a source column.
+- Health (139): `tools/doctor.py` says whether the skills stand on a machine: links, built-in commands, list, tools, Codex,
+  hooks, checkout. It runs on a closed copy of the profile with no way to the model; a skill without its description is FAIL.
+  `install.sh --confirm` turns off the built-in `/ship` through `skillOverrides`, and checks and writes the settings before
+  the first link. `ship` opens a draft only with `pr.draft: always`.
+- Ready card (141): `task-intake/scripts/ready.py` asks one closed question when a doubt changes the result;
+  `harness/entry_gate.py` holds edits, commits, dispatches and deliveries without it (off by default); `check_brief.py`
+  accepts a complete written request as the OK; `tools/brief.py` takes the card with `--card`, required while the key is on.
+
+### Fixed (joining the lots of the friction wave)
+
+- A script whose `mktemp` failed went on with an empty name. `flaky.sh` said that `true` fails 3 of 3 runs (the one red run
+  of the wave with no cause), and `find_consumers.sh` said "no hits". Every shell script and the scans of `secure-review`
+  now stop, and a test reads each `mktemp` of the repository.
+- `function_delta.py`: the printed command installs inside the new folder (`--prefix`) and brings TypeScript 6 when the
+  lockfile of the base has none; a package in `.tar.gz` or `.tar` decides the install, as `.tgz` did.
+- `check_spec.py`: `impossible: lock screen (...)` is no lock, the name is one of the code; an approval under another label
+  asks for `--base`. `area_test.py` says how vitest limits the files. `merge-pr.py` says when the reviewer never wrote the
+  sha in full.
+- Profile: `limits.stall_min` and `limits.test_case_max_s`, caps that a project may only lower. CI installs TypeScript 6 and
+  runs the cases it skipped; `verify.sh --changed` runs the brief and skill gate tests when `ready.py` changes.
+
 ### Fixed (skill gates in real use)
 
 - `harness/exit_gate.py`: the one question at the stop asks the agent to repeat its whole final report, with the lines

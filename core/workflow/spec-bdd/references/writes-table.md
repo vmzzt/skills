@@ -19,8 +19,8 @@ owner and the reviewer.
    the effect (a transfer between two balances of ours) is `write <effect>: <field>, <field>`.
 5. A cell is `<final state>: <how it gets there>; <path::name of the test>`. Each cell has its own test.
 6. The other form of a cell is `impossible: <constraint | lock | transaction | idempotency key> (<file:line>)`, a
-   name in backticks before the file when it has one. A screen or a habit of the user guarantees nothing. A crash is
-   always possible, and so is the late answer of a call.
+   name in the code (`payment_job`), never a plain word, before the file when it has one. A screen or a habit of the
+   user guarantees nothing. A crash is always possible, and so is the late answer of a call.
 7. The fields table has one row per field of the write rows. Readers come from `impact-map` step 2 with their file,
    or `none: <reason>`. Meaning is `new`, `same` or `changed: decision N`; row N of the decisions names the field, says
    what its readers will show and why not a new field.

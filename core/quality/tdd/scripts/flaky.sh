@@ -23,7 +23,8 @@ case "$N" in ''|*[!0-9]*) echo "-n must be a positive integer: $N" >&2; exit 2 ;
 case "$T" in ''|*[!0-9]*) echo "-t must be a positive integer (seconds): $T" >&2; exit 2 ;; esac
 [ "$N" -ge 1 ] || { echo "-n must be at least 1" >&2; exit 2; }
 
-LOG_DIR="$(mktemp -d)"; FAILED=0
+LOG_DIR="$(mktemp -d)" || { echo "no temporary folder for the logs (TMPDIR=${TMPDIR:-})" >&2; exit 2; }
+FAILED=0
 for i in $(seq 1 "$N"); do
   timeout "$T" "$@" >"$LOG_DIR/run-$i.log" 2>&1; rc=$?
   if [ "$i" -eq 1 ] && { [ "$rc" -eq 126 ] || [ "$rc" -eq 127 ]; }; then

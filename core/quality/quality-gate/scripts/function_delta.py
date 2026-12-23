@@ -188,7 +188,7 @@ def on_disk(repo, path):
 
 def decides_install(path):
     parts = path.split("/")
-    return "node_modules" not in parts and (parts[-1].lower() in INSTALL or path.endswith((".patch", ".tgz")) or ".yarn" in parts)
+    return "node_modules" not in parts and (parts[-1].lower() in INSTALL or parts[-1].lower().endswith((".patch", ".tgz", ".tar.gz", ".tar")) or ".yarn" in parts)
 
 
 def reaches(folder, file):
@@ -218,13 +218,25 @@ def chosen_by_change(repo, files, paths):
     return None
 
 
-def recipe(repo, base, native):
+def base_locks_parser(repo, base):
+    """Does the lockfile of the base install, at the root, a typescript with a parser API (version 6 or older)?"""
+    if not git(repo, "ls-tree", "--name-only", base, "--", "package-lock.json"):
+        return False
+    try:
+        lock = json.loads(git(repo, "show", f"{base}:package-lock.json"))
+        found = [(lock.get("packages") or {}).get("node_modules/" + n) or (lock.get("dependencies") or {}).get(n) or {}
+                 for n in ("typescript", "@typescript/typescript6")]
+        return any(int(p["version"].split(".")[0]) <= 6 for p in found if "version" in p)
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
+def recipe(repo, base):
     """One line that installs a compiler the change did not choose, outside the tree."""
-    lock = git(repo, "ls-tree", "--name-only", base, "--", "package-lock.json")
-    if lock and not native:
+    if base_locks_parser(repo, base):
         install = f'git -C {shlex.quote(repo)} archive {base} | tar -x -C "$d" && (cd "$d" && npm ci --ignore-scripts)'
     else:
-        install = '(cd "$d" && npm install --ignore-scripts typescript@6.0.3)'
+        install = '(cd "$d" && npm install --prefix "$d" --ignore-scripts typescript@6.0.3)'
     return f'd=$(mktemp -d) && {install}, then run this again with --compiler "$d/node_modules"'
 
 
@@ -302,7 +314,7 @@ class Measured:
                 raise cognitive.NoCompiler(language, refused)
             return cognitive.measure(language, [(path, text) for _now, path, text in sources], self.repo, self.compiler)
         except cognitive.NoCompiler as e:
-            raise cognitive.NotMeasured(language, f"{e.args[1]}: {recipe(self.repo, self.commit, e.native)}") from None
+            raise cognitive.NotMeasured(language, f"{e.args[1]}: {recipe(self.repo, self.commit)}") from None
 
     def read(self, language, paths):
         sources = self.sources(paths)

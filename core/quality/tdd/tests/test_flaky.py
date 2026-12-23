@@ -28,6 +28,14 @@ class Flaky(unittest.TestCase):
                 self.assertNotIn("FAILING", out)
                 self.assertNotIn("passed", out)
 
+    def test_no_temporary_folder_is_not_a_rate(self):
+        """TMPDIR names a folder that does not exist: `true` was reported red in 3 of 3 runs, a failure of the test."""
+        with tempfile.TemporaryDirectory() as d:
+            r = subprocess.run(["bash", FLAKY, "-n", "3", "--", "true"], capture_output=True, text=True,
+                               env=dict(os.environ, TMPDIR=os.path.join(d, "gone")))
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("no temporary folder", r.stderr)
+
     def test_usage_errors(self):
         for args, words in ((["-n"], "missing value for -n"), (["-t"], "missing value for -t"),
                             (["-x", "3", "--", "true"], "unknown option: -x")):

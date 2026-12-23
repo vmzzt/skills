@@ -33,8 +33,9 @@ not list the rows. The claims file states one line, `Table rows verified: N of N
 script counts; a text that is only such a table needs no row of the claim table. Prose around it keeps its rows. A group
 title or a total is no claim: list it under `## Not claims` as `- "<row>"`.
 
-The source is a place someone opens: a link, a path with a letter and a file extension (`docs/hours.md:12`), a command in
-backticks (even one word), a hash, or the number of a PR or an issue. The script checks the shape, never a word list.
+The source is a place someone opens: a link, a path with a file extension (`docs/hours.md:12`), a command in backticks
+(even one word), a hash, or the number of a PR or an issue. A short path (`main.c`, `Makefile`, `src/app`) goes in
+backticks too. The script checks the shape, never a word list.
 
 | Source cell | Verdict |
 |---|---|

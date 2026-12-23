@@ -10,7 +10,7 @@ set -uo pipefail
 here="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 repo="$(cd "$here/../../.." && pwd)"
 check=0; [ "${1:-}" = "--check" ] && check=1
-tmp="$(mktemp -d "${TMPDIR:-/tmp}/walkthrough-XXXXXX")"
+tmp="$(mktemp -d "${TMPDIR:-/tmp}/walkthrough-XXXXXX")" || exit 2
 pid=""
 trap '[ -n "$pid" ] && kill "$pid" 2>/dev/null; rm -rf "$tmp"' EXIT
 out="$tmp/outputs"; mkdir -p "$out"
