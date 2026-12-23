@@ -124,9 +124,9 @@ Write each scenario id in the `Scenario(s)` cell of its REQ row, then run `"$SKI
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>` (add `--money` when
 money moves). Both must exit 0 before the owner sees the spec. Exit 3 of `check_spec.py` is one question: the
 spec has no `External effect:` line. Answer it from the sources, never with `none` to pass; ask the owner only when
-they are silent. Send the owner: state `awaiting owner OK`, the spec, the estimate as
-numbers per gate in 30 min steps in this same message (`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the
-decisions to confirm. With the OK, write
+they are silent. A spec approved before the line existed passes with a note: the next delta adds it.
+Send the owner: state `awaiting owner OK`, the spec, the estimate as numbers per gate in 30 min steps in this same message
+(`G4 1.5 h, G5 2 h, waiting on others 1 h`), and the decisions to confirm. With the OK, write
 `Spec approved by owner at: dd/mm hh:mm sha256:<digest>` on its own line of the matrix, the digest from
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --digest --spec spec.md` (the requirement
 rows and the whole spec); a later change of a requirement or of the spec makes the OK stale. Keep one

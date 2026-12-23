@@ -22,6 +22,7 @@ import unittest
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
 SCRIPT = os.path.join(HERE, "scripts", "check_spec.py")
+CHECK_MATRIX = os.path.join(os.path.dirname(HERE), "deliver-task", "scripts", "check_matrix.py")
 WALK = os.path.join(ROOT, "profiles", "example", "walkthrough")
 PATHS = ["Crash before", "Crash after", "Late answer", "Same request again", "Opposite request midway",
          "Opposite request twice", "Read midway"]
@@ -298,6 +299,48 @@ class ReviewFindings(Case):
                 self.refused(spec(), "matrix", "Gates", matrix=req("pays", head=gates))
 
 
+class ApprovedBeforeTheLine(Case):
+    """A spec the owner approved before the line existed: an edit would make the OK stale for nothing."""
+
+    def signed(self, text, matrix, label="Spec approved by owner at"):
+        """The matrix with an approval of `text`, the digest printed by the real check_matrix.py."""
+        with tempfile.TemporaryDirectory(prefix="writes-") as d:
+            for name, body in (("spec.md", text), ("matrix.md", matrix)):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(body)
+            r = subprocess.run([sys.executable, "-I", CHECK_MATRIX, os.path.join(d, "matrix.md"), "--digest", "--spec", os.path.join(d, "spec.md")],
+                               capture_output=True, text=True, check=True)
+        return matrix + f"\n{label}: 07/12 16:40 {r.stdout.strip()}\n"
+
+    def test_approved_and_equal_passes_with_a_note(self):
+        for label in ("Spec approved by owner at", "OK do dono"):
+            with self.subTest(label):
+                out = self.ready(spec(""), matrix=self.signed(spec(""), req("lists orders"), label))
+                self.assertIn("do not edit the approved spec; the next delta adds the line", out)
+                self.assertNotIn("WARNING", out)
+
+    def test_approved_with_money_or_another_system_passes_with_a_warning(self):
+        d3 = "\n| D3 | Which other system is involved? | {} |\n"
+        for m, warn in ((req("two parallel payments charge once (double spend)"), True), (req("pays") + d3.format("the tax registry"), True),
+                        (req("lists") + d3.format("not applicable: no other system; source: request"), False)):
+            with self.subTest(m):
+                out = self.ready(spec(""), matrix=self.signed(spec(""), m))
+                self.assertEqual("WARNING: close `## Writes` in the next delta" in out, warn, out)
+
+    def test_approved_and_changed_is_a_new_spec(self):
+        signed = self.signed(spec(""), req("lists orders"))
+        for text, matrix in ((spec("", then="Then the page shows two totals"), signed), (spec(""), signed.replace("lists orders", "lists invoices"))):
+            code, out = self.run_spec(text, matrix)
+            self.assertEqual(code, 3, out)
+
+    def test_no_approval_is_a_new_spec(self):
+        signed = self.signed(spec(""), req("lists orders"))
+        for m in (req("lists orders"), re.sub(r" sha256:\w+", "", signed), signed.replace("Spec approved", "> Spec approved")):
+            with self.subTest(m):
+                code, out = self.run_spec(spec(""), m)
+                self.assertEqual(code, 3, out)
+
+
 class Declared(Case):
     def test_the_matrix_declares_money(self):
         for m in (req("two parallel payments charge once (double spend)"), req("gasto duplo: dois pagamentos, uma cobrança")):
@@ -403,6 +446,10 @@ class Fields(Case):
         for act in ("write the result", "write", "write move money: `payments.status`", "write the number, `payments.status`"):
             with self.subTest(act):
                 self.refused(paid(with_cell(4, "Write or call", act)), "row 4")
+
+    def test_a_malformed_write_is_one_error(self):
+        out = self.refused(paid(with_cell(1, "Write or call", "write the number, `payments.status`")), "only the fields")
+        self.assertNotIn("Late answer", out)
 
     def test_no_fields_table(self):
         self.refused(paid(re.sub(r"^\| Field \|.*?\n\n", "", EXAMPLE, flags=re.M | re.S)), "no fields table")

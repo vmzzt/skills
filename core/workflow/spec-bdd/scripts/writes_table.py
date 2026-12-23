@@ -9,6 +9,7 @@ check(spec, matrix, decisions) returns (errors, question, note):
   question  the lines of one question, when the spec has no `External effect:` line
   note      one line on what was read, "" when the flow has no external effect
 """
+import importlib.util
 import os
 import re
 import sys
@@ -101,6 +102,23 @@ def matrix_money(matrix):
     return "the `Gates:` line has the money row" if named and "pure logic" not in plain(matrix) else ""
 
 
+def approved(text, matrix):
+    """True when the matrix holds an approval line whose digest is the one of this spec and these requirements. The digest
+    and the form of the line have one owner, check_matrix.py of the sibling `deliver-task` (absent: no approval known)."""
+    skill = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(os.path.dirname(skill), os.path.basename(skill).replace("spec-bdd", "deliver-task"), "scripts", "check_matrix.py")
+    if not matrix or not os.path.isfile(path):
+        return False
+    spec = importlib.util.spec_from_file_location("check_matrix", path)
+    cm = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(cm)
+    header, rows = cm.table_rows(matrix, "ID")
+    digest = cm.spec_digest(header, [r for r in rows if re.fullmatch(r"REQ-\d+", r[0])], text)
+    # the label of the line is a choice of the profile
+    labels = {m.rstrip(" \t:") for m in re.findall(r"^ {0,3}(\S.*?)[ \t]*\d{2}/\d{2}[ \t]+\d{2}:\d{2}\b", matrix, re.M) if m[0] not in ">|"}
+    return any(cm.approval(matrix, label)[1:] == (digest, 1) for label in labels)
+
+
 # ---- the table
 
 def read_act(cell, effects):
@@ -170,7 +188,7 @@ def writes_gaps(rows, states, effects, used, name):
         seen.add(effect)
         for f in written:
             fields.setdefault(f, where)
-        errors += row_gaps(where, row, columns, states, used, not written)
+        errors += row_gaps(where, row, columns, states, used, row[1].startswith("call"))
     if len(rows) == 1:
         errors.append(f"{name}the writes table has no row")
     return errors, seen, fields
@@ -244,6 +262,11 @@ def check(text, matrix, decisions_name="Decisions to confirm"):
     effects, errors = declared(text)
     money = matrix_money(matrix or "")
     body = section(text, "Writes")
+    if effects is None and approved(text, matrix):
+        d3 = re.search(r"^\|\s*D3\s*\|[^|]*\|\s*([^|]*?)\s*\|", matrix, re.M)
+        other = money or (d3 and d3.group(1) and not d3.group(1).lower().startswith("not applicable") and f"D3 names `{d3.group(1)}`")
+        return [], [], ("no `External effect:` line: do not edit the approved spec; the next delta adds the line"
+                        + (f"\nWARNING: close `## Writes` in the next delta: {other}" if other else ""))
     if effects is None:
         return [], ["Does this flow have an external effect: money that moves, a document with legal value, a message out, a write "
                     "in a system that is not ours?" + (f" The matrix says that money moves ({money})." if money else ""),
