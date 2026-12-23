@@ -113,6 +113,9 @@ Add to the same `metrics.py` call when the project has them:
 
 Alternative complexity tool: the .NET code-metrics analyzer rule for excessive complexity as a local guard; the gate still reads lizard.
 
+Each function of a change (`function_delta.py`, `quality-gate` step 3) is read with the compiler of the installed .NET SDK:
+nothing to restore or build.
+
 ## Security (secure-review)
 
 | Check | Command |

@@ -18,7 +18,7 @@ Detail moved from `SKILL.md`; the step that cites this file says when to read it
 |---|---|
 | coverage down | a test per uncovered rule of the changed lines (`tdd`); never a test with no assertion |
 | coverage down only because covered code was deleted | show that the count of uncovered lines did not rise, then test an old uncovered rule in the same change; else the loosening path of step 4 |
-| complexity | Extract Function, Replace Conditional with Polymorphism, guard clauses; area tests after each move |
+| complexity, or a row of `function_delta.py` | Extract Function, Replace Conditional with Polymorphism, guard clauses; area tests after each move |
 | module size | Move Function or split by responsibility; module rule still green (`software-architecture` step 6) |
 | crosses the limit on a renamed file that was already over it | keep the old name in this change, or split the file in it; else the loosening path of step 4 |
 | duplication | extract the shared rule (clean code rule CC-16); search for an existing helper first |

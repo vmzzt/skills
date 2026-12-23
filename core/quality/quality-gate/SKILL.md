@@ -13,13 +13,13 @@ description: >-
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
 A change may add code; it may not make any metric worse, not by 0.01. Only the two maximums (`max_ccn`,
-`max_module_lines`) may rise, up to their limit. The baseline is what the code
-is today, recorded in the repository, and it only moves toward better. The gate costs seconds in CI
-and removes a whole class of review comments ("this file is too big", "coverage dropped").
+`max_module_lines`) may rise, up to their limit. The baseline is what the code is today, recorded in the
+repository, and it only moves toward better.
 
-Called by `implement` (step 5, local gate) and by the pre-PR check in `ship`; wired into CI by
-`delivery-pipeline`. Roles: `mechanical` runs the measurement and the check; `standard` fixes a
-regression with the moves of `implement` step 3; `strong` decides a limit or a loosening request.
+It runs three times, never first at the end of a wave: the author before each commit and the reviewer on the
+same head (`function_delta.py`, Step 3: seconds, no baseline, nothing to install), then the ratchet in
+`implement` step 5, the pre-PR check of `ship` and CI (`delivery-pipeline`). Roles: `mechanical` runs the
+measurement and the check; `standard` fixes a regression (`implement` step 3); `strong` decides a limit or a loosening.
 
 ## Step 0. Inputs
 
@@ -28,9 +28,8 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
    the project measures (all seven by default: `branch_coverage_pct`, `coverage_pct`, `max_ccn`,
    `functions_over_ccn`, `max_module_lines`, `modules_over_lines`, `duplication_pct`; `warnings` when
    the linter counts). Branch coverage is the coverage metric the gate stands on: it tracks real bug
-   detection far better than line coverage (`test-strategy/references/coverage.md`). Turn branches
-   on in the coverage tool (adapter); a report without branch data makes it `not measured`. The
-   number of tests is never a metric of the gate.
+   detection far better than line coverage (`test-strategy/references/coverage.md`). Turn branches on in the
+   coverage tool (adapter); a report without branch data makes it `not measured`.
 2. The adapter of the language, section "Quality metrics": the commands that produce the reports
    (`../_adapters/<language>/README.md`).
 3. The target branch name, to read its baseline.
@@ -40,9 +39,8 @@ regression with the moves of `implement` step 3; `strong` decides a limit or a l
 Save every report under `.quality/` (only `baseline.json` tracked): complexity (`lizard`), coverage
 (the adapter command, lcov or Cobertura), duplication (`jscpd`), warnings (adapter count), then
 normalize with `"$SKILLS_DIR/quality-gate/scripts/metrics.py"` into `.quality/current.json`. A tool not installed makes the metric
-`not measured`; never a number typed by hand. Complexity comes from `metrics.py --run-lizard`, which
-runs lizard on exactly the measured modules (a module with no row is 0 only then). Measure the same root, extensions
-and excludes as the baseline. Commands: `references/measure.md`.
+`not measured`; never a number typed by hand. Measure the same root, extensions and excludes as the baseline.
+Commands: `references/measure.md`.
 
 ## Step 2. Introduce the gate (its own change)
 
@@ -52,6 +50,12 @@ job, ignore rule and one docs line. The baseline never holds a target; targets c
 change at a time (step 4). Commands: `references/measure.md`.
 
 ## Step 3. Check every change
+
+First each function, with or without a baseline: `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree>
+--base origin/<target>` (fetched). Only `function delta: ok` is a whole pass; `partial` names files a person reads. Exit 1
+lists each function new over 15 (`--max`) or worse above it; exit 2 says what was not measured. In review pass
+`--compiler`: the compiler never comes from the change. Count, compiler and `quality.generated`: `references/cognitive.md`.
+Then the ratchet:
 
 1. Measure the head (step 1).
 2. Read the target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.
@@ -66,7 +70,6 @@ change at a time (step 4). Commands: `references/measure.md`.
    --base-budget <budget at the base>`); `bench: ok` is its only pass and its FAIL or UNSTABLE fails
    this gate too. A budget loosened in the diff fails the script and is the same Critical finding as
    a loosened baseline.
-
 6. Class rules: the static rules added by `tdd` step 5.6 (semgrep, lint, banned imports) run in
    this check and must exit 0 on the head. Removing, disabling or loosening one (a deleted rule or
    fixture, a new `nosemgrep` or ignore entry, a lower severity, a wider path exclude) is a loosened
@@ -100,14 +103,13 @@ touches nothing else, with a decision record (`decision-record`) and the owner O
 The report shows the real result: a failing check is `FAIL <n>` with each failing row and each metric
 not measured; the success shape is never used for a failure.
 
-Fill the template of `references/output.md`, every line.
-
-Attach `.quality/current.json` and the `ratchet.py` output to the PR (CI uploads them as artifacts so
-an agent can read and fix the rows without rerunning).
+Fill the template of `references/output.md`, every line. Attach `.quality/current.json` and the `ratchet.py`
+output to the PR.
 
 ## Step 6. Done
 
 - [ ] Measurement produced by script; every absent metric listed as `not measured` with the reason.
+- [ ] `function delta: ok` on this head, before the commit and in the review.
 - [ ] `ratchet.py check` with `--base-baseline` printed `ratchet: ok`.
 - [ ] No exclusion, limit, threshold or class rule changed in the diff (grep the tool configs in the diff).
 - [ ] Hot path touched: `bench_budget.py` printed `bench: ok` on this head; no budget or `noise_pct` loosened.
