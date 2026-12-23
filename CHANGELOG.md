@@ -44,7 +44,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `check_spec.py`: `impossible: lock screen (...)` is no lock, the name is one of the code; an approval under another label
   asks for `--base`. `area_test.py` says how vitest limits the files. `merge-pr.py` says when the reviewer never wrote the
   sha in full.
-- After the audit of the nine together: a written request with R3, money or another system needs `--spec` with the external
+- After the audit of the nine together: a written request at R3, or with money, or with another system, needs `--spec` with the external
   effect declared and `## Writes` closed; `review_record.py` refuses a round 1 merge with an Important open and a round 2 with
   no round 1; `{"ready": {"on": true}}` alone turns the ready card on, and a missing key never turns a gate off; a run under
   `--load` enters by `heavy_run.py`; a deadline under `continue-on-error` keeps the workflow signal.
