@@ -4,6 +4,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (the steps that real sessions skip)
+
+- `harness/steps.py`, three switches of the skill gates, all off by default (`steps` in `skill-gate.json`): `publish` asks the main
+  session, once per task, for the skills of its lane before `git push` or `gh pr create`; `text` holds a message to a person with no writing
+  skill in the last 4 hours; `rounds` holds the review of a fourth head without a written reason. `rounds` needs `SendMessage` in the matcher of
+  the entry gate (`harness/settings.example.json`).
+
 ### Added (the date told to a person, and the size of a second check)
 
 - `plan-and-execute/scripts/quote.py`: the date of one card or one review, in at most 3 lines (work, slack with its reason,

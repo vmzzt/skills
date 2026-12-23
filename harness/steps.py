@@ -1,0 +1,236 @@
+"""Three steps of the chain that real sessions skip, for entry_gate.py: each is asked at the moment it matters.
+
+  publish  the main session that changed a repository hears once per task, at `git push` or `gh pr create`, which skills of
+           its lane it did not call. A subagent hears it when it stops (exit_gate.py), with the same chain.
+  text     a tool that writes to a person waits for a writing skill of the last FRESH_SECONDS.
+  rounds   a message that asks an agent to review a new head of a pull request with MAX_HEADS reviewed heads waits for a line
+           `Round reason: <why>`. Skill `review` has two rounds and a last confirmation, no more.
+
+Each has its switch in the `steps` block of the configuration, all off by default. `text` and `rounds` let go after
+MAX_ROUNDS refusals. The state holds fixed words, times, skill names, the number of a
+pull request, a hash of its repository and the start of its heads.
+"""
+import fnmatch
+import glob
+import hashlib
+import os
+import re
+
+import agent_state as state
+from shell_words import commands
+
+FRESH_SECONDS = 4 * 3600  # how long a skill called before still counts: its text is in the context, until a compaction
+MAX_HEADS = 3  # round 1, round 2, and who asked for a fix confirms it: core/workflow/review/SKILL.md Step 3
+SHA = re.compile(r"\b[0-9a-f]{40}\b")
+VERDICT = re.compile(r"\bHead:\s*`?([0-9a-f]{40})\b")
+PR_PATH = re.compile(r"(?:^|/)repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$")
+PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
+PR_NUMBER = re.compile(r"(?:\bPR ?#?|(?<![\w/])#|/pull/)(\d{1,6})\b", re.I)
+ORIGIN = re.compile(r'\[remote "origin"\][^\[]*?^\s*url\s*=\s*(\S+)', re.M)
+ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
+ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|verdict|delta|revis[ea]\w*|rodada|veredito|leitura)\b", re.I)
+REASON = re.compile(r"^\W*Round reason:\s*(\S.{14,})$", re.I | re.M)
+REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
+API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
+FILE_OPTIONS = {"-F", "--body-file", "--field", "--input"}
+
+
+def option(words, *names):
+    """The value of the first of these options, "" without one."""
+    for i, word in enumerate(words):
+        name, equals, value = word.partition("=")
+        if name in names:
+            return value if equals else "".join(words[i + 1:i + 2])
+    return ""
+
+
+def asked(session, agent, kind, now, rounds, since=0, key=""):
+    """True while the call is refused: `rounds` answers of the agent after `since`, then it goes. The parallel calls of one
+    answer are one round, as in agent_state.refuse."""
+    with state.alone(session, agent):
+        before = [r["at"] for r in state.read(session, agent)
+                  if r["kind"] == kind and r.get("key", "") == key and r.get("at", 0) >= since]
+        if before and abs(now - before[-1]) < state.ROUND_SECONDS:
+            return True
+        if len(before) >= rounds:
+            return False
+        state.add(session, agent, kind, at=now, **({"key": key} if key else {}))
+        return True
+
+
+# --- publish ----------------------------------------------------------------------------------------
+def publishes(cmd):
+    """The folder of a command that sends a change out, "" for any other."""
+    from entry_gate import GIT_VALUE_OPTS
+    words, folder, i = cmd.words, cmd.cwd or "", 1
+    name = os.path.basename(words[0])
+    if name == "gh":
+        return folder if words[1:3] == ["pr", "create"] and not {"-h", "--help", "--dry-run"} & set(words) else ""
+    if name != "git":
+        return ""
+    while i < len(words) and words[i].startswith("-"):
+        if words[i] == "-C":
+            folder = os.path.join(folder, os.path.expanduser("".join(words[i + 1:i + 2])))
+        i += 2 if words[i] in GIT_VALUE_OPTS else 1
+    if words[i:i + 1] != ["push"]:
+        return ""
+    rest = words[i + 1:]
+    removes = {"-d", "--delete"} & set(rest) or any(w.startswith(":") for w in rest)
+    return "" if removes or {"-n", "--dry-run", "-h", "--help"} & set(rest) else folder
+
+
+def owed(session, folder, now):
+    """(the skills of the lane that nobody in this task called, when the task started); no skills when it changed nothing."""
+    import exit_gate
+    from entry_gate import repository, since_entry
+    extra, ignored = state.folder_rules(folder, *filter(None, [repository(folder)]))
+    records = state.read(session, "main")
+    task = since_entry(records, extra)
+    if ignored or not task or task[0].get("name") not in state.ENTRY:  # a house entry skill has a chain of its own
+        return [], 0
+    start = task[0].get("at", 0)
+    others = [r for file in glob.glob(glob.escape(state.path(session, "main")[:-len("main.jsonl")]) + "*.jsonl")
+              for r in state.read(session, os.path.basename(file)[:-len(".jsonl")].rpartition(".")[2])]
+    if not any(r["kind"] in ("edit", "commit") and (r in task or r.get("at", 0) >= start > 0) for r in task + others):
+        return [], start
+    fresh = [r for r in records + others if r["kind"] == "skill" and r["name"] not in state.ENTRY
+             and r.get("at", 0) >= min(start, now - FRESH_SECONDS)]
+    gaps = exit_gate.missing([task[0], *fresh], "")
+    if any(r["kind"] == "ready" for r in task):
+        gaps = [g for g in gaps if g != "task-intake"]  # the card is the intake
+    return gaps, start
+
+
+def unfinished(event, now):
+    session, agent = state.who(event)
+    text = event["tool_input"]["command"]
+    if agent != "main" or "push" not in text and "create" not in text:
+        return ""
+    for folder in filter(None, map(publishes, commands(text, event.get("cwd") or "/"))):
+        gaps, start = owed(session, os.path.realpath(folder), now)
+        if gaps and asked(session, agent, "publish_asked", now, 1, start):
+            return ("Before you publish: this task did not call these skills of its lane: " + ", ".join(gaps) + ". Call each now with the "
+                    "Skill tool and do its step, or write one line per skill saying why it does not apply. Then repeat this call. This is "
+                    "asked once per task.")
+    return ""
+
+
+# --- text -------------------------------------------------------------------------------------------
+def is_message(tool, rules):
+    from readiness import VERB
+    verb = VERB.search(tool.rsplit("__", 1)[-1])
+    return not (verb and verb["reads"]) and any(fnmatch.fnmatchcase(tool, p) for p in rules["text_tools"])
+
+
+def unwritten(event, rules, now):
+    session, agent = state.who(event)
+    since = now - FRESH_SECONDS
+    records = state.read(session, "main") + (state.read(session, agent) if agent != "main" else [])
+    if any(r["kind"] == "skill" and r["name"] in rules["text_skills"] and r.get("at", 0) > since for r in records):
+        return ""
+    if not asked(session, agent, "text_asked", now, state.MAX_ROUNDS, since):
+        return ""
+    return ("A person will read this. No writing skill was called in the last 4 hours: call " + " or ".join(rules["text_skills"])
+            + " with the Skill tool, check the text against it, then repeat this call.")
+
+
+# --- rounds -----------------------------------------------------------------------------------------
+def origin(folder, hops=3):
+    """owner/name of the repository that holds `folder`, "" when it has no such remote. A clone of a clone of this machine
+    has a path as its origin: that one says the name."""
+    from entry_gate import git_folder
+    git = git_folder(os.path.realpath(folder)).split(os.sep + "worktrees" + os.sep)[0]
+    try:
+        with open(os.path.join(git, "config"), encoding="utf-8", errors="replace") as fh:
+            found = ORIGIN.search(fh.read()) if git else None
+    except OSError:
+        return ""
+    url = found.group(1).removeprefix("file://") if found else ""
+    if os.path.isabs(url):
+        return origin(url, hops - 1) if hops else ""
+    name = ON_A_HOST.search(url)
+    return name.group(1) if name else ""
+
+
+def round_file(slug, number):
+    """The state of a pull request, kept as an agent of its own: no name of a repository in it."""
+    return "rounds", hashlib.sha256(f"{slug.lower()}#{number}".encode()).hexdigest()[:16]
+
+
+def verdicts(text, cwd):
+    """(owner/name, number, head) of each review with a verdict that a Bash line posts."""
+    for cmd in commands(text, cwd):
+        words, folder = cmd.words, cmd.cwd or cwd
+        if os.path.basename(words[0]) != "gh":
+            continue
+        names = {w.partition("=")[0] for w in words}
+        if words[1:3] == ["pr", "review"] and names & REVIEW_TEXT:
+            number = next((w for w in words[3:] if w.isdigit()), "")
+            slug = option(words, "-R", "--repo") or origin(folder)
+        else:
+            path = next(filter(None, map(PR_PATH.search, words)), None)
+            if words[1:2] != ["api"] or not path or not names & API_WRITES:
+                continue
+            slug, number = path.groups()
+        said = "\n".join([*words, *cmd.fed])
+        file = re.sub(r"^(?:body=)?@?", "", option(words, *FILE_OPTIONS))
+        path = os.path.join(folder, file)
+        if file and os.path.isfile(path):
+            with open(path, encoding="utf-8", errors="replace") as fh:
+                said += "\n" + fh.read(4000)
+        head = VERDICT.search(said) or VERDICT.search(text)  # the same line may write the file
+        if slug and number and head:
+            yield slug, number, head.group(1)
+
+
+def record_verdicts(event, now):
+    text = event["tool_input"]["command"]
+    if "review" not in text or "gh" not in text:
+        return
+    for slug, number, head in verdicts(text, event.get("cwd") or "/"):
+        file = round_file(slug, number)
+        if head[:12] not in {r.get("head") for r in state.read(*file)}:
+            state.add(*file, "verdict", head=head[:12], at=now)
+            state.add(event["session_id"], "main", "reviewed", number=int(number), key=file[1])
+
+
+def extra_round(event, now):
+    data = event["tool_input"]
+    text = "\n".join(str(data.get(k) or "") for k in ("description", "prompt", "message"))
+    numbers, urls = set(PR_NUMBER.findall(text)), set(PR_URL.findall(text))
+    if len(numbers) != 1 or not ASKS_REVIEW.search(text):
+        return ""
+    number = numbers.pop()
+    slug = next(iter(urls))[0] if urls else origin(event.get("cwd") or "/")
+    if slug:
+        file = round_file(slug, number)
+    else:  # a conductor outside a repository: the one pull request of this number that its agents reviewed
+        known = {r["key"] for r in state.read(event["session_id"], "main") if r["kind"] == "reviewed" and r["number"] == int(number)}
+        if len(known) != 1:
+            return ""
+        file = "rounds", known.pop()
+    heads = {r.get("head") for r in state.read(*file) if r["kind"] == "verdict"}
+    new = [s for s in SHA.findall(text) if s[:12] not in heads]
+    if len(heads) < MAX_HEADS or not new or REASON.search(text):
+        return ""
+    if not asked(*state.who(event), "round_asked", now, state.MAX_ROUNDS, key=f"{file[1]}.{len(heads)}"):
+        return ""
+    return (f"This pull request already has {len(heads)} reviewed heads: two rounds and the confirmation are the limit of skill review. "
+            "What is left goes in a follow-up with an owner, unless a Critical is open, the fix broke what worked, data is lost or exposed, "
+            "or the owner asked. Then repeat this call with a line of its own: Round reason: <which of these, and the scenario>")
+
+
+# --- the gate ---------------------------------------------------------------------------------------
+def missed(event, rules, now):
+    """The reason to hold the call, "" when it goes on."""
+    from entry_gate import is_ignored
+    tool = event["tool_name"]
+    if tool == "Bash":
+        if rules["rounds"]:
+            record_verdicts(event, now)
+        return unfinished(event, now) if rules["publish"] else ""
+    if tool in ("Agent", "Task", "SendMessage"):
+        why = extra_round(event, now) if rules["rounds"] else ""
+    else:
+        why = unwritten(event, rules, now) if rules["text"] and is_message(tool, rules) else ""
+    return "" if why and is_ignored(event.get("cwd") or "/") else why

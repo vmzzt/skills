@@ -54,7 +54,7 @@
         ]
       },
       {
-        "matcher": "^(Skill|Write|Edit|NotebookEdit|Bash|Agent|Task|Workflow|SendUserFile|Artifact|mcp__.*(draft|send|schedule|reply|forward|publish|upload).*)$",
+        "matcher": "^(Skill|Write|Edit|NotebookEdit|Bash|Agent|Task|SendMessage|Workflow|SendUserFile|Artifact|mcp__.*(draft|send|schedule|reply|forward|publish|upload).*)$",
         "hooks": [
           {
             "type": "command",

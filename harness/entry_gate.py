@@ -13,6 +13,8 @@ types never reaches PreToolUse).
   - With `"ready": {"on": true}` in the configuration, the first change after the entry skill, a dispatch of
     a subagent, a tool that reaches a person and a new document also need a card that ready.py passes
     (readiness.py). An open question is not released: only the answer of the owner opens it.
+  - With a switch of `steps` on in the configuration, a step that was skipped is asked before a push, a message to a person
+    or one review round too many (steps.py).
   - Not covered: a file outside a git repository, an ignored folder, a clone in a temp folder, a commit
     in a folder only the shell knows, a file written by a Bash command (its commit is).
 A broken event, state or configuration lets the call pass. SKILLS_GATE=off turns the gates off.
@@ -39,9 +41,9 @@ def temp_folders():
     return [os.path.realpath(f) for f in found if f]
 
 
-def repository(folder):
-    """The git folder of the repository that holds `folder`; "" outside one and in a clone in a temp folder.
-    A worktree belongs to the repository its .git file points to, wherever the worktree is."""
+def git_folder(folder):
+    """The git folder of the repository that holds `folder`, "" outside one. A worktree belongs to the repository its
+    .git file points to, wherever the worktree is."""
     while not os.path.exists(os.path.join(folder, ".git")):
         parent = os.path.dirname(folder)
         if parent == folder:
@@ -51,6 +53,12 @@ def repository(folder):
     if os.path.isfile(git):
         with open(git, encoding="utf-8", errors="replace") as fh:
             git = os.path.realpath(os.path.join(folder, fh.read().partition("gitdir:")[2].strip()))
+    return git
+
+
+def repository(folder):
+    """The git folder of the repository that holds `folder`; "" outside one and in a clone in a temp folder."""
+    git = git_folder(folder)
     return "" if any(git.startswith(t.rstrip(os.sep) + os.sep) for t in temp_folders()) else git
 
 
@@ -98,6 +106,23 @@ def is_ignored(folder):
     return state.folder_rules(folder, *filter(None, [repository(folder)]))[1]
 
 
+def since_entry(records, extra=()):
+    """The records of the current task: from the last entry skill on, core or house."""
+    starts = [i for i, r in enumerate(records) if r["kind"] == "skill" and r["name"] in {*state.ENTRY, *extra}]
+    return records[starts[-1] if starts else 0:]
+
+
+def skipped_step(event, now):
+    """The reason to hold a call whose step of the chain was skipped, None when it goes on."""
+    if event["tool_name"] == "Bash" and not any(w in event["tool_input"]["command"] for w in ("push", "create", "review")):
+        return None  # nearly every command: nothing to read
+    rules = state.step_rules()
+    if not rules:
+        return None
+    from steps import missed
+    return missed(event, rules, now) or None
+
+
 def undelivered(event, rules, now):
     """The reason to hold what the call launches, sends or makes, None when it goes on."""
     import readiness
@@ -111,7 +136,7 @@ def undelivered(event, rules, now):
 def check(event, now):
     (session, agent), tool = state.who(event), event["tool_name"]
     if tool == "Skill":
-        state.add_skill(session, agent, event["tool_input"]["skill"], event["tool_input"].get("args"))
+        state.add_skill(session, agent, event["tool_input"]["skill"], event["tool_input"].get("args"), now)
         return None
     records, rules = None, state.ready_rules()
     if rules and tool == "Bash" and "ready.py" in event["tool_input"]["command"]:
@@ -129,6 +154,7 @@ def check(event, now):
             continue
         records = state.read(session, agent) if records is None else records
         kinds = {r["kind"] for r in records}
+        task = {r["kind"] for r in since_entry(records, extra)}
         called = {r["name"] for r in records if r["kind"] == "skill"}
         if not called & {*state.ENTRY, *extra} and "gave_up" not in kinds:
             if state.refuse(session, agent, "denied", "gave_up", now):
@@ -139,10 +165,10 @@ def check(event, now):
             why = hold(event, rules, now)
             if why:
                 return why
-        if kind not in kinds:
-            state.add(session, agent, kind)
+        if kind not in task:  # once per task: the publish step asks what changed since the entry skill
+            state.add(session, agent, kind, at=now)
             records.append({"kind": kind})
-    return undelivered(event, rules, now) if rules else None
+    return (undelivered(event, rules, now) if rules else None) or skipped_step(event, now)
 
 
 def handle(event, now=None):

@@ -134,7 +134,7 @@ class ExitGate(unittest.TestCase):
 
 
 # anchored: with a character of a regular expression the matcher finds its text anywhere in the name
-ENTRY_TOOLS = ("^(Skill|Write|Edit|NotebookEdit|Bash|Agent|Task|Workflow|SendUserFile|Artifact"
+ENTRY_TOOLS = ("^(Skill|Write|Edit|NotebookEdit|Bash|Agent|Task|SendMessage|Workflow|SendUserFile|Artifact"
                "|mcp__.*(draft|send|schedule|reply|forward|publish|upload).*)$")
 
 

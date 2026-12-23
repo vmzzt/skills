@@ -89,6 +89,7 @@ request ask for a document with no format?
 | `entry_gate.py` | PreToolUse on Skill, UserPromptExpansion | records each skill call of each agent |
 | `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
 | `entry_gate.py` with `readiness.py`, off by default | PreToolUse on the same tools, on the ones that launch a subagent and on the ones that reach a person | the ready card (below): in doubt the agent does not do it, it asks |
+| `entry_gate.py` with `steps.py`, off by default | PreToolUse on Bash, on Agent and SendMessage, and on the tools that write to a person | the skipped steps (below): publish without the chain, a text without a writing skill, a review round too many |
 | `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, answers it at the end of its whole report, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
@@ -127,7 +128,8 @@ reminder for a session that starts there. Use it to install in steps.
 
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
-gave_up, exit_block, ready, asked, held, let_go, with a time, the names of the six fields, a document extension of the
+gave_up, exit_block, ready, asked, held, let_go, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
+request, a hash of its repository, the first 12 characters of its heads, the names of the six fields, a document extension of the
 configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
 record for 7 days is deleted.
 
@@ -184,6 +186,36 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
 - Cost of the hook, in CPU time per call (median of 21 runs, Linux): 18 to 21 ms off, 18 to 20 ms before this part, 20 to
   24 ms on. Python alone takes 10 ms.
 
+### Skipped steps (off by default)
+
+The gates above stop an agent that opens no lane. These three stop a step that real sessions skip after it. Measured on two
+days of work: the main session skipped the finish line in 18 of the 19 slow-lane tasks it published, against 3 of 22 for subagents,
+which `exit_gate.py` asks; 57 of 91 messages to people went out more than 4 hours after a writing skill, or with none; 7 of 51 pull
+requests got a fourth review round, and `review` has two and a confirmation.
+
+| Switch | Asks | When | Lets go |
+|---|---|---|---|
+| `publish` | which skills of its lane the main session, or a subagent of the task, did not call | at `git push` or `gh pr create`, when the task changed a repository | after 1 answer, once per task |
+| `text` | a writing skill (`text_skills`) of the last 4 hours | at a tool of `text_tools`: a message to a person or its draft | after 2 refusals, until the 4 hours end |
+| `rounds` | a line `Round reason: <why>` | at a message to an agent that asks for the review of a new head of a pull request with 3 reviewed heads | after 2 refusals |
+
+Turn each one on in `~/.config/skills-repo/skill-gate.json`: `{"steps": {"publish": true, "text": true, "rounds": true}}`. A list you
+leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendMessage` in the matcher of the entry gate: copy it from
+`harness/settings.example.json`.
+
+- **`publish`** compares with the author chain of `tools/skill-adherence.py`, as the stop of a subagent does. The risk comes from the
+  arguments of the entry skill; without one the smallest chain (R0) is asked. A skill called in the last 4 hours counts for the next task, and
+  a ready card counts as `task-intake`. A dry run, the removal of a branch, a task that changed nothing, a review round and a house entry
+  skill pass.
+- **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
+  machine. It asks GitHub nothing. A message that names two pull requests, a head already reviewed or no full head passes.
+- Replayed on the 37,800 real calls of the two days: `publish` asked 14 times, each with a step that was missing; `rounds` held 6 of 975
+  messages to agents, all of them a fourth round or later, and 3 more like them passed unseen; `text` asked in 6 stretches of 4 hours.
+- Cost, in CPU time per call (median of 21 runs, Linux): 19 to 23 ms off, as before this part; 22 ms on for most commands, 25 to 29 ms on for a push, a
+  message and a dispatch.
+- Not seen: a push inside a script, a message sent by a Bash command, a verdict posted on another machine or in a file the
+  hook cannot open. An agent can call the skill and not follow it.
+
 ### Merge: `tools/merge-pr.py`
 
 ```bash
@@ -231,7 +263,7 @@ The links point into this clone: the branch checked out here is what every sessi
 ```bash
 python3 -I harness/tests/test_guard.py     # every block and pass case; the last line prints the counts
 python3 -I harness/tests/test_prompt_log.py
-for t in entry_gate exit_gate merge_gate skill_reminder shell_words; do python3 -I harness/tests/test_$t.py; done
+for t in entry_gate steps exit_gate merge_gate skill_reminder shell_words; do python3 -I harness/tests/test_$t.py; done
 python3 -I tools/test-merge-pr.py && python3 -I tools/test-brief.py
 ```
 
