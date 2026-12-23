@@ -133,14 +133,29 @@ class ExitGate(unittest.TestCase):
             self.assertNotIn("Traceback", r.stderr)
 
 
+# anchored: with a character of a regular expression the matcher finds its text anywhere in the name
+ENTRY_TOOLS = ("^(Skill|Write|Edit|NotebookEdit|Bash|Agent|Task|Workflow|SendUserFile|Artifact"
+               "|mcp__.*(draft|send|schedule|reply|forward|publish|upload).*)$")
+
+
 class Settings(unittest.TestCase):
+    def test_the_matcher_of_the_entry_gate_sees_every_tool_of_the_ready_card(self):
+        # https://code.claude.com/docs/en/hooks: letters, digits, _ - , | and spaces are exact names; anything else is a
+        # JavaScript regular expression that matches anywhere
+        with open(os.path.join(ROOT, "skill-gate.example.json")) as f:
+            rules = json.load(f)["ready"]
+        for name in rules["dispatch"] + [p.replace("*", "x") for p in rules["deliver"]]:
+            self.assertRegex(name, ENTRY_TOOLS)
+        for name in ("TaskStop", "BashOutput", "MultiEdit", "Read", "mcp__chat__read_channel"):
+            self.assertNotRegex(name, ENTRY_TOOLS)
+
     def test_the_example_wires_each_gate_and_nothing_on_stop(self):
         with open(os.path.join(ROOT, "settings.example.json")) as f:
             hooks = json.load(f)["hooks"]
         wired = {(ev, m.get("matcher", ""), re.search(r"(\w+\.py)", h["command"]).group(1))
                  for ev, ms in hooks.items() for m in ms for h in m["hooks"]}
         self.assertLessEqual({
-            ("PreToolUse", "Skill|Write|Edit|NotebookEdit|Bash", "entry_gate.py"),
+            ("PreToolUse", ENTRY_TOOLS, "entry_gate.py"),
             ("PreToolUse", "Bash", "merge_gate.py"), ("UserPromptExpansion", "", "entry_gate.py"),
             ("SubagentStop", "", "exit_gate.py"), ("SubagentStart", "", "skill_reminder.py"),
             ("UserPromptSubmit", "", "skill_reminder.py")}, wired)

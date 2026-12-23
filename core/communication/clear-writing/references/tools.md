@@ -2,7 +2,7 @@
 
 Text is checked by Vale (prose rules) and, for documentation, markdownlint and lychee (links). The
 house rules (short sentences, active voice, no em dash, no AI mark) are the Vale style `House`, in
-`clear-writing/templates/vale/`. No in-house text checker.
+`clear-writing/templates/vale/`. Without Vale, `clear-writing/scripts/text_check.py` measures the same rules.
 
 | Job | Tool | Version checked 2026-12-09 |
 |---|---|---|
@@ -48,6 +48,17 @@ ignorecase: true
 swap:
   ticket: card
 ```
+
+## No Vale installed
+
+```bash
+"$SKILLS_DIR/clear-writing/scripts/text_check.py" <file.md> [--max-sentence-words N] [--terms terms.yml] [--forbid word]
+```
+
+The script measures the house rules with the same names (`House.dash`, `House.long-sentence`, ...) and adds
+`long-paragraph`, `unexplained-acronym` and `forbidden-word`. Exit 1 on an error, 0 with warnings only, 2 on
+bad input. With Vale on the PATH it runs Vale and adds only its own three rules. It is a pattern measure: a warning
+is a question for the author, not a verdict.
 
 ## Fast lane (local, seconds)
 

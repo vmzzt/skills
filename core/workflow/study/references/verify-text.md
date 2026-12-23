@@ -27,7 +27,23 @@ Opinion and intent ("we suggest", "next step is") are not claims: list each one,
 is a row or is listed there; a sentence in neither place fails the check. The script splits after every `.`,
 `!` or `?` followed by a space: write an abbreviation such as `p. ex.` in full.
 
-A table of the text holds claims too. List each data row (not the header), as it is in the text, with the
+A table of the text that has a source column (`Source`, `Sources`, `Fonte`, `Fontes`, `Origem`, `Evidence`, `Evidência`,
+bold or not) is a table of claims: each data row is one claim and carries its source in its own line. The verifier does
+not list the rows. The claims file states one line, `Table rows verified: N of N SUPPORTED`, with N the claim rows the
+script counts; a text that is only such a table needs no row of the claim table. Prose around it keeps its rows. A group
+title or a total is no claim: list it under `## Not claims` as `- "<row>"`.
+
+The source is a place someone opens: a link, a path with a letter and a file extension (`docs/hours.md:12`), a command in
+backticks (even one word), a hash, or the number of a PR or an issue. The script checks the shape, never a word list.
+
+| Source cell | Verdict |
+|---|---|
+| `uptime` | passes: a command in backticks |
+| https://git.example.com/acme/api/pull/9 | passes: a link |
+| a confirmar em 23/12/2026 | UNSUPPORTED: a date is not a place |
+| n.a. | UNSUPPORTED: an abbreviation is not a file |
+
+Any other table of the text: list each data row (not the header), as it is in the text, with the
 evidence after a colon; a row that is not true is fixed in the text first:
 
 ```markdown
