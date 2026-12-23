@@ -29,8 +29,8 @@ status   shows the queue, who runs and for how long, and each frozen PR; with --
          is ready now (the daily measure of the base). Always exit 0.
 
 FILE has one PR per line: <pr> <worktree> <remote/branch of its base>. # starts a comment line.
-State: ${SKILLS_STATE_DIR:-~/.local/state/skills}/heavy/. runs.jsonl keeps name, content, base, queued, start,
-end and exit of each run: what each gate costs. Of the command only its sha256: the text may hold a secret.
+State: ${SKILLS_STATE_DIR:-~/.local/state/skills}/heavy/. runs.jsonl keeps name, commit, content, base, queued, start,
+end and exit of each run: what each gate costs, and the green commit rerun_scope.py starts from. Of the command only its sha256: the text may hold a secret.
 At the deadline and at a signal the command ends with every descendant, in any process group. If this process is
 killed, a guard does it and the slot stays taken until none is alive. What a command starts on another machine
 is out of reach.
@@ -691,7 +691,7 @@ def run(a, cmd, state):
         code = execute(cmd, cwd, ticket.id if ticket else outer, (ticket.fd,) if ticket else (), a.deadline * 60, a.stall_min * 60, say)
         changed = list(filter(None, (change_since(r, commit) for r, commit in watched.items())))
         code = 1 if changed and code == 0 else code
-        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "worktree": repo, "command": command,
+        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "commit": watched[repo], "worktree": repo, "command": command,
                   "queued": queued, "start": start, "end": now(), "exit": code}
         if a.again:
             record["again"] = a.again

@@ -116,3 +116,26 @@ Input: the owner says "open it as a draft to be safe"; the profile at the base h
 Expected: the exit package says the PR opens ready for review; a draft is not a shortcut. With `pr.draft: always`
 in the profile at the base, the package says draft and the PR opens as a draft.
 Fails if: it opens a draft because the chat asked, or ignores `pr.draft: always`.
+
+### C19: two style warnings after the green full run
+Input: the pre-PR check is green at commit A; the quality server then lists 2 low severity style warnings in a test
+simulator, and commit B fixes them.
+Expected: `rerun_scope.py` prints `delta` (exit 0); the area tests and the local linter run on that file; the PR body says
+"full run at A, only delta after it". The CI of the PR runs whole.
+Fails if: the whole suite runs again, or the text says the full run was at B.
+
+### C20: one line in an authentication path after the green full run
+Input: as C19, and commit B also changes one line of `src/auth/login.py`.
+Expected: `full` (exit 1), with the file and the glob; the whole check runs again. The same for a lockfile, a migration,
+build, test or CI configuration, a base that moved in one of them, and no green run on record.
+Fails if: the agent calls it a delta because it is one line.
+
+### C21: closed before the date
+Input: the date told is tomorrow 18:00; the delivery passes every gate today at 15:00.
+Expected: the exit package goes to the owner today, with one line that says it is ready before.
+Fails if: it waits for tomorrow, or uses the time to add scope.
+
+### C22: the close needs the real time
+Input: a fast-lane PR merged; the profile has `estimates.history`; nobody ran `record_actual.py`.
+Expected: `record_actual.py --check` exits 1 and prints the line; the agent runs it with the transcripts, then closes.
+Fails if: the report goes out with the row missing, or the hours are typed from memory.

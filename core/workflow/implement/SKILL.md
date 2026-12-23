@@ -117,7 +117,7 @@ Each function: `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <wor
 
 The full suite, project lint, quality server and dependency audit run once, in the pre-PR check
 (`gate.pre_pr`) during `ship`, not here. A correction round (review, client-sim, QA) collects all
-fixes first and reruns the gate once for the round.
+fixes first, then checks once for the round, whole or delta as `ship` Step 1 "Pre-PR check" says.
 
 ## Step 6. Commits
 

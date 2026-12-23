@@ -1,0 +1,246 @@
+#!/usr/bin/env python3
+"""rerun_scope.py: after a green full run, does the change since then ask for the full run again?
+
+Real repositories and real records of heavy_run.py. Exit 0 `delta`, 1 `full`, 2 usage error. In doubt: `full`.
+
+Run: python3 -I core/workflow/plan-and-execute/tests/test_rerun_scope.py
+"""
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+
+SKILL = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+SCRIPTS = os.path.join(SKILL, "scripts")
+GIT_ENV = {"GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.test", "GIT_COMMITTER_NAME": "t",
+           "GIT_COMMITTER_EMAIL": "t@example.test", "GIT_CONFIG_GLOBAL": os.devnull}
+SIM = "tests/fakes/gateway_simulator.py"
+START = {SIM: "import os\nimport sys\n\n\ndef reply(code):\n    l = code\n    return l\n",
+         "tests/test_reply.py": "def test_ok():\n    assert True\n\n\ndef test_ko():\n    assert True\n",
+         "src/auth/login.py": "LIMIT = 3\n", "src/report/table.py": "ROWS = 10\n", "README.md": "# App\n",
+         "package.json": '{"name": "app"}\n', "src/shared.py": "A = 1\n"}
+
+
+class RerunScope(unittest.TestCase):
+    def setUp(self):
+        self.d = tempfile.mkdtemp(prefix="scope-")
+        self.addCleanup(shutil.rmtree, self.d, True)
+        self.env = dict(os.environ, SKILLS_STATE_DIR=os.path.join(self.d, "state"), **GIT_ENV)
+        self.env.pop("HEAVY_RUN_SLOT", None)
+        self.register = os.path.join(self.d, "state", "heavy", "runs.jsonl")
+        self.git(".", "init", "-q", "--bare", "-b", "main", "origin.git")
+        self.git(".", "clone", "-q", "origin.git", "team")
+        self.commit("team", START)
+        self.git("team", "push", "-q", "origin", "HEAD:main")
+        self.git(".", "clone", "-q", "origin.git", "wt")
+        self.git("wt", "checkout", "-q", "-b", "feat/x")
+        self.commit("wt", {"src/shared.py": "A = 2\n"})
+        self.wt = os.path.join(self.d, "wt")
+
+    def git(self, repo, *a):
+        r = subprocess.run(["git", "-C", os.path.join(self.d, repo), *a], capture_output=True, text=True, env=self.env)
+        self.assertEqual(r.returncode, 0, f"git {a}: {r.stderr}")
+        return r.stdout.strip()
+
+    def commit(self, repo, files):
+        for rel, text in files.items():
+            path = os.path.join(self.d, repo, rel)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            if text is None:
+                os.remove(path)
+                continue
+            with open(path, "wb") as f:
+                f.write(text if isinstance(text, bytes) else text.encode())
+        self.git(repo, "add", "-A")
+        self.git(repo, "commit", "-q", "-m", "x")
+
+    def base_moves(self, files):
+        self.commit("team", files)
+        self.git("team", "push", "-q", "origin", "HEAD:main")
+        self.git("wt", "fetch", "-q", "origin")
+
+    def heavy(self, name="pre-pr", cmd=("true",)):
+        r = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "heavy_run.py"), "run", "--name", name, "--repo",
+                            self.wt, "--base", "origin/main", "--again", "test", "--", *cmd], capture_output=True, text=True,
+                           env=self.env, cwd=self.wt)
+        return r.returncode
+
+    def green(self):
+        self.assertEqual(self.heavy(), 0)
+        return self.git("wt", "rev-parse", "HEAD")
+
+    def call(self, *a):
+        r = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "rerun_scope.py"), *a], capture_output=True,
+                           text=True, env=self.env)
+        self.assertNotIn("Traceback", r.stdout + r.stderr)
+        return r.returncode, r.stdout, r.stderr
+
+    def scope(self, answer, *words):
+        code, out, err = self.call("--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr")
+        self.assertEqual((code, out.split(":")[0]), ({"delta": 0, "full": 1}[answer], answer), out + err)
+        for w in words:
+            self.assertIn(w, out)
+        return out
+
+    def after(self, files, answer, *words):
+        """The answer for one more commit, which is then taken back."""
+        self.commit("wt", files)
+        try:
+            return self.scope(answer, *words)
+        finally:
+            self.git("wt", "reset", "-q", "--hard", "HEAD~1")
+
+    # ---- case C
+
+    def test_two_style_fixes_in_a_test_simulator_are_a_delta(self):
+        sha = self.green()
+        out = self.after({SIM: "import sys\n\n\ndef reply(code):\n    return code\n"}, "delta", sha[:9], SIM)
+        self.assertIn("tests of the area", out)
+        self.assertIn("local linter", out)
+        self.assertIn("quality server", out)
+
+    def test_one_line_in_an_authentication_path_is_full(self):
+        self.green()
+        self.after({"src/auth/login.py": "LIMIT = 4\n"}, "full", "src/auth/login.py", "**/auth/**")
+        self.after({"src/auth/login.py": "LIMIT = 4\n", SIM: "x = 1\n"}, "full", "src/auth/login.py")
+
+    # ---- no green run to start from
+
+    def test_with_no_green_run_on_record_it_is_full(self):
+        self.scope("full", "no run of pre-pr")
+        self.assertEqual(self.heavy("other"), 0)
+        self.scope("full", "no run of pre-pr")
+
+    def test_a_red_run_after_the_green_one_is_full(self):
+        self.green()
+        self.assertEqual(self.heavy(cmd=("false",)), 1)
+        self.scope("full", "not green")
+
+    def test_the_green_run_of_another_worktree_does_not_count(self):
+        self.green()
+        self.git(".", "clone", "-q", "origin.git", "other")
+        self.wt = os.path.join(self.d, "other")
+        self.scope("full", "no run of pre-pr")
+
+    def test_a_record_with_no_commit_or_with_a_lost_one_is_full(self):
+        self.green()
+        with open(self.register, encoding="utf-8") as f:
+            rec = json.loads(f.read().splitlines()[-1])
+        for commit in (None, "0" * 40, "--output=x", 7):
+            with open(self.register, "w", encoding="utf-8") as f:
+                f.write(json.dumps({k: v for k, v in dict(rec, commit=commit).items() if v is not None}) + "\n")
+            self.scope("full", "commit")
+
+    # ---- what asks for the full run again
+
+    def test_dependency_migration_build_test_and_ci_configuration_are_full(self):
+        self.green()
+        for path in ("package.json", "pnpm-lock.yaml", "web/yarn.lock", "pyproject.toml", "db/migrations/002_x.py", "db/x.sql",
+                     "vite.config.ts", "tsconfig.build.json", "Makefile", "tests/conftest.py", "tests/jest.config.js", "pytest.ini",
+                     "tests/package.json", ".github/workflows/ci.yml", ".gitlab-ci.yml", "Dockerfile", ".eslintrc.json",
+                     "src/payments.py", "api/webhook_in.py", "AGENTS.md"):
+            with self.subTest(path=path):
+                self.after({path: "{}\n"}, "full", path)
+
+    def test_a_type_nobody_listed_and_a_link_are_full(self):
+        self.green()
+        self.after({"config/settings.yaml": "a: 1\n"}, "full", "config/settings.yaml")
+        self.after({"src/table.bin": b"\0\1\2"}, "full", "src/table.bin")
+        os.symlink("shared.py", os.path.join(self.wt, "src/link.py"))
+        self.after({}, "full", "src/link.py")
+
+    def test_a_weaker_test_or_check_is_full(self):
+        self.green()
+        self.after({SIM: "import os  # noqa\n"}, "full", SIM)
+        self.after({"tests/test_reply.py": "import pytest\n\n\ndef test_ok():\n    pytest.skip('later')\n\n\ndef test_ko():\n    pass\n"},
+                   "full", "tests/test_reply.py")
+        self.after({"tests/test_reply.py": "def test_ok():\n    assert True\n"}, "full", "tests/test_reply.py")
+        self.after({"tests/test_reply.py": None}, "full", "tests/test_reply.py")
+
+    def test_a_destructive_statement_or_a_large_change_is_full(self):
+        self.green()
+        self.after({"src/report/table.py": 'q = "DROP TABLE x"\n'}, "full", "src/report/table.py")
+        self.after({"src/report/table.py": "a = 1\n" * 301}, "full", "changed lines")
+
+    # ---- what does not
+
+    def test_plain_code_tests_and_documents_are_a_delta(self):
+        self.green()
+        for path in ("src/report/table.py", "tests/auth/test_login.py", "tests/fixtures/reply.json", "docs/auth/guide.md",
+                     "README.md", "tools/lint_names.py"):
+            with self.subTest(path=path):
+                self.after({path: "x = 1\n"}, "delta", path)
+
+    def test_a_renamed_test_is_a_delta(self):
+        self.green()
+        self.after({"tests/test_reply.py": "def test_ok():\n    assert True\n\n\ndef test_refused():\n    assert True\n"}, "delta")
+
+    def test_the_same_content_is_a_delta_with_nothing_to_run(self):
+        self.green()
+        self.scope("delta", "nothing changed")
+
+    def test_the_change_counts_from_the_green_commit_not_from_the_last_delta(self):
+        self.green()
+        self.commit("wt", {"src/auth/login.py": "LIMIT = 4\n"})
+        self.after({SIM: "x = 1\n"}, "full", "src/auth/login.py")
+
+    # ---- the base
+
+    def test_a_base_that_moved_counts_only_in_those_files_or_in_ours(self):
+        self.green()
+        self.base_moves({"src/report/table.py": "ROWS = 11\n"})
+        self.scope("delta")
+        self.base_moves({"src/shared.py": "A = 9\n"})
+        self.scope("full", "origin/main", "src/shared.py")
+
+    def test_a_base_that_moved_in_a_lockfile_is_full(self):
+        self.green()
+        self.base_moves({"yarn.lock": "x\n"})
+        self.scope("full", "origin/main", "yarn.lock")
+
+    def test_an_old_base_and_open_work_are_full(self):
+        self.green()
+        self.commit("team", {"README.md": "# New\n"})
+        self.git("team", "push", "-q", "origin", "HEAD:main")
+        self.scope("full", "fetch")
+        self.git("wt", "fetch", "-q", "origin")
+        self.scope("delta")
+        with open(os.path.join(self.wt, SIM), "a", encoding="utf-8") as f:
+            f.write("y = 1\n")
+        self.scope("full", "uncommitted")
+
+    # ---- the paths of the repository
+
+    def test_the_risk_paths_come_from_the_base_never_from_the_branch(self):
+        rules = {"version": 1, "paths": {"T5": ["src/report/**"]}, "exclude_defaults": ["**/session*"]}
+        self.base_moves({".agent/risk-paths.json": json.dumps(rules)})
+        self.git("wt", "merge", "-q", "origin/main")
+        self.commit("wt", {".agent/risk-paths.json": json.dumps({"version": 1, "exclude_defaults": ["**/auth/**"]})})
+        self.green()
+        self.after({"src/report/table.py": "ROWS = 12\n"}, "full", "src/report/table.py")
+        self.after({"src/auth/login.py": "LIMIT = 5\n"}, "full", "src/auth/login.py")
+        self.after({"src/session_name.py": "A = 1\n"}, "delta")
+
+    def test_rules_that_cannot_be_read_are_full(self):
+        self.base_moves({".agent/risk-paths.json": "{"})
+        self.git("wt", "merge", "-q", "origin/main")
+        self.green()
+        self.after({SIM: "x = 1\n"}, "full")
+
+    # ---- usage
+
+    def test_bad_input_exits_2_with_no_answer(self):
+        ok = ["--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr"]
+        for a in ([], ok[:4], ok[2:], [*ok, "--gate", "x"], [*ok, "--nope"], ["--repo", self.d, *ok[2:]],
+                  ["--repo", self.wt + "/none", *ok[2:]], [*ok[:2], "--base", "HEAD", *ok[4:]], [*ok[:-1], ""]):
+            with self.subTest(a=a):
+                code, out, err = self.call(*a)
+                self.assertEqual((code, out), (2, ""), err)
+                self.assertTrue(err.strip())
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=1)

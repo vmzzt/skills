@@ -9,11 +9,15 @@ closed delivery; `record_actual.py` appends it. Columns (header row required; un
   class         reference class (references/estimation.md, section Classes)
   risk          R0, R1, R2 or R3
   estimate_h    hours the old method gave before the start (blank when none)
+  active_h      hours in which at least one agent worked: the union of their intervals, measured by
+                record_actual.py; quote.py dates come from it (blank in an old file: not used there)
   agent_h       real agent hours: sum of the gaps between transcript events shorter than the idle cap,
                 every agent (conductor and subagents) counted
   clock_h       real clock hours from start to merge or close
-  human_wait_h  clock hours waiting on a person (OK, access, answer); blank = 0
-  review_wait_h clock hours waiting on a review queue or CI; blank = 0
+  human_wait_h  hours waiting on a person (OK, access, answer), inside the work window; blank = 0
+  review_wait_h hours waiting on a review, inside the work window (and on the CI when ci_wait_h is absent);
+                blank = 0
+  ci_wait_h     hours waiting on the CI with no agent at work, at any hour (optional)
   files, lines  size of the diff (blank when unknown)
   factors       uncertainty factors that held, separated by ";" (references/estimation.md)
   p50_h, p80_h, p90_h   the forecast given at the start (filled by record_actual.py when known)

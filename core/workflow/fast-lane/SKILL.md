@@ -31,6 +31,7 @@ says, write them in the first message, and ask at most one question: the one tha
    the last merged PRs give the title pattern, and push, PR and tracker writes wait for the owner OK.
    Ask only what these do not give. A change that `review.risk_overrides` names goes to the slow lane.
 2. Write the task in 2 lines: what changes, how it is proven. Cannot write it in 2 lines: slow lane.
+3. A time or a date told to anyone comes from `"$SKILLS_DIR/plan-and-execute/scripts/quote.py"`, run on the card before any number goes out.
 
 ## Step 2. Triggers for the slow lane
 

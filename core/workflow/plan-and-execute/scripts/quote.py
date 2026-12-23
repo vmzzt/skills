@@ -1,0 +1,331 @@
+#!/usr/bin/env python3
+"""The date told to a person about ONE card or ONE review, before any number goes out (plan-and-execute Step 2).
+
+Usage:
+  quote.py --needed-by <ISO date and hour | none> [--needed-for TEXT] --senior H [--why TEXT] [--cut TEXT]
+           --class CLASS [--risk R] [--history CSV] [--work LOW-HIGH] [--wait KIND=H ... | --wait none]
+           [--start ISO] [--time-zone ZONE] [--work-hours WINDOW] [--agent-hours WINDOW] [--lang pt|en] [--profile FILE]
+  quote.py --precision --history CSV [--lang pt|en] [--profile FILE]
+
+It prints at most 3 lines, in the language of `status.language` (Portuguese, else English): the work, the slack with
+its reason, and the date to tell, with its time zone.
+
+--needed-by  the date that matters to the other side (deploy, acceptance test). It is the first question. `none` is an
+             answer, and it has to be said. The date told is always the one of the account, never this one.
+--senior     hours a senior who knows the code would take. A total above it needs --why, one sentence.
+--cut        what can leave the scope, needed when the account passes --needed-by.
+--work       hours with an agent at work, only when the history cannot say it. Printed as not calibrated.
+--wait       ok, review, ci or access, with hours (ok alone: `estimates.wait_per_owner_ok_h`). Given: it replaces the
+             waits of the history. Needed with --work.
+Hours are written 2.5, 2h30, 2:30 or 45min.
+
+The number comes from `estimates.history` (columns in estimate.py): the active_h of the last deliveries of the class, 5
+or more, with the same risk when there are 5 of them. active_h is the time with at least one agent at work. The sum of
+the agents (agent_h) and the clock (clock_h) never become a date. The work and the wait for the CI use the window of
+the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours`.
+
+--precision  one row per class: deliveries with active_h, median error of the P50, how many fell inside the P80. Each
+             delivery is forecast from the older ones of its class. Under 5 rows: not calibrated.
+
+Exit 0 told, 2 usage error, 3 refused: one question to answer, or one thing to cut, and no date.
+"""
+import argparse
+import datetime as dt
+import importlib.util
+import math
+import os
+import re
+import sys
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("estimate", os.path.join(HERE, "estimate.py"))
+est = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(est)
+
+MAX_H = 2000      # above this it is a project, not a card
+STEP_MIN = 15     # the hour told is rounded up to this
+WAITS = ("ok", "review", "ci", "access")
+TEXT = {
+    "pt": {
+        "date": "Qual data importa para o outro lado (deploy, homologação)? Responda com --needed-by <data e hora ISO>, "
+                "ou --needed-by none se a pessoa disse que não há data.",
+        "senior": "Quantas horas um sênior que conhece o código levaria? Responda com --senior <horas>.",
+        "work": "Quanto tempo de agente trabalhando, do menor ao maior? {why} Responda com --work <menor>-<maior>.",
+        "norows": "O histórico não tem 5 entregas da classe com active_h.",
+        "wait": "Quais são as esperas? Responda com --wait ok=<horas>, review=<horas>, ci=<horas>, ou --wait none.",
+        "typed": "O histórico tem {n} entregas da classe {cls}: o número vem dele. Tire o --work.",
+        "above": "O total é {total}, acima de {senior} de um sênior que conhece o código. Faça o corte até caber, ou diga o "
+                 "motivo em uma frase com --why.",
+        "late": "A conta termina em {told} e passa em {over} do limite de {limit}. Diga isso agora, com o corte possível: "
+                "--cut \"<o que pode sair>\".",
+        "l1": "Trabalho: {range}, com os agentes rodando direto ({source}).",
+        "declared": "sem calibração, faixa declarada", "rows": "{n} entregas da classe {cls}",
+        "l2": "Folga: {slack} ({why}). Total: {total}.", "l2none": "Folga: 0h00, nenhuma espera. Total: {total}.",
+        "over": " Acima de {senior} de um sênior: {why}.",
+        "l3": "Fale: {told} ({zone}).", "past": " Passa em {over} do limite{what} ({limit}). Corte possível: {cut}.",
+        "to": "{a} a {b}", "for": " de {x}", "and": " e ", "when": "%d/%m/%Y %H:%M",
+        "ok": "ok", "review": "review", "ci": "CI", "access": "acesso",
+        "head": ("classe", "linhas", "erro mediano", "dentro do P80"), "none": "sem calibração",
+    },
+    "en": {
+        "date": "Which date matters to the other side (deploy, acceptance test)? Answer with --needed-by <ISO date and hour>, "
+                "or --needed-by none when the person said there is no date.",
+        "senior": "How many hours would a senior who knows the code take? Answer with --senior <hours>.",
+        "work": "How long with an agent at work, from low to high? {why} Answer with --work <low>-<high>.",
+        "norows": "The history has no 5 deliveries of the class with active_h.",
+        "wait": "Which are the waits? Answer with --wait ok=<hours>, review=<hours>, ci=<hours>, or --wait none.",
+        "typed": "The history has {n} deliveries of the class {cls}: the number comes from it. Drop --work.",
+        "above": "The total is {total}, above the {senior} of a senior who knows the code. Cut until it fits, or give the "
+                 "reason in one sentence with --why.",
+        "late": "The account ends at {told}, {over} past the limit of {limit}. Say it now, with the possible cut: "
+                "--cut \"<what can leave>\".",
+        "l1": "Work: {range}, with the agents running straight ({source}).",
+        "declared": "not calibrated, declared range", "rows": "{n} deliveries of the class {cls}",
+        "l2": "Slack: {slack} ({why}). Total: {total}.", "l2none": "Slack: 0h00, no wait. Total: {total}.",
+        "over": " Above the {senior} of a senior: {why}.",
+        "l3": "Tell: {told} ({zone}).", "past": " It is {over} past the limit{what} ({limit}). Possible cut: {cut}.",
+        "to": "{a} to {b}", "for": " of {x}", "and": " and ", "when": "%Y-%m-%d %H:%M",
+        "ok": "ok", "review": "review", "ci": "CI", "access": "access",
+        "head": ("class", "rows", "median error", "inside P80"), "none": "not calibrated",
+    },
+}
+
+
+class Refused(Exception):
+    """No date goes out: the text says what to answer or to cut. Exit 3."""
+
+
+def die(msg):
+    print(f"quote.py: {msg}", file=sys.stderr)
+    sys.exit(2)
+
+
+est.die = die
+
+
+def hours(text, name, low=0.0):
+    """Hours of `2.5`, `2h30`, `2:30` or `45min`."""
+    t = str(text).strip().lower().replace(",", ".")
+    m = re.fullmatch(r"(\d{1,6})(?:h|:)([0-5]\d)", t)
+    n = re.fullmatch(r"(\d{1,6}(?:\.\d+)?)(h|min)?", t)
+    if not m and not n:
+        die(f"{name}: {text!r} is not a time (2.5, 2h30, 2:30 or 45min)")
+    value = int(m[1]) + int(m[2]) / 60 if m else float(n[1]) / (60 if n[2] == "min" else 1)
+    if value > MAX_H or value < low or (low == 0.0 and name != "--wait" and value == 0):
+        die(f"{name}: {text!r} must be above 0 and at most {MAX_H} hours")
+    return value
+
+
+def show(h):
+    minutes = math.ceil(round(h * 60, 3))
+    return f"{minutes // 60}h{minutes % 60:02d}"
+
+
+def one_sentence(text, name):
+    t = (text or "").strip().rstrip(".")
+    if "\n" in t or re.search(r"[.!?]\s", t) or len(t.split()) < 3 or len(t) > 200:
+        die(f"{name} is one sentence of 3 words or more, up to 200 characters")
+    return t
+
+
+def moment(text, name, zone):
+    try:
+        t = dt.datetime.fromisoformat(text)
+        return (t if t.tzinfo else t.replace(tzinfo=zone)).astimezone(zone)
+    except (ValueError, OverflowError):
+        die(f"{name} needs an ISO date and hour (2026-03-06T16:00), got {text!r}")
+
+
+# ---- the number ----------------------------------------------------------------------------------
+
+def measured(path):
+    """Rows of the history with active_h, each with its wait for people and for the CI. The others calibrate no date."""
+    rows = []
+    for r in est.read_csv(path):
+        value = {k: est.num(r.get(k), 0.0) for k in ("active_h", "human_wait_h", "review_wait_h", "ci_wait_h")}
+        if all(math.isfinite(v) and v >= 0 for v in value.values()) and value["active_h"] > 0:
+            rows.append(dict(r, _active=value["active_h"], _human=value["human_wait_h"], _review=value["review_wait_h"],
+                             _ci=value["ci_wait_h"], _split=bool(r.get("ci_wait_h"))))
+    return rows
+
+
+def of_class(rows, cls, risk):
+    """The deliveries that calibrate this one: of its class, never the rest of the history."""
+    name, ref = est.reference(rows, cls, risk)
+    return ref if name.startswith("class ") else []
+
+
+def from_history(ref, q):
+    """(low, high, people, ci, reasons). The total is the quantile of whole deliveries, so the high ends never add up."""
+    def quant(f, at=q):
+        return est.quantile([f(r) for r in ref], at)
+    high = quant(lambda r: r["_active"])
+    slack = max(0.0, quant(lambda r: r["_active"] + r["_human"] + r["_review"] + r["_ci"]) - high)
+    ci = min(slack, quant(lambda r: r["_ci"]))
+    why = [k for k, f in (("ok", "_human"), ("review", "_review"), ("ci", "_ci")) if any(r[f] for r in ref)]
+    if "review" in why and "ci" not in why and not all(r["_split"] for r in ref):
+        why.append("ci")  # an old row keeps the CI inside the wait for the review
+    return min(quant(lambda r: r["_active"], .5), high), high, slack - ci, ci, why
+
+
+def typed_waits(given, profile):
+    """{kind: hours} of the --wait options; {} for `none`."""
+    if given == ["none"]:
+        return {}
+    found = {}
+    for item in given:
+        name, sep, value = item.partition("=")
+        if name not in WAITS or name in found or (not sep and name != "ok"):
+            die(f"--wait {item!r}: use ok=<hours>, review=<hours>, ci=<hours> or access=<hours>, each once, or none alone")
+        if not sep:
+            value = est.profile_value(profile, "estimates.wait_per_owner_ok_h") or est.WAIT_OK_H
+        found[name] = hours(value, "--wait")
+    return found
+
+
+def promised(profile):
+    name = est.profile_value(profile, "estimates.quote") or "P80"
+    if name not in ("P50", "P80", "P90"):
+        die(f"estimates.quote must be P50, P80 or P90, not {name!r}")
+    return int(name[1:]) / 100
+
+
+def account(a, words):
+    """(low, high, people, ci, reason of the slack, source of the number)."""
+    path = a.history or est.profile_value(a.profile, "estimates.history")
+    if path and not a.cls:
+        die("--class is needed: the number comes from the deliveries of the same class")
+    ref = of_class(measured(os.path.expanduser(path)), a.cls, a.risk or "") if path else []
+    if ref and a.work:
+        raise Refused(words["typed"].format(n=len(ref), cls=a.cls))
+    if ref:
+        low, high, people, ci, why = from_history(ref, promised(a.profile))
+        source = words["rows"].format(n=len(ref), cls=a.cls)
+    else:
+        if not a.work:
+            raise Refused(words["work"].format(why=words["norows"]))
+        ends = a.work.split("-")
+        if len(ends) != 2:
+            die("--work is a range: <low>-<high>")
+        low, high = (hours(x, "--work") for x in ends)
+        if low > high:
+            die("--work: the low end comes first")
+        people, ci, why, source = 0.0, 0.0, [], words["declared"]
+    if not a.wait and not ref:
+        raise Refused(words["wait"])
+    if not a.wait:
+        names = [words[k] for k in why]
+        return low, high, people, ci, words["and"].join(filter(None, (", ".join(names[:-1]), *names[-1:]))), source
+    waits = typed_waits(a.wait, a.profile)
+    ci = waits.get("ci", 0.0)
+    return low, high, sum(waits.values()) - ci, ci, ", ".join(f"{words[k]} {show(v)}" for k, v in waits.items()), source
+
+
+# ---- the date ------------------------------------------------------------------------------------
+
+def add(start, h, window):
+    """The moment `h` hours of the window after start. Every hour of the day: real time, right across a clock change."""
+    if window[1:] == (0.0, 24.0) and len(window[0]) == 7:
+        return (start.astimezone(dt.timezone.utc) + dt.timedelta(hours=h)).astimezone(start.tzinfo)
+    return est.add_work_hours(start, h, window) if h else start
+
+
+def round_up(t):
+    past = dt.timedelta(minutes=t.minute % STEP_MIN, seconds=t.second, microseconds=t.microsecond)
+    return t if not past else t - past + dt.timedelta(minutes=STEP_MIN)
+
+
+def tell(a, words, clock):
+    zone, start, limit, agents, people_window = clock
+    if not a.needed_by:
+        raise Refused(words["date"])
+    if not a.senior:
+        raise Refused(words["senior"])
+    senior = hours(a.senior, "--senior")
+    low, high, people, ci, why, source = account(a, words)
+    total = high + people + ci
+    told = round_up(add(add(start, high + ci, agents), people, people_window))
+    above = total > senior + 1 / 120
+    if above and a.why is None:
+        raise Refused(words["above"].format(total=show(total), senior=show(senior)))
+    over = (told - limit).total_seconds() / 3600 if limit else 0
+    date = {"told": told.strftime(words["when"]), "over": show(max(over, 0)),
+            "limit": limit.strftime(words["when"]) if limit else ""}
+    if over > 0 and a.cut is None:
+        raise Refused(words["late"].format(**date))
+    span = show(high) if show(low) == show(high) else words["to"].format(a=show(low), b=show(high))
+    second = words["l2" if why else "l2none"].format(slack=show(people + ci), why=why, total=show(total))
+    if above:
+        second += words["over"].format(senior=show(senior), why=one_sentence(a.why, "--why"))
+    third = words["l3"].format(told=date["told"], zone=zone.key)
+    if over > 0:
+        what = words["for"].format(x=" ".join(a.needed_for.split())) if a.needed_for else ""
+        third += words["past"].format(what=what, cut=one_sentence(a.cut, "--cut"), **date)
+    print("\n".join((words["l1"].format(range=span, source=source), second, third)))
+
+
+def clock_of(a):
+    """(zone, start, limit, window of the agents, window of people): checked before any question."""
+    from zoneinfo import ZoneInfo
+    name = a.time_zone or est.profile_value(a.profile, "output.time_zone")
+    if not name:
+        die("no time zone: fill output.time_zone in the profile or give --time-zone")
+    try:
+        zone = ZoneInfo(name)
+    except Exception:  # not a name, a path, a folder of the database
+        die(f"time zone not found: {name}")
+    people, agents = (est.parse_window(given if given is not None else est.profile_value(a.profile, key)) for given, key in (
+        (a.work_hours, "output.work_hours"), (a.agent_hours, "output.agent_hours")))
+    start = moment(a.start, "--start", zone) if a.start else dt.datetime.now(zone)
+    limit = moment(a.needed_by, "--needed-by", zone) if a.needed_by and a.needed_by != "none" else None
+    return zone, start, limit, agents, people
+
+
+# ---- the precision -------------------------------------------------------------------------------
+
+def precision(a, words):
+    """One row per class of the history: what the forecast of each delivery from the older ones was worth."""
+    path = a.history or est.profile_value(a.profile, "estimates.history")
+    if not path:
+        die("--precision needs --history, or estimates.history in the profile")
+    path = os.path.expanduser(path)
+    rows = sorted(measured(path), key=lambda r: (r.get("closed") or "", r.get("id") or ""))
+    print("| " + " | ".join(words["head"]) + " |\n|---|---|---|---|")
+    for cls in sorted({r["class"] for r in est.read_csv(path) if r.get("class")}):
+        mine, errors, inside = [r for r in rows if r.get("class") == cls], [], 0
+        for i, r in enumerate(mine):
+            ref = of_class([x for x in mine[:i] if (x.get("closed") or "") < (r.get("closed") or "")], cls, r.get("risk", ""))
+            if ref:
+                errors.append(abs(est.quantile([x["_active"] for x in ref], .5) - r["_active"]) / r["_active"])
+                inside += r["_active"] <= est.quantile([x["_active"] for x in ref], .8)
+        few = len(mine) < est.MIN_CLASS
+        error = words["none"] if few else f"{est.quantile(errors, .5):.0%}" if errors else "-"
+        print(f"| {cls} | {len(mine)} | {error} | {'-' if few else f'{inside}/{len(errors)}'} |")
+
+
+def main():
+    p = est.OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
+    for name in ("needed-by", "needed-for", "senior", "why", "cut", "history", "work", "start", "time-zone", "work-hours",
+                 "agent-hours"):
+        p.add_argument("--" + name)
+    p.add_argument("--class", dest="cls", choices=list(est.CLASSES))
+    p.add_argument("--risk", choices=est.RISKS)
+    p.add_argument("--wait", action="append", default=[])
+    p.add_argument("--profile", default=".agent/profile.md")
+    p.add_argument("--lang", choices=sorted(TEXT))
+    p.add_argument("--precision", action="store_true")
+    a = p.parse_args()
+    spoken = (est.profile_value(a.profile, "status.language") or "").lower()
+    words = TEXT[a.lang or ("pt" if spoken.startswith(("pt", "port")) else "en")]
+    try:
+        precision(a, words) if a.precision else tell(a, words, clock_of(a))
+    except Refused as e:
+        print(e)
+        return 3
+    except (OSError, OverflowError) as e:
+        die(getattr(e, "strerror", None) or e)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -15,7 +15,9 @@ Usage:
   check_matrix.py <matrix.md> --stage close --deliveries PATH [--incidents PATH]
                                               # at close: the ship checks, "Missed by internal review: N",
                                               # the task id in records.deliveries, and in records.incidents
-                                              # when a row came from QA or after G2, or N > 0
+                                              # when a row came from QA or after G2, or N > 0. With
+                                              # `estimates.history` in the profile (or --history CSV), the real
+                                              # time of the task is there (record_actual.py --check)
 Options:
   --money                 the change moves money (slow lane): check the two required rows
   --g2-skipped            G2 was not selected: no spec approval line is required. Holds only when the
@@ -281,6 +283,32 @@ def contains(path, needle):
     return False
 
 
+def estimates_history(a):
+    """The CSV of --history, else `estimates.history` of the trusted profile, else None."""
+    if a.history:
+        return a.history
+    text = profile_at_base(a.base)[0] if a.base else open(a.profile, encoding="utf-8").read() if a.profile else None
+    block = re.search(r"^[ \t]*estimates:[ \t]*(\{[^\n]*|(?:#[^\n]*)?\n(?:[ \t]+[^\n]*\n|[ \t]*\n)*)", (text or "") + "\n", re.M)
+    value = block and re.search(r"(?<![\w])history:[ \t]*(?:\"([^\"\n]*)\"|'([^'\n]*)'|([^#,}\n]*))", block.group(1))
+    return next((x.strip() for x in value.groups() if x and x.strip()), None) if value else None
+
+
+def real_time_errors(a, task):
+    """The next estimate of the class learns from this delivery, so its real time is recorded before the close."""
+    path = estimates_history(a)
+    if not path or not task:
+        return []
+    for me in (os.path.abspath(__file__), os.path.realpath(__file__)):
+        skill = os.path.dirname(os.path.dirname(me))
+        prefix = os.path.basename(skill).removesuffix("deliver-task")
+        script = os.path.join(os.path.dirname(skill), prefix + "plan-and-execute", "scripts", "record_actual.py")
+        if os.path.isfile(script):
+            r = subprocess.run([sys.executable, "-I", script, "--check", "--history", path, "--id", task],
+                               capture_output=True, text=True)
+            return [] if r.returncode == 0 else [(r.stdout or r.stderr).strip()]
+    return ["estimates.history is set and record_actual.py was not found: install plan-and-execute beside deliver-task"]
+
+
 def close_errors(text, req_rows, header, a):
     errs = []
     m = re.search(r"^#\s+([^:\n]+):", text, re.M)
@@ -299,6 +327,7 @@ def close_errors(text, req_rows, header, a):
         errs.append(f"records.deliveries not found: {a.deliveries}")
     elif task and not contains(a.deliveries, task):
         errs.append(f"{task}: no estimated vs real line in {a.deliveries}")
+    errs += real_time_errors(a, task)
     if from_qa or missed:
         why = "a row came from QA or after G2" if from_qa else f"{missed} defects missed by internal review"
         if not a.incidents or not os.path.exists(a.incidents):
@@ -655,6 +684,7 @@ def main(argv=None):
     g.add_argument("--digest", action="store_true")
     p.add_argument("--deliveries")
     p.add_argument("--incidents")
+    p.add_argument("--history")
     p.add_argument("--g2-skipped", action="store_true")
     p.add_argument("--money", action="store_true")
     p.add_argument("--approval-label")

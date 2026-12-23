@@ -45,7 +45,8 @@ Never "done", "almost", "just missing"; "tested" always says where.
 Estimate by reference class, never by invented hours: each item gets a class, R0 to R3 and its
 uncertainty factors; `plan-and-execute` Step 2 runs `estimate.py` on `estimates.history` (agent hours
 per PR, the size) and `estimates.wave_history` (clock hours per wave with waits per owner OK and
-clicked test, the only source of a date, given only with `output.projected_dates: true`) and gives P50, P80 and P90 of both. Before G2 give P50 to
+clicked test, the only source of a date, given only with `output.projected_dates: true`) and gives P50, P80 and P90 of both. The
+date told to a person about one card is another account: `plan-and-execute` `quote.py`. Before G2 give P50 to
 P90; after G2 promise P80. History empty or the class thin: write "no calibration base" or "thin
 reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.per_conflict_min`
 (default 30 min) to its item. Half of P50 spent: compare (Step 4).

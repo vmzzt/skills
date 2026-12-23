@@ -19,6 +19,7 @@ Used when `pr.body_sections` in the profile is empty. The profile order always w
 - Error-state table with one test per row (link or inline).
 - Mutation table: `part reverted | how the test fails`.
 - Runner last line before and after.
+- Full run: gate, commit and result. After it, only delta: files and commands ("none" when nothing changed since).
 - Consumers executed: command and result; `not covered: reason` for the rest.
 
 ## Contracts

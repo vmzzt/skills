@@ -1,13 +1,12 @@
 ---
 name: plan-and-execute
 description: >-
-  Turns an approved spec into small tasks (files, test first, command, done criterion, agent hours),
-  builds roadmaps and estimates, runs checkpointed batches and parallel agents (one writer per
-  file). Also the SIZING ONLY path: estimate, roadmap or the day each wave ends (from real wave
-  times), no code, after `task-intake` and `impact-map`, Steps 2 and 3, no gates. Gatilhos: "só
-  dimensionar", "só estimar", "sizing only", "planeja", "quebra em tarefas", "estima em horas",
-  "roadmap", "paraleliza", "abre subagentes", "worktree", "implementation plan", "dispatch
-  subagents".
+  Turns an approved spec into small tasks (files, test first, command, done criterion), estimates and
+  roadmaps, runs checkpointed batches and parallel agents (one writer per file). Also the deadline told
+  for one card or review, and SIZING ONLY: estimate, roadmap or the day each wave ends, no code, no
+  gates. Gatilhos: "qual o prazo", "quando entrega", "how long will this card take", "só dimensionar",
+  "só estimar", "sizing only", "planeja", "quebra em tarefas", "estima em horas", "roadmap",
+  "paraleliza", "abre subagentes", "worktree", "implementation plan", "dispatch subagents".
 ---
 
 # plan-and-execute
@@ -92,6 +91,20 @@ Sizing only (no code asked): this step and Step 3 are the whole job after `task-
    script prints from the wave layer when that key is true (no line printed: no date). Never a weekday
    name, never inside the plan or the task table, never from agent hours.
 
+### One card or one review: the date told to a person
+
+Before any time or date goes out to anyone, run `"$SKILLS_DIR/plan-and-execute/scripts/quote.py"` and send its lines as
+printed (at most 3: work, slack with its reason, date with time zone). It needs no plan and no wave history.
+
+- First answer the date that matters to the other side (`--needed-by`; `none` only when they said there is none).
+- The number is `active_h` of the last deliveries of the class: time with an agent at work, not the sum of the agents
+  nor the clock. A class with under 5 of them takes a declared `--work` range, printed as not calibrated.
+- Exit 3 is a question or a cut to make, never a number to guess: a total above a senior's hours goes out only with its
+  reason, and a date past the limit only with the possible cut.
+- `quote.py --precision` shows, per class, the median error and how many deliveries fell inside the P80.
+
+Rules, windows and waits: `references/estimation.md`, "The date told for one card".
+
 ## Step 3. Roadmap (several tasks or a version)
 
 A roadmap is an ordered list of tasks by dependency with agent hours, never "day 1, day 2"; rules for versions and for two tasks on the same files: `references/task-fields.md`.
@@ -172,17 +185,19 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
    stays open by severity, and the counts.
 4. Record estimated vs real of each delivery in `estimates.history` with
    `"$SKILLS_DIR/plan-and-execute/scripts/record_actual.py" --history <estimates.history> --id <id> --class <class> --risk <R> --transcripts <agent transcripts> --p50 <h> --p80 <h> --p90 <h>`
-   (agent hours measured from the transcripts, not recalled); add `--clock-h`, `--human-wait-h` and
-   `--review-wait-h`. Its line says whether the real fell inside P80. At the end of each wave, append
+   (active and agent hours measured from the transcripts, never typed); add `--clock-h`, `--human-wait-h`,
+   `--review-wait-h` and `--ci-wait-h`. Its line says whether the real fell inside P80, and the next `quote.py` of the
+   class already uses the row. The close fails without it (`record_actual.py --check`). At the end of each wave, append
    one row to `estimates.wave_history` (columns: `references/estimation.md`, Wave history).
 
 ## Never
 
 - Code before the plan passes `check_plan.py` when the size is M or L.
 - Estimate as one person in a queue, or plan in calendar days; a date only as the one projected-dates
-  line, only when `output.projected_dates` is true.
+  line, only when `output.projected_dates` is true, or as the line `quote.py` prints for one card.
 - An hour number per item that no reference class produced, or a total that adds the high ends.
 - A duration or a date from agent hours; agent hours size the work, the wave layer gives the clock.
+- A time or date said to a person from memory, or the limit of the other side given back as our date.
 - Mark a task done from a subagent report without reading its diff and command output.
 - Run a heavy command outside `heavy_run.py`, or chain jobs by waiting on a process match.
 - Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.

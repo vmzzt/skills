@@ -272,6 +272,32 @@ class CloseRecipeOfTheSkill(unittest.TestCase):
         self.assertEqual(code, 0, out)
 
 
+class CloseNeedsTheRealTime(unittest.TestCase):
+    """With `estimates.history` in the profile of the base, the close fails until the real time is there."""
+
+    def test_the_close_fails_with_the_line_that_solves_it_until_the_delivery_is_recorded(self):
+        import re
+        for profile in ('estimates:\n  wave_history: "/none"\n  history: "%s"   # CSV\n', 'estimates: {wave_history: x, history: "%s"}\n'):
+            d, out_of_git = repo(), repo()
+            h = os.path.join(out_of_git, "history.csv")
+            put(os.path.join(d, ".agent", "profile.md"), "```yaml\n" + profile % h + "output:\n  history: x\n```\n")
+            base = commit(d, "base")
+            text = "\n".join("Size: S   Risk: R1   Gates: G0 G1 G4 G5 G7 G8" if l.startswith("Size:") else l
+                             for l in matrix_text()[0].splitlines()) + "\n\nMissed by internal review: 0\n"
+            task = re.search(r"^#\s+([^:\n]+):", text, re.M).group(1).strip()
+            m = put(os.path.join(d, "req.md"), text)
+            close = (m, "--stage", "close", "--g2-skipped", "--deliveries", put(os.path.join(d, "deliveries.md"), task + ": 2 h\n"))
+            code, out = run(*close, "--base", base, cwd=d)
+            self.assertEqual(code, 1, out)
+            self.assertIn("record_actual.py", out)
+            self.assertIn(h, out)
+            put(h, f"id,class,risk,agent_h,active_h\n{task},bugfix,R1,2,1\n")
+            code, out = run(*close, "--base", base, cwd=d)
+            self.assertEqual(code, 0, out)
+            code, out = run(*close, "--history", h + ".none", cwd=d)
+            self.assertEqual(code, 1, out)
+
+
 class G2SkippedFollowsThePlan(unittest.TestCase):
     """SKILL.md Step 2: G2 is skipped only at R0 and R1; gate-selection.md: money is R3 and its two
     rows do not pass G2 without the spec. So --g2-skipped holds only when the matrix itself reads

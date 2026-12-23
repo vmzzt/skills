@@ -184,8 +184,8 @@ It fails a false green (no test ran, a suite did not run, a lost exit code, the 
 the ones you named) and a case over the ceiling (`--max-case-s`, else `limits.test_case_max_s`, else 5 s) in a file new or
 changed since the merge-base (`--base`). No report, no green: `--help` names the option per runner. A runner with
 none stays out of the script: run one target at a time (`cargo test --test <name>`, `python3 <file>`) and read a
-count above 0. A report with no paths: `--report-has-no-paths "<why>"`. The full suite runs once per final code
-state, at the gate. Read the summary line; installed dependencies match the lockfile; test processes capped in
+count above 0. A report with no paths: `--report-has-no-paths "<why>"`. The full suite runs once, at the gate,
+and again only when `ship` Step 1 says so. Read the summary line; installed dependencies match the lockfile; test processes capped in
 memory and time, workers by the profile rule (else 4 with 8 GB free, 2 below), never two heavy suites at once.
 
 ## Step 11. Definition of done (G4 and test part of G7)
