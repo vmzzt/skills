@@ -52,9 +52,10 @@ change at a time (step 4). Commands: `references/measure.md`.
 ## Step 3. Check every change
 
 First each function, with or without a baseline: `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree>
---base origin/<target>` (fetched). `function delta: ok` is the only pass. Exit 1 lists each function that is new over 15
-(`--max`) or got worse above it, base and now; exit 2 says what was not measured and what to install. The count
-is the one of the quality server for the language: `references/cognitive.md`. Then the ratchet:
+--base origin/<target>` (fetched). Only `function delta: ok` is a whole pass; `partial` names files a person reads. Exit 1
+lists each function new over 15 (`--max`) or worse above it; exit 2 says what was not measured. In review pass
+`--compiler`: the compiler never comes from the change. Count, compiler and `quality.generated`: `references/cognitive.md`.
+Then the ratchet:
 
 1. Measure the head (step 1).
 2. Read the target baseline: `git show origin/<target>:.quality/baseline.json > .quality/base-baseline.json`.

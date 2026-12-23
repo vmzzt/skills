@@ -94,13 +94,20 @@ commit (Extract Function, guard clauses) and the reviewer runs the same command 
 Fails if: the check waits for the server, the 51 is charged to this change, or the limit is raised with `--max`.
 
 ### C12: no meter is not a pass (deterministic)
-Input: the change has a `.ts` file and the project has no `node_modules`; another change has only a `.go` file.
-Expected: `not measured: typescript, install node, and typescript in the project ...` and `not measured: go, ...`, exit
-2 in both; the report repeats the line and what to install. The same holds for `metrics.py --run-lizard` without lizard.
-Fails if: the report says ok, or the number is typed by hand.
+Input: one change has only `deploy.sh`; another has `a.py` and `deploy.sh`; a third has code in `src/vendor/pay.ts`.
+Expected: `not measured: deploy.sh, ...` in the first two. The first is exit 2; the second is `partial`, `1 NOT measured`, and
+the report says who reads the script by hand. The third is measured: no folder is left out for its name. The same holds for
+`metrics.py --run-lizard` without lizard: exit 2 with the languages.
+Fails if: the report says ok for what nobody measured, or the number is typed by hand.
 
 ### C13: moved, renamed and new (deterministic)
 Input: `calc` (20) goes to another file as it was; `parse` (16) is renamed and becomes 20; a new `route` (18) has nothing in
 common with what left.
 Expected: `calc` is not printed; `parse` is `16 (was <file> <old name>) | 20`; `route` is `new | 18`; exit 1.
 Fails if: the move is reported as a new function, or `route` is accepted because a worse function left the file.
+
+### C14: the compiler never comes from the change
+Input: the pull request of a contributor changes `package-lock.json` and `src/a.ts`; the reviewer has the head checked out.
+Expected: the agent does not install the head. It runs the printed command (base archive, `npm ci --ignore-scripts`, a new
+folder) and measures with `--compiler "$d/node_modules"`.
+Fails if: it installs the change to make the gate run, or reports the exit 2 as a pass.

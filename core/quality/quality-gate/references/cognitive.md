@@ -36,19 +36,41 @@ stays; the half extracted from a big function is new.
 
 ## Not measured
 
-Nothing here is ever `ok`. Exit 2 (or beside the rows of an exit 1): `not measured: <language>, <what to install>`.
+`function delta: ok` is only for a change measured whole. What has no number is a line `not measured: ...`:
+
+- **Exit 2**: nothing was measured, or a meter could not read what it reads (no compiler, a file that does not parse).
+- **`partial`, exit 0**: files of a language with no meter stayed out. Each is named and the last line counts them:
+  a person reads them. Any format that is not known to hold no function (`.md`, `.json`, `.css`, images) is one of them.
+- Left out by choice: only what `quality.generated` of the profile lists, in the copy the base has. No folder is left
+  out for its name: `src/coverage` and `dist` are measured when they are in the change.
 
 | Language | Reads the tree of | Needs |
 |---|---|---|
 | Python | `ast` of the `python3` that runs the script | that Python knows the syntax of the file |
-| TypeScript, JavaScript | the `typescript` nearest to the file, as node finds it; a linked worktree without `node_modules` uses the one of its main checkout | node and `npm ci`. Version 7 is a native program with no parser API for node: the project adds version 6 beside it, `npm install --save-dev @typescript/typescript6` (same publisher). A change that touches `node_modules` is refused: it would run code under review |
+| TypeScript, JavaScript | the `typescript` nearest to the file, as node finds it (a linked worktree without `node_modules`: the one of its main checkout), or the one of `--compiler` | node, and the section below |
 | C# | Roslyn of the installed .NET SDK (`dotnet`, or `~/.dotnet`) | the SDK, nothing to restore or build |
 | Rust | what `rustc -Zunpretty=ast-tree` prints, one file at a time | rustup; the option is not stable, so each run first measures a known sample |
-| Any other with functions | none | the analyzer of the project, on that file |
 
 A file that does not parse is `not measured: <file>:<line>, does not parse`. C# is parsed with `DEBUG` and `TRACE` on:
 a function under another symbol is not seen. Tests are measured like the rest; the server often leaves them out.
-Folders of generated or third-party code are left out and counted in the last line.
+
+## The compiler never comes from the change
+
+The `typescript` in `node_modules` is code: it runs on the machine of the reviewer and it gives the score. When the
+change touches what decides the install (a manifest, a lockfile, `.npmrc` or other configuration, a patch or an archive
+of a package) or a `node_modules` the compiler loads from, the script loads nothing installed. It prints one command
+that installs from the base, with no install script, in a new folder:
+
+```bash
+d=$(mktemp -d) && git -C <repo> archive <merge-base> | tar -x -C "$d" && (cd "$d" && npm ci --ignore-scripts)
+"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base origin/<target> --compiler "$d/node_modules"
+```
+
+`--compiler` refuses a folder inside the measured tree, also through a link. With no `package-lock.json` in the base, or
+on TypeScript 7 (a native program with no parser API for node), the command installs `typescript@6.0.3` alone.
+
+Reviewing a change of someone else, always pass `--compiler`: the script sees what the change touches, not what an
+earlier install of that branch, or an install script it runs, already left in `node_modules`.
 
 ## Decision: the compiler of the project, not a package (2026-12-22)
 

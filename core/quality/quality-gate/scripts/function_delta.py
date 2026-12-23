@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Cognitive complexity of each function a change touches, base against now: seconds, before the commit and in review.
 
-  function_delta.py --repo WORKTREE --base REF [--max 15] [--json]
+  function_delta.py --repo WORKTREE --base REF [--max 15] [--compiler NODE_MODULES] [--json]
 
 Compares the working tree (committed or not, untracked files too) with the merge base of REF and HEAD, only in
 the files that differ. Prints `file:line | function | base | now` for each function that is new and over --max,
@@ -11,8 +11,13 @@ Same function or new: (1) same file and name; (2) the same body anywhere in the 
 lines alike, closest pair first, among the functions that left their place. In doubt (nothing half alike) it is
 new, the strict side, and the row names the closest one so a person decides.
 
-Exit 0 `function delta: ok`; 1 at least one row; 2 usage error, or something not measured and no row. A language
-with no meter, a compiler that is missing and a file that does not parse print `not measured: ...`: never ok.
+Exit 0 `function delta: ok`, or `partial` when files of a language with no meter stayed out: each is named and
+counted. Exit 1 at least one row. Exit 2 usage error, nothing measured, or no row and a meter that could not read
+what it reads (no compiler, a file that does not parse).
+
+TypeScript and JavaScript are read by the installed typescript, which is code. When the change touches what decides
+the install (manifest, lockfile, configuration or patch of the package manager, node_modules), nothing installed is
+loaded: --compiler names a node_modules installed from the base, outside the tree.
 How the count works in each language: ../references/cognitive.md.
 """
 import argparse
@@ -22,6 +27,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import stat
 import subprocess
 import sys
@@ -32,13 +38,16 @@ _spec = importlib.util.spec_from_file_location("cognitive", os.path.join(HERE, "
 cognitive = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(cognitive)
 ALIKE = 0.5
-# languages with functions and no meter here: said, never skipped in silence
-NO_METER = {".go": "go", ".java": "java", ".kt": "kotlin", ".kts": "kotlin", ".swift": "swift", ".c": "c", ".h": "c",
-            ".cc": "c++", ".cpp": "c++", ".cxx": "c++", ".hpp": "c++", ".m": "objective-c", ".mm": "objective-c",
-            ".php": "php", ".rb": "ruby", ".scala": "scala", ".dart": "dart", ".vb": "visual basic", ".vue": "vue",
-            ".svelte": "svelte", ".astro": "astro", ".razor": "razor", ".cshtml": "razor", ".fs": "f#", ".lua": "lua",
-            ".ex": "elixir", ".exs": "elixir"}
-GENERATED = {"node_modules", "vendor", ".venv", "venv", "dist", ".next", "coverage"}
+# formats with no function: everything else that has no meter is named, never skipped in silence
+NO_FUNCTIONS = set(""".md .mdx .txt .rst .adoc .json .jsonc .jsonl .json5 .yaml .yml .toml .ini .cfg .conf .lock .xml .csv .tsv .css
+    .scss .sass .less .svg .png .jpg .jpeg .gif .webp .avif .ico .bmp .pdf .woff .woff2 .ttf .otf .eot .mp3 .mp4 .wav .webm .zip .gz
+    .tgz .csproj .sln .slnx .props .targets .resx .manifest .map .snap .patch .diff .log .pem .crt .sha256 .example .sum""".split())
+NAMES_NO_FUNCTIONS = set("""LICENSE NOTICE README CHANGELOG AUTHORS CODEOWNERS VERSION Dockerfile Makefile .gitignore .gitattributes
+    .gitmodules .gitkeep .editorconfig .dockerignore .npmrc .npmignore .nvmrc .node-version .python-version .prettierrc .prettierignore
+    .eslintignore .eslintrc .env go.mod""".split())
+# what decides which compiler an install puts in node_modules
+INSTALL = set("""package.json package.json5 package.yaml package-lock.json npm-shrinkwrap.json .npmrc yarn.lock .yarnrc .yarnrc.yml .pnp.cjs .pnp.loader.mjs
+    pnpm-lock.yaml pnpm-workspace.yaml .pnpmfile.cjs .pnpmfile.mjs pnpmfile.js bun.lock bun.lockb bunfig.toml""".split())
 
 
 class Once(argparse.Action):
@@ -177,35 +186,96 @@ def on_disk(repo, path):
         return cognitive.decode(f.read())
 
 
-def compiler_in_change(repo, files, path):
-    """A change that brings its own compiler, or anything it may load, would have the review run code of the change."""
-    compiler = cognitive.typescript_of(path, repo)
-    if not compiler:
-        return None
-    real = os.path.relpath(os.path.realpath(compiler), os.path.realpath(repo)).replace(os.sep, "/")
-    return next((f for f in files if "node_modules" in f.split("/") or f.startswith(real + "/")), None)
+def decides_install(path):
+    parts = path.split("/")
+    return "node_modules" not in parts and (parts[-1].lower() in INSTALL or path.endswith((".patch", ".tgz")) or ".yarn" in parts)
+
+
+def reaches(folder, file):
+    """Is `file` in the package, or in a node_modules from it up, where node looks for what it loads?"""
+    if file.startswith(folder + "/"):
+        return True
+    above, found, _rest = ("/" + file + "/").partition("/node_modules/")
+    home = ("/" + folder + "/").partition("/node_modules/")[0]
+    return bool(found) and (home + "/").startswith(above + "/")
+
+
+def loaded_by(compiler, repo, files):
+    """The first file of the change that the installed compiler is, or could load."""
+    folders = {os.path.relpath(compiler, repo), os.path.relpath(os.path.realpath(compiler), os.path.realpath(repo))}
+    return next((f for f in files for folder in folders if reaches(folder.replace(os.sep, "/"), f)), None)
+
+
+def chosen_by_change(repo, files, paths):
+    """Why the installed compiler may be the choice of the change under review; None when it is not."""
+    found = next(filter(decides_install, sorted(files)), None)
+    if found:
+        return f"the change touches {found}, which decides the compiler that gets installed"
+    for compiler in {cognitive.typescript_of(p, repo) for p in paths} - {None}:
+        found = loaded_by(compiler, repo, sorted(files))
+        if found:
+            return f"the change touches {found}, which the installed compiler is or loads"
+    return None
+
+
+def recipe(repo, base, native):
+    """One line that installs a compiler the change did not choose, outside the tree."""
+    lock = git(repo, "ls-tree", "--name-only", base, "--", "package-lock.json")
+    if lock and not native:
+        install = f'git -C {shlex.quote(repo)} archive {base} | tar -x -C "$d" && (cd "$d" && npm ci --ignore-scripts)'
+    else:
+        install = '(cd "$d" && npm install --ignore-scripts typescript@6.0.3)'
+    return f'd=$(mktemp -d) && {install}, then run this again with --compiler "$d/node_modules"'
+
+
+def trusted_compiler(repo, node_modules):
+    """The typescript of a folder the caller vouches for; it and what it loads are outside the tree under review."""
+    tree = os.path.realpath(repo)
+    parts = [node_modules] + [os.path.join(node_modules, *n.split("/")) for n in
+                              ("typescript", "@typescript", "@typescript/typescript6", "@typescript/old")]
+    if any((os.path.realpath(p) + os.sep).startswith(tree + os.sep) for p in parts):
+        die(f"--compiler {node_modules} is inside the tree under review: install it from the base, in another folder")
+    found = next((folder for folder, _version, parser in cognitive.packages(os.path.abspath(node_modules)) if parser), None)
+    return found or die(f"--compiler {node_modules} holds no typescript with a parser API (version 6 or older)")
+
+
+def generated_list(repo, base):
+    """`quality.generated` of the profile the base has: paths from the root. The change does not write its own list."""
+    for name, heading in ((".agent/profile.md", ""), ("CLAUDE.md", "## Profile"), ("AGENTS.md", "## Profile")):
+        if not git(repo, "ls-tree", "--name-only", base, "--", name):
+            continue
+        text = git(repo, "show", f"{base}:{name}").decode("utf-8", "replace")
+        text = text.partition(heading)[2] if heading else text
+        block = re.search(r"^quality:.*\n((?:[ \t]+.*\n?|\s*\n)*)", text, re.M)
+        listed = block and re.search(r"^\s+generated:\s*\[(.*?)\]", block.group(1), re.M)
+        if block or not heading:
+            return [x.strip().strip("\"'") for x in listed.group(1).split(",") if x.strip().strip("\"'")] if listed else []
+    return []
 
 
 class Measured:
     """The functions of each side, and everything that has no number, by its reason."""
 
-    def __init__(self, repo, files):
-        self.repo, self.files = repo, files
+    def __init__(self, repo, base, files, compiler):
+        self.repo, self.commit, self.files, self.compiler = repo, base, files, compiler
         self.base, self.head, self.missed, self.broken, self.skipped = [], [], [], {}, Counter()
+        self.no_meter, self.read_files = [], 0          # files of a language with no meter; files that got a number
         for language, paths in self.by_language().items():
             self.read(language, paths)
 
     def by_language(self):
-        found = {}
+        found, generated = {}, generated_list(self.repo, self.commit)
         for path in sorted(self.files):
-            extension = os.path.splitext(path)[1].lower()
-            language = cognitive.LANGUAGES.get(extension) or NO_METER.get(extension)
-            if GENERATED & set(path.split("/")[:-1]) or path.endswith(".min.js"):
-                self.skipped["generated or vendored"] += 1
+            name, extension = os.path.basename(path), os.path.splitext(path)[1].lower()
+            language = cognitive.LANGUAGES.get(extension)
+            if any(path == g or path.startswith(g.rstrip("/") + "/") for g in generated):
+                self.skipped["generated"] += 1
             elif language:
                 found.setdefault(language, []).append(path)
-            else:
-                self.skipped[extension or "no extension"] += 1
+            elif extension in NO_FUNCTIONS or name in NAMES_NO_FUNCTIONS:
+                self.skipped[extension or name] += 1
+            elif self.files[path][0] != "D" and not os.path.islink(os.path.join(self.repo, path)):
+                self.no_meter.append(f"{path}, no meter here for {extension or 'a file with no extension'}")
         return found
 
     def sources(self, paths):
@@ -224,27 +294,27 @@ class Measured:
                 found.append((True, path, text))
         return found
 
-    def check_meter(self, language, paths):
-        if language not in cognitive.METERS:
-            raise cognitive.NotMeasured(language, f"no meter here reads it ({paths[0]}): run the analyzer of the project "
-                                                  "on it and compare by hand")
-        if language in ("typescript", "javascript"):
-            inside = next(filter(None, (compiler_in_change(self.repo, self.files, p) for p in paths)), None)
-            if inside:
-                raise cognitive.NotMeasured(language, f"the change brings the compiler itself ({inside}), which would run "
-                                                      "here: install typescript outside the change")
+    def results(self, language, paths, sources):
+        ours = language not in ("typescript", "javascript") or self.compiler
+        refused = None if ours else chosen_by_change(self.repo, self.files, paths)
+        try:
+            if refused:
+                raise cognitive.NoCompiler(language, refused)
+            return cognitive.measure(language, [(path, text) for _now, path, text in sources], self.repo, self.compiler)
+        except cognitive.NoCompiler as e:
+            raise cognitive.NotMeasured(language, f"{e.args[1]}: {recipe(self.repo, self.commit, e.native)}") from None
 
     def read(self, language, paths):
         sources = self.sources(paths)
         try:
-            self.check_meter(language, paths)
-            results = cognitive.measure(language, [(path, text) for _now, path, text in sources], self.repo)
+            results = self.results(language, paths, sources)
         except cognitive.NotMeasured as e:
             if any(now for now, _path, _text in sources):   # a deleted file judges nothing; it only holds the old
                 self.missed.append(str(e))                  # functions of a file that changed language (.js to .ts)
             return
         for (now, path, text), result in zip(sources, results):
             if isinstance(result, list):
+                self.read_files += now
                 lines = re.split(r"\r\n|\r|\n", text)
                 (self.head if now else self.base).extend(
                     Function(path, lines, f["name"], f["line"], f["end"], f["score"]) for f in result)
@@ -294,6 +364,18 @@ def line_of(row):
     return f"{row['file']}:{row['line']} | {row['function'].replace('|', '/')} | {old}{note} | {row['now']}"
 
 
+def verdict(rows, measured):
+    """(result, words of the last line). `ok` alone is only for a change measured whole."""
+    out, read = len(measured.no_meter), measured.read_files
+    if rows:
+        return "fail", f"FAIL {len(rows)} function(s)" + (f", {out} file(s) NOT measured" if out else "")
+    if measured.missed or out and not read:
+        return "not measured", "not measured"
+    if out:
+        return "partial", f"partial, no worse function in {read} measured file(s), {out} NOT measured: read them by hand"
+    return "ok", "ok"
+
+
 def report(rows, missed, last):
     lines = ["file:line | function | base | now"] if rows else []
     lines += [line_of(r) for r in rows] + [f"not measured: {m}" for m in missed] + [last]
@@ -301,10 +383,11 @@ def report(rows, missed, last):
 
 
 def main():
-    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     ap.add_argument("--repo", required=True, help="the worktree to measure")
     ap.add_argument("--base", required=True, help="the target branch, fetched (origin/main)")
     ap.add_argument("--max", type=int, default=15, help="limit per function (default 15, the default of the server)")
+    ap.add_argument("--compiler", metavar="NODE_MODULES", help="a node_modules installed from the base, outside the tree")
     ap.add_argument("--json", action="store_true")
     a = ap.parse_args()
     for stream in (sys.stdout, sys.stderr):
@@ -316,20 +399,20 @@ def main():
     files = changed_files(repo, base)
     if not files:
         die(f"no file differs from {a.base} ({base[:12]}): check --base and the checkout; nothing was measured")
-    measured = Measured(repo, files)
+    measured = Measured(repo, base, files, a.compiler and trusted_compiler(repo, a.compiler))
     rows = compare(measured, a.max)
-    result = "fail" if rows else "not measured" if measured.missed else "ok"
+    result, words = verdict(rows, measured)
+    missed = measured.missed + measured.no_meter
     if a.json:
         print(json.dumps({"result": result, "base": base, "head": now, "limit": a.max, "functions": len(measured.head),
-                          "files": len(files), "rows": rows, "not_measured": measured.missed,
+                          "files": len(files), "rows": rows, "not_measured": missed,
                           "not_counted": dict(measured.skipped)}, indent=2))
     else:
-        left = ", ".join(f"{k} {n}" for k, n in sorted(measured.skipped.items()))
-        report(rows, measured.missed,
-               f"function delta: {f'FAIL {len(rows)} function(s)' if rows else result}; limit {a.max}, "
-               f"{len(measured.head)} functions, {len(files)} files against {base[:12]} ({a.base} of {day})"
-               + (f"; not counted: {left}" if left else ""))
-    return {"ok": 0, "fail": 1, "not measured": 2}[result]
+        left = ", ".join(f"{n} {k}" if k == "generated" else f"{k} {n}" for k, n in sorted(measured.skipped.items()))
+        report(rows, missed,
+               f"function delta: {words}; limit {a.max}, {len(measured.head)} functions, {len(files)} files against "
+               f"{base[:12]} ({a.base} of {day})" + (f"; not counted: {left}" if left else ""))
+    return {"ok": 0, "partial": 0, "fail": 1, "not measured": 2}[result]
 
 
 if __name__ == "__main__":

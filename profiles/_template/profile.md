@@ -108,6 +108,7 @@ quality:                   # ratchet of quality-gate; leave out to run without t
     ccn: 10                # cyclomatic complexity per function
     module_lines: 300      # non-blank lines per file
   metrics: [branch_coverage_pct, coverage_pct, max_ccn, functions_over_ccn, max_module_lines, modules_over_lines, duplication_pct]
+  generated: []            # folders or files a tool writes, from the root; function_delta.py leaves only these out
 
 performance:               # benchmark gate of observability Step 6; leave out to run without it
   hot_paths: []            # paths (folders or files) whose change runs the benchmark gate

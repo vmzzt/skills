@@ -7,10 +7,9 @@
 The count is the one of rule S3776 in the analyzer a quality server runs for that language; what adds a
 point and where it departs from the paper: ../references/cognitive.md. Nothing is downloaded or installed.
 
-Usage: cognitive.py FILE...     one line per function: file:line | function | score
-Exit 0 measured, 2 usage error or something not measured ("not measured: <language>, <what to install>").
-As a module (function_delta.py): measure(language, [(path, text)], repo) returns, per source, the list of
-functions or "<line>, <message>" when it does not parse; NotMeasured says what to install.
+A part of function_delta.py, never run alone: only a comparison with a base can tell whose compiler it would run.
+measure(language, [(path, text)], repo, compiler) returns, per source, the list of functions or "<line>, <message>"
+when it does not parse; NotMeasured says what is missing.
 """
 import ast
 import functools
@@ -37,6 +36,14 @@ class NotMeasured(Exception):
 
     def __str__(self):
         return ", ".join(self.args)
+
+
+class NoCompiler(NotMeasured):
+    """No typescript with a parser API; `native` when the one found is version 7."""
+
+    def __init__(self, language, why, native=False):
+        super().__init__(language, why)
+        self.native = native
 
 
 def run(language, install, cmd, stdin=None, env=None, cwd=None):
@@ -209,23 +216,27 @@ def main_checkout(repo):
     return os.path.dirname(r.stdout.strip()) if r.returncode == 0 and r.stdout.strip() else repo
 
 
+def packages(node_modules):
+    """Each typescript of the folder: (folder, version, has the parser API). Version 7 is a native program without
+    it; its publisher offers version 6 beside it as @typescript/typescript6."""
+    for name in ("typescript", os.path.join("@typescript", "typescript6")):
+        found = os.path.join(node_modules, name)
+        try:
+            with open(os.path.join(found, "package.json"), encoding="utf-8") as f:
+                package = json.load(f)
+        except (OSError, ValueError):
+            continue
+        yield found, package.get("version", "of unknown version"), bool(package.get("main"))
+
+
 def compilers(path, repo):
-    """Every typescript from the file up, as node looks for it, in the worktree and then in its main checkout:
-    (folder, version, has the parser API). Version 7 is a native program without it; its publisher offers
-    version 6 beside it as @typescript/typescript6."""
+    """From the file up, as node looks for it, in the worktree and then in its main checkout."""
     folders = [os.path.dirname(path)]
     while folders[-1]:
         folders.append(os.path.dirname(folders[-1]))
     for root in dict.fromkeys((repo, main_checkout(repo))):
         for folder in folders:
-            for name in ("typescript", os.path.join("@typescript", "typescript6")):
-                found = os.path.join(root, folder, "node_modules", name)
-                try:
-                    with open(os.path.join(found, "package.json"), encoding="utf-8") as f:
-                        package = json.load(f)
-                except (OSError, ValueError):
-                    continue
-                yield found, package.get("version", "of unknown version"), bool(package.get("main"))
+            yield from packages(os.path.join(root, folder, "node_modules"))
 
 
 def typescript_of(path, repo):
@@ -233,31 +244,30 @@ def typescript_of(path, repo):
     return next((folder for folder, _version, parser in compilers(path, repo) if parser), None)
 
 
-def typescript(sources, repo, language="typescript"):
-    install = "install node, and typescript in the project (npm ci, or npm install --save-dev typescript)"
-    if not shutil.which("node"):
-        raise NotMeasured(language, install)
-    by_compiler = {}
+def by_compiler(sources, repo, language, compiler):
+    """{compiler: positions of the sources it reads}"""
+    found = {}
     for i, (path, _text) in enumerate(sources):
-        by_compiler.setdefault(typescript_of(path, repo), []).append(i)
-    if None in by_compiler:
-        path = sources[by_compiler[None][0]][0]
+        found.setdefault(compiler or typescript_of(path, repo), []).append(i)
+    if None in found:
+        path = sources[found[None][0]][0]
         native = next((version for _folder, version, _parser in compilers(path, repo)), None)
-        raise NotMeasured(language, f"typescript {native} has no parser API for node; add version 6 beside it "
-                                    f"(npm install --save-dev @typescript/typescript6)" if native
-                          else f"{install}; none found for {path}")
+        raise NoCompiler(language, f"typescript {native} has no parser API for node" if native
+                         else f"no typescript installed for {path}", bool(native))
+    return found
+
+
+def typescript(sources, repo, language, compiler):
+    if not shutil.which("node"):
+        raise NotMeasured(language, "install node")
     results = [None] * len(sources)
-    for compiler, items in by_compiler.items():
+    for folder, items in by_compiler(sources, repo, language, compiler).items():
         given = json.dumps([{"path": sources[i][0], "text": sources[i][1]} for i in items])
-        out = run(language, install, ["node", os.path.join(HERE, "cognitive_ts.cjs"), compiler], given,
-                  cwd=tempfile.gettempdir())
+        out = run(language, f"the typescript of {folder} did not answer", ["node", os.path.join(HERE, "cognitive_ts.cjs"), folder],
+                  given, cwd=tempfile.gettempdir())
         for i, result in zip(items, json.loads(out), strict=True):
             results[i] = result.get("error") or result["functions"]
     return results
-
-
-def javascript(sources, repo):
-    return typescript(sources, repo, "javascript")
 
 
 # C#: Roslyn of the .NET SDK ---------------------------------------------------------------------------
@@ -318,11 +328,13 @@ def rust(sources, repo):
         raise NotMeasured("rust", f"{install}: {e}") from None
 
 
-METERS = {"python": python, "typescript": typescript, "javascript": javascript, "csharp": csharp, "rust": rust}
-
-
-def measure(language, sources, repo):
-    return METERS[language](sources, repo) if sources else []
+def measure(language, sources, repo, compiler=None):
+    """`compiler` is a folder of typescript to use for every file; none: the nearest one installed."""
+    if not sources:
+        return []
+    if language in ("typescript", "javascript"):
+        return typescript(sources, repo, language, compiler)
+    return {"python": python, "csharp": csharp, "rust": rust}[language](sources, repo)
 
 
 def decode(data):
@@ -330,34 +342,6 @@ def decode(data):
     return data.decode("utf-16", "replace") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data.decode("utf-8-sig", "replace")
 
 
-def score_file(path):
-    """The functions of one file; OSError or NotMeasured when there is no number."""
-    extension = os.path.splitext(path)[1].lower()
-    with open(path, "rb") as f:
-        text = decode(f.read())
-    if extension not in LANGUAGES:
-        raise NotMeasured(extension or "no extension", "no meter for it")
-    result = measure(LANGUAGES[extension], [(os.path.basename(path), text)], os.path.dirname(os.path.abspath(path)))[0]
-    if isinstance(result, str):
-        raise NotMeasured(LANGUAGES[extension], f"line {result}")
-    return result
-
-
-def main(paths):
-    asked = paths[:1] in (["-h"], ["--help"])
-    if asked or not paths or paths[0].startswith("-"):
-        print(__doc__.strip(), file=sys.stdout if asked else sys.stderr)
-        return 0 if asked else 2
-    code = 0
-    for path in paths:
-        try:
-            for f in score_file(path):
-                print(f"{path}:{f['line']} | {f['name']} | {f['score']}")
-        except (OSError, NotMeasured) as e:
-            print(f"not measured: {path}: {e}", file=sys.stderr)
-            code = 2
-    return code
-
-
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    print("cognitive.py is a part of function_delta.py: run function_delta.py --repo WORKTREE --base REF", file=sys.stderr)
+    sys.exit(2)

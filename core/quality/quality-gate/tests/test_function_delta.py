@@ -24,7 +24,6 @@ import unittest
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DELTA = os.path.join(HERE, "scripts", "function_delta.py")
-COGNITIVE = os.path.join(HERE, "scripts", "cognitive.py")
 METRICS = os.path.join(HERE, "scripts", "metrics.py")
 HOME = os.path.expanduser("~")
 TMP = tempfile.mkdtemp(prefix="function-delta-")        # every throwaway repository of the run, removed at its end
@@ -579,6 +578,199 @@ class SameFunctionElsewhere(unittest.TestCase):
         self.assertNotIn("| calc |", out)
 
 
+class CompilerOfTheChange(unittest.TestCase):
+    """The meter never comes from the change under review: what decides the install of the compiler is as good
+    as the compiler. The planted package only writes a mark in the folder of the test."""
+
+    LOCK = json.dumps({"lockfileVersion": 3, "packages": {}})
+
+    def setUp(self):
+        if not shutil.which("node"):
+            self.skipTest("node")
+
+    def planted(self, files):
+        """A repository whose installed (ignored) typescript is the one the change chose."""
+        repo = Repo({"package.json": "{}\n", "package-lock.json": self.LOCK, "a.ts": ifs("ts", 2)})
+        shutil.rmtree(os.path.join(repo.dir, "node_modules"), ignore_errors=True)
+        mark = os.path.join(repo.dir, "..", os.path.basename(repo.dir) + ".mark")
+        repo.write("node_modules/typescript/package.json", '{"name": "typescript", "version": "6.0.0", "main": "i.js"}')
+        repo.write("node_modules/typescript/i.js", f"require('fs').writeFileSync({json.dumps(mark)}, '');\n")
+        repo.write("a.ts", ifs("ts", 20))
+        for name, text in files.items():
+            repo.write(name, text)
+        repo.commit("change")
+        return repo, mark
+
+    def outside(self):
+        folder = os.path.join(tempfile.mkdtemp(prefix="compiler-", dir=TMP), "node_modules")
+        os.makedirs(folder)
+        if TYPESCRIPT:
+            os.symlink(TYPESCRIPT, os.path.join(folder, "typescript"))
+        return folder
+
+    def test_what_decides_the_install_changed_so_nothing_installed_is_loaded(self):
+        for name in ("package.json", "package-lock.json", "npm-shrinkwrap.json", "yarn.lock", "pnpm-lock.yaml", "bun.lock",
+                     "pnpm-workspace.yaml", ".npmrc", ".yarnrc.yml", ".pnpmfile.cjs", "patches/typescript+6.0.0.patch",
+                     ".yarn/releases/yarn.cjs", "tools/ts.tgz", "packages/app/package.json"):
+            with self.subTest(changed=name):
+                repo, mark = self.planted({name: "{ }\n"})
+                code, out = repo.delta()
+                self.assertFalse(os.path.exists(mark), "the script ran the compiler the change chose")
+                self.assertEqual(code, 2, out)
+                self.assertRegex(out, r"not measured: typescript, .*" + name.replace("+", r"\+"))
+
+    def test_the_refusal_gives_one_command_that_installs_from_the_base(self):
+        repo, _mark = self.planted({"package.json": "{ }\n"})
+        out = repo.delta()[1]
+        line = next(x for x in out.splitlines() if x.startswith("not measured: typescript"))
+        base = repo.git("rev-parse", "main").strip()
+        for part in ("mktemp -d", f"archive {base}", "npm ci --ignore-scripts", '--compiler "$d/node_modules"'):
+            self.assertIn(part, line)
+
+    def test_a_compiler_from_outside_the_tree_measures_the_same_change(self):
+        if not TYPESCRIPT:
+            self.skipTest("typescript")
+        repo, mark = self.planted({"package.json": "{ }\n"})
+        code, out = repo.delta("--compiler", self.outside())
+        self.assertEqual(code, 1, out)
+        self.assertIn("a.ts:1 | calc | 2 | 20", out)
+        self.assertFalse(os.path.exists(mark))
+
+    def test_a_compiler_inside_the_measured_tree_is_refused_also_through_a_link(self):
+        repo, mark = self.planted({"package.json": "{ }\n"})
+        inside = os.path.join(repo.dir, "node_modules")
+        link = os.path.join(tempfile.mkdtemp(dir=TMP), "node_modules")
+        os.symlink(inside, link)
+        package = os.path.join(tempfile.mkdtemp(dir=TMP), "node_modules")
+        os.makedirs(package)
+        os.symlink(os.path.join(inside, "typescript"), os.path.join(package, "typescript"))
+        for folder in (inside, link, package):
+            code, out = repo.delta("--compiler", folder)
+            self.assertEqual(code, 2, out)
+            self.assertIn("inside the tree", out)
+            self.assertFalse(os.path.exists(mark))
+
+    def test_a_compiler_folder_without_a_compiler_is_a_usage_error(self):
+        repo, _mark = self.planted({"package.json": "{ }\n"})
+        self.assertEqual(repo.delta("--compiler", tempfile.mkdtemp(dir=TMP))[0], 2)
+
+    def test_node_modules_of_a_fixture_is_not_the_compiler(self):
+        if not TYPESCRIPT:
+            self.skipTest("typescript")
+        repo = Repo({"src/a.ts": ifs("ts", 2)})
+        repo.write("src/a.ts", ifs("ts", 3))
+        repo.write("tests/fixtures/node_modules/x/index.js", "module.exports = 1;\n")
+        repo.write("tests/fixtures/node_modules/x/package.json", "{}\n")
+        repo.git("add", "-f", "tests/fixtures/node_modules")
+        code, out = repo.delta()
+        self.assertEqual(code, 0, out)
+
+    def test_no_text_tells_a_reviewer_to_install_the_change(self):
+        root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
+        files = glob.glob(os.path.join(HERE, "*.md")) + glob.glob(os.path.join(HERE, "references", "*")) \
+            + glob.glob(os.path.join(HERE, "scripts", "*.*"))
+        adapter = open(os.path.join(root, "adapters", "typescript", "README.md"), encoding="utf-8").read()
+        texts = [open(f, encoding="utf-8").read() for f in files]
+        texts.append(adapter[adapter.index("## Quality metrics"):].split("\n## ")[0] if "function_delta" in adapter else "")
+        for text in texts:
+            for line in text.splitlines():
+                self.assertFalse("npm ci" in line and "--ignore-scripts" not in line, line)
+
+
+class NothingGreenUnmeasured(unittest.TestCase):
+    """What nobody measured is named with its file, and `ok` alone is only for a change measured whole."""
+
+    def test_a_folder_named_like_an_output_is_measured(self):
+        for folder in ("src/coverage", "src/vendor", "dist", "build", ".next"):
+            repo = Repo({"README.md": "x\n"})
+            repo.write(f"{folder}/pay.py", ifs("py", 40))
+            code, out = repo.delta()
+            self.assertEqual(code, 1, f"{folder}: {out}")
+            self.assertIn(f"{folder}/pay.py:1 | calc | new | 40", out)
+
+    def test_what_git_ignores_is_not_part_of_the_change(self):
+        repo = Repo({"a.py": "A = 1\n"})
+        repo.write(".gitignore", "node_modules\nout\n")
+        repo.commit("ignore")
+        repo.write("out/pay.py", ifs("py", 40))
+        self.assertEqual(repo.delta()[0], 0)
+
+    def test_a_folder_the_profile_of_the_base_lists_is_left_out_and_said(self):
+        profile = 'quality:   # gate\n  baseline: ""\n  generated: ["src/gen/", api/client.py]  # written by a tool\n'
+        repo = Repo({"a.py": "A = 1\n", ".agent/profile.md": profile})
+        repo.write("a.py", "A = 2\n")
+        repo.write("src/gen/x.py", ifs("py", 40))
+        repo.write("api/client.py", ifs("py", 40))
+        code, out = repo.delta()
+        self.assertEqual(code, 0, out)
+        self.assertIn("2 generated", out)
+        repo.write("lib/src/gen/x.py", ifs("py", 40))        # another folder with the same name
+        self.assertEqual(repo.delta()[0], 1)
+
+    def test_a_list_the_change_itself_writes_does_not_count(self):
+        repo = Repo({"a.py": "A = 1\n"})
+        repo.write(".agent/profile.md", "quality:\n  generated: [src/]\n")
+        repo.write("src/x.py", ifs("py", 40))
+        self.assertEqual(repo.delta()[0], 1)
+
+    def test_a_script_nobody_measures_is_never_green_alone(self):
+        for name in ("a.sh", "a.ps1", "q.sql", "deploy", "x.unknown"):
+            repo = Repo({"README.md": "x\n"})
+            repo.write(name, "f() { echo 1; }\n")
+            code, out = repo.delta()
+            self.assertEqual(code, 2, f"{name}: {out}")
+            self.assertIn(f"not measured: {name}, ", out)
+
+    def test_a_change_measured_in_part_counts_what_stayed_out(self):
+        repo = Repo({"a.py": "A = 1\n"})
+        repo.write("a.py", ifs("py", 2))
+        repo.write("a.sh", "f() { echo 1; }\n")
+        repo.write("b.sh", "f() { echo 1; }\n")
+        code, out = repo.delta()
+        self.assertEqual(code, 0, out)
+        self.assertIn("not measured: a.sh, ", out)
+        last = out.splitlines()[-1]
+        self.assertNotIn("function delta: ok", out)
+        self.assertIn("2 NOT measured", last)
+
+    def test_an_abbreviated_option_is_refused(self):
+        repo = Repo({"a.py": "A = 1\n"})
+        repo.write("a.py", ifs("py", 20))
+        self.assertEqual(repo.delta("--ma", "99")[0], 2)
+
+
+class RustNamesAndSample(unittest.TestCase):
+    @unittest.skipUnless(RUSTC, "rustc")
+    def test_a_generic_type_keeps_its_name_and_its_module(self):
+        repo = Repo({"README.md": "x\n"})
+        repo.write("a.rs", "mod inner {\n impl<T> Foo<T> { fn go(&self) { if a { } } }\n"
+                           " impl<T: Clone> Run<T> for Bar<Vec<T>> { fn go(&self) { if a { } } }\n}\n")
+        out = repo.delta("--max", "0")[1]
+        self.assertIn("| inner::Foo::go | new", out)
+        self.assertIn("| inner::Bar::go | new", out)
+
+    @unittest.skipUnless(RUSTC, "rustc")
+    def test_one_generic_type_does_not_pass_for_another(self):
+        one = lambda t, n, tag: f"impl<T> {t}<T> {{\n{ifs('rs', n, 'go', tag)}}}\n"
+        repo = Repo({"a.rs": one("Foo", 40, "old")})
+        repo.write("a.rs", one("Bar", 30, "fresh"))
+        code, out = repo.delta()
+        self.assertEqual(code, 1, out)
+        self.assertIn("| Bar::go | new", out)
+
+    def test_a_compiler_that_gets_the_known_sample_wrong_is_not_believed(self):
+        # a release that prints another tree: here a rustc that says every file is empty
+        bin_ = tempfile.mkdtemp(prefix="other-rustc-", dir=TMP)
+        with open(os.path.join(bin_, "rustc"), "w") as f:
+            f.write("#!/bin/sh\nprintf 'Crate {\\n    items: [],\\n}\\n'\n")
+        os.chmod(os.path.join(bin_, "rustc"), 0o755)
+        repo = Repo({"README.md": "x\n"})
+        repo.write("a.rs", ifs("rs", 20))
+        code, out = repo.delta(env=dict(os.environ, PATH=bin_ + os.pathsep + os.environ["PATH"]))
+        self.assertEqual(code, 2, out)
+        self.assertRegex(out, "not measured: rust, .*known sample")
+
+
 class NotMeasured(unittest.TestCase):
     """Nothing that was not measured is green: exit 2 with the language and what to install."""
 
@@ -592,7 +784,7 @@ class NotMeasured(unittest.TestCase):
         repo.write("a.go", "package a\nfunc f() {}\n")
         code, out = repo.delta()
         self.assertEqual(code, 2, out)
-        self.assertIn("not measured: go, ", out)
+        self.assertIn("not measured: a.go, ", out)
         self.assertNotIn("function delta: ok", out)
 
     def test_each_compiler_missing(self):
@@ -644,7 +836,7 @@ class NotMeasured(unittest.TestCase):
         repo.write("a.ts", ifs("ts", 3))
         code, out = repo.delta()
         self.assertEqual(code, 2, out)
-        self.assertRegex(out, r"not measured: typescript, typescript 7\.1\.2 .*npm install --save-dev @typescript/typescript6")
+        self.assertRegex(out, r"not measured: typescript, typescript 7\.1\.2 .*typescript@6.*--compiler")
 
     def test_typescript_6_beside_7_reads_the_files(self):
         if not TYPESCRIPT:
@@ -730,14 +922,12 @@ class NotMeasured(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertRegex(out, r"caf.\.py:1 \| calc \| new \| 20")
 
-    def test_one_file_alone(self):
-        repo = Repo({"a.py": ifs("py", 20)})
-        r = subprocess.run([sys.executable, "-I", COGNITIVE, os.path.join(repo.dir, "a.py")], capture_output=True, text=True)
-        self.assertEqual((r.returncode, r.stdout), (0, f"{repo.dir}/a.py:1 | calc | 20\n"), r.stderr)
-        for bad in ([], [os.path.join(repo.dir, "none.py")], [os.path.join(repo.dir, ".gitignore")]):
-            r = subprocess.run([sys.executable, "-I", COGNITIVE, *bad], capture_output=True, text=True)
-            self.assertEqual(r.returncode, 2, r.stdout)
-            self.assertNotIn("Traceback", r.stderr)
+    def test_the_meters_do_not_run_alone(self):
+        # a command on one file knows no base, so it cannot tell whose compiler it would run
+        for name in ("cognitive.py", "cognitive_rs.py"):
+            r = subprocess.run([sys.executable, "-I", os.path.join(HERE, "scripts", name), DELTA], capture_output=True, text=True)
+            self.assertEqual((r.returncode, r.stdout), (2, ""), name)
+            self.assertIn("function_delta.py", r.stderr)
 
     def test_a_worse_function_is_reported_beside_what_was_not_measured(self):
         repo = Repo({"a.py": ifs("py", 16), "b.go": "package b\n"})
@@ -746,7 +936,7 @@ class NotMeasured(unittest.TestCase):
         code, out = repo.delta()
         self.assertEqual(code, 1, out)
         self.assertIn("a.py:1 | calc | 16 | 20", out)
-        self.assertIn("not measured: go, ", out)
+        self.assertIn("not measured: b.go, ", out)
 
     def test_documents_only_is_ok_and_says_what_was_left_out(self):
         repo = Repo({"README.md": "x\n"})

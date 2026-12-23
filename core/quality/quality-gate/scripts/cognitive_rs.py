@@ -147,9 +147,9 @@ class Score:
 
 
 def last_ident(node):
-    """The name in a type or a path: the last `ident` in it."""
+    """The name in a type or a path: the last `ident` in it, not one of its generic arguments."""
     found = None
-    for field, value in node.items if isinstance(node, Node) else []:
+    for field, value in ((f, v) for f, v in node.items if f != "args") if isinstance(node, Node) else []:
         found = (bare(value) if field == "ident" and isinstance(value, str) else last_ident(value)) or found
     return found
 
@@ -174,7 +174,8 @@ def holder(node):
         return None
     if kind.name == "Impl" and inner:
         return last_ident(inner.get("self_ty"))
-    names = [v for n in (inner, kind, node) if n for f, v in n.items if f == "ident" and isinstance(v, str)]
+    names = [v for n in (inner, kind, node) if n for f, v in n.items
+             if isinstance(v, str) and (f == "ident" or f is None and re.search(r"\w#\d+$", v))]  # `Mod(Default, name#0, ...)`
     return bare(names[0]) if names else None
 
 
@@ -250,5 +251,5 @@ def measure(rustc, sources, repo):
 
 
 if __name__ == "__main__":
-    print("cognitive_rs.py is a part of cognitive.py: run cognitive.py FILE.rs", file=sys.stderr)
+    print("cognitive_rs.py is a part of cognitive.py: run function_delta.py --repo WORKTREE --base REF", file=sys.stderr)
     sys.exit(2)
