@@ -180,10 +180,11 @@ fix or print the seed, and treat a failure as a claim to reproduce and classify.
 During work only the tests of the touched area, through
 `"$SKILLS_DIR/tdd/scripts/area_test.py" run --files <test files> --report <junit.xml|jest.json> -- <test command>`.
 You name the files; it appends them to the command. No `--files`: refused (all tests need `--all "<reason>"`).
-It fails a false green (no test ran, a suite did not run, a file not in the report, a lost exit code) and a
-case over the ceiling (`--max-case-s`, else the profile, else 5 s) in a file new or changed since the
-merge-base (`--base`). A runner that writes no report: `--no-report "<why>"` checks only the target and the
-exit code; a report with no paths: `--report-has-no-paths "<why>"`. The full suite runs once per final code
+It fails a false green (no test ran, a suite did not run, a lost exit code, the files of the report not exactly
+the ones you named) and a case over the ceiling (`--max-case-s`, else the profile, else 5 s) in a file new or
+changed since the merge-base (`--base`). No report, no green: `--help` names the option per runner. A runner with
+none stays out of the script: run one target at a time (`cargo test --test <name>`, `python3 <file>`) and read a
+count above 0. A report with no paths: `--report-has-no-paths "<why>"`. The full suite runs once per final code
 state, at the gate. Read the summary line; installed dependencies match the lockfile; test processes capped in
 memory and time, workers by the profile rule (else 4 with 8 GB free, 2 below), never two heavy suites at once.
 Coverage is a consequence, never a goal (`references/layers.md`).

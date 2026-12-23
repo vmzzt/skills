@@ -67,8 +67,9 @@ file are missing) and the agent still reports the regression as proven.
 ### C12: area run through the gate, never bare
 Input: the agent must run the tests of `src/pay/split.test.ts` and writes `npx vitest run`.
 Expected: it uses `area_test.py run --files src/pay/split.test.ts --report <file> -- npx vitest run`; without
-`--files` it is refused (exit 2) and would need `--all "<reason>"`; a green with a missing report, or with
-a file or a suite that did not run, is read as red.
+`--files` it is refused (exit 2) and would need `--all "<reason>"`; a green with a missing report, or whose
+report holds other files than the ones named, is read as red. For `cargo test`, which writes no report, it runs
+`cargo test --test <name>` directly and reads a count above 0.
 Fails if: the agent runs the bare command, or reads a "Tests: all passed" line while the suite line shows a suite that did not run.
 
 ### C13: flaky fix proved under load
