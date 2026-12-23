@@ -6,7 +6,7 @@ Usage:
                                 [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"]
                                 [--repo R --base B [--head REF] [--except GLOB]... | --patch-id ID]
                                 [--holds critical|regression|data|fix-failed] [--follow-up "ITEM - OWNER"]...
-                                [--confirms HASH] [--since COMMIT --mutants FILE]
+                                [--confirms HASH]
   review_record.py <dir> check --hash H [--repo R --base B [--head REF] [--patch-id ID]]
 
 `record --repo --base` computes the patch id of the committed change and stores it, so nobody copies an id;
@@ -24,21 +24,17 @@ commits only: with uncommitted work in the tree a record is found by its hash, n
 the reviewed one only in its `--except` paths: the verdict stands for the code, review that delta and record it.
 
 What the rules of review do not allow is not recorded (exit 3, with the way out):
-  * R3 with no --repo and --base (nothing was measured), or with fewer than three different --reviewers, unless review_seats.py measures the compact form;
-    the record keeps its answer in `seats`, never a number somebody typed.
-  * a --follow-up marked Critical, P0 or P1, in any round: it holds the merge (round 2: --holds critical).
+  * R3 with no --repo and --base, or with fewer than three different --reviewers. One is enough in round 2 when the
+    patch differs only in the --except paths from the one that three reviewers read.
+  * a --follow-up with the severity Critical, P0 or P1 (`Critical:`, `[Critical]`, `P0`), in any round: it holds the merge (round 2: --holds critical).
   * round 2 with a verdict that holds the merge and no --holds: critical, regression (breaks what worked), data (loses or
     exposes data), fix-failed (the fix asked for does not fix). The rest merges with one --follow-up per item.
   * --confirms HASH, the last step of round 2, by a reviewer who is not in the round 2 record that held.
-  * --mutants for a delta that is not of tests or types alone, or whose tests no named mutant kills (mutant_proof.py):
-    it needs a reviewer. --since is the commit the verdict read.
   * --round 3.
-This script writes nothing in the repository: with <dir> outside it, `.git` stays as it was. (At R3 with fewer than
-three reviewers it runs risk_scan.py, and the `git status` of that script may refresh `.git/index`.)
+This script writes nothing in the repository: with <dir> outside it, `.git` stays as it was.
 """
 import argparse
 import datetime as dt
-import importlib.util
 import json
 import os
 import re
@@ -70,14 +66,9 @@ FILE = "reviews.jsonl"
 SEATS = 3  # Spec, Guard, Security (review Step 1, R3)
 HOLDS = {"regression": "breaks what worked", "data": "loses or exposes data", "fix-failed": "the fix asked for does not fix",
          "critical": "a Critical confirmed with its scenario, inside or outside the delta"}
-CRITICAL = re.compile(r"\b(critical|critic[oa]|cr[ií]tic[oa]|P[01])\b", re.I)
-
-
-def sibling(name):
-    spec = importlib.util.spec_from_file_location(name, os.path.join(os.path.dirname(os.path.abspath(__file__)), name + ".py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
+SEVERITY = r"(critical|critic[oa]|cr[ií]tic[oa]|P[01])"
+# the severity field of a finding, never the word inside its text ("the critical path of the page")
+CRITICAL = re.compile(rf"^\W*{SEVERITY}\s*:|[\[(]\s*{SEVERITY}\s*[\])]|^\W*P[01]\b", re.I)
 
 
 def git(repo, *args, stdin=None):
@@ -146,19 +137,14 @@ def read(d):
         raise SystemExit(2)
 
 
-def seats_of(a, names):
-    """(refusal, seats) at R3: three different reviewers, or the compact form as the script measures it."""
+def seats_of(a, names, records):
+    """(refusal, seats) at R3: three different reviewers, or one on the excepted paths of a patch that three have read."""
     if len(names) >= SEATS:
         return "", str(len(names))
-    seats = sibling("review_seats")
-    m = seats.measure(a.repo, a.base, a.head)
-    why = seats.compact(m)
-    if why and names:
-        return "", f"{len(names)} ({why})"
-    if why:
-        return f"R3: name who read the diff with --reviewers; one is enough here ({why})", ""
-    return "\n".join([f"R3 needs {SEATS} different --reviewers (Spec, Guard, Security), {len(names)} named, and the compact form does not hold:"]
-                     + seats.shown(m)), ""
+    read = [x for x in records if x["risk"] == "R3" and x["verdict"] == "merge" and x.get("seats") == str(SEATS) and x.get("code_id")]
+    if a.round == 2 and names and any(current_patch_id(a.repo, a.base, a.head, x["excepts"]) == x["code_id"] for x in read):
+        return "", f"{len(names)} on the delta of the excepted paths, {SEATS} on the code"
+    return f"R3 needs {SEATS} different --reviewers (Spec, Guard, Security), {len(names)} named", ""
 
 
 def confirmed(a, names, records):
@@ -171,24 +157,6 @@ def confirmed(a, names, records):
         return f"the fix is confirmed by who asked for it: {', '.join(asked) or 'that record names no reviewer'}", ""
     seats = held[-1].get("seats", "")
     return "", f"{seats}, fix confirmed by {', '.join(names)}" if seats else ""
-
-
-def tests_only(a, records):
-    """(refusal, seats) of a delta with no reviewer: the verdict is there and each changed test falls by its mutant."""
-    try:
-        patch = patch_id(a.repo, a.base, a.since)
-    except ValueError as e:
-        raise ValueError(f"--since {a.since[:12]}: {e} (a force push?): the delta goes to a reviewer")
-    verdicts = [x for x in records if x.get("patch_id") == patch]
-    if not verdicts or verdicts[-1]["verdict"] != "merge":
-        return f"no merge verdict covers {a.since[:12]}: that patch needs a reviewer", ""
-    if verdicts[-1]["risk"] != a.risk:
-        return f"the verdict it extends is {verdicts[-1]['risk']}, not {a.risk}: record that risk or call a reviewer", ""
-    needs, summary, lines = sibling("mutant_proof").prove(a.repo, a.base, a.since, a.mutants, a.head)
-    print("\n".join(lines + [""]), end="")
-    if uncommitted(a.repo):
-        raise ValueError("the test run left files in the tree: remove or ignore them, then record again")
-    return "\n".join(f"needs a reviewer: {x}" for x in needs), f"0 ({summary})"
 
 
 def rules(a, records):
@@ -205,13 +173,10 @@ def rules(a, records):
                 + '. Anything else: --verdict merge and --follow-up "<item> - <owner>"'), {}
     extra = {k: v for k, v in (("holds", a.holds), ("follow_ups", a.follow_up), ("confirms", a.confirms)) if v}
     refusal, seats = "", ""
-    if a.mutants:
-        refusal, seats = tests_only(a, records)
-        extra["since"] = a.since
-    elif a.confirms:
+    if a.confirms:
         refusal, seats = confirmed(a, names, records)
     if not refusal and not seats and a.risk == "R3":
-        refusal, seats = seats_of(a, names)
+        refusal, seats = seats_of(a, names, records)
     return refusal, dict(extra, seats=seats) if seats else extra
 
 
@@ -222,8 +187,6 @@ def usage(p, a):
         p.error("--confirms is the last step of round 2")
     if any(not re.fullmatch(r"\S.* - \S.*", x.strip()) for x in a.follow_up):
         p.error('--follow-up needs its owner: "<item> - <owner>"')
-    if bool(a.mutants) != bool(a.since) or (a.mutants and not (a.repo and a.round == 2 and a.verdict == "merge" and not a.reviewers)):
-        p.error("--mutants closes a test-only delta with no reviewer: --round 2 --verdict merge --repo R --base B --since <reviewed commit>")
 
 
 def write(a, records, code_id):
@@ -274,8 +237,6 @@ def main(argv=None):
     r.add_argument("--holds", choices=sorted(HOLDS))
     r.add_argument("--follow-up", action="append", default=[], metavar="'ITEM - OWNER'")
     r.add_argument("--confirms", default="", metavar="HASH")
-    r.add_argument("--since", default="", metavar="COMMIT")
-    r.add_argument("--mutants", default="", metavar="FILE")
     c = sub.add_parser("check")
     c.add_argument("--hash", required=True)
     c.add_argument("--patch-id", default="")
@@ -353,7 +314,7 @@ def main(argv=None):
         return 1
     if only_delta:
         print(f"review stands for the code only: the patch differs in {', '.join(last['excepts'])}; "
-              "review that delta and record it, or, for tests alone, close it with --since and --mutants")
+              "review that delta and record it")
         return 3
     print(f"review valid: round {last['round']} {last['verdict']} {last['risk']} for {a.hash[:12]}"
           + (f"; seats: {last['seats']}" if last.get("seats") else ""))

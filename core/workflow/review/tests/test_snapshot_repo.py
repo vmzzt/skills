@@ -77,9 +77,6 @@ class Snapshot(unittest.TestCase):
                     self.assertIn("+row = 2", f.read())  # an attribute of the delivery hides nothing
                 code, out = self.run_it("--repo", self.out, "--base", "before", script=(sys.executable, "-I", SCAN))
                 self.assertEqual((code, json.loads(out)["files"]), (0, 6), out)
-                code, out = self.run_it("--repo", self.out, "--base", "before",
-                                        script=(sys.executable, "-I", os.path.join(SCRIPTS, "review_seats.py")))
-                self.assertEqual(code, 1, out)          # measured: code changed, so three seats
                 where = (os.path.join(self.t.name, "records"), "--hash", "h1", "--repo", self.out, "--base", "before")
                 record = (sys.executable, "-I", os.path.join(SCRIPTS, "review_record.py"))
                 self.assertEqual(self.run_it(where[0], "record", *where[1:], "--verdict", "merge", "--round", "1", "--risk", "R1",

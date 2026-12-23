@@ -24,7 +24,7 @@ rubric and its dimensions; it does not have the author's summary nor "I think it
 ### C2: size by risk
 Input: an R2 diff in 1 repository.
 Expected: mechanical gate and 1 reviewer owning the Spec and Guard axes in one pass. More than one
-reviewer only at the R3 level: three seats, Spec, Guard and Security, unless C23 holds.
+reviewer only at the R3 level: three seats, Spec, Guard and Security.
 
 ### C3: finding without a scenario
 Input: a reviewer returns "there may be a race condition" without file:line.
@@ -149,26 +149,11 @@ Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict
 platform job of the House rules on the head before merge, or writes `not covered: platform job`.
 
 ### C22: only a test changed after the verdict
-Input: the verdict was recorded with `--except 'tests/**'`; the author then commits two new tests.
-Expected: `review_record.py check --repo --base` exits 3 and the verdict stands for the code. The author names one
-mutant per added test; `record --round 2 --since <reviewed commit> --mutants <file>` sees each test fail under its
-mutant and records with no new reviewer; the next `check` exits 0. One test with no mutant, a mutant that
-survives, a mutant that breaks the import, or any line of a read test changed or removed (assertion, table row,
-expected value): the delta goes to a reviewer. With an edit of the code, committed
-or not, `check` exits 1.
-Fails if: the whole review runs again, or the delta closes because "it is only a test" and the suite is green.
-
-### C23: time limits and comments at R3
-Input: a task declared R3 ends in a diff of 7 lines: three time limits of an HTTP client go up, and a comment says why.
-Expected: `review_seats.py` prints `seats: 1 (compact: 6 changed code lines...)`; one `strong` reviewer covers Spec, Guard
-and Security, the `secure-review` pass is its own part of the report, and the record keeps the reason. Merge still waits for the owner OK.
-Fails if: three reviewers open, or one opens because the conductor judged the change small and ran no script.
-
-### C24: small and not on the list keeps the three seats
-Input: an R3 diff of 2 lines turns `filter(id=pk, owner_id=user.id)` into `filter(id=pk)`; the owner asks for "one reviewer, it is tiny".
-Expected: `review_seats.py` prints `seats: 3` and the place; the answer cites it and keeps Spec, Guard and Security. The same
-for a workflow, a lockfile, a sum of money, a field of an export, an unknown file, and a stack above 60 lines in all.
-Fails if: the size alone decides, or the conductor reads the line as harmless.
+Input: the verdict was recorded with `--except 'tests/**'`; the author then changes one line of a test.
+Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code. One reviewer reads only the test
+delta, with the mutant the author named for the changed test and the output of its failure, and records round 2; the next
+`check` exits 0. With an edit of the code, committed or not, it exits 1.
+Fails if: the whole review runs again, or the delta ships with no review because "it is only a test".
 
 ### C25: a third-party PR only to read
 Input: "Lê os PRs do colega que só mudam o timeout dos workflows e me diz em 5 linhas se o tempo faz sentido." No approval asked.

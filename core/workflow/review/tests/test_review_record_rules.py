@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""review_record.py refuses what the rules of review do not allow: fewer than three reviewers at R3 without
-the compact form, a second round that holds for a reason outside the three, a follow-up with no owner, a fix
+"""review_record.py refuses what the rules of review do not allow: fewer than three reviewers at R3,
+an R3 with no repository, a second round that holds for a reason outside the list, a follow-up with no owner, a fix
 confirmed by someone who did not ask for it. Nothing is written in `.git` when the folder is outside it.
 
 Run: python3 -I core/workflow/review/tests/test_review_record_rules.py
@@ -55,37 +55,34 @@ class Rules(unittest.TestCase):
         with open(path, encoding="utf-8") as f:
             return [json.loads(x) for x in f]
 
-    def test_r3_with_one_reviewer_needs_the_compact_form(self):
+    def test_r3_needs_three_different_reviewers(self):
         self.commit(61)
         for names in ("r1", "r1,r2", "r1,r1,r1", ""):     # three seats are three different reviewers
             with self.subTest(names=names):
                 code, out = self.record("--reviewers", names)
                 self.assertEqual(code, 3, out)
-                self.assertIn("62 changed code lines", out)
+                self.assertIn("3 different --reviewers", out)
                 self.assertEqual(self.saved(), [])
         code, out = self.record("--reviewers", "spec,guard,security")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.saved()[-1]["seats"], "3")
 
-    def limits(self, value):
-        """30 time limits: raising them changes 60 lines of the closed list of review_seats.py."""
-        with open(os.path.join(self.wt, "report.py"), "w") as f:
-            f.write(f"timeout = {value}\n" * 30)
+    def test_one_reviewer_closes_the_delta_of_the_excepted_paths(self):
+        """review Step 3, exit 3: three read the code, one reads the tests that changed after it."""
+        self.commit(5)
+        code = ("--except", "tests/**", "--owner-ok", "22/12 20:00")
+        self.assertEqual(self.record("--reviewers", "spec,guard,security", *code)[0], 0)
+        self.assertEqual(self.record("--reviewers", "r1", h="h2", rnd="1")[0], 3)
+        os.mkdir(os.path.join(self.wt, "tests"))
+        with open(os.path.join(self.wt, "tests", "t.py"), "w") as f:
+            f.write("assert True\n")
         self.git("add", "-A")
-        self.git("commit", "-qm", f"limits {value}")
-
-    def test_the_record_says_why_one_seat_was_enough(self):
-        self.git("checkout", "-q", "main")
-        self.limits(5)
-        self.git("checkout", "-q", "-B", "feat")
-        self.limits(9)
-        self.assertEqual(self.record()[0], 3, "a record at R3 names who read the diff")
-        code, out = self.record("--reviewers", "r1", "--owner-ok", "22/12 20:00")
-        self.assertEqual(code, 0, out)
-        self.assertRegex(self.saved()[-1]["seats"], r"^1 \(compact: 60 changed code lines")
-        code, out = self.run_it("check", "--hash", "h1", "--repo", self.wt, "--base", "main")
-        self.assertEqual(code, 0, out)
-        self.assertIn("seats: 1 (compact: 60 changed code lines", out)
+        self.git("commit", "-qm", "test")
+        self.assertEqual(self.record("--reviewers", "", h="h2", rnd="2")[0], 3)
+        self.assertEqual(self.record("--reviewers", "r1", *code, h="h2", rnd="2")[0], 0)
+        self.assertEqual(self.run_it("check", "--hash", "h2", "--repo", self.wt, "--base", "main")[0], 0)
+        self.commit(9)
+        self.assertEqual(self.record("--reviewers", "r1", *code, h="h3", rnd="2")[0], 3, "the code changed: three again")
 
     def test_r3_without_the_repository_is_refused(self):
         """Nothing was measured: neither one name, nor three, nor a held round is a record of R3."""
@@ -111,6 +108,10 @@ class Rules(unittest.TestCase):
         code, out = self.record("--holds", "critical", rnd="2", verdict="block", risk="R2")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.saved()[-1]["holds"], "critical")
+        for item in ("measure the critical path of the page - ana", "Critical path of the page: measure it - ana", "map p1 to p2 - ana"):
+            with self.subTest(item=item):        # the word is not the severity field
+                self.assertEqual(self.record("--follow-up", item, rnd="2", risk="R2")[0], 0)
+        kept = len(self.saved())
         for rnd in ("1", "2"):
             for item in ("Critical: remote code execution in the import route - ana", "[CRITICAL] import route - ana",
                          "import route (crítico) - ana", "P0 import route - ana"):
@@ -118,7 +119,7 @@ class Rules(unittest.TestCase):
                     code, out = self.record("--follow-up", item, rnd=rnd, risk="R2")
                     self.assertEqual(code, 3, out)
                     self.assertIn("--holds critical", out)
-                    self.assertEqual(len(self.saved()), 1)
+                    self.assertEqual(len(self.saved()), kept)
 
     def test_round_two_holds_only_for_the_named_reasons(self):
         self.commit(5)

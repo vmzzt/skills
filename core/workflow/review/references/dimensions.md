@@ -1,8 +1,7 @@
 # Review dimensions
 
 Give each reviewer only the dimensions it owns. The Spec reviewer owns the Spec axis; the Guard
-reviewer owns the Guard axis. At the R2 level, and in the compact form of R3, one reviewer owns both (compact: plus
-the `secure-review` pass, in its own part of the report). (R0 to R3 always mean risk levels, never reviewer names.)
+reviewer owns the Guard axis. At the R2 review level one reviewer owns both. (R0 to R3 always mean risk levels, never reviewer names.)
 
 ## Spec axis (Spec reviewer)
 
