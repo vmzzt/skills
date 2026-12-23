@@ -283,30 +283,33 @@ def contains(path, needle):
     return False
 
 
-def estimates_history(a):
-    """The CSV of --history, else `estimates.history` of the trusted profile, else None."""
-    if a.history:
-        return a.history
-    text = profile_at_base(a.base)[0] if a.base else open(a.profile, encoding="utf-8").read() if a.profile else None
-    block = re.search(r"^[ \t]*estimates:[ \t]*(\{[^\n]*|(?:#[^\n]*)?\n(?:[ \t]+[^\n]*\n|[ \t]*\n)*)", (text or "") + "\n", re.M)
-    value = block and re.search(r"(?<![\w])history:[ \t]*(?:\"([^\"\n]*)\"|'([^'\n]*)'|([^#,}\n]*))", block.group(1))
-    return next((x.strip() for x in value.groups() if x and x.strip()), None) if value else None
-
-
-def real_time_errors(a, task):
-    """The next estimate of the class learns from this delivery, so its real time is recorded before the close."""
-    path = estimates_history(a)
-    if not path or not task:
-        return []
+def sibling_script(name):
+    """A script of plan-and-execute, beside this skill as called (installed, any prefix) or in the repository."""
     for me in (os.path.abspath(__file__), os.path.realpath(__file__)):
         skill = os.path.dirname(os.path.dirname(me))
         prefix = os.path.basename(skill).removesuffix("deliver-task")
-        script = os.path.join(os.path.dirname(skill), prefix + "plan-and-execute", "scripts", "record_actual.py")
+        script = os.path.join(os.path.dirname(skill), prefix + "plan-and-execute", "scripts", name)
         if os.path.isfile(script):
-            r = subprocess.run([sys.executable, "-I", script, "--check", "--history", path, "--id", task],
-                               capture_output=True, text=True)
-            return [] if r.returncode == 0 else [(r.stdout or r.stderr).strip()]
-    return ["estimates.history is set and record_actual.py was not found: install plan-and-execute beside deliver-task"]
+            return script
+    return None
+
+
+def real_time_errors(a, task):
+    """The next estimate of the class learns from this delivery, so its real time is recorded before the close. The
+    history is --history, else `estimates.history` of the trusted profile, read by the parser of estimate.py."""
+    text = profile_at_base(a.base)[0] if a.base else open(a.profile, encoding="utf-8").read() if a.profile else ""
+    script, reader = sibling_script("record_actual.py"), sibling_script("estimate.py")
+    if not script or not reader:
+        named = a.history or re.search(r"(?<!\w)history:\s*[\"']?[^\"'\s#]", text or "")
+        return ["estimates.history is set and record_actual.py was not found: install plan-and-execute beside deliver-task"] if named else []
+    spec = importlib.util.spec_from_file_location("estimate", reader)
+    estimate = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(estimate)
+    path = a.history or estimate.text_value(text or "", "estimates.history")
+    if not path or not task:
+        return []
+    r = subprocess.run([sys.executable, "-I", script, "--check", "--history", path, "--id", task], capture_output=True, text=True)
+    return [] if r.returncode == 0 else [(r.stdout or r.stderr).strip()]
 
 
 def close_errors(text, req_rows, header, a):

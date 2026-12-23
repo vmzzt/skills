@@ -242,7 +242,20 @@ class Quote(unittest.TestCase):
         self.assertEqual(got["bugfix"], ["7", "25%", "1/2"])  # 1 h told for the 2 h one (50%), then 1 h for 1 h (0%)
         self.assertEqual(got["release"], ["4", "sem calibração", "-"])
         self.assertEqual(got["study"], ["0", "sem calibração", "-"])
-        self.assertEqual(got["integration"], ["5", "-", "0/0"])
+        self.assertEqual(got["integration"], ["5", "nenhuma previsão conferida", "0/0"])
+
+    def test_a_history_the_profile_names_and_nobody_wrote_yet_is_no_history(self):
+        self.profile("pt-BR", f'estimates:\n  history: "{self.d}/new.csv"\n')
+        self.assertIn("sem calibração", self.good("--class", "bugfix")[0])
+
+    def test_the_last_deliveries_count_not_the_old_ones(self):
+        rows = [{"id": i, "closed": f"2024-01-{i % 28 + 1:02d}", "class": "bugfix", "risk": "R1", "agent_h": 20, "active_h": 20}
+                for i in range(40)]
+        rows += [{"id": f"n{i}", "closed": f"2026-01-{i + 1:02d}", "class": "bugfix", "risk": "R1", "agent_h": 1, "active_h": 1}
+                 for i in range(10)]
+        work = self.good("--history", self.table("h.csv", COLS, rows), "--class", "bugfix", drop=("work", "wait"))[0]
+        self.assertIn("1h00", work)
+        self.assertIn("10 entregas", work)
 
     def test_few_rows_or_another_class_are_no_calibration(self):
         for args in (("--history", self.history(4, "few.csv"), "--class", "bugfix"), ("--history", self.history(9), "--class", "release")):
@@ -252,13 +265,14 @@ class Quote(unittest.TestCase):
         rows = [{"id": i, "closed": "2026-01-01", "class": "bugfix", "risk": "R1", "agent_h": 99, "active_h": i + 1,
                  "human_wait_h": 0, "review_wait_h": 0} for i in range(11)]
         args = ("--history", self.table("h.csv", COLS, rows), "--class", "bugfix")
-        self.assertIn("04/03/2026 19:00", self.good(*args, drop=("work", "wait"), senior="20")[2])
+        self.assertIn("04/03/2026 19:15", self.good(*args, drop=("work", "wait"), senior="20")[2])
         self.profile("pt-BR", "estimates:\n  quote: P50\n")
-        self.assertIn("04/03/2026 16:00", self.good(*args, drop=("work", "wait"), senior="20")[2])
+        self.assertIn("04/03/2026 16:30", self.good(*args, drop=("work", "wait"), senior="20")[2])
 
     # ---- usage
 
     def test_bad_input_exits_2_with_one_line(self):
+        typo = self.history(name="typo.csv", human_wait_h="3h")
         text = os.path.join(self.d, "latin.csv")
         with open(text, "wb") as f:
             f.write(b"id;\xff\xfe\n")
@@ -268,7 +282,8 @@ class Quote(unittest.TestCase):
                         ((), {"work": "3-1"}), ((), {"work": "0-1"}), ((), {"work": "abc"}), ((), {"work": "nan-inf"}),
                         ((), {"work": "1-99999999"}), ((), {"wait": "ok=-1"}), ((), {"wait": "lunch=1"}),
                         ((), {"wait": "review"}), (("--wait", "none"), {}), (("--wait", "ok=1"), {}), ((), {"senior": "0"}),
-                        ((), {"senior": "x"}), ((), {"needed_by": "tomorrow"}), ((), {"start": "soon"}),
+                        ((), {"senior": "x"}), ((), {"needed_by": "tomorrow"}), ((), {"needed_by": "2026-03-06"}), (("--history", typo, "--class", "bugfix"), {}),
+                        (("--agent-hours", "daily 20:00-32:00"), {}), ((), {"senior": "1", "why": "uma frase\rcom duas linhas"}), ((), {"start": "soon"}),
                         (("--time-zone", "Mars/Base"), {}), (("--time-zone", "../x"), {}), (("--work-hours", "9 to 5"), {}),
                         (("--lang", "xx"), {}), (("--precision",), {}), (("--senior", "3"), {}), (("--nope",), {})):
             with self.subTest(a=a, over=over):

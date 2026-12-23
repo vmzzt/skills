@@ -78,8 +78,8 @@ class RerunScope(unittest.TestCase):
         self.assertNotIn("Traceback", r.stdout + r.stderr)
         return r.returncode, r.stdout, r.stderr
 
-    def scope(self, answer, *words):
-        code, out, err = self.call("--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr")
+    def scope(self, answer, *words, cmd=("true",)):
+        code, out, err = self.call("--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr", "--", *cmd)
         self.assertEqual((code, out.split(":")[0]), ({"delta": 0, "full": 1}[answer], answer), out + err)
         for w in words:
             self.assertIn(w, out)
@@ -145,6 +145,25 @@ class RerunScope(unittest.TestCase):
             with self.subTest(path=path):
                 self.after({path: "{}\n"}, "full", path)
 
+    def test_a_name_never_hides_what_the_file_is(self):
+        """Each of these was once read as plain code, a test or a licence."""
+        self.green()
+        for path in ("src/licenses/auth/check.py", "src/billing/license_payment.py", "src/licenses/run.sh", "mix.exs", "Package.swift",
+                     "conanfile.py", "project/Dependencies.scala", "vendor/lib/x.go", "gulpfile.js", "Gruntfile.js", "esbuild.js",
+                     "build.mjs", "scripts/build.js", "vitest.setup.ts", "vitest.workspace.ts", "cypress/support/e2e.ts",
+                     "config/test.exs", "tests/compose.yaml", "tests/setup.sh", "tests/.env", "tests/fixtures/db.sql",
+                     "db/schema.rb", "src/migration/0002.ts", "src/login.ts", "src/jwt.ts", "src/refund.ts"):
+            with self.subTest(path=path):
+                self.after({path: "x = 1\n"}, "full", path)
+        self.base_moves({"mix.exs": "x\n"})
+        self.scope("full", "origin/main", "mix.exs")
+
+    def test_a_narrow_command_under_the_name_of_the_gate_is_no_green_full_run(self):
+        self.assertEqual(self.heavy(cmd=("true", "only-one-test")), 0)
+        self.scope("full", "another command")
+        self.green()
+        self.scope("delta")
+
     def test_a_type_nobody_listed_and_a_link_are_full(self):
         self.green()
         self.after({"config/settings.yaml": "a: 1\n"}, "full", "config/settings.yaml")
@@ -158,11 +177,14 @@ class RerunScope(unittest.TestCase):
         self.after({"tests/test_reply.py": "import pytest\n\n\ndef test_ok():\n    pytest.skip('later')\n\n\ndef test_ko():\n    pass\n"},
                    "full", "tests/test_reply.py")
         self.after({"tests/test_reply.py": "def test_ok():\n    assert True\n"}, "full", "tests/test_reply.py")
+        self.after({"tests/test_reply.py": "def test_ok():\n    print()\n\n\ndef test_ko():\n    assert True\n"}, "full", "tests/test_reply.py")
         self.after({"tests/test_reply.py": None}, "full", "tests/test_reply.py")
 
     def test_a_destructive_statement_or_a_large_change_is_full(self):
         self.green()
         self.after({"src/report/table.py": 'q = "DROP TABLE x"\n'}, "full", "src/report/table.py")
+        for line in ('run("DELETE FROM users")', 'op.drop_table("users")', 'run("rm -rf /data")'):
+            self.after({"src/report/table.py": line + "\n"}, "full", "src/report/table.py")
         self.after({"src/report/table.py": "a = 1\n" * 301}, "full", "changed lines")
 
     # ---- what does not
@@ -170,7 +192,7 @@ class RerunScope(unittest.TestCase):
     def test_plain_code_tests_and_documents_are_a_delta(self):
         self.green()
         for path in ("src/report/table.py", "tests/auth/test_login.py", "tests/fixtures/reply.json", "docs/auth/guide.md",
-                     "README.md", "tools/lint_names.py"):
+                     "README.md", "tools/lint_names.py", "LICENSE"):
             with self.subTest(path=path):
                 self.after({path: "x = 1\n"}, "delta", path)
 
@@ -215,14 +237,14 @@ class RerunScope(unittest.TestCase):
     # ---- the paths of the repository
 
     def test_the_risk_paths_come_from_the_base_never_from_the_branch(self):
-        rules = {"version": 1, "paths": {"T5": ["src/report/**"]}, "exclude_defaults": ["**/session*"]}
+        rules = {"version": 1, "paths": {"T5": ["src/report/**"]}, "exclude_defaults": ["**/models/**"]}
         self.base_moves({".agent/risk-paths.json": json.dumps(rules)})
         self.git("wt", "merge", "-q", "origin/main")
         self.commit("wt", {".agent/risk-paths.json": json.dumps({"version": 1, "exclude_defaults": ["**/auth/**"]})})
         self.green()
         self.after({"src/report/table.py": "ROWS = 12\n"}, "full", "src/report/table.py")
         self.after({"src/auth/login.py": "LIMIT = 5\n"}, "full", "src/auth/login.py")
-        self.after({"src/session_name.py": "A = 1\n"}, "delta")
+        self.after({"src/models/name.py": "A = 1\n"}, "delta")
 
     def test_rules_that_cannot_be_read_are_full(self):
         self.base_moves({".agent/risk-paths.json": "{"})
@@ -233,9 +255,10 @@ class RerunScope(unittest.TestCase):
     # ---- usage
 
     def test_bad_input_exits_2_with_no_answer(self):
-        ok = ["--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr"]
-        for a in ([], ok[:4], ok[2:], [*ok, "--gate", "x"], [*ok, "--nope"], ["--repo", self.d, *ok[2:]],
-                  ["--repo", self.wt + "/none", *ok[2:]], [*ok[:2], "--base", "HEAD", *ok[4:]], [*ok[:-1], ""]):
+        ok, cmd = ["--repo", self.wt, "--base", "origin/main", "--gate", "pre-pr"], ["--", "true"]
+        for a in ([], ok, [*ok, "--"], [*ok[:4], *cmd], [*ok[2:], *cmd], [*ok, "--gate", "x", *cmd], [*ok, "--nope", *cmd],
+                  ["--repo", self.d, *ok[2:], *cmd], ["--repo", self.wt + "/none", *ok[2:], *cmd],
+                  [*ok[:2], "--base", "HEAD", *ok[4:], *cmd], [*ok[:-1], "", *cmd]):
             with self.subTest(a=a):
                 code, out, err = self.call(*a)
                 self.assertEqual((code, out), (2, ""), err)

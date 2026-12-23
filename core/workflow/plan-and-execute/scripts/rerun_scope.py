@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
 """After a green full run, does the change since then ask for the full run again? (`ship` Step 1, "Pre-PR check")
 
-Usage: rerun_scope.py --repo WORKTREE --base REMOTE/BRANCH --gate NAME
+Usage: rerun_scope.py --repo WORKTREE --base REMOTE/BRANCH --gate NAME -- COMMAND [ARG ...]
 
-NAME is the name the full run has in heavy_run.py. The green commit comes from the register of heavy_run.py, never
-from the caller. The change is everything between that commit and HEAD, plus what the base gained since that run.
+NAME and COMMAND are the ones the full run has in heavy_run.py (COMMAND: `gate.pre_pr` of the profile). The green commit
+comes from the register of heavy_run.py, never from the caller, and a run of another command under that name does not count. The change is everything between that commit and HEAD, plus what the base gained since that run.
 
 full   (exit 1) run the whole gate again. A file of the change is one of these:
-         production code in a risk path (the globs of fast-lane/scripts/risk_scan.py, hints too, and the
-         .agent/risk-paths.json of the base); a dependency or a lockfile; a migration; build, test or CI
-         configuration; a type that is not known as code or text; a link or a binary.
-       Or: a test or a check got weaker, a destructive statement, 300 changed lines or more, a base that moved in
+         production code in a risk path (the globs of fast-lane/scripts/risk_scan.py, hints too, its names of money,
+         access and infrastructure, and the .agent/risk-paths.json of the base); a dependency or a lockfile; a migration; build, test or CI
+         configuration, also when it is written as code; a type that is not known as code or text; a link or a binary.
+       Or: a test or a check got weaker (a skip, fewer tests, fewer assertions), a line that may delete data, 300 changed lines or more, a base that moved in
        such a file or in a file of this branch. In doubt too: no green run on record, a later run that was not
        green, uncommitted work, an old base, rules that cannot be read.
 delta  (exit 0) the tests of the area, the local linter on the files it lists and, at most, a read of the quality
@@ -19,7 +19,9 @@ delta  (exit 0) the tests of the area, the local linter on the files it lists an
 Exit 0 delta, 1 full, 2 usage error.
 """
 import argparse
+import hashlib
 import importlib.util
+import json
 import os
 import re
 import sys
@@ -34,8 +36,13 @@ CONFIG = [f"**/{n}" for n in (
     "tox.ini", "noxfile.py", "conftest.py", "pytest.ini", ".coveragerc", "ruff.toml", "mypy.ini", "jest*.js", "jest*.ts",
     "setupTests.*", "karma*", ".pre-commit-config*", ".editorconfig", ".tool-versions", ".*-version", "Pipfile", "constraints*.txt",
     "nx.json", "turbo.json", "lerna.json", "pnpm-workspace.yaml", "sonar-project.properties", "Jenkinsfile*", ".circleci",
-    "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
-MORE_CODE = [f"**/*.{e}" for e in ("vue", "svelte", "swift", "dart", "scala", "c", "cc", "cpp", "h", "hpp", "ex", "exs", "sass", "less")]
+    "gulpfile*", "Gruntfile*", "esbuild*", "Rakefile", "build", "build.*", "build-*", "build_*", "setup*", "global-setup*", "*.setup.*",
+    "*.workspace.*", "cypress/support", "cypress/plugins", "mix.exs", "rebar*", "Package.swift", "Podfile*", "*.podspec", "*.gemspec",
+    "conanfile*", "vcpkg*", "*.sbt", "vendor", "third_party", "node_modules", "schema.*", "*migration*", "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
+MORE_CODE = [f"**/*.{e}" for e in ("vue", "svelte", "dart", "c", "cc", "cpp", "h", "hpp", "sass", "less")]
+TEST_DATA = [f"**/*.{e}" for e in ("json", "txt", "csv", "xml", "snap")]
+LICENCE = re.compile(r"(.*/)?LICENSE(\.(md|txt))?")
+ASSERTION = re.compile(r"\bassert|\bexpect\w*\s*\(|\bshould\b|\brequire\.|\bverify\w*\s*\(|\bt\.(Error|Fatal|Fail)", re.IGNORECASE)
 
 
 class Full(Exception):
@@ -65,7 +72,7 @@ def risk_scan():
     raise Full("risk_scan.py was not found: install fast-lane beside plan-and-execute")
 
 
-def green_run(hr, repo, gate):
+def green_run(hr, repo, gate, command):
     """The last run of the gate in this worktree, when it is a green full run of a known commit."""
     runs = [r for r in hr.read_runs(hr.state_dir()) if r.get("name") == gate and r.get("worktree") == repo]
     if not runs:
@@ -73,6 +80,8 @@ def green_run(hr, repo, gate):
     last = runs[-1]
     if last.get("exit") != 0 or last.get("moved"):
         raise Full(f"the last run of {gate} was not green")
+    if last.get("command") != hashlib.sha256(json.dumps(command).encode()).hexdigest():
+        raise Full(f"the last run of {gate} was another command, not the one given here")
     for key in ("commit", "base"):
         sha = str(last.get(key, ""))
         if not re.fullmatch(r"[0-9a-f]{40,64}", sha) or hr.git(repo, "cat-file", "-e", sha + "^{commit}").returncode:
@@ -105,28 +114,36 @@ class Rules:
         for globs, what in ((self.config, "is a dependency file or build, test or CI configuration"), (self.always, "is CI, container or agent configuration")):
             if g := rs.matches(path, globs):
                 return f"{what} ({g})"
-        if rs.matches(path, rs.TEXT + ["**/LICENSE*"]) or rs.matches(path, rs.TESTS):
+        if rs.matches(path, rs.TEXT) or LICENCE.fullmatch(path):
             return None
+        if rs.matches(path, rs.TESTS):
+            return None if rs.matches(path, rs.PLAIN + MORE_CODE + TEST_DATA) else "is of a type not known as test code or data"
         for row, globs in self.risk.items():
             if g := rs.matches(path, globs):
                 return f"is production code in a risk path (row {row[1:]}, {g})"
+        if row := rs.kept_by_name(path, "-", False):
+            return f"has the name of a risk path (row {row[1:]})"
         return None if rs.matches(path, rs.PLAIN + MORE_CODE) else "is of a type not known as code or text"
 
     def of_lines(self, old, new):
-        """{path: why} of what the changed lines say: a weaker test or check, a destructive statement."""
-        rs, found, tests = self.rs, {}, {}
+        """{path: why} of what the changed lines say: a weaker test or check, a line that may delete data."""
+        rs, found, tests, asserts = self.rs, {}, {}, {}
+        deletes = (rs.IRREVERSIBLE, rs.TRUNCATE_IN_STRING, rs.DATA_LOSS_FLAG, rs.BULK_DELETE)
         for path, sign, text in rs.changed_lines(self.repo, old, new):
             if rs.matches(path, rs.TEXT):
                 continue
             in_test = bool(rs.matches(path, rs.TESTS))
             if in_test and rs.TEST_DEF.search(text):
                 tests[path] = tests.get(path, 0) + (1 if sign == "+" else -1)
+            if in_test and ASSERTION.search(text):
+                asserts[path] = asserts.get(path, 0) + (1 if sign == "+" else -1)
             if sign == "+" and rs.WEAKEN.search(text):
                 found.setdefault(path, "turns a test or a check off")
             if not in_test and rs.THRESHOLD.search(text):
                 found.setdefault(path, "changes a coverage threshold")
-            if sign == "+" and not in_test and any(x.search(text) for x in (rs.IRREVERSIBLE, rs.TRUNCATE_IN_STRING, rs.DATA_LOSS_FLAG)):
-                found.setdefault(path, "adds a destructive statement")
+            if sign == "+" and not in_test and any(x.search(text) for x in deletes):
+                found.setdefault(path, "adds a line that may delete data")
+        found.update({p: "has fewer assertions than before" for p, n in asserts.items() if n < 0})
         found.update({p: "has fewer tests than before" for p, n in tests.items() if n < 0})
         return found
 
@@ -150,14 +167,14 @@ def refuse(why, where=""):
         raise Full(where + "; ".join(first) + (f"; and {len(why) - 3} more" if len(why) > 3 else ""))
 
 
-def answer(hr, repo, base, gate):
+def answer(hr, repo, base, gate, command):
     """The text of `delta`. Raises Full."""
     try:
         hr.refuse_open_code(repo)
         tip = hr.base_tip(repo, base)
     except hr.Refused as e:
         raise Full(str(e)) from None
-    last = green_run(hr, repo, gate)
+    last = green_run(hr, repo, gate, command)
     green, head = last["commit"], hr.snapshot(repo)[0]
     rs = risk_scan()
     rules = Rules(rs, repo, tip)
@@ -189,8 +206,12 @@ def main():
     p = hr.OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("repo", "base", "gate"):
         p.add_argument("--" + name, required=True)
-    a = p.parse_args()
+    argv = sys.argv[1:]
+    cut = argv.index("--") if "--" in argv else len(argv)
+    a, command = p.parse_args(argv[:cut]), argv[cut + 1:]
     try:
+        if not command:
+            raise Bad("give the command of the full run after --")
         if not a.gate.strip():
             raise Bad("--gate is the name of the full run in heavy_run.py")
         repo = hr.worktree(a.repo)
@@ -199,7 +220,7 @@ def main():
         print(f"rerun_scope: {e}", file=sys.stderr)
         return 2
     try:
-        print("delta: " + answer(hr, repo, a.base, a.gate))
+        print("delta: " + answer(hr, repo, a.base, a.gate, command))
         return 0
     except Full as e:
         print(f"full: {e}")

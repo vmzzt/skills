@@ -277,7 +277,8 @@ class CloseNeedsTheRealTime(unittest.TestCase):
 
     def test_the_close_fails_with_the_line_that_solves_it_until_the_delivery_is_recorded(self):
         import re
-        for profile in ('estimates:\n  wave_history: "/none"\n  history: "%s"   # CSV\n', 'estimates: {wave_history: x, history: "%s"}\n'):
+        for profile in ('estimates:\n# a comment\n  # history: "/other.csv"\n  wave_history: "" # not the history: see docs\n  history: "%s"\n',
+                        'estimates:\n  wave_history: "/none"\n  history: "%s"   # CSV\n', 'estimates: {wave_history: x, history: "%s"}\n'):
             d, out_of_git = repo(), repo()
             h = os.path.join(out_of_git, "history.csv")
             put(os.path.join(d, ".agent", "profile.md"), "```yaml\n" + profile % h + "output:\n  history: x\n```\n")

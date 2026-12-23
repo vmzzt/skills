@@ -97,7 +97,7 @@ Before any time or date goes out to anyone, run `"$SKILLS_DIR/plan-and-execute/s
 printed (at most 3: work, slack with its reason, date with time zone). It needs no plan and no wave history.
 
 - First answer the date that matters to the other side (`--needed-by`; `none` only when they said there is none).
-- The number is `active_h` of the last deliveries of the class: time with an agent at work, not the sum of the agents
+- The number is `active_h` of the last 10 deliveries of the class: time with an agent at work, not the sum of the agents
   nor the clock. A class with under 5 of them takes a declared `--work` range, printed as not calibrated.
 - Exit 3 is a question or a cut to make, never a number to guess: a total above a senior's hours goes out only with its
   reason, and a date past the limit only with the possible cut.
@@ -185,7 +185,7 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
    stays open by severity, and the counts.
 4. Record estimated vs real of each delivery in `estimates.history` with
    `"$SKILLS_DIR/plan-and-execute/scripts/record_actual.py" --history <estimates.history> --id <id> --class <class> --risk <R> --transcripts <agent transcripts> --p50 <h> --p80 <h> --p90 <h>`
-   (active and agent hours measured from the transcripts, never typed); add `--clock-h`, `--human-wait-h`,
+   (the forecast of `quote.py`; active and agent hours measured from the transcripts, never typed); add `--clock-h`, `--human-wait-h`,
    `--review-wait-h` and `--ci-wait-h`. Its line says whether the real fell inside P80, and the next `quote.py` of the
    class already uses the row. The close fails without it (`record_actual.py --check`). At the end of each wave, append
    one row to `estimates.wave_history` (columns: `references/estimation.md`, Wave history).

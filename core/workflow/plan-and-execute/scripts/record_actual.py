@@ -20,10 +20,12 @@ Agent hours from transcripts: every event with an ISO `timestamp` field; a gap c
 than --idle-min, or shorter than --tool-cap-min when the event before it started a tool call (a build
 or a test run is work, a wait for a person is not). Each transcript is summed apart, so parallel
 agents add up. active_h uses the same gaps, merged over every transcript, without the ones that wait for a person:
-from the last words of the agent to a typed message, short ones too. The subagents of a session
+from the last words of the agent to a typed message, short ones too, and a question asked by a tool. A permission
+prompt leaves no mark in the transcript, so its wait counts as the tool that ran. The subagents of a session
 (<session>/subagents/*.jsonl) are read with it. --since and --until cut a session that made two deliveries. The
 history columns are documented in estimate.py.
 
+--p50, --p80 and --p90 are the forecast of the active hours (quote.py) when they are measured, else of the agent hours.
 Prints one line: real against P80 (inside or outside) and real/estimate. Exit 0 ok, 1 --check
 found no measured delivery, 2 usage error.
 """
@@ -68,19 +70,22 @@ def die(msg):
     sys.exit(2)
 
 
+ASKS = ("AskUserQuestion", "ExitPlanMode", "request_user_input")  # tools whose answer is typed by a person
+
+
 def instant(text):
     """Seconds of an ISO date and hour; ValueError when it is none. No zone: the one of this machine."""
     return dt.datetime.fromisoformat(str(text).replace("Z", "+00:00")).timestamp()
 
 
 def kind(m):
-    """What an event of a transcript is: `tool` (a tool call starts), `said` (the agent speaks), `human` (a person
+    """What an event of a transcript is: `ask` (a tool that asks a person), `tool` (a tool call starts), `said` (the agent speaks), `human` (a person
     typed), `work` (a tool answers) or `other`. Reads types only, in the two formats of agent transcripts."""
     payload = m.get("payload") if isinstance(m.get("payload"), dict) else None
     if payload is not None:
         what, role = str(payload.get("type", "")), payload.get("role")
         if what.endswith("_call"):
-            return "tool"
+            return "ask" if payload.get("name") in ASKS else "tool"
         if what.endswith("_output"):
             return "work"
         return {"assistant": "said", "user": "human"}.get(role, "other") if what == "message" else "other"
@@ -88,7 +93,7 @@ def kind(m):
     content = message.get("content")
     parts = {c.get("type") for c in content if isinstance(c, dict)} if isinstance(content, list) else set()
     if "tool_use" in parts:
-        return "tool"
+        return "ask" if any(isinstance(c, dict) and c.get("name") in ASKS for c in content) else "tool"
     if m.get("type") == "assistant":
         return "said"
     if m.get("type") != "user":
@@ -118,9 +123,12 @@ def events(path):
 
 def waits(ev):
     """Index of each event whose gap to the next one waits for a person: from the last words of the agent to the
-    typed message."""
+    typed message, or from a question asked by a tool to its answer."""
     found = set()
     for j, (_, what) in enumerate(ev):
+        if what == "ask":
+            end = next((k for k in range(j + 1, len(ev)) if ev[k][1] in ("work", "human", "said")), j)
+            found.update(range(j, end))
         if what != "human":
             continue
         i = j - 1
@@ -292,7 +300,8 @@ def main():
     if not active:
         parts.append("no active_h without --transcripts, so quote.py does not use this row")
     if a.p80 is not None:
-        parts.append("inside P80" if agent <= a.p80 else f"OUTSIDE P80 ({a.p80:g} h)")
+        name, real = ("active", active) if active else ("agent", agent)
+        parts.append(f"{name} inside P80" if real <= a.p80 else f"{name} OUTSIDE P80 ({a.p80:g} h)")
     if a.estimate_h:
         parts.append(f"real/estimate {agent / a.estimate_h:.2f}")
     print("; ".join(parts) + f"; history has {len(rows)} rows")

@@ -452,7 +452,7 @@ class Record(unittest.TestCase):
         rc, out, _ = run(REC, "--history", self.h, "--id", "TRK-1", "--class", "bugfix", "--risk", "R1",
                          "--agent-h", "1", "--p80", "2.5", "--replace")
         self.assertEqual(rc, 0)
-        self.assertIn("inside P80", out)
+        self.assertIn("agent inside P80", out)
         self.assertEqual(len(read_rows(self.h)), 1)
 
     def test_hours_from_transcripts(self):
@@ -475,7 +475,8 @@ class Record(unittest.TestCase):
         path = os.path.join(self.d, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
         body = {"said": ("assistant", [{"type": "text"}]), "tool": ("assistant", [{"type": "tool_use"}]),
-                "result": ("user", [{"type": "tool_result"}]), "human": ("user", "go on"),
+                "result": ("user", [{"type": "tool_result"}]),
+                "ask": ("assistant", [{"type": "tool_use", "name": "AskUserQuestion"}]), "human": ("user", "go on"),
                 "note": ("user", "<task-notification>done"), "other": ("attachment", None)}
         with open(path, "w", encoding="utf-8") as f:
             for m, kind in events:
@@ -504,6 +505,15 @@ class Record(unittest.TestCase):
         self.assertEqual(row["active_h"], "0.37")  # what the machine says is no wait for a person
         row, _ = self.record("--transcripts", self.log("c.jsonl", (0, "human"), (6, "tool"), (16, "human"), (22, "said")), rid="V")
         self.assertEqual(row["active_h"], "0.37")  # a message typed while a command runs stops nothing
+
+    def test_a_question_asked_by_a_tool_waits_for_the_person(self):
+        row, _ = self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "ask"), (52, "result"), (58, "said")))
+        self.assertEqual(row["active_h"], "0.3")
+
+    def test_the_forecast_is_compared_with_the_active_hours_when_they_are_measured(self):
+        logs = [self.log(f"{n}.jsonl", (0, "human"), (0, "tool"), (30, "said")) for n in "abc"]
+        self.assertIn("active inside P80", self.record("--transcripts", *logs, "--p80", "1")[1])
+        self.assertIn("agent OUTSIDE P80", self.record("--agent-h", "1.5", "--p80", "1", rid="U")[1])
 
     def test_the_subagents_of_a_session_count_with_nobody_naming_them(self):
         a = self.log("s.jsonl", (0, "human"), (6, "said"))

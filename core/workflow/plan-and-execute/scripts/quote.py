@@ -19,13 +19,14 @@ its reason, and the date to tell, with its time zone.
              waits of the history. Needed with --work.
 Hours are written 2.5, 2h30, 2:30 or 45min.
 
-The number comes from `estimates.history` (columns in estimate.py): the active_h of the last deliveries of the class, 5
-or more, with the same risk when there are 5 of them. active_h is the time with at least one agent at work. The sum of
+The number comes from `estimates.history` (columns in estimate.py): the active_h of the last 10 deliveries of the class
+(at least 5), of the same risk when there are 5 of those. active_h is the time with at least one agent at work. The sum of
 the agents (agent_h) and the clock (clock_h) never become a date. The work and the wait for the CI use the window of
 the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours`.
 
 --precision  one row per class: deliveries with active_h, median error of the P50, how many fell inside the P80. Each
-             delivery is forecast from the older ones of its class. Under 5 rows: not calibrated.
+             delivery is forecast from the ones of its class that closed on an earlier day. It checks the work, not the
+             waits. Under 5 rows: not calibrated; the second number of the last column is how many were checked.
 
 Exit 0 told, 2 usage error, 3 refused: one question to answer, or one thing to cut, and no date.
 """
@@ -42,6 +43,7 @@ spec = importlib.util.spec_from_file_location("estimate", os.path.join(HERE, "es
 est = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(est)
 
+RECENT = 10       # deliveries of the class that count: the way of working changes, and the account follows it
 MAX_H = 2000      # above this it is a project, not a card
 STEP_MIN = 15     # the hour told is rounded up to this
 WAITS = ("ok", "review", "ci", "access")
@@ -66,6 +68,7 @@ TEXT = {
         "to": "{a} a {b}", "for": " de {x}", "and": " e ", "when": "%d/%m/%Y %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "acesso",
         "head": ("classe", "linhas", "erro mediano", "dentro do P80"), "none": "sem calibração",
+        "unproven": "nenhuma previsão conferida",
     },
     "en": {
         "date": "Which date matters to the other side (deploy, acceptance test)? Answer with --needed-by <ISO date and hour>, "
@@ -87,6 +90,7 @@ TEXT = {
         "to": "{a} to {b}", "for": " of {x}", "and": " and ", "when": "%Y-%m-%d %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "access",
         "head": ("class", "rows", "median error", "inside P80"), "none": "not calibrated",
+        "unproven": "no forecast checked yet",
     },
 }
 
@@ -123,13 +127,15 @@ def show(h):
 
 def one_sentence(text, name):
     t = (text or "").strip().rstrip(".")
-    if "\n" in t or re.search(r"[.!?]\s", t) or len(t.split()) < 3 or len(t) > 200:
+    if len(t.splitlines()) != 1 or re.search(r"[.!?]\s", t) or len(t.split()) < 3 or len(t) > 200:
         die(f"{name} is one sentence of 3 words or more, up to 200 characters")
     return t
 
 
 def moment(text, name, zone):
     try:
+        if len(text) < 13:
+            raise ValueError("no hour")
         t = dt.datetime.fromisoformat(text)
         return (t if t.tzinfo else t.replace(tzinfo=zone)).astimezone(zone)
     except (ValueError, OverflowError):
@@ -142,17 +148,20 @@ def measured(path):
     """Rows of the history with active_h, each with its wait for people and for the CI. The others calibrate no date."""
     rows = []
     for r in est.read_csv(path):
-        value = {k: est.num(r.get(k), 0.0) for k in ("active_h", "human_wait_h", "review_wait_h", "ci_wait_h")}
-        if all(math.isfinite(v) and v >= 0 for v in value.values()) and value["active_h"] > 0:
+        value = {k: est.num(r.get(k), 0.0 if not r.get(k) else math.nan) for k in ("active_h", "human_wait_h", "review_wait_h", "ci_wait_h")}
+        wrong = [k for k, v in value.items() if not math.isfinite(v) or v < 0]
+        if wrong:
+            die(f"{path}, row {r.get('id')}: {wrong[0]} is not a number of hours: {r[wrong[0]]!r}")
+        if value["active_h"] > 0:
             rows.append(dict(r, _active=value["active_h"], _human=value["human_wait_h"], _review=value["review_wait_h"],
                              _ci=value["ci_wait_h"], _split=bool(r.get("ci_wait_h"))))
     return rows
 
 
 def of_class(rows, cls, risk):
-    """The deliveries that calibrate this one: of its class, never the rest of the history."""
+    """The deliveries that calibrate this one: the last ones of its class, never the rest of the history."""
     name, ref = est.reference(rows, cls, risk)
-    return ref if name.startswith("class ") else []
+    return sorted(ref, key=lambda r: r.get("closed") or "")[-RECENT:] if name.startswith("class ") else []
 
 
 def from_history(ref, q):
@@ -195,7 +204,11 @@ def account(a, words):
     path = a.history or est.profile_value(a.profile, "estimates.history")
     if path and not a.cls:
         die("--class is needed: the number comes from the deliveries of the same class")
-    ref = of_class(measured(os.path.expanduser(path)), a.cls, a.risk or "") if path else []
+    path = os.path.expanduser(path or "")
+    if path and not a.history and not os.path.exists(path):
+        print(f"quote.py: {path} does not exist yet; the first record_actual.py creates it", file=sys.stderr)
+        path = ""
+    ref = of_class(measured(path), a.cls, a.risk or "") if path else []
     if ref and a.work:
         raise Refused(words["typed"].format(n=len(ref), cls=a.cls))
     if ref:
@@ -276,6 +289,8 @@ def clock_of(a):
         die(f"time zone not found: {name}")
     people, agents = (est.parse_window(given if given is not None else est.profile_value(a.profile, key)) for given, key in (
         (a.work_hours, "output.work_hours"), (a.agent_hours, "output.agent_hours")))
+    if max(people[2], agents[2]) > 24:
+        die("a window ends at 24:00 or before; leave output.agent_hours empty for agents that work at night")
     start = moment(a.start, "--start", zone) if a.start else dt.datetime.now(zone)
     limit = moment(a.needed_by, "--needed-by", zone) if a.needed_by and a.needed_by != "none" else None
     return zone, start, limit, agents, people
@@ -299,7 +314,7 @@ def precision(a, words):
                 errors.append(abs(est.quantile([x["_active"] for x in ref], .5) - r["_active"]) / r["_active"])
                 inside += r["_active"] <= est.quantile([x["_active"] for x in ref], .8)
         few = len(mine) < est.MIN_CLASS
-        error = words["none"] if few else f"{est.quantile(errors, .5):.0%}" if errors else "-"
+        error = words["none"] if few else f"{est.quantile(errors, .5):.0%}" if errors else words["unproven"]
         print(f"| {cls} | {len(mine)} | {error} | {'-' if few else f'{inside}/{len(errors)}'} |")
 
 

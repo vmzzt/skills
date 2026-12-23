@@ -312,27 +312,31 @@ def profile_value(path, key):
     YAML dependency."""
     if not path or not os.path.isfile(path):
         return None
-    sect, _, name = key.partition(".")
-    cur = None
     with open(path, encoding="utf-8") as f:
         try:
-            lines = f.readlines()
+            return text_value(f.read(), key)
         except UnicodeDecodeError as e:
             die(f"{path} is not UTF-8: {e}")
-        for line in lines:
-            if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
-                cur = line.split(":")[0]
-                continue
-            one = re.match(r"^([A-Za-z_]+):\s*\{(.*)\}\s*(#.*)?$", line)
-            if one:
-                cur = None
-                m = re.search(r"(?:^|,)\s*" + re.escape(name) + r"\s*:\s*(\"[^\"]*\"|'[^']*'|[^,]*)", one.group(2))
-                if one.group(1) == sect and m:
-                    return m.group(1).strip().strip('"').strip("'")
-                continue
-            m = re.match(r"^\s+([A-Za-z_]+):\s*(.*?)\s*(#.*)?$", line)
-            if m and cur == sect and m.group(1) == name:
-                return m.group(2).strip().strip('"').strip("'")
+
+
+def text_value(text, key):
+    """profile_value of a profile already read (check_matrix.py reads it from the base)."""
+    sect, _, name = key.partition(".")
+    cur = None
+    for line in text.splitlines(keepends=True):
+        if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
+            cur = line.split(":")[0]
+            continue
+        one = re.match(r"^([A-Za-z_]+):\s*\{(.*)\}\s*(#.*)?$", line)
+        if one:
+            cur = None
+            m = re.search(r"(?:^|,)\s*" + re.escape(name) + r"\s*:\s*(\"[^\"]*\"|'[^']*'|[^,]*)", one.group(2))
+            if one.group(1) == sect and m:
+                return m.group(1).strip().strip('"').strip("'")
+            continue
+        m = re.match(r"^\s+([A-Za-z_]+):\s*(.*?)\s*(#.*)?$", line)
+        if m and cur == sect and m.group(1) == name:
+            return m.group(2).strip().strip('"').strip("'")
     return None
 
 

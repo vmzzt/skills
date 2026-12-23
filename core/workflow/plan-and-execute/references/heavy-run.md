@@ -57,7 +57,7 @@ caller passes the same number: the smallest one in play wins. At the deadline an
 signal the command ends with all its descendants, also those of a `timeout` inside it. A runner that is killed
 keeps its slot until none of them is alive. Work sent to another machine is out of reach: end it there.
 
-After a green full run, `rerun_scope.py --repo <wt> --base origin/<base> --gate <name>` says if a later change needs it
+After a green full run, `rerun_scope.py --repo <wt> --base origin/<base> --gate <name> -- <gate.pre_pr>` says if a later change needs it
 again (`ship` Step 1, "Pre-PR check"). It reads the green commit from the register: a gate that ran bare has none.
 
 `runs.jsonl` in the state folder has commit, queued, start, end and exit of each run: the cost of each gate and

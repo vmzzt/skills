@@ -53,7 +53,7 @@ path, and the share of it that is waits added.
 | the sum of the agents | `agent_h` | size and cost |
 | from the request to the merge, nights included | `clock_h` | what the other side lived; never a forecast |
 
-- **Number**: the deliveries of the class with `active_h` (5 or more, of the same risk when there are 5). The work shows
+- **Number**: the last 10 deliveries of the class with `active_h` (at least 5, of the same risk when there are 5). The work shows
   P50 to `estimates.quote` (P80). The total is that quantile of whole deliveries, waits included; the slack is the rest.
 - **No calibration**: `--work <low>-<high>` declared by the agent, for the agent. Count the build, the suite and the
   review round, not a person typing. The line says it is not calibrated.
@@ -63,7 +63,8 @@ path, and the share of it that is waits added.
   excess: name the wait in `--why`, or cut.
 - **Limit of the other side**: it never becomes our date. The account ends before it: tell the earlier date. It ends
   after: say so now, with `--cut`.
-- **Precision**: `quote.py --precision` forecasts each delivery from the older ones of its class and compares with the real.
+- **Precision**: `quote.py --precision` forecasts each delivery from those of its class that closed on an earlier day,
+  and compares the work (not the waits) with the real.
 
 Examples (generic; hours of the senior are the answer of who asks):
 
@@ -159,7 +160,7 @@ mix both in one file. Record a row at the end of each wave.
 A CSV outside the repository (it holds client work). Columns are in the docstring of `estimate.py`.
 `record_actual.py` appends one row at the close of each delivery, with active and agent hours measured from the
 transcripts (a gap counts when shorter than 15 minutes, or shorter than 60 minutes while a tool call
-runs; a gap that ends in a message typed by a person is a wait, not active time), the clock hours, the waits apart, and the P50/P80/P90 given at the start. Its output line says
+runs; a gap that ends in a message typed by a person is a wait, not active time, and so is a question asked by a tool), the clock hours, the waits apart, and the P50/P80/P90 given at the start. Its output line says
 whether the real fell inside P80: that is the calibration check. `human_wait_h` and `review_wait_h` hold only hours of
 the work window; `ci_wait_h` is the CI with no agent at work, at any hour. A file with no `active_h` stays valid: its
 rows size the work and calibrate no date. `record_actual.py --check --history H --id ID` exits 1, with the line to

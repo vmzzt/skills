@@ -62,7 +62,7 @@ its number (the lint refuses a number).
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
    collect every fix of the round, run it again once. Green, and the code changed after it:
-   `"$SKILLS_DIR/plan-and-execute/scripts/rerun_scope.py" --repo <wt> --base origin/<base> --gate <gate>` decides the next one.
+   `"$SKILLS_DIR/plan-and-execute/scripts/rerun_scope.py" --repo <wt> --base origin/<base> --gate <gate> -- <gate.pre_pr>` decides the next one.
    `full` (exit 1, also in doubt or with no green run on record): the whole check again. `delta` (exit 0): the area
    tests, the local linter on the files it lists and, at most, a read of the quality server that starts no suite. A low severity style
    warning in a test or tool file is a spot fix or a note, never a full run. The CI of the PR always runs whole. The

@@ -28,7 +28,7 @@ Same PR, same task: never a new PR, never a new task, no new intake.
    runs are of each new test alone, never of the gate.
 4. After the last fix: ONE `review` on the delta (`git diff <old-head> <new-head>`, never the whole
    PR again; a second round answers only new comments and the delta, there is no third) and ONE pre-PR check of the round, on the same PR. After a green full run,
-   `"$SKILLS_DIR/plan-and-execute/scripts/rerun_scope.py" --repo <wt> --base origin/<base> --gate <name>` gives its size, as in
+   `"$SKILLS_DIR/plan-and-execute/scripts/rerun_scope.py" --repo <wt> --base origin/<base> --gate <name> -- <gate.pre_pr>` gives its size, as in
    `ship` Step 1 "Pre-PR check": `full` is the gate command of the profile, `delta` is the area tests and the local linter.
    A low severity style warning in a test or tool file is a spot fix or a note, never the reason of a full run.
 5. Draft one short reply per comment, one by one in its own thread, each citing the commit (link or
