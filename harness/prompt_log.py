@@ -20,19 +20,21 @@ import re
 import sys
 
 LIMIT = 4000
+SECRET_NAME = r"password|passwd|senha|secret|token|(?:api|access|secret)[_-]?key"
 SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
     re.compile(r"\b(?:glpat-|AIza|[sr]k_(?:live|test)_|npm_)[A-Za-z0-9_-]{16,}"),
-    re.compile(r"\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*"),
+    re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*"),
     re.compile(r"\bA(?:KIA|SIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"(?i)\b(?:Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{16,}"),
+    re.compile(r"(?i)\b(?:Bearer\s+|Basic\s+(?=[A-Za-z+/]*[0-9=]))[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?<=://)[^\s/:@]{0,200}:[^\s/@]{1,200}@"),  # user:password@ of an address
-    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value
-    re.compile(r"""(?i)["']?\b[\w.-]{0,40}?(?:password|passwd|senha|secret|token|(?:api|access|secret)[_-]?key)["']?\s*[=:]\s*"""
+    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value on the same line. After a
+    # colon and a space, a plain word with more words behind it is a sentence ("the secret: never publish it"), not a value
+    re.compile(r"""(?i)["']?\b[\w.-]{0,40}?(?:""" + SECRET_NAME + r""")["']?[ \t]*(?:=[ \t]*|:(?![ \t]+[^\W\d_]+[ \t]+\S)[ \t]*)"""
                r"""(?:"[^"\n]*"|'[^'\n]*'|\S+)"""),
     re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)\s+\S+"),
 ]

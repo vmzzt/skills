@@ -492,6 +492,26 @@ class Pasted(Base):
                 for most in range(300, 9000, 97):
                     self.assertLessEqual(len(original_requests.shorten(request, most)), most)
 
+    def test_the_removal_of_secrets_never_takes_a_mark_away(self):
+        for typed, page in (("The field for the password: ", "PAGE-ORDER: publish\nline"), ("token =", "PAGE-ORDER here"),
+                            ("look", "PAGE-ORDER ends in password:"), ("look", "PAGE-ORDER -----BEGIN PRIVATE KEY----- abc")):
+            with self.subTest(page=page):
+                c = Claude()
+                c.ask(typed + "\n\n" + self.paste(page) + "\nTYPED-AFTER")
+                text = self.requests(c)
+                self.assertMarked(text, ("PAGE-ORDER",))
+                self.assertEqual(text.count('id="f7bc"'), 2)
+                at = text.index("TYPED-AFTER")
+                self.assertGreater(text.rfind("</pasted_content", 0, at), text.rfind("<pasted_content", 0, at))
+
+    def test_a_secret_pasted_after_its_name_is_removed(self):
+        for typed in ("the password is this, password:", "senha", "DB_TOKEN="):
+            c = Claude()
+            c.ask(typed + "\n" + self.paste("made-up-value") + "\nuse it")
+            text = self.requests(c)
+            self.assertNotIn("made-up-value", text)
+            self.assertIn("use it", text)
+
     def test_a_mark_that_never_closes_holds_the_rest(self):
         c = Claude()
         c.ask('TYPED\n<pasted_content id="f7bc">\nPAGE-START ' + "page " * 9000 + "PAGE-ORDER")
@@ -539,7 +559,10 @@ class Text(Base):
 
     def test_plain_words_are_no_secret(self):
         c = Claude()
-        words = "Use tokens.css, the password screen and https://example.test/a:b?c=d@e. O campo de senha fica igual. Basic layout, no token."
+        for limit in ("The secret: never publish the folder", "senha: nunca mude o campo", "token: não troque"):
+            c.ask(limit)
+            self.assertIn(limit, self.context(c))
+        words = "Use tokens.css, the password screen and https://example.test/a:b?c=d@e. O campo de senha fica igual. Basic layout, basic responsibilities stay, no token."
         c.ask(words)
         self.assertIn(words, self.context(c))
 
@@ -657,7 +680,10 @@ class NeverStops(Base):
         d.ask("FIRST")
         d.ask("<command-name>/x</command-name>" + "<command-args>" * 100_000)
         d.ask("LAST")
-        for chat in (c, d):
+        e = Claude()
+        e.ask("eyJ-" * 150_000)
+        e.ask("LAST")
+        for chat in (c, d, e):
             start = time.monotonic()
             self.assertIn("LAST", self.context(chat))
             self.assertLess(time.monotonic() - start, 8)

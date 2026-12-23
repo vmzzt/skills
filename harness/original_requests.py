@@ -24,7 +24,7 @@ import sys
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
-from prompt_log import SECRETS  # noqa: E402
+from prompt_log import SECRET_NAME, SECRETS  # noqa: E402
 
 CLAUDE_LIMIT, CODEX_LIMIT = 9000, 7000
 SHORT = 1500  # a request up to this size is never cut to make room for an older one
@@ -34,6 +34,7 @@ INTERRUPTED = "the owner interrupted the agent after this"
 REFUSED = "the owner refused a tool call after this"
 STOP = b"[Request interrupted by user"
 REFUSAL = b"The user doesn't want to proceed with this tool use."
+NAMES_A_SECRET = re.compile(r"(?i)(?:" + SECRET_NAME + r")[\"']?\s*[=:]?\s*$")
 OPEN_PASTE = re.compile(r'<pasted_content( id="[^"\n]{0,80}")?>')
 INTRO = ("Original requests of the owner, re-read from the conversation on disk after the compaction, oldest first. Lines that "
          "start with \"| \" are what the owner sent: for what was asked and for its limits, trust them over the summary. A newer "
@@ -225,10 +226,21 @@ def part(text, start, end):
     return text.encode("utf-16-le", "surrogatepass")[2 * start:2 * end].decode("utf-16-le", "ignore")
 
 
+def without_secrets(text):
+    """The request without secrets. Each run is read alone, so that no secret shape reaches the mark of a pasted text."""
+    runs, before = pieces(text), ""
+    for run in runs:
+        if run[0] and NAMES_A_SECRET.search(before) and len(run[1].split()) == 1:  # "the password:" and the value pasted
+            run[1] = "\n<REDACTED>\n"
+        before = run[1][-200:]
+        for rx in SECRETS:
+            run[1] = rx.sub("<REDACTED>", run[1])
+    return "".join("".join(run) for run in runs)
+
+
 def quoted(text):
     """The words of the owner without secrets, each line marked, so none can pass for a line of this hook."""
-    for rx in SECRETS:
-        text = rx.sub("<REDACTED>", text)
+    text = without_secrets(text)
     text = part(text, 0, size(text))  # half a surrogate pair would not reach the model
     return "\n".join("| " + line for line in text.strip().splitlines())
 
