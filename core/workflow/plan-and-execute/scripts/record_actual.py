@@ -34,6 +34,7 @@ import csv
 import datetime as dt
 import glob
 import json
+import math
 import os
 import shlex
 import sys
@@ -91,7 +92,7 @@ def kind(m):
         return {"assistant": "said", "user": "human"}.get(role, "other") if what == "message" else "other"
     message = m.get("message") if isinstance(m.get("message"), dict) else {}
     content = message.get("content")
-    parts = {c.get("type") for c in content if isinstance(c, dict)} if isinstance(content, list) else set()
+    parts = {str(c.get("type")) for c in content if isinstance(c, dict)} if isinstance(content, list) else set()
     if "tool_use" in parts:
         return "ask" if any(isinstance(c, dict) and c.get("name") in ASKS for c in content) else "tool"
     if m.get("type") == "assistant":
@@ -187,7 +188,7 @@ def check(a):
     for x in rows:
         rid = (x.get("id") or "").strip()
         try:
-            measured = float(x.get("active_h") or 0) > 0
+            measured = 0 < float(x.get("active_h") or 0) < math.inf
         except ValueError:
             measured = False
         if measured and (rid == a.id or rid.startswith(a.id + "#")):

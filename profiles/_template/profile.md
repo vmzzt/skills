@@ -243,7 +243,7 @@ delivery:
 output:
   projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from the wave layer (never from agent hours)
   time_zone: ""            # IANA zone of that line, for example "America/Sao_Paulo"
-  work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"; in quote.py, only the waits for people
+  work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"; in quote.py, only the waits for people (empty there = Mon-Fri 09:00-18:00)
   agent_hours: ""          # window in which the agents work, for quote.py; empty = every hour
 ```
 

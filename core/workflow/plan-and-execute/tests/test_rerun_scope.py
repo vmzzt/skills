@@ -62,10 +62,10 @@ class RerunScope(unittest.TestCase):
         self.git("team", "push", "-q", "origin", "HEAD:main")
         self.git("wt", "fetch", "-q", "origin")
 
-    def heavy(self, name="pre-pr", cmd=("true",)):
+    def heavy(self, name="pre-pr", cmd=("true",), folder=".", again=("--again", "test")):
         r = subprocess.run([sys.executable, "-I", os.path.join(SCRIPTS, "heavy_run.py"), "run", "--name", name, "--repo",
-                            self.wt, "--base", "origin/main", "--again", "test", "--", *cmd], capture_output=True, text=True,
-                           env=self.env, cwd=self.wt)
+                            self.wt, "--base", "origin/main", *again, "--", *cmd], capture_output=True, text=True,
+                           env=self.env, cwd=os.path.join(self.wt, folder))
         return r.returncode
 
     def green(self):
@@ -191,6 +191,95 @@ class RerunScope(unittest.TestCase):
             self.after({"src/report/table.py": line + "\n"}, "full", "src/report/table.py")
         self.after({"src/report/table.py": "a = 1\n" * 301}, "full", "changed lines")
 
+    def test_other_names_of_access_money_and_tools_are_full(self):
+        self.green()
+        for path in ("src/authentication/service.py", "src/authorization/service.py", "src/authz/service.py", "src/acl/rules.py",
+                     "src/mfa/verify.py", "src/checkout/charge.py", "src/ledger/transfer.py", "src/db/versions/0002_x.py",
+                     ".pnpmfile.cjs", ".yarn/releases/yarn-4.cjs", "external/zlib/inflate.c", ".storybook/main.ts", "src/plan.mdx"):
+            with self.subTest(path=path):
+                self.after({path: "x = 1\n"}, "full", path)
+        self.after({"src/authors/list.py": "x = 1\n"}, "delta", "src/authors/list.py")
+        for line in ("q = 'ALTER TABLE orders ADD COLUMN x int'", "run('rm -fr /data')", "shutil.rmtree(DATA)", "x = eval(a)  # nosemgrep",
+                     "x = eval(a)  # pylint: disable=eval-used"):
+            with self.subTest(line=line):
+                self.after({"src/report/table.py": line + "\n"}, "full", "src/report/table.py")
+
+    def test_an_assertion_that_leaves_and_does_not_come_back_the_same_is_full(self):
+        js, two, py = "tests/total.test.ts", "tests/one.test.ts", "tests/test_total.py"
+        old = {js: "it('sums', () => {\n  expect(total(1, 2)).toBe(3)\n})\n",
+               two: "it('sums', () => {\n  expect(a()).toBe(1); expect(b()).toBe(2)\n})\n",
+               py: "import pytest\n\n\n" "@pytest.mark.parametrize('a,b', [\n    (1, 1),\n    (2, 4),\n])\ndef test_sq(a, b):\n"
+                   "    assert sq(a) == b\n\n\nclass TestTotal:\n    def test_sum(self):\n        assert total(1, 2) == 3\n",
+               "tests/total_test.rs": "#[test]\nfn sums() {\n    assert_eq!(total(), 3);\n}\n",
+               "tests/TotalTest.java": "class TotalTest {\n  @Test\n  void sums() { assertEquals(3, total()); }\n}\n",
+               "tests/__snapshots__/a.snap": "total: 3\n", "spec/total_spec.rb": "it 'sums' do\n  expect(total(1, 2)).to eq(3)\nend\n",
+               "e2e/cart.ts": "test('sums', () => {\n  expect(total()).toBe(3)\n})\n",
+               "App.Tests/TotalTest.cs": "[Fact]\npublic void Sums() { Assert.Equal(3, T()); }\n"}
+        self.commit("wt", old)
+        self.green()
+        for name, path, a, b in (
+                ("commented out", js, "  expect", "  // expect"), ("whole test commented out", js, "it(", "// it("),
+                ("block comment", js, "it(", "/*\nit("), ("one of two on a line", two, "; expect(b()).toBe(2)", ""),
+                ("another expected value", js, "toBe(3)", "toBe(4)"), ("always true", py, "assert total(1, 2) == 3", "assert True"),
+                ("commented out in Python", py, "assert total", "pass  # assert total"), ("rows of a table", py, "    (2, 4),\n", ""),
+                ("a class no runner collects", py, "class TestTotal", "class Total"), ("an early return", py, "        assert", "        return\n        assert"),
+                ("inside a string", py, "class TestTotal", '"""\nclass TestTotal'), ("this.skip", js, "  expect", "  this.skip()\n  expect"),
+                ("@skip", py, "    def test_sum", "    @skip('later')\n    def test_sum"), ("#[ignore]", "tests/total_test.rs", "#[test]\n", "#[test]\n#[ignore]\n"),
+                ("@Ignore", "tests/TotalTest.java", "  @Test\n", "  @Ignore\n  @Test\n"), ("snapshot", "tests/__snapshots__/a.snap", "3", "4"),
+                ("spec of Ruby", "spec/total_spec.rb", "eq(3)", "eq(4)")):
+            with self.subTest(name=name):
+                self.assertIn(a, old[path])
+                self.after({path: old[path].replace(a, b)}, "full", path)
+        for path in ("spec/total_spec.rb", "e2e/cart.ts", "App.Tests/TotalTest.cs", "tests/__snapshots__/a.snap", "src/report/table.py"):
+            with self.subTest(deleted=path):
+                self.after({path: None}, "full", path)
+
+    def test_the_paths_of_the_owner_count_in_tests_and_in_documents_too(self):
+        rules = {"version": 1, "paths": {"T4": ["tests/contract/**"], "T7": ["docs/runbooks/**"]}, "pii_paths": ["tests/data/**"]}
+        self.base_moves({".agent/risk-paths.json": json.dumps(rules)})
+        self.git("wt", "merge", "-q", "origin/main")
+        self.green()
+        for path in ("tests/contract/api.py", "docs/runbooks/r.md", "tests/data/p.json"):
+            with self.subTest(path=path):
+                self.after({path: "x = 1\n"}, "full", path)
+
+    def test_the_file_behind_a_link_has_the_risk_of_the_link(self):
+        self.commit("wt", {"docs/rules.md": "a\n", "shared/fix.py": "x = 1\n", "shared/lib/a.py": "x = 1\n"})
+        os.symlink("docs/rules.md", os.path.join(self.wt, "AGENTS.md"))
+        os.symlink("../shared/fix.py", os.path.join(self.wt, "tests/conftest.py"))
+        os.symlink("../shared/lib", os.path.join(self.wt, "src/crypto"))
+        self.commit("wt", {})
+        self.green()
+        for path, link in (("docs/rules.md", "AGENTS.md"), ("shared/fix.py", "tests/conftest.py"), ("shared/lib/a.py", "src/crypto")):
+            with self.subTest(path=path):
+                self.after({path: "x = 2\n"}, "full", path, link)
+
+    def test_a_green_run_of_a_subfolder_is_no_green_full_run(self):
+        self.commit("wt", {"check.sh": "exit 1\n", "src/check.sh": "exit 0\n"})
+        cmd = ("sh", "check.sh")
+        self.assertEqual(self.heavy(cmd=cmd), 1)
+        self.assertEqual(self.heavy(cmd=cmd, folder="src"), 0)
+        self.scope("full", "src", cmd=cmd)
+
+    def test_a_green_run_of_a_subfolder_does_not_stop_the_one_of_the_root(self):
+        """heavy_run.py answers a green gate without running it: the folder is part of what was green."""
+        self.assertEqual(self.heavy(folder="src"), 0)
+        self.assertEqual(self.heavy(again=()), 0)
+        with open(self.register, encoding="utf-8") as f:
+            self.assertEqual([json.loads(line)["folder"] for line in f], ["src", "."])
+        self.scope("delta")
+
+    def test_a_record_after_a_cut_line_is_not_lost(self):
+        self.green()
+        with open(self.register, "a", encoding="utf-8") as f:
+            f.write('{"name": "pre')
+        self.assertEqual(self.heavy(cmd=("false",)), 1)
+        self.scope("full", "register")
+
+    def test_a_delta_still_looks_for_a_secret(self):
+        sha = self.green()
+        self.after({"tests/fixtures/u.json": "{}\n"}, "delta", "gitleaks", f"{sha}..HEAD")
+
     # ---- what does not
 
     def test_plain_code_tests_and_documents_are_a_delta(self):
@@ -219,6 +308,8 @@ class RerunScope(unittest.TestCase):
         self.green()
         self.base_moves({"src/report/table.py": "ROWS = 11\n"})
         self.scope("delta")
+        self.assertIn("1 file", self.scope("delta"))
+        self.assertNotIn("Nothing to run", self.scope("delta"))
         self.base_moves({"src/shared.py": "A = 9\n"})
         self.scope("full", "origin/main", "src/shared.py")
 

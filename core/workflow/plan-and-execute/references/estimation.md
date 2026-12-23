@@ -65,7 +65,8 @@ path, and the share of it that is waits added.
 - **No calibration**: `--work <low>-<high>` declared by the agent, for the agent. Count the build, the suite and the
   review round, not a person typing. The line says it is not calibrated.
 - **Windows**: work, base, full check and CI count in `output.agent_hours` (empty: every hour, agents work at night). Waits for people
-  count in `output.work_hours`. The work comes first, then the waits.
+  count in `output.work_hours` (empty: Mon-Fri 09:00-18:00, and the last line says it was assumed). The work comes first, then
+  the waits. A wait left blank in the history is not a zero: with under 5 deliveries that measured theirs, it asks `--wait`.
 - **Sanity**: `--senior` is what a person who knows the code would take. A total above it is nearly always wait or
   excess: name the wait in `--why`, or cut.
 - **Limit of the other side**: it never becomes our date. The account ends before it: tell the earlier date. It ends

@@ -123,6 +123,25 @@ class Quote(unittest.TestCase):
         self.profile("pt-BR", "estimates:\n  wait_per_owner_ok_h: 3\n")
         self.assertIn("(ok 3h00)", self.good(wait="ok")[1])
 
+    def test_with_no_work_hours_people_answer_in_office_hours_and_the_line_says_so(self):
+        say = self.good(start="2026-03-04T19:00", work="1-2", wait="review=3")[2]
+        self.assertIn("05/03/2026 12:00", say)
+        self.assertIn("09:00-18:00", say)
+        self.assertNotIn("09:00-18:00", self.good(wait="none")[2])
+        self.profile("pt-BR", '  work_hours: "daily 00:00-24:00"\n')
+        say = self.good(start="2026-03-04T19:00", work="1-2", wait="review=3")[2]
+        self.assertIn("05/03/2026 00:00", say)
+        self.assertNotIn("09:00-18:00", say)
+
+    def test_a_wait_nobody_measured_is_asked_never_zero(self):
+        args = ("--class", "bugfix", "--history")
+        blank = self.history(human_wait_h="", review_wait_h="")
+        self.refused("--wait", args=(*args, blank), drop=("work", "wait"))
+        self.assertIn("(ok 2h00)", self.good(*args, blank, drop=("work",))[1])
+        rows = [{"id": f"m{i}", "closed": "2026-02-01", "class": "bugfix", "risk": "R1", "agent_h": 9, "active_h": 2, "human_wait_h": 3 * (i < 5) or "",
+                 "review_wait_h": 0 if i < 5 else ""} for i in range(20)]
+        self.assertIn("Folga: 3h00 (ok)", self.good(*args, self.table("part.csv", COLS, rows), drop=("work", "wait"))[1])
+
     def test_agents_work_at_night_and_people_answer_in_the_work_window(self):
         self.profile("pt-BR", '  work_hours: "Mon-Fri 09:00-18:00"\n')
         say = self.good(start="2026-03-06T17:00", work="2-3", wait="ok=1")[2]  # Friday: work ends at 20:00
@@ -396,7 +415,8 @@ class Quote(unittest.TestCase):
 
     def test_every_delivery_of_the_class_counts_whatever_its_age_or_risk(self):
         """On a real history (365 deliveries) the whole class held the P90 more often than its last 10, and than its risk."""
-        rows = [{"id": i, "closed": f"2024-01-{i % 28 + 1:02d}", "class": "bugfix", "risk": "R3", "agent_h": 20, "active_h": 20}
+        rows = [{"id": i, "closed": f"2024-01-{i % 28 + 1:02d}", "class": "bugfix", "risk": "R3", "agent_h": 20, "active_h": 20,
+                 "human_wait_h": 0, "review_wait_h": 0}
                 for i in range(40)]
         rows += [{"id": f"n{i}", "closed": f"2026-01-{i + 1:02d}", "class": "bugfix", "risk": "R1", "agent_h": 1, "active_h": 1}
                  for i in range(10)]

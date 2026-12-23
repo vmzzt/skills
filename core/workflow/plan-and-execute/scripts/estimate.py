@@ -14,9 +14,10 @@ closed delivery; `record_actual.py` appends it. Columns (header row required; un
   agent_h       real agent hours: sum of the gaps between transcript events shorter than the idle cap,
                 every agent (conductor and subagents) counted
   clock_h       real clock hours from start to merge or close
-  human_wait_h  hours waiting on a person (OK, access, answer), inside the work window; blank = 0
+  human_wait_h  hours waiting on a person (OK, access, answer), inside the work window; blank = not measured (0 here;
+                quote.py asks for the wait instead)
   review_wait_h hours waiting on a review, inside the work window (and on the CI when ci_wait_h is absent);
-                blank = 0
+                blank = not measured, as above
   ci_wait_h     hours waiting on the CI with no agent at work, at any hour (optional)
   files, lines  size of the diff (blank when unknown)
   factors       uncertainty factors that held, separated by ";" (references/estimation.md)

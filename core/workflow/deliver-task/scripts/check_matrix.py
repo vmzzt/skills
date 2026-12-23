@@ -307,6 +307,8 @@ def real_time_errors(a, task):
     spec.loader.exec_module(estimate)
     path = a.history or estimate.text_value(text or "", "estimates.history")
     if not path or not task:
+        if not (a.base or a.profile):
+            print("note: the real time was not checked: pass --base, so the profile is read", file=sys.stderr)
         return []
     r = subprocess.run([sys.executable, "-I", script, "--check", "--history", path, "--id", task], capture_output=True, text=True)
     return [] if r.returncode == 0 else [(r.stdout or r.stderr).strip()]

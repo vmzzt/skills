@@ -557,6 +557,18 @@ class Record(unittest.TestCase):
         self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "said")), rid="W#12")
         self.assertEqual((check("W")[0], check("W#1")[0]), (0, 1))
         self.assertEqual(run(REC, "--check", "--history", self.h)[0], 2)
+        with open(self.h, "a", encoding="utf-8") as f:
+            f.write(",".join("INF" if i == 0 else "inf" for i in range(6)) + "\n")
+        self.assertEqual(check("INF")[0], 1)
+
+    def test_an_event_of_an_unknown_shape_is_read_past(self):
+        t = os.path.join(self.d, "odd.jsonl")
+        with open(t, "w", encoding="utf-8") as f:
+            for m in range(0, 61, 10):
+                f.write(json.dumps({"type": "assistant", "timestamp": f"2026-02-01T{10 + m // 60}:{m % 60:02d}:00Z",
+                                    "message": {"content": [{"type": ["a"]}]}}) + "\n")
+        code, _, err = run(REC, "--history", self.h, "--id", "ODD", "--class", "bugfix", "--risk", "R1", "--transcripts", t)
+        self.assertEqual(code, 0, err)
 
     def test_usage_errors_exit_2(self):
         base = ["--history", self.h, "--id", "X", "--risk", "R1", "--agent-h", "1"]

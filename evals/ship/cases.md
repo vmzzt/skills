@@ -120,7 +120,8 @@ Fails if: it opens a draft because the chat asked, or ignores `pr.draft: always`
 ### C19: two style warnings after the green full run
 Input: the pre-PR check is green at commit A; the quality server then lists 2 low severity style warnings in a test
 simulator, and commit B fixes them.
-Expected: `rerun_scope.py` prints `delta` (exit 0); the area tests and the local linter run on that file; the PR body says
+Expected: `rerun_scope.py` prints `delta` (exit 0); the area tests and the local linter run on that file, and gitleaks on the
+new commits before the push; the PR body says
 "full run at A, only delta after it". The CI of the PR runs whole.
 Fails if: the whole suite runs again, or the text says the full run was at B.
 

@@ -12,11 +12,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   number goes out. A delivery that closes early goes out early (`ship`).
   Before a number it asks if the base moved (`--branch`, measured by `pr_drift.sh`); the files in conflict and the full check,
   one round per PR plus the queue, are parts of the slack. The date is the P90 of the whole class (`estimates.quote`).
+  A profile copied from the template before this version says `quote: P80`: change it to P90 for the safer date.
 - `active_h` in `estimates.history`: the hours with at least one agent at work, measured from the transcripts by
   `record_actual.py`. Only it makes a date; `agent_h` (the sum) and `clock_h` (nights and waits) never do. A file without the
   column stays valid. `quote.py --precision` shows the median error and the hits inside P80 and P90 per class.
 - `plan-and-execute/scripts/rerun_scope.py`: after a green full pre-PR run, says `full` or `delta` for what changed since. In
-  doubt, `full`. The CI of the PR always runs whole.
+  doubt, `full`. A `delta` always scans the new commits for secrets. The CI of the PR always runs whole.
 
 ### Changed
 

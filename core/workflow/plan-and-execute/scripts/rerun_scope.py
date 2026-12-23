@@ -8,17 +8,20 @@ comes from the register of heavy_run.py, never from the caller, and a run of ano
 
 full   (exit 1) run the whole gate again. A file of the change is one of these:
          production code in a risk path (the globs of fast-lane/scripts/risk_scan.py, hints too, its names of money,
-         access and infrastructure, and the .agent/risk-paths.json of the base); a dependency or a lockfile; a migration; build, test or CI
-         configuration, also when it is written as code; a type that is not known as code or text; a link or a binary.
-       Or: a test or a check got weaker (a skip, fewer tests, fewer assertions), a line that may delete data, 300 changed lines or more, a base that moved in
-       such a file or in a file of this branch. In doubt too: no green run on record, a later run that was not
+         access and infrastructure), or any file in the .agent/risk-paths.json of the base; a dependency or a lockfile; a migration; build, test or CI
+         configuration, also when it is written as code; a type that is not known as code or text; a link, the file behind a link
+         that has such a name, or a binary; a file that was deleted or renamed.
+       Or: a test or a check may be weaker (an assertion or a row of a test table that left and did not come back the same, fewer
+       tests, a skip, a comment or a return that takes code out, a scanner turned off, a changed snapshot); a line that may
+       delete data or change a schema; 300 changed lines or more; a base that moved in such a file or in a file of this branch. In doubt too: no green run on record, one that ran in a subfolder, a later run that was not
        green, uncommitted work, an old base, rules that cannot be read.
-delta  (exit 0) the tests of the area, the local linter on the files it lists and, at most, a read of the quality
+delta  (exit 0) the tests of the area, the local linter on the files it lists, a scan for secrets in the new commits and, at most, a read of the quality
        server that starts no suite. The CI of the PR still runs whole.
 
 Exit 0 delta, 1 full, 2 usage error.
 """
 import argparse
+import collections
 import hashlib
 import importlib.util
 import json
@@ -39,12 +42,26 @@ CONFIG = [f"**/{n}" for n in (
     "gulpfile*", "Gruntfile*", "esbuild*", "Rakefile", "build", "build.*", "build-*", "build_*", "setup*", "global-setup*", "*.setup.*", "*.conf.*", "*test-setup*", "*testSetup*",
     "settings.*", "settings_*", "ci", "ci.*", "run_test*", "run-test*", "tasks.py", "dodo.py",
     "*.workspace.*", "cypress/support", "cypress/plugins", "mix.exs", "rebar*", "Package.swift", "Podfile*", "*.podspec", "*.gemspec",
-    "conanfile*", "vcpkg*", "*.sbt", "vendor", "third_party", "third-party", "buildSrc", "node_modules", "schema.*", "*migration*", "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
+    "conanfile*", "vcpkg*", "*.sbt", ".pnpmfile.*", ".yarn", ".storybook", "versions", "external", "vendor", "third_party", "third-party", "buildSrc", "node_modules", "schema.*", "*migration*", "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
 MORE_CODE = [f"**/*.{e}" for e in ("vue", "svelte", "dart", "c", "cc", "cpp", "h", "hpp", "sass", "less")]
 # Data of a test only where a folder says so: the configuration of a runner is JSON too.
-TEST_DATA = re.compile(r"(^|/)(_*fixtures?_*|testdata|test-data|golden|_*snapshots?_*|_*mocks?_*|data)/.*\.(json|txt|csv|xml|snap)", re.IGNORECASE)
+TEST_DATA = re.compile(r"(^|/)(_*fixtures?_*|testdata|test-data|_*mocks?_*|data)/.*\.(json|txt|csv|xml)", re.IGNORECASE)
+SNAPSHOT = re.compile(r"(^|/)(golden|_*snapshots?_*)/|\.snap$|\.approved\.", re.IGNORECASE)
+# Names of access and money that risk_scan.py does not list. "author" is not one of them.
+ACCESS = re.compile(r"auth(?!or(s|ed|ing|ship)?(?![a-z]))|access(?!ib|or(y|ies))|identity|entitlement|impersonat|security|encrypt|decrypt|cipher|sanitiz|csrf|cors"
+                    r"|(?<![a-z])(acls?|mfa|otp|2fa|saml|ldap)(?![a-z])|ledger|checkout|charge|subscription|payroll", re.IGNORECASE)
 LICENCE = re.compile(r"(.*/)?LICENSE(\.(md|txt))?")
 ASSERTION = re.compile(r"\bassert|\bexpect\w*\s*\(|\bshould\b|\brequire\.|\bverify\w*\s*\(|\bt\.(Error|Fatal|Fail)", re.IGNORECASE)
+# A row of a table of cases. Like an assertion, it may leave only when the same line comes back.
+CASE_ROW = re.compile(r"^\s*[\[({].*[\])}]\s*,?\s*$|parametrize|\.each\b|InlineData|TestCase\(|CsvSource|ValueSource", re.IGNORECASE)
+TEST_NAME = re.compile(r"\bclass\s+(Test\w*|\w*Tests?)\b")
+TESTLIKE = re.compile(r"(^|/)(tests?|spec|specs|e2e|cypress|testing|__tests__|[^/]*\.tests?)/|(^|[._/-])(test|spec|cy)[._-]|(Test|Tests|Spec)\.\w+$")
+# Added lines that take code out of the run, anywhere and in a test.
+TAKES_OUT = re.compile(r"/\*(?!.*\*/)|^\s*#\s*if\s+0|\bif\s*\(?\s*(False|false|0)\b|^=begin\b|<!--(?!.*-->)|#\[ignore|@(Ignore|Skip|Disabled)\b"
+                       r"|nosemgrep|\bnosec\b|pylint:|\bnolint\b|rubocop:|SuppressWarnings|noinspection|phpstan-|psalm-suppress|NOSONAR"
+                       r"|gitleaks:allow|biome-ignore|oxlint-disable|flake8:|mypy:|pyright:", re.IGNORECASE)
+TEST_OUT = re.compile(r"skip|ignore|disable|xfail|pending|todo|fixme|\.only\b|^\s*return\s*;?\s*$|^\s*(\"\"\"|\'\'\')\s*$", re.IGNORECASE)
+DESTROYS = re.compile(r"\brm\s+-\w*(r\w*f|f\w*r)|rmtree|\brm(dir)?Sync\(|RemoveAll\(|\b(ALTER|CREATE|RENAME)\s+TABLE\b|\balter_column|add_column", re.IGNORECASE)
 
 
 class Once(argparse.Action):
@@ -103,6 +120,15 @@ def green_run(hr, repo, gate, command):
     last = runs[-1]
     if last.get("exit") != 0 or last.get("moved"):
         raise Full(f"the last run of {gate} was not green")
+    if last.get("folder") != ".":
+        raise Full(f"the last run of {gate} was not at the root of the worktree (folder on record: {last.get('folder', 'none')})")
+    with open(os.path.join(hr.state_dir(), "runs.jsonl"), encoding="utf-8", errors="replace") as f:
+        for line in reversed(f.read().splitlines()):
+            try:
+                if json.loads(line) == last:
+                    break
+            except ValueError:
+                raise Full("a line of the register after the last green run cannot be read") from None
     if last.get("command") != hashlib.sha256(json.dumps(command).encode()).hexdigest():
         raise Full(f"the last run of {gate} was another command, not the one given here")
     for key in ("commit", "base"):
@@ -123,7 +149,8 @@ class Rules:
         for source in (rs.DEFAULTS, rs.HINTS, cfg.get("paths", {})):
             for row, globs in source.items():
                 self.risk.setdefault(row, []).extend(g for g in globs if source is cfg.get("paths") or g not in dropped)
-        self.risk["T6"] = list(cfg.get("pii_paths", []))
+        self.owner = [g for globs in cfg.get("paths", {}).values() for g in globs] + cfg.get("pii_paths", [])
+        self.text = [g for g in rs.TEXT if not g.endswith(".mdx")]  # code runs in that one
         self.config = CONFIG + rs.LOCKFILES + rs.HINTS["T8"]
         self.always = [g for g in rs.DEFAULTS["T7"] if g in rs.PROTECTED or g in ("skills/**", "**/prompts/**", ".gitlab-ci.yml", "**/Dockerfile*",
                                                                                    "**/docker-compose*")]
@@ -137,8 +164,12 @@ class Rules:
         for globs, what in ((self.config, "is a dependency file or build, test or CI configuration"), (self.always, "is CI, container or agent configuration")):
             if g := rs.matches(path, globs):
                 return f"{what} ({g})"
-        if rs.matches(path, rs.TEXT) or LICENCE.fullmatch(path):
+        if g := rs.matches(path, self.owner):
+            return f"is in a risk path of this repository ({g})"
+        if rs.matches(path, self.text) or LICENCE.fullmatch(path):
             return None
+        if SNAPSHOT.search(path):
+            return "is an expected result of a test"
         if rs.matches(path, rs.TESTS):
             return None if TEST_DATA.search(path) or rs.matches(path, rs.PLAIN + MORE_CODE) else "is of a type not known as test code or data"
         for row, globs in self.risk.items():
@@ -146,27 +177,40 @@ class Rules:
                 return f"is production code in a risk path (row {row[1:]}, {g})"
         if row := rs.kept_by_name(path, "-", False):
             return f"has the name of a risk path (row {row[1:]})"
-        return None if rs.matches(path, rs.PLAIN + MORE_CODE) else "is of a type not known as code or text"
+        if ACCESS.search(path):
+            return "has the name of an access or money path"
+        return None if rs.matches(path, [*(g for g in rs.PLAIN if g not in rs.TEXT), *MORE_CODE]) else "is of a type not known as code or text"
+
+    def links(self, ref, modes):
+        """[(link, what it points to)] of the commit, both as paths of the repository."""
+        found = []
+        for path, mode in modes.items():
+            if mode == "120000":
+                target = self.rs.git(self.repo, "cat-file", "blob", f"{ref}:{path}")
+                found.append((path, os.path.normpath(os.path.join(os.path.dirname(path), target))))
+        return found
 
     def of_lines(self, old, new):
         """{path: why} of what the changed lines say: a weaker test or check, a line that may delete data."""
-        rs, found, tests, asserts = self.rs, {}, {}, {}
-        deletes = (rs.IRREVERSIBLE, rs.TRUNCATE_IN_STRING, rs.DATA_LOSS_FLAG, rs.BULK_DELETE)
+        rs, found, tests, left, back = self.rs, {}, collections.Counter(), {}, {}
+        deletes = (rs.IRREVERSIBLE, rs.TRUNCATE_IN_STRING, rs.DATA_LOSS_FLAG, rs.BULK_DELETE, DESTROYS)
         for path, sign, text in rs.changed_lines(self.repo, old, new):
-            if rs.matches(path, rs.TEXT):
+            if rs.matches(path, self.text):
                 continue
             in_test = bool(rs.matches(path, rs.TESTS))
-            if in_test and rs.TEST_DEF.search(text):
-                tests[path] = tests.get(path, 0) + (1 if sign == "+" else -1)
-            if in_test and ASSERTION.search(text):
-                asserts[path] = asserts.get(path, 0) + (1 if sign == "+" else -1)
-            if sign == "+" and rs.WEAKEN.search(text):
+            like_test = in_test or bool(TESTLIKE.search(path))
+            if not rs.COMMENT_LINE.match(text):
+                tests[path] += (1 if sign == "+" else -1) * (len(rs.TEST_DEF.findall(text)) + len(TEST_NAME.findall(text)))
+            if sign == "+" or ASSERTION.search(text) or (like_test and CASE_ROW.search(text)):
+                same = text.rstrip().replace("'", '"')
+                (back if sign == "+" else left).setdefault(path, collections.Counter())[same] += 1
+            if sign == "+" and (rs.WEAKEN.search(text) or TAKES_OUT.search(text) or (like_test and TEST_OUT.search(text))):
                 found.setdefault(path, "turns a test or a check off")
             if not in_test and rs.THRESHOLD.search(text):
                 found.setdefault(path, "changes a coverage threshold")
             if sign == "+" and not in_test and any(x.search(text) for x in deletes):
-                found.setdefault(path, "adds a line that may delete data")
-        found.update({p: "has fewer assertions than before" for p, n in asserts.items() if n < 0})
+                found.setdefault(path, "adds a line that may delete data or change a schema")
+        found.update({p: "lost or changed an assertion or a case of a test" for p, lines in left.items() if lines - back.get(p, collections.Counter())})
         found.update({p: "has fewer tests than before" for p, n in tests.items() if n < 0})
         return found
 
@@ -175,6 +219,14 @@ class Rules:
         rs, repo = self.rs, self.repo
         files, before, after = rs.changed(repo, old, new), rs.tree(repo, old), rs.tree(repo, new)
         why = {p: w for p, _ in files if (w := self.of_path(p, {before.get(p), after.get(p)}))}
+        links = self.links(new, after)
+        for path, _ in files:
+            if path not in after and not rs.matches(path, self.text):
+                why.setdefault(path, "was deleted or renamed")
+            for link, target in links:
+                if path == target or path.startswith(target + "/"):
+                    if w := self.of_path(link + path[len(target):], {None}):
+                        why.setdefault(path, f"is what the link {link} points to, which {w}")
         for path, lines in files:
             if lines is None:
                 why.setdefault(path, "is a binary, so its change cannot be read")
@@ -209,6 +261,7 @@ def answer(hr, repo, base, gate, command):
     lines = sum(n or 0 for p, n in files if not rs.matches(p, rs.TEXT))
     if lines >= rules.large:
         raise Full(f"{lines} changed lines since the green run, {rules.large} or more")
+    moved = []
     if tip != last["base"]:
         if hr.git(repo, "merge-base", "--is-ancestor", last["base"], tip).returncode:
             raise Full(f"{base} was rewritten since the green run")
@@ -219,11 +272,15 @@ def answer(hr, repo, base, gate, command):
         if both:
             raise Full(f"{base} moved in files this branch changes: {shown(both)}")
     where = f"{gate} was green at {green[:9]} ({last.get('end', '')[:16]})"
+    if not files and moved:
+        return (f"nothing changed in the branch since then, and {base} moved in {len(moved)} file(s), none that asks for the full run; {where}.\n"
+                f"run: the tests of the area that use {shown([p for p, _ in moved])}.")
     if not files:
         return f"nothing changed since then; {where}. Nothing to run."
     names = [p for p, _ in files]
     return (f"{len(files)} file(s) since then, none that asks for the full run; {where}.\n"
-            f"run: the tests of the area; the local linter on {' '.join(names)}; at most a read of the quality server, with no new suite.\n"
+            f"run: the tests of the area; the local linter on {' '.join(names)}; before any push, a scan for "
+            f"secrets in the new commits: gitleaks git --redact --log-opts={green}..HEAD; at most a read of the quality server, with no new suite.\n"
             f"say: full run at {green[:9]}; only the delta after it: {shown(names)}.")
 
 

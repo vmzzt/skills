@@ -21,7 +21,7 @@ its reason, and the date to tell, with its time zone.
 --cut        what can leave the scope, needed when the account passes --needed-by.
 --work       hours with an agent at work, only when the history cannot say it. Printed as not calibrated.
 --wait       ok, review, ci or access, with hours (ok alone: `estimates.wait_per_owner_ok_h`). Given: it replaces the
-             waits of the history. Needed with --work.
+             waits of the history. Needed with --work, and when under 5 deliveries have their waits measured.
 --gate       name of the full check in heavy_run.py: the time of one round, and of the queue, comes from its last green
              runs in these repositories (with --branch none: in the current folder).
 --check      time of one round, when the register has none; `none` when the repository has no full check.
@@ -32,7 +32,8 @@ Hours are written 2.5, 2h30, 2:30 or 45min.
 The number comes from `estimates.history` (columns in estimate.py): the active_h of every delivery of the class (at
 least 5): P50 to `estimates.quote` (P90 when the profile says nothing). active_h is the time with at least one agent at work. The sum of
 the agents (agent_h) and the clock (clock_h) never become a date. The work, the base, the
-full check and the wait for the CI use the window of the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours`.
+full check and the wait for the CI use the window of the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours` (empty: Mon-Fri 09:00-18:00, and the
+last line says so; "daily 00:00-24:00" for people who answer at any hour).
 
 --precision  one row per class: deliveries with active_h, median error of the P50, how many fell inside the P80 and the
              P90. Each delivery is forecast from the ones of its class that closed on an earlier day. It checks the work, not the
@@ -63,6 +64,7 @@ est, hr = sibling("estimate"), sibling("heavy_run")
 
 RUNS = 10         # green runs of the full check that say how long a round takes: a suite grows, the last ones count
 PER_CONFLICT_MIN = 30
+OFFICE = "Mon-Fri 09:00-18:00"  # when the profile does not say when people answer
 MAX_H = 2000      # above this it is a project, not a card
 STEP_MIN = 15     # the hour told is rounded up to this
 WAITS = ("ci", "ok", "review", "access")  # the order of the slack line
@@ -75,7 +77,7 @@ TEXT = {
         "stale": "A base não responde se mudou: {why}",
         "check": "Quanto dura uma rodada da verificação completa? {why}Responda com --check <horas>, com --gate <nome dela no "
                  "heavy_run.py>, ou com --check none se não há; com mais de um PR, junte --prs <número>.",
-        "noruns": "O registro não tem rodada verde de {gate} nestes repositórios. ",
+        "noruns": "O registro não tem rodada verde com commit de {gate} nestes repositórios. ",
         "measured": "O registro tem o tempo de {gate}: tire o --check.",
         "base": "base", "round": "verificação",
         "senior": "Quantas horas um sênior que conhece o código levaria? Responda com --senior <horas>.",
@@ -92,6 +94,7 @@ TEXT = {
         "l2": "Folga: {slack} ({why}). Total: {total}.", "l2none": "Folga: 0h00, nenhuma espera. Total: {total}.",
         "over": " Acima de {senior} de um sênior: {why}.",
         "l3": "Fale: {told} ({zone}).", "past": " Passa em {over} do limite{what} ({limit}). Corte possível: {cut}.",
+        "office": " Pessoas respondem de segunda a sexta, 09:00-18:00 (suposto: o perfil não diz).",
         "to": "{a} a {b}", "for": " de {x}", "and": " e ", "when": "%d/%m/%Y %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "acesso",
         "head": ("classe", "linhas", "erro mediano", "dentro do P80", "dentro do P90"), "none": "sem calibração",
@@ -105,7 +108,7 @@ TEXT = {
         "stale": "The base does not say if it moved: {why}",
         "check": "How long does one round of the full check take? {why}Answer with --check <hours>, with --gate <its name in "
                  "heavy_run.py>, or with --check none when there is none; with more than one PR, add --prs <number>.",
-        "noruns": "The register has no green run of {gate} in these repositories. ",
+        "noruns": "The register has no green run of {gate} with its commit in these repositories. ",
         "measured": "The register has the time of {gate}: drop --check.",
         "base": "base", "round": "full check",
         "senior": "How many hours would a senior who knows the code take? Answer with --senior <hours>.",
@@ -122,6 +125,7 @@ TEXT = {
         "l2": "Slack: {slack} ({why}). Total: {total}.", "l2none": "Slack: 0h00, no wait. Total: {total}.",
         "over": " Above the {senior} of a senior: {why}.",
         "l3": "Tell: {told} ({zone}).", "past": " It is {over} past the limit{what} ({limit}). Possible cut: {cut}.",
+        "office": " People answer Mon-Fri 09:00-18:00 (assumed: the profile does not say).",
         "to": "{a} to {b}", "for": " of {x}", "and": " and ", "when": "%Y-%m-%d %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "access",
         "head": ("class", "rows", "median error", "inside P80", "inside P90"), "none": "not calibrated",
@@ -208,9 +212,10 @@ def measured(path):
         wrong = [k for k, v in value.items() if not math.isfinite(v) or v < 0]
         if wrong:
             die(f"{path}, row {r.get('id')}: {wrong[0]} is not a number of hours: {r[wrong[0]]!r}")
+        value["_waits"] = bool(r.get("human_wait_h") and r.get("review_wait_h"))
         if value["active_h"] > 0:
             rows.append(dict(r, _active=value["active_h"], _human=value["human_wait_h"], _review=value["review_wait_h"],
-                             _ci=value["ci_wait_h"], _split=bool(r.get("ci_wait_h"))))
+                             _ci=value["ci_wait_h"], _waits=value["_waits"], _split=bool(r.get("ci_wait_h"))))
     return rows
 
 
@@ -222,16 +227,21 @@ def of_class(rows, cls):
 
 
 def from_history(ref, q):
-    """(low, high, people, ci, reasons). The total is the quantile of whole deliveries, so the high ends never add up."""
-    def quant(f, at=q):
-        return est.quantile([f(r) for r in ref], at)
-    high = quant(lambda r: r["_active"])
-    slack = max(0.0, quant(lambda r: r["_active"] + r["_human"] + r["_review"] + r["_ci"]) - high)
+    """(low, high, people, ci, reasons). The total is the quantile of whole deliveries, so the high ends never add up. The
+    slack comes from the deliveries whose waits were measured: a blank is not a zero. Too few of them: people is None."""
+    low, high = (est.quantile([r["_active"] for r in ref], at) for at in (.5, q))
+    ref = [r for r in ref if r["_waits"]]
+    if len(ref) < est.MIN_CLASS:
+        return min(low, high), high, None, 0.0, []
+
+    def quant(f):
+        return est.quantile([f(r) for r in ref], q)
+    slack = max(0.0, quant(lambda r: r["_active"] + r["_human"] + r["_review"] + r["_ci"]) - quant(lambda r: r["_active"]))
     ci = min(slack, quant(lambda r: r["_ci"]))
     why = [k for k, f in (("ok", "_human"), ("review", "_review"), ("ci", "_ci")) if any(r[f] for r in ref)]
     if "review" in why and "ci" not in why and not all(r["_split"] for r in ref):
         why.append("ci")  # an old row keeps the CI inside the wait for the review
-    return min(quant(lambda r: r["_active"], .5), high), high, slack - ci, ci, why
+    return min(low, high), high, slack - ci, ci, why
 
 
 def typed_waits(given, profile):
@@ -281,7 +291,7 @@ def account(a, words):
         if low > high:
             die("--work: the low end comes first")
         people, ci, why, source = 0.0, 0.0, [], words["declared"]
-    if not a.wait and not ref:
+    if not a.wait and (not ref or people is None):
         raise Refused(words["wait"])
     if not a.wait:
         names = [words[k] for k in why]
@@ -435,6 +445,8 @@ def tell(a, words, clock):
     if above:
         second += words["over"].format(senior=show(senior), why=one_sentence(a.why, "--why"))
     third = words["l3"].format(told=date["told"], zone=zone.key)
+    if people and not (a.work_hours or est.profile_value(a.profile, "output.work_hours")):
+        third += words["office"]
     if over > 0:
         what = words["for"].format(x=" ".join(a.needed_for.split())) if a.needed_for else ""
         third += words["past"].format(what=what, cut=one_sentence(a.cut, "--cut"), **date)
@@ -453,6 +465,8 @@ def clock_of(a):
         die(f"time zone not found: {name}")
     people, agents = (est.parse_window(given if given is not None else est.profile_value(a.profile, key)) for given, key in (
         (a.work_hours, "output.work_hours"), (a.agent_hours, "output.agent_hours")))
+    if not (a.work_hours or est.profile_value(a.profile, "output.work_hours")):
+        people = est.parse_window(OFFICE)
     if max(people[2], agents[2]) > 24:
         die("a window ends at 24:00 or before; leave output.agent_hours empty for agents that work at night")
     start = moment(a.start, "--start", zone) if a.start else dt.datetime.now(zone)
