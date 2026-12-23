@@ -24,8 +24,8 @@ A field is one of:
 
 "request" holds the words of the request. A card with a question must have it, and so must a value with that origin:
 the value has a word of the request in it, and a document format its extension or its name (Word for .docx).
-The format of a file, a report or a document is in the words of the request, in the card or in an answer. "The file of
-the report" says none: leave the format open.
+A document (.docx, .pdf, .csv ...) as the format is named in the request, or comes from the card or an answer. "The file" and
+"the report" alone say no format: leave it open.
 "decisions" is optional: an object with any other open point (a business rule nobody stated, two sources in conflict),
 name -> field.
 
@@ -53,9 +53,7 @@ SMALL = set("a an the of in on to and or for with is it o os as um uma de do da 
 # what a person calls a thing to be delivered: it says that there is one, and not in which format
 DELIVERABLE = set("arquivo arquivos relatório relatorio planilha documento apresentação apresentacao file files report spreadsheet "
                   "document presentation slides".split())
-# the words that do say a format, with DOCUMENTS and NAMED
-FORMATS = DOCUMENTS | set("""texto text tabela table planilha spreadsheet slides apresentação apresentacao presentation chat mensagem message
-                          linhas lines markdown md txt html json yaml xml python script imagem image png""".split())
+NO_FORMAT = DELIVERABLE - {"planilha", "spreadsheet", "slides", "apresentação", "apresentacao", "presentation"}
 TOO_COMMON = DELIVERABLE | {"yes", "sim", "não", "nao", "all", "none", "tudo"}  # an answer nobody finds by its word
 MAX_POINTS = 7  # more than this is two tasks (SKILL.md Step 4)
 MAX_FILE = 1_000_000
@@ -116,11 +114,10 @@ def in_request(value, request):
 
 
 def nobody_said(value, request):
-    """True for the format of something to deliver that the words of the request do not say. "The file of the report"
-    asks for a file, and leaves the format open."""
-    has, asks = ({NAMED.get(w, w) for w in re.findall(r"\w+", t.lower())} for t in (request, value))
-    delivers = asks & (DELIVERABLE | DOCUMENTS) or has & DELIVERABLE and asks & FORMATS
-    return bool(delivers) and not (asks & FORMATS & has and asks & DOCUMENTS <= has)
+    """True for a format nobody asked for: one of the documents, when the request does not name it, or only the word that
+    says there is something to deliver ("the file"), which leaves the format open."""
+    has, asks = ({NAMED.get(w, w) for w in re.findall(r"\w+", t.lower())} - SMALL for t in (request, value))
+    return bool(asks & DOCUMENTS - has) or bool(asks) and asks <= NO_FORMAT
 
 
 def sources(card, field, base):

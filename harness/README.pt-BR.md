@@ -49,7 +49,8 @@ pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
 ## Travas de skill (opcional)
 
 As travas agem na primeira mudança, quando o agente ainda pode fazer o trabalho na ordem certa. Nenhuma
-lê transcript, a não ser para uma pergunta do cartão de prontidão: o dono escreveu depois dela?
+lê transcript, a não ser para duas perguntas do cartão de prontidão: o dono escreveu depois dela, e o último pedido
+quer um documento sem dizer o formato?
 
 | Peça | Evento | O que faz |
 |---|---|---|
@@ -83,13 +84,14 @@ Para ligar, ponha `{"ready": {"on": true}}` no arquivo local (pode ser só isso)
 `harness/settings.example.json`. A lista que faltar é a de `harness/skill-gate.example.json`.
 
 - Pedem cartão: a primeira edição e o primeiro commit depois da skill de entrada, o disparo de subagente, a ferramenta que
-  chega a uma pessoa (mensagem ou rascunho, página, arquivo) e o documento novo. Conta o documento que
-  ainda não existe e aparece no comando: redirecionamento, `tee`, heredoc, `-c`, conversor ou script (`python3 build.py
-  out.xlsx`). Comando que só cita um documento passa. Leitura nunca é bloqueada.
+  chega a uma pessoa (mensagem ou rascunho, página, arquivo) e o documento novo. O documento novo só
+  conta quando o último pedido do dono, lido no transcript, pede algo para uma pessoa (relatório, planilha, documento,
+  apresentação, anexo) sem dizer o formato, e o comando nomeia um arquivo literal que ainda não existe. Teste, fixture, log,
+  métrica, pasta temporária e arquivo ignorado pelo git passam. Script escrito numa chamada e rodado em outra não é visto. Leitura nunca é bloqueada.
 - Quem lê o cartão é a trava, na linha de comando ou num arquivo salvo, com as regras do `ready.py`. Uma pergunta em aberto
   não abre e não é liberada depois de 2 rodadas: abre o cartão novo, com a origem `answer` (ou `resposta`), e só se o dono
   escreveu depois da pergunta. No subagente, vale a mensagem de quem o chamou. Transcript que não abre fica como `not checked`.
-- O formato de um arquivo vem do pedido, do card ou de uma resposta. "Arquivo do relatório" não diz formato: vira pergunta.
+- Documento que o pedido não cita, ou só "arquivo" e "relatório" como formato: o `ready.py` recusa o cartão e manda perguntar.
 - Documento que sai precisa da extensão no formato do cartão: um cartão que diz três linhas de texto não envia `.docx`.
   Padrão da casa e memória não contam.
 - Sem cartão nenhum, depois de 2 rodadas negadas a chamada passa e fica gravado `let_go`. As chamadas em paralelo de uma

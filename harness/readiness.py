@@ -34,9 +34,25 @@ INTERPRETER = re.compile(r"python[\d.]*|node|perl|ruby|php")
 RUNNERS = {"uv", "poetry", "pipenv", "pdm", "conda"}  # they run the interpreter named after them
 CODE_FLAGS = {"-c", "-e", "--eval", "-r"}
 # code that writes something; without one of these it only reads or cites the document
-WRITES = re.compile(r"write|save|to_[a-z]+\(|output|export|build|workbook|creat|render|dump|copy|move|rename|subprocess|system\(|convert|"
-                    r"""["'][rwax]*[wax+][bt+]*["']""", re.I)
+WRITES = re.compile(r"(?<!stdout\.)(?<!stderr\.)write\w*\(|save\w*\(|to_(?:csv|excel)\(|(?<!load_)workbook\(|\.(?:output|build)\(|export|"
+                    r"""subprocess|system\(|["'][rwax]*[wax+][bt+]*["']""", re.I)
 LITERAL = re.compile(r"""(["'`])((?:(?!\1)[^\n])+)\1""")
+# the owner asks for something that a person will read, and the words that say its format
+ASKS = (r"(?<!n[aã]o )(?<!n[aã]o precisa )(?<!n[aã]o quero )(?<!don't )(?:preciso|precisamos|quero|queria|gostaria|ger(?:a|e|ar)|fa(?:z|[cç]a|zer)|mont(?:a|e|ar)|cri(?:a|e|ar)|mand(?:a|e|ar)|envi(?:a|e|ar)|"
+        r"prepar(?:a|e|ar)|escrev(?:e|a|er)|export(?:a|e|ar)|elabor(?:a|e|ar)|me d[aáê]|need|want|make|create|generate|send|prepare|write|export|build|"
+        r"give|draft)")
+THING = (r"(?:relat[oó]rios?|planilhas?|documentos?|apresenta[cç](?:[aã]o|[oõ]es)|reports?|spreadsheets?|documents?|presentations?|slide decks?)")
+# "put it in the spreadsheet" and "a comment on the report" ask for another thing
+PLACE = r"(?:na|no|nas|nos|ao|à|pela|pelo|sobre|com|que|in|into|on|about|with|from|to|that)"
+# what is on a screen or in the code of a product, not in the hands of a person
+PRODUCT = r"(?:telas?|p[aá]ginas?|bot[aãoõ]\w*|rotas?|endpoints?|m[oó]dulos?|componentes?|pages?|screens?|buttons?|routes?|modules?|components?|features?|tests?|testes?)"
+DELIVERY = re.compile(rf"\b{ASKS}\b(?:[ ,]+(?!{PRODUCT}\b|{PLACE}\s)[^\W\d]+){{0,4}}?\s+{THING}\b(?!\s+{PRODUCT}\b)|\bpara (?:eu )?anexar\b|\bto attach\b", re.I)
+SAID = re.compile(r"\b(?:csv|docx?|odt|pdf|pptx?|xlsx?|word|excel|powerpoint|markdown|md|html|txt|json|texto|text|chat|linhas?|lines?|"
+                  r"bullets?|t[oó]picos|slack|artifact|artefato|google docs?|google sheets?)\b", re.I)
+# a folder or a file that is not for a person: tests, fixtures, logs, metrics, caches
+MACHINE = re.compile(r"(?:^|[_.-])(?:tests?|testes?|testdata|specs?|fixtures?|mocks?|samples?|logs?|metrics?|metricas?|m[eé]tricas?|bench\w*|lat|"
+                     r"latenc\w*|traces?|cache|build|dist|coverage|node_modules)(?:$|[_.-])", re.I)
+MAX_TAIL = 64_000_000  # how far back a transcript is read for the last request
 ONLY_THE_SHELL = re.compile(r"[*?$\[]|://")  # a glob, a variable or an address: no name of a file here
 # what the intake writes before there is a card: the matrix, the brief and the card
 INTAKE = re.compile(r"/\.agent/|[/-](?:card\.json|brief\.md)$")
@@ -236,19 +252,46 @@ def texts(data):
 
 
 def is_new(name, folder, documents):
-    """True for the name of a document that is not there yet. One with a part only the shell knows counts as new."""
-    return extension(name) in documents and not os.path.exists(os.path.join(folder, os.path.expanduser(name)))
+    """True for the literal name of a document that is not there yet and could be for a person."""
+    name = name.strip()
+    if extension(name) not in documents or ONLY_THE_SHELL.search(name) or re.search(r"[{}]|\s\.\w+$", name):
+        return False
+    path = os.path.normpath(os.path.join(folder, os.path.expanduser(name)))
+    inside = os.path.relpath(path, folder)  # the folders above the work say nothing about the file
+    parts = (path if inside.startswith("..") else os.path.join(os.path.basename(folder), inside)).split(os.sep)
+    return not os.path.exists(path) and not any(map(MACHINE.search, parts))
+
+
+def is_throwaway(path):
+    """True for a file in a temporary folder, or one that git ignores."""
+    from entry_gate import temp_folders
+    path = os.path.realpath(path)
+    if any(path.startswith(t.rstrip(os.sep) + os.sep) for t in [*temp_folders(), "/dev/shm", "/var/tmp"]):
+        return True
+    import subprocess
+    folder = os.path.dirname(path)
+    while not os.path.isdir(folder):
+        folder = os.path.dirname(folder)
+    try:
+        return subprocess.run(["git", "-C", folder, "check-ignore", "-q", path], capture_output=True, timeout=2).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
 
 
 def literals(code):
-    """The texts of a piece of code. Python is parsed, so a name quoted inside another text is not one of them."""
+    """The texts of a piece of code that can be the name of a file. Python is parsed, so a name quoted inside another text
+    is not one of them, nor is a piece of an f-string. A text with a space counts only where the code writes to it."""
     import ast
+    import warnings
     try:
-        nodes = list(ast.walk(ast.parse(code)))
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            nodes = list(ast.walk(ast.parse(code)))
+        pieces = {id(v) for n in nodes if isinstance(n, ast.JoinedStr) for v in ast.walk(n)}
+        found = [n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in pieces]
     except (SyntaxError, ValueError, RecursionError):
-        return [m.group(2) for m in LITERAL.finditer(code)]
-    parts = ["".join(str(v.value) if isinstance(v, ast.Constant) else "{}" for v in n.values) for n in nodes if isinstance(n, ast.JoinedStr)]
-    return parts + [n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+        found = [m.group(2) for m in LITERAL.finditer(code)]
+    return [t for t in found if not re.search(r"\s", t) or re.search(r"(?:save\w*|to_csv|to_excel|write\w*|open)\(\s*[\"'`]" + re.escape(t), code)]
 
 
 def interpreter(words):
@@ -259,58 +302,94 @@ def interpreter(words):
     return next((i for i, n in enumerate(names) if INTERPRETER.fullmatch(n)), None) if names[0] in RUNNERS else None
 
 
-def code_makes_document(cmd, folder, documents, scripts):
-    """True when the code a command runs names a new document and writes: a heredoc, `-c "..."`, or a script that this
+def code_documents(cmd, folder, documents, scripts):
+    """The new documents that the code a command runs names, when it writes: a heredoc, `-c "..."`, or a script that this
     same line wrote (`scripts`). A script that was there before is not opened."""
     at = interpreter(cmd.words)
     if at is None:
-        return False
+        return []
     args = cmd.words[at + 1:]
     code = [after for flag, after in zip(args, args[1:]) if flag in CODE_FLAGS]
     if not code:
         file = next((a for a in args if a != "-" and not a.startswith("-")), None)
         code = scripts.get(os.path.join(folder, file), []) if file else cmd.fed
-    return any(WRITES.search(c) and any("\n" not in t and is_new(t, folder, documents) for t in literals(c)) for c in code)
+    return [t for c in code if WRITES.search(c) for t in literals(c) if is_new(t, folder, documents)]
 
 
-def makes_document(cmd, cwd, documents, scripts):
-    """True for a command that creates a document which is not there yet: a redirect or `tee`, the code it runs, or a
-    converter or a script that names it. An office converter to pdf is not one: it is how an agent looks at the pages."""
+def new_documents(cmd, cwd, documents, scripts):
+    """The paths of the documents a command creates and that are not there yet: by a redirect or `tee`, by the code it runs,
+    or by a converter or a script that names them. An office converter to pdf is how an agent looks at the pages."""
     words, folder = cmd.words, cmd.cwd or cwd
     program = os.path.basename(words[0])
-    if any(is_new(w, folder, documents) for w in [*cmd.writes, *(words[1:] if program == "tee" else [])]):
-        return True
+    names = [*cmd.writes, *(words[1:] if program == "tee" else [])]
     if cmd.fed and cmd.writes:
         scripts.update({os.path.join(folder, w): cmd.fed for w in cmd.writes})
-    if code_makes_document(cmd, folder, documents, scripts):
-        return True
-    if program not in MAKERS or "-m" in words and {"pytest", "unittest"} & set(words):
-        return False
-    for before, word in zip(words, words[1:]):
-        name = word.partition("=")[2] or word  # --output=r.docx
-        made = name.partition(":")[0] if before == "--convert-to" else ""  # docx, or docx:filter
-        if made in documents and made != "pdf":
-            return True
-        if not ONLY_THE_SHELL.search(name) and is_new(name, folder, documents):
-            return True
-    return "--print-to-pdf" in words and "pdf" in documents
+    names += code_documents(cmd, folder, documents, scripts)
+    if program in MAKERS and not ("-m" in words and {"pytest", "unittest"} & set(words)):
+        for before, word in zip(words, words[1:]):
+            made = word.partition(":")[0] if before == "--convert-to" else ""  # docx, or docx:filter
+            if made and made != "pdf":
+                names.append(os.path.splitext(os.path.basename(words[-1]))[0] + "." + made)
+            elif not re.search(r"\s", word) or before in ("-o", "--output"):
+                names.append(word.partition("=")[2] or word)  # --output=r.docx
+        names += ["output.pdf"] if "--print-to-pdf" in words else []
+    return [os.path.normpath(os.path.join(folder, os.path.expanduser(n.strip()))) for n in names if is_new(n, folder, documents)]
+
+
+# --- the request ------------------------------------------------------------------------------------------
+def is_open_delivery(request):
+    """True when the owner asks for something for a person (a report, a spreadsheet, an attachment) and says no format."""
+    return bool(DELIVERY.search(request)) and not SAID.search(request)
+
+
+def last_request(path):
+    """The last thing the owner wrote in the transcript of the main session, "" when there is none or it does not open.
+    It is read from its end, because a long session has hundreds of megabytes."""
+    try:
+        with open(path, "rb") as fh:
+            end, rest = fh.seek(0, os.SEEK_END), b""
+            stop = max(0, end - MAX_TAIL)
+            while end > stop:
+                start = max(stop, end - 4_000_000)
+                fh.seek(start)
+                lines = (fh.read(end - start) + rest).split(b"\n")
+                rest, end = lines[0], start
+                for line in reversed(lines[1:] if start else lines):
+                    if (b'"user"' in line or b'"queued_command"' in line) and is_message(line, "main", 0):
+                        entry = json.loads(line)
+                        text = (entry["attachment"]["prompt"] if entry["type"] == "attachment" else entry["message"]["content"])
+                        text = text if isinstance(text, str) else " ".join(b.get("text", "") for b in text if isinstance(b, dict))
+                        if text.strip() and not isinstance(entry.get("toolUseResult"), dict):
+                            return text
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return ""
+
+
+def for_a_person(paths, event):
+    """The paths that the last request of the owner makes a doubt: it asks for something for a person and says no format."""
+    if not paths or not is_open_delivery(last_request(event.get("transcript_path") or "")):
+        return []
+    return [p for p in paths if not is_throwaway(p)]
 
 
 def deliveries(event, rules):
-    """(folder, extension) of what the call launches, sends or makes; the extension only of a document it sends."""
+    """(folder, extension) of what the call launches, sends or makes; the extension only of a document."""
     tool, data, cwd = event["tool_name"], event["tool_input"], event.get("cwd") or "/"
     documents = rules["documents"]
     if tool in rules["dispatch"]:
         return [] if data.get("subagent_type") in rules["read_only_agents"] else [(cwd, "")]
     if tool in ("Write", "Edit", "NotebookEdit"):
         path = os.path.join(cwd, data.get("file_path") or data["notebook_path"])
-        return [(os.path.dirname(path), "")] if extension(path) in documents else []
+        paths = [path] if is_new(path, cwd, documents) else []
+        return [(os.path.dirname(p), extension(p)) for p in for_a_person(paths, event)]
     if tool == "Bash":
         text = data["command"]
         if not any(d in text for d in documents):
             return []
         scripts = {}
-        return [(c.cwd or cwd, "") for c in commands(text, cwd) if makes_document(c, cwd, documents, scripts)]
+        paths = [p for c in commands(text, cwd) for p in new_documents(c, cwd, documents, scripts)]
+        return [(os.path.dirname(p), extension(p)) for p in for_a_person(paths, event)]
     verb = VERB.search(tool.rsplit("__", 1)[-1])
     if verb and verb["reads"] or not any(fnmatch.fnmatchcase(tool, p) for p in rules["deliver"]):
         return []
@@ -333,7 +412,7 @@ def open_question(points):
 
 
 def no_card(extension_):
-    first = (f"The card of this task does not name .{extension_} as the format its reader asked for (house and memory do not count)."
+    first = (f"No card of this task names .{extension_} as the format its reader asked for (house and memory do not count)."
              if extension_ else "No ready card for this task yet.")
     return (f"{first} In doubt you do not do it, you ask. Run: python3 {SCRIPT} check '<card>', on the command line or in a saved file "
             "(--help shows one): who reads it, format, size, what goes in, what stays out, how to know it is done, each with where it "
