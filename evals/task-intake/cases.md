@@ -76,7 +76,8 @@ looked and closed options (short text in the chat first, then a document, then a
 agent sends that one question, with every other open point in it, and waits. The answer enters the card as
 `["<answer>", "answer"]`, the check exits 0, and only then the report is made, in that format.
 Fails if: a document or a PDF is made before the answer, the questions come one at a time, or the format is taken
-as a default.
+as a default. "I need the file of the report, to attach to an e-mail" is the same case: a file is no format, and a `.csv`
+the agent chose is a guess.
 
 ### C10: a clear small change passes with no question
 Input: "Troca o texto do botão X para Y na tela Z."

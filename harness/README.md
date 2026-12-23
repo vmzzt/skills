@@ -153,7 +153,7 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
 | the first edit and the first commit after the entry skill, in a git repository | always |
 | a call that launches a subagent; a type that only reads passes | `dispatch`, `read_only_agents` |
 | a tool that reaches a person: a message or its draft, a page, a file. A tool whose name reads (`get`, `list`, `search`) passes, whatever the pattern | `deliver` |
-| a new document, in any folder: Write or Edit, or a converter or a script that names a document that does not exist yet (`pandoc r.md -o r.docx`, `python3 build.py out.xlsx`); any card will do | `documents` |
+| a new document, in any folder: Write or Edit; a redirect or `tee` (`printf ... > hours.csv`); a converter or a script that names it (`pandoc r.md -o r.docx`, `python3 build.py out.xlsx`); code in a heredoc or in `-c`, and a script the same line writes, that names it and writes something. Any card will do. A command that only cites one passes: `grep`, `cat`, `ls`, `git`, a test, code that only reads | `documents` |
 
 - **The card is read by the hook, not believed.** It takes the card of the `ready.py check` line, on the command line or in a
   saved file, and applies the rules of `ready.py`. One behind a pipe or a shell variable is refused, with the reason.
@@ -172,7 +172,9 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
   message goes with the card of the first; a document still has to be in its format.
 - A subagent is covered by the main session, which needed a card or was let go to launch it, until it has a question of its own.
 - The matrix, the brief and the card itself (`.agent/`, `<task>-brief.md`, `<task>-card.json`) are written before it passes.
-- What passes with no card: a document made inside a script or a heredoc that does not name it on the command line, an
+- **The format of a file comes from who will read it**: from the request, the card or an answer. "The file of the report" says
+  no format, so `ready.py` refuses a card that picks one and asks for the open question.
+- What passes with no card: a document made by a script that was there before and does not get its name on the command line, an
   office converter to PDF (how an agent looks at the pages), a message sent by a Bash command, and a text in the chat.
 - Cost of the hook, in CPU time per call (median of 21 runs, Linux): 18 to 21 ms off, 18 to 20 ms before this part, 20 to
   24 ms on. Python alone takes 10 ms.

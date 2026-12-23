@@ -30,7 +30,7 @@ BUTTON = {"request": "troca o texto do botão X para Y na tela Z", "reader": ["q
           "out": ["o resto da tela", "house"], "done": ["a tela Z mostra Y", "request"]}
 
 
-ASKING = {**KNOWN, "request": REPORT}  # a card with a question quotes the request it is about
+ASKING = {**KNOWN, "request": REPORT, "format": ["a table in the chat", "card"]}  # a card with a question quotes the request it is about
 
 
 def gap(*options, looked=("the request", "the last 3 reports"), **more):
@@ -182,8 +182,29 @@ class Ready(unittest.TestCase):
             self.refused({**ASKING, "format": [value, "request"]}, "format", "request")
         self.refused({**ASKING, "reader": ["o de sempre", "request"]}, "reader")   # `o` and `de` say nothing
         for request, value in ((REPORT + " em docx", "a .docx"), (REPORT + " no Word", "a .docx"), (REPORT + " em docx", "um documento do Word"),
-                               (REPORT + ", uma planilha do Excel", "um .xlsx"), (REPORT, "um relatório curto")):
+                               (REPORT + ", uma planilha do Excel", "um .xlsx"), (REPORT + " em texto", "um texto curto")):
             self.assertEqual(self.check({**KNOWN, "request": request, "format": [value, "request"]})[0], 0, (request, value))
+
+    def test_a_file_whose_format_nobody_said_is_asked(self):
+        # 22/12, real session: the agent chose .csv for "the file of the report"; a file and a report are no format
+        request = "Preciso do arquivo do relatório das horas da semana, para eu anexar no e-mail do gerente"
+        for value, origin in (("um .csv", "house"), ("uma planilha", "memory"), ("um .xlsx", "history"), ("a .csv file", "code"), ("um arquivo", "request"),
+                              ("arquivo do relatório das horas", "request"), ("texto no chat", "house"), ("um .csv", "request"), ("a report", "request")):
+            self.refused({**KNOWN, "request": request, "format": [value, origin]}, "format", "options")
+        self.refused({**KNOWN, "format": ["um .csv", "house"]}, "format", "options")   # with no request text either
+        for default in ("um .csv", "texto no chat"):
+            self.refused({**KNOWN, "request": request, "format": {"looked": ["the request"], "changes_result": False, "default": default}}, "format", "options")
+        self.refused({**KNOWN, "request": request + " em csv", "format": ["um .csv e um .xlsx", "request"]}, "format", "options")
+        self.assertEqual(self.check({**KNOWN, "request": request, "format": gap("arquivo", "um .pdf")})[0], 3)
+        code, out, _ = self.check({**KNOWN, "request": request, "format": gap("uma planilha (.xlsx)", "um .csv", "um .pdf")})
+        self.assertEqual(code, 3)
+        self.assertIn(request, out)
+        for text, value, origin in ((request, "um .csv", "answer"), (request, "um .csv", "card"), (request + " em csv", "um .csv", "request"),
+                                    (request + ", numa planilha do Excel", "um .xlsx", "request"), ("um relatório em texto no chat", "texto curto no chat", "request"),
+                                    # work that is not a file for a person
+                                    ("corrige a soma do relatório de vendas", "a correção no código", "house"), ("fix the report export", "a pull request", "house"),
+                                    ("muda o texto do botão na tela do relatório", "o texto do botão", "request")):
+            self.assertEqual(self.check({**KNOWN, "request": text, "format": [value, origin]})[0], 0, (text, value, origin))
 
     # --- how the card arrives ----------------------------------------------------------------------------------
     def test_the_long_form(self):

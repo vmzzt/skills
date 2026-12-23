@@ -30,6 +30,13 @@ VERB = re.compile(r"(?:^|_)(?:(?P<reads>get|list|read|search|find|fetch|query|vi
 # programs that write the document they are given the name of; any other program may only read it
 MAKERS = {"pandoc", "soffice", "libreoffice", "weasyprint", "wkhtmltopdf", "typst", "google-chrome", "chrome", "chromium",
           "chromium-browser", "python", "python3", "node"}
+INTERPRETER = re.compile(r"python[\d.]*|node|perl|ruby|php")
+RUNNERS = {"uv", "poetry", "pipenv", "pdm", "conda"}  # they run the interpreter named after them
+CODE_FLAGS = {"-c", "-e", "--eval", "-r"}
+# code that writes something; without one of these it only reads or cites the document
+WRITES = re.compile(r"write|save|to_[a-z]+\(|output|export|build|workbook|creat|render|dump|copy|move|rename|subprocess|system\(|convert|"
+                    r"""["'][rwax]*[wax+][bt+]*["']""", re.I)
+LITERAL = re.compile(r"""(["'`])((?:(?!\1)[^\n])+)\1""")
 ONLY_THE_SHELL = re.compile(r"[*?$\[]|://")  # a glob, a variable or an address: no name of a file here
 # what the intake writes before there is a card: the matrix, the brief and the card
 INTAKE = re.compile(r"/\.agent/|[/-](?:card\.json|brief\.md)$")
@@ -228,18 +235,63 @@ def texts(data):
         yield from texts(item)
 
 
-def makes_document(cmd, cwd, documents):
-    """True for a converter or a script that names a document which is not there yet. An office converter to
-    pdf is not one: it is how an agent looks at the pages."""
+def is_new(name, folder, documents):
+    """True for the name of a document that is not there yet. One with a part only the shell knows counts as new."""
+    return extension(name) in documents and not os.path.exists(os.path.join(folder, os.path.expanduser(name)))
+
+
+def literals(code):
+    """The texts of a piece of code. Python is parsed, so a name quoted inside another text is not one of them."""
+    import ast
+    try:
+        nodes = list(ast.walk(ast.parse(code)))
+    except (SyntaxError, ValueError, RecursionError):
+        return [m.group(2) for m in LITERAL.finditer(code)]
+    parts = ["".join(str(v.value) if isinstance(v, ast.Constant) else "{}" for v in n.values) for n in nodes if isinstance(n, ast.JoinedStr)]
+    return parts + [n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)]
+
+
+def interpreter(words):
+    """The place of the interpreter in the words of a command, None when it runs none."""
+    names = [os.path.basename(w) for w in words]
+    if INTERPRETER.fullmatch(names[0]):
+        return 0
+    return next((i for i, n in enumerate(names) if INTERPRETER.fullmatch(n)), None) if names[0] in RUNNERS else None
+
+
+def code_makes_document(cmd, folder, documents, scripts):
+    """True when the code a command runs names a new document and writes: a heredoc, `-c "..."`, or a script that this
+    same line wrote (`scripts`). A script that was there before is not opened."""
+    at = interpreter(cmd.words)
+    if at is None:
+        return False
+    args = cmd.words[at + 1:]
+    code = [after for flag, after in zip(args, args[1:]) if flag in CODE_FLAGS]
+    if not code:
+        file = next((a for a in args if a != "-" and not a.startswith("-")), None)
+        code = scripts.get(os.path.join(folder, file), []) if file else cmd.fed
+    return any(WRITES.search(c) and any("\n" not in t and is_new(t, folder, documents) for t in literals(c)) for c in code)
+
+
+def makes_document(cmd, cwd, documents, scripts):
+    """True for a command that creates a document which is not there yet: a redirect or `tee`, the code it runs, or a
+    converter or a script that names it. An office converter to pdf is not one: it is how an agent looks at the pages."""
     words, folder = cmd.words, cmd.cwd or cwd
-    if os.path.basename(words[0]) not in MAKERS:
+    program = os.path.basename(words[0])
+    if any(is_new(w, folder, documents) for w in [*cmd.writes, *(words[1:] if program == "tee" else [])]):
+        return True
+    if cmd.fed and cmd.writes:
+        scripts.update({os.path.join(folder, w): cmd.fed for w in cmd.writes})
+    if code_makes_document(cmd, folder, documents, scripts):
+        return True
+    if program not in MAKERS or "-m" in words and {"pytest", "unittest"} & set(words):
         return False
     for before, word in zip(words, words[1:]):
         name = word.partition("=")[2] or word  # --output=r.docx
         made = name.partition(":")[0] if before == "--convert-to" else ""  # docx, or docx:filter
         if made in documents and made != "pdf":
             return True
-        if extension(name) in documents and not ONLY_THE_SHELL.search(name) and not os.path.exists(os.path.join(folder, name)):
+        if not ONLY_THE_SHELL.search(name) and is_new(name, folder, documents):
             return True
     return "--print-to-pdf" in words and "pdf" in documents
 
@@ -257,7 +309,8 @@ def deliveries(event, rules):
         text = data["command"]
         if not any(d in text for d in documents):
             return []
-        return [(c.cwd or cwd, "") for c in commands(text, cwd) if makes_document(c, cwd, documents)]
+        scripts = {}
+        return [(c.cwd or cwd, "") for c in commands(text, cwd) if makes_document(c, cwd, documents, scripts)]
     verb = VERB.search(tool.rsplit("__", 1)[-1])
     if verb and verb["reads"] or not any(fnmatch.fnmatchcase(tool, p) for p in rules["deliver"]):
         return []
