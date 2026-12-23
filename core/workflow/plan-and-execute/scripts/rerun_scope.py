@@ -36,13 +36,36 @@ CONFIG = [f"**/{n}" for n in (
     "tox.ini", "noxfile.py", "conftest.py", "pytest.ini", ".coveragerc", "ruff.toml", "mypy.ini", "jest*.js", "jest*.ts",
     "setupTests.*", "karma*", ".pre-commit-config*", ".editorconfig", ".tool-versions", ".*-version", "Pipfile", "constraints*.txt",
     "nx.json", "turbo.json", "lerna.json", "pnpm-workspace.yaml", "sonar-project.properties", "Jenkinsfile*", ".circleci",
-    "gulpfile*", "Gruntfile*", "esbuild*", "Rakefile", "build", "build.*", "build-*", "build_*", "setup*", "global-setup*", "*.setup.*",
+    "gulpfile*", "Gruntfile*", "esbuild*", "Rakefile", "build", "build.*", "build-*", "build_*", "setup*", "global-setup*", "*.setup.*", "*.conf.*", "*test-setup*", "*testSetup*",
+    "settings.*", "settings_*", "ci", "ci.*", "run_test*", "run-test*", "tasks.py", "dodo.py",
     "*.workspace.*", "cypress/support", "cypress/plugins", "mix.exs", "rebar*", "Package.swift", "Podfile*", "*.podspec", "*.gemspec",
-    "conanfile*", "vcpkg*", "*.sbt", "vendor", "third_party", "node_modules", "schema.*", "*migration*", "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
+    "conanfile*", "vcpkg*", "*.sbt", "vendor", "third_party", "third-party", "buildSrc", "node_modules", "schema.*", "*migration*", "azure-pipelines*", "bitbucket-pipelines*", ".gitlab*")]
 MORE_CODE = [f"**/*.{e}" for e in ("vue", "svelte", "dart", "c", "cc", "cpp", "h", "hpp", "sass", "less")]
-TEST_DATA = [f"**/*.{e}" for e in ("json", "txt", "csv", "xml", "snap")]
+# Data of a test only where a folder says so: the configuration of a runner is JSON too.
+TEST_DATA = re.compile(r"(^|/)(_*fixtures?_*|testdata|test-data|golden|_*snapshots?_*|_*mocks?_*|data)/.*\.(json|txt|csv|xml|snap)", re.IGNORECASE)
 LICENCE = re.compile(r"(.*/)?LICENSE(\.(md|txt))?")
 ASSERTION = re.compile(r"\bassert|\bexpect\w*\s*\(|\bshould\b|\brequire\.|\bverify\w*\s*\(|\bt\.(Error|Fatal|Fail)", re.IGNORECASE)
+
+
+class Once(argparse.Action):
+    """An option given twice is a usage error, never a silent "the last one wins"."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if getattr(namespace, "_seen_" + self.dest, False):
+            parser.error(f"{option_string} given more than once; pass one value")
+        if isinstance(values, float) and (values != values or values in (float("inf"), float("-inf"))):
+            parser.error(f"{option_string} must be a finite number, got {values}")
+        setattr(namespace, "_seen_" + self.dest, True)
+        setattr(namespace, self.dest, values)
+
+
+class OnceParser(argparse.ArgumentParser):
+    """ArgumentParser whose value options (action store) each accept one occurrence."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, allow_abbrev=False, **kwargs)
+        self.register("action", None, Once)
+        self.register("action", "store", Once)
 
 
 class Full(Exception):
@@ -117,7 +140,7 @@ class Rules:
         if rs.matches(path, rs.TEXT) or LICENCE.fullmatch(path):
             return None
         if rs.matches(path, rs.TESTS):
-            return None if rs.matches(path, rs.PLAIN + MORE_CODE + TEST_DATA) else "is of a type not known as test code or data"
+            return None if TEST_DATA.search(path) or rs.matches(path, rs.PLAIN + MORE_CODE) else "is of a type not known as test code or data"
         for row, globs in self.risk.items():
             if g := rs.matches(path, globs):
                 return f"is production code in a risk path (row {row[1:]}, {g})"
@@ -152,6 +175,9 @@ class Rules:
         rs, repo = self.rs, self.repo
         files, before, after = rs.changed(repo, old, new), rs.tree(repo, old), rs.tree(repo, new)
         why = {p: w for p, _ in files if (w := self.of_path(p, {before.get(p), after.get(p)}))}
+        for path, lines in files:
+            if lines is None:
+                why.setdefault(path, "is a binary, so its change cannot be read")
         for path, text in self.of_lines(old, new).items():
             why.setdefault(path, text)
         return files, why
@@ -203,7 +229,7 @@ def answer(hr, repo, base, gate, command):
 
 def main():
     hr = load("heavy_run", os.path.join(HERE, "heavy_run.py"))
-    p = hr.OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("repo", "base", "gate"):
         p.add_argument("--" + name, required=True)
     argv = sys.argv[1:]

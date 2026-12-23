@@ -152,7 +152,9 @@ class RerunScope(unittest.TestCase):
                      "conanfile.py", "project/Dependencies.scala", "vendor/lib/x.go", "gulpfile.js", "Gruntfile.js", "esbuild.js",
                      "build.mjs", "scripts/build.js", "vitest.setup.ts", "vitest.workspace.ts", "cypress/support/e2e.ts",
                      "config/test.exs", "tests/compose.yaml", "tests/setup.sh", "tests/.env", "tests/fixtures/db.sql",
-                     "db/schema.rb", "src/migration/0002.ts", "src/login.ts", "src/jwt.ts", "src/refund.ts"):
+                     "db/schema.rb", "src/migration/0002.ts", "wdio.conf.ts", "src/test-setup.ts",
+                     "src/testSetup.ts", "tests/settings.py", "tests/playwright.json", "buildSrc/src/main/kotlin/Deps.kt",
+                     "third-party/x.js", "ci/run.py", "scripts/ci.js", "scripts/run_tests.py", "tasks.py", "dodo.py", "src/login.ts", "src/jwt.ts", "src/refund.ts"):
             with self.subTest(path=path):
                 self.after({path: "x = 1\n"}, "full", path)
         self.base_moves({"mix.exs": "x\n"})
@@ -168,6 +170,8 @@ class RerunScope(unittest.TestCase):
         self.green()
         self.after({"config/settings.yaml": "a: 1\n"}, "full", "config/settings.yaml")
         self.after({"src/table.bin": b"\0\1\2"}, "full", "src/table.bin")
+        self.after({"src/report/table.py": b"\0\1\2"}, "full", "src/report/table.py")
+        self.after({"src/logo.png": b"\0\1\2"}, "full", "src/logo.png")
         os.symlink("shared.py", os.path.join(self.wt, "src/link.py"))
         self.after({}, "full", "src/link.py")
 
