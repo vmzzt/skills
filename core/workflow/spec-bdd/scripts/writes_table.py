@@ -161,7 +161,7 @@ def cell_gap(cell, states, waivable):
     if cell.lower().startswith("impossible"):
         if not waivable:
             return "never impossible: a process can die at any point and an answer can always be late; give the final state and its test"
-        return "" if IMPOSSIBLE.fullmatch(cell) else f"the only accepted form is {GUARANTEE}, with nothing else"
+        return "" if IMPOSSIBLE.fullmatch(cell) else f"the only accepted form is {GUARANTEE}, with nothing else; a name of one plain word (`lock orders`) stays out"
     if states and plain(re.split(r"[:;,(]", cell, maxsplit=1)[0]).strip() not in states:
         return f"opens with no final state ({', '.join(states)}); the only other form is {GUARANTEE}"
     return "" if TEST.search(cell) else "no test (path::name)"

@@ -254,6 +254,15 @@ class HeavyRun(unittest.TestCase):
         self.write("api", {"build.log": "x\n"})
         self.assertEqual(self.gate("suite")[0], 0)
 
+    def test_the_folder_of_the_matrix_goes_where_gate_rules_says(self):
+        """deliver-task/references/gate-rules.md: never committed, so never in .gitignore (audit of 22/12)."""
+        os.makedirs(os.path.join(self.api, ".agent", "matrix"))
+        self.write("api", {".agent/matrix/x.md": "x\n"})
+        self.assertRefused(self.gate("suite"), ".agent/", "`.agent/matrix/`", "git rev-parse --git-path info/exclude", "`.agent`, no slash")
+        os.unlink(os.path.join(self.api, ".agent", "matrix", "x.md"))
+        self.write("api", {"new.txt": "x\n"})
+        self.assertNotIn("info/exclude", self.gate("suite")[1])
+
     def test_a_pr_of_the_wave_off_its_frozen_hash_is_refused(self):
         web = self.clone("web")
         w = self.wave("api", "web")

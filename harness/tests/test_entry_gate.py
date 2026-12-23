@@ -775,11 +775,22 @@ class ReadyCard(Base):
             self.assertNotIn("ACME", f.read())
 
     def test_the_key_alone_uses_the_lists_of_the_example(self):
-        with open(self.config, "w") as f:
-            json.dump({"folders": [], "ready": {"on": True}}, f)
-        self.assertNotEqual(self.tool("Agent", {"prompt": "x"}), "")
-        self.assertNotEqual(self.tool("SendUserFile", agent="k"), "")
-        self.assertIn("deliver-task", self.edit(agent="k2"))
+        """The file the README tells to write, with nothing else in it (audit of 22/12)."""
+        for n, config in enumerate(({"ready": {"on": True}}, {"folders": [], "ready": {"on": True}}, {"folders": [{}], "ready": {"on": True}},
+                                    {"folders": [{"entry": ["x"]}, {"path": self.other}], "ready": {"on": True}})):
+            with self.subTest(config):
+                with open(self.config, "w") as f:
+                    json.dump(config, f)
+                self.assertNotEqual(self.tool("Agent", {"prompt": "x"}, agent="a%d" % n), "")
+                self.assertNotEqual(self.tool("SendUserFile", agent="k%d" % n), "")
+                self.assertIn("deliver-task", self.edit(agent="e%d" % n))
+
+    def test_a_missing_key_never_turns_a_gate_off(self):
+        for n, config in enumerate(({}, {"ready": {}}, {"ready": {"on": False}}, {"folders": [{"ignore": True}]})):
+            with self.subTest(config):
+                with open(self.config, "w") as f:
+                    json.dump(config, f)
+                self.assertIn("deliver-task", self.edit(agent="m%d" % n))
 
     def test_a_broken_configuration_lets_the_call_pass_and_says_so(self):
         good = json.dumps(self.event("Agent", {"prompt": "x"}))

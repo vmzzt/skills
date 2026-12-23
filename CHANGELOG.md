@@ -38,12 +38,16 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - A script whose `mktemp` failed went on with an empty name. `flaky.sh` said that `true` fails 3 of 3 runs (the one red run
   of the wave with no cause), and `find_consumers.sh` said "no hits". Every shell script and the scans of `secure-review`
-  now stop, and a test reads each `mktemp` of the repository.
+  now stop, and a test reads each `mktemp` of the shell scripts.
 - `function_delta.py`: the printed command installs inside the new folder (`--prefix`) and brings TypeScript 6 when the
   lockfile of the base has none; a package in `.tar.gz` or `.tar` decides the install, as `.tgz` did.
 - `check_spec.py`: `impossible: lock screen (...)` is no lock, the name is one of the code; an approval under another label
   asks for `--base`. `area_test.py` says how vitest limits the files. `merge-pr.py` says when the reviewer never wrote the
   sha in full.
+- After the audit of the nine together: a written request with R3, money or another system needs `--spec` with the external
+  effect declared and `## Writes` closed; `review_record.py` refuses a round 1 merge with an Important open and a round 2 with
+  no round 1; `{"ready": {"on": true}}` alone turns the ready card on, and a missing key never turns a gate off; a run under
+  `--load` enters by `heavy_run.py`; a deadline under `continue-on-error` keeps the workflow signal.
 - Profile: `limits.stall_min` and `limits.test_case_max_s`, caps that a project may only lower. CI installs TypeScript 6 and
   runs the cases it skipped; `verify.sh --changed` runs the brief and skill gate tests when `ready.py` changes.
 

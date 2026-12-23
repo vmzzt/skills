@@ -160,8 +160,11 @@ def refuse_open_code(repo):
     names = [line[3:] for line in r.stdout.splitlines()]
     if names:
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        # the rule of deliver-task/references/gate-rules.md: a matrix is never committed, nor its folder in .gitignore
+        matrix = ("; `.agent/matrix/` goes in the file `git rev-parse --git-path info/exclude` prints (`.agent`, no slash, when "
+                  "it is a symlink)" if any(n.startswith(".agent") for n in names) else "")
         raise Refused(f"uncommitted change in {repo} ({shown}): commit only the files of this task, and put what a "
-                      "tool generates in .gitignore", f"git -C {shlex.quote(repo)} status --short")
+                      f"tool generates in .gitignore{matrix}", f"git -C {shlex.quote(repo)} status --short")
 
 
 def change_since(repo, commit):
