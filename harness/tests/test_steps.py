@@ -371,6 +371,32 @@ class Rounds(Base):
             self.verdict(head, command=f"gh pr review https://github.com/acme/app/pull/7 --comment --body 'Head: {head}'", cwd=self.plain)
         self.assertTrue(self.ask(f"Review PR 7, head {HEADS[3]}"))
 
+    def test_two_repositories_in_one_message_are_no_answer(self):
+        self.reviewed(*HEADS[:3])
+        for _ in range(8):  # a set has no order: the choice must not depend on it
+            text = f"Review https://github.com/acme/app/pull/7 as in https://github.com/{os.urandom(4).hex()}/x/pull/7 head {HEADS[3]}"
+            self.assertEqual(self.ask(text), "")
+
+    def test_a_verdict_from_an_ignored_folder_is_not_recorded(self):
+        self.configure(steps=self.ON, folders=[{"path": self.repo, "ignore": True}])
+        self.reviewed(*HEADS[:3])
+        self.assertFalse([f for f in os.listdir(os.path.join(self.dir, "state", "agents")) if f.startswith("rounds")]
+                         if os.path.isdir(os.path.join(self.dir, "state")) else [])
+
+    def test_a_long_text_or_a_strange_config_does_not_hold_the_agent(self):
+        self.reviewed(*HEADS[:3])
+        os.remove(os.path.join(self.repo, ".git", "config"))
+        os.mkfifo(os.path.join(self.repo, ".git", "config"))
+        odd = self.clone("odd", "acme/odd")
+        with open(os.path.join(odd, ".git", "config"), "w") as fh:
+            fh.write('[remote "origin"]\n' + "\n" * 60_000)
+        os.mkfifo(os.path.join(self.plain, "config"))  # outside a repository there is no config to read
+        text = f"Review PR 7, head {HEADS[3]}" + "\n" * 60_000 + " " * 60_000 + "head " * 20_000
+        for n, cwd in enumerate((self.repo, odd, self.plain)):
+            ev = {"hook_event_name": "PreToolUse", "session_id": "reviews", "tool_name": "SendMessage", "tool_input": {"message": text}, "cwd": cwd}
+            r = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(ev), capture_output=True, text=True, env=self.env, cwd=cwd, timeout=3)
+            self.assertNotIn("not checked", r.stdout, n)
+
     def test_the_same_number_in_another_repository_is_another_one(self):
         self.reviewed(*HEADS[:3])
         lib = self.clone("lib", "acme/lib")

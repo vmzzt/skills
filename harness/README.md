@@ -129,7 +129,7 @@ reminder for a session that starts there. Use it to install in steps.
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
 gave_up, exit_block, ready, asked, held, let_go, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
-request, a hash of its repository, the first 12 characters of its heads, the names of the six fields, a document extension of the
+request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, the names of the six fields, a document extension of the
 configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
 record for 7 days is deleted.
 
@@ -214,6 +214,7 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
   messages to agents, all of them a fourth round or later, and 3 more like them passed unseen; `text` asked in 6 stretches of 4 hours.
 - Cost, in CPU time per call (median of 21 runs, Linux): 19 to 23 ms off, as before this part; 22 ms on for most commands, 25 to 29 ms on for a push, a
   message and a dispatch.
+- A verdict counts when the command is about to run, so one that then fails counts too.
 - Not seen: a push inside a script, a message sent by a Bash command, a verdict posted on another machine or in a file the
   hook cannot open. An agent can call the skill and not follow it.
 

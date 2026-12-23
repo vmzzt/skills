@@ -28,10 +28,11 @@ PR_PATH = re.compile(r"(?:^|/)repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$")
 PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
 REPO_OPTION = re.compile(r"(?:--repo|(?<!\S)-R)[ =]([\w.-]+/[\w.-]+)")
 PR_NUMBER = re.compile(r"(?:\bPR ?#?|(?<![\w/])#|/pull/)(\d{1,6})\b", re.I)
-ORIGIN = re.compile(r'\[remote "origin"\][^\[]*?^\s*url\s*=\s*(\S+)', re.M)
+REMOTE = re.compile(r'^[ \t]*\[remote "origin"\]([^\[]*)', re.M)
+REMOTE_URL = re.compile(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", re.M)
 ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
 ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|verdict|delta|revis[ea]\w*|rodada|veredito|leitura)\b", re.I)
-REASON = re.compile(r"^\W*Round reason:\s*(\S.{14,})$", re.I | re.M)
+REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
 FILE_OPTIONS = {"-F", "--body-file", "--field", "--input"}
@@ -142,11 +143,12 @@ def origin(folder, hops=3):
     has a path as its origin: that one says the name."""
     from entry_gate import git_folder
     git = git_folder(os.path.realpath(folder)).split(os.sep + "worktrees" + os.sep)[0]
-    try:
-        with open(os.path.join(git, "config"), encoding="utf-8", errors="replace") as fh:
-            found = ORIGIN.search(fh.read()) if git else None
-    except OSError:
+    config = os.path.join(git, "config")
+    if not git or not os.path.isfile(config):  # a pipe would hold the agent
         return ""
+    with open(config, encoding="utf-8", errors="replace") as fh:
+        section = REMOTE.search(fh.read())
+    found = section and REMOTE_URL.search(section.group(1))
     url = found.group(1).removeprefix("file://") if found else ""
     if os.path.isabs(url):
         return origin(url, hops - 1) if hops else ""
@@ -189,8 +191,6 @@ def verdicts(text, cwd):
 
 def record_verdicts(event, now):
     text = event["tool_input"]["command"]
-    if "review" not in text or "gh" not in text:
-        return
     for slug, number, head in verdicts(text, event.get("cwd") or "/"):
         file = round_file(slug, number)
         if head[:12] not in {r.get("head") for r in state.read(*file)}:
@@ -202,7 +202,7 @@ def extra_round(event, now):
     data = event["tool_input"]
     text = "\n".join(str(data.get(k) or "") for k in ("description", "prompt", "message"))
     numbers, urls = set(PR_NUMBER.findall(text)), set(PR_URL.findall(text))
-    if len(numbers) != 1 or not ASKS_REVIEW.search(text):
+    if len(numbers) != 1 or len({slug.lower() for slug, _ in urls}) > 1 or not ASKS_REVIEW.search(text):
         return ""
     number = numbers.pop()
     named = REPO_OPTION.search(text)
@@ -230,7 +230,7 @@ def missed(event, rules, now):
     from entry_gate import is_ignored
     tool = event["tool_name"]
     if tool == "Bash":
-        if rules["rounds"]:
+        if rules["rounds"] and "review" in event["tool_input"]["command"] and not is_ignored(event.get("cwd") or "/"):
             record_verdicts(event, now)
         return unfinished(event, now) if rules["publish"] else ""
     if tool in ("Agent", "Task", "SendMessage"):
