@@ -644,7 +644,12 @@ class CompilerOfTheChange(unittest.TestCase):
         package = os.path.join(tempfile.mkdtemp(dir=TMP), "node_modules")
         os.makedirs(package)
         os.symlink(os.path.join(inside, "typescript"), os.path.join(package, "typescript"))
-        for folder in (inside, link, package):
+        nested = os.path.join(tempfile.mkdtemp(dir=TMP), "node_modules")          # what typescript6 loads
+        os.makedirs(os.path.join(nested, "@typescript", "typescript6"))
+        with open(os.path.join(nested, "@typescript", "typescript6", "package.json"), "w") as f:
+            f.write('{"version": "6.0.2", "main": "x.js"}')
+        os.symlink(os.path.join(inside, "typescript"), os.path.join(nested, "@typescript", "old"))
+        for folder in (inside, link, package, nested):
             code, out = repo.delta("--compiler", folder)
             self.assertEqual(code, 2, out)
             self.assertIn("inside the tree", out)
@@ -669,7 +674,8 @@ class CompilerOfTheChange(unittest.TestCase):
         root = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
         files = glob.glob(os.path.join(HERE, "*.md")) + glob.glob(os.path.join(HERE, "references", "*")) \
             + glob.glob(os.path.join(HERE, "scripts", "*.*"))
-        adapter = open(os.path.join(root, "adapters", "typescript", "README.md"), encoding="utf-8").read()
+        adapter = os.path.join(root, "adapters", "typescript", "README.md")     # absent when the skill is copied alone
+        adapter = open(adapter, encoding="utf-8").read() if os.path.isfile(adapter) else ""
         texts = [open(f, encoding="utf-8").read() for f in files]
         texts.append(adapter[adapter.index("## Quality metrics"):].split("\n## ")[0] if "function_delta" in adapter else "")
         for text in texts:
@@ -711,6 +717,11 @@ class NothingGreenUnmeasured(unittest.TestCase):
         repo = Repo({"a.py": "A = 1\n"})
         repo.write(".agent/profile.md", "quality:\n  generated: [src/]\n")
         repo.write("src/x.py", ifs("py", 40))
+        self.assertEqual(repo.delta()[0], 1)
+        repo = Repo({"a.py": "A = 1\n", ".agent/profile.md": "quality:\n  generated: [gen/]\n"})   # and one it extends
+        repo.write(".agent/profile.md", "quality:\n  generated: [gen/, src/]\n")
+        repo.write("src/x.py", ifs("py", 40))
+        repo.commit("change")
         self.assertEqual(repo.delta()[0], 1)
 
     def test_a_script_nobody_measures_is_never_green_alone(self):
