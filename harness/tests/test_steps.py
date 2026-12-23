@@ -108,6 +108,11 @@ class Publish(Base):
         self.work()
         self.assertTrue(self.bash("git push", later=5 * HOUR))
 
+    def test_a_clock_that_goes_back_does_not_ask_for_ever(self):
+        self.work()
+        self.assertTrue(self.bash("git push", later=-HOUR))
+        self.assertEqual(self.bash("git push"), "")
+
     def test_the_parallel_calls_of_one_answer_are_one_question(self):
         self.work()
         self.assertTrue(self.bash("git push"))
@@ -323,6 +328,49 @@ class Rounds(Base):
             with self.subTest(text):
                 self.assertEqual(self.ask(text), "")
 
+    def test_only_the_head_that_is_asked_for_counts_as_a_head(self):
+        # skill review Step 1 hands the merge-base to the reviewer: it is in the message, and it is no head
+        self.reviewed(*HEADS[:3])
+        base = "9" * 40
+        for text in (f"Second seat of PR 7, review. base {base} head {HEADS[2]}", f"Review PR 7: git diff {base}..{HEADS[2]}",
+                     f"PR 7 passed review and was merged as {base}. Update the card.", f"Fix the review comments of PR 7. Rebase on {base}.",
+                     f"Last verdict of PR 7: head `{HEADS[2]}`. Your last head was {HEADS[0]}, base {base}."):
+            with self.subTest(text):
+                self.assertEqual(self.ask(text), "")
+        for n, text in enumerate((f"Review PR 7, base {base} head {HEADS[3]}", f"Review PR 7: git diff {HEADS[2]}..{HEADS[3]}", f"Rodada do PR 7. Head esperado: {HEADS[3]}",
+                                  f"Review PR 7. The new head is `{HEADS[3]}`")):
+            with self.subTest(text):
+                self.assertTrue(self.ask(text, session=f"n{n}"))
+
+    def test_a_body_file_the_same_line_writes_is_read_from_the_line(self):
+        # the hook runs before the command: on disk there is still the text of another review
+        with open(os.path.join(self.repo, "r.md"), "w") as fh:
+            fh.write(f"APROVADO\nHead: {HEADS[5]}\n")
+        for agent in ("r1", "r2", "r3"):
+            self.verdict(HEADS[0], agent=agent)
+        self.verdict(HEADS[1], command=f"printf 'APROVADO\\nHead: {HEADS[1]}\\n' > r.md; gh pr review 7 --comment -F r.md")
+        self.assertEqual(self.ask(f"Review PR 7, head {HEADS[2]}"), "")
+        self.assertEqual(self.ask(f"Review PR 7, head {HEADS[3]}"), "")
+        self.verdict(HEADS[2])
+        self.assertIn("3 reviewed heads", self.ask(f"Review PR 7, head {HEADS[3]}"))
+        self.assertEqual(self.ask(f"Second seat of PR 7: review head {HEADS[1]}"), "")
+
+    def test_two_verdicts_of_one_line_keep_each_its_own_head(self):
+        self.verdict(HEADS[0])
+        two = "".join(f"cat > r{n}.md <<'E'\nHead: {HEADS[n]}\nE\n" for n in (1, 2))
+        self.verdict("", command=two + "gh pr review 7 --comment -F r1.md; gh pr review 7 --comment -F r2.md")
+        self.assertTrue(self.ask(f"Review PR 7, head {HEADS[3]}"))
+
+    def test_the_repository_named_in_the_message_wins_over_the_folder(self):
+        self.reviewed(*HEADS[:3])
+        self.assertEqual(self.ask(f"Review PR 7 head {HEADS[3]} with gh pr review 7 --repo acme/lib"), "")
+        self.assertIn("Pull request 7", self.ask(f"Review PR 7 head {HEADS[3]} with gh pr review 7 --repo acme/app", cwd=self.clone("lib", "acme/lib")))
+
+    def test_a_verdict_posted_by_the_address_of_the_pull_request_counts(self):
+        for head in HEADS[:3]:
+            self.verdict(head, command=f"gh pr review https://github.com/acme/app/pull/7 --comment --body 'Head: {head}'", cwd=self.plain)
+        self.assertTrue(self.ask(f"Review PR 7, head {HEADS[3]}"))
+
     def test_the_same_number_in_another_repository_is_another_one(self):
         self.reviewed(*HEADS[:3])
         lib = self.clone("lib", "acme/lib")
@@ -335,7 +383,8 @@ class Rounds(Base):
         text = f"Review PR 7, head {HEADS[3]}"
         self.assertTrue(self.ask(text, cwd=self.plain, session="reviews"))
         self.assertEqual(self.ask(text, cwd=self.plain, session="stranger"), "")
-        self.reviewed(HEADS[4], command=f"gh pr review 7 -R acme/lib --comment --body 'Head: {HEADS[4]}'")
+        for head in HEADS[:3]:
+            self.verdict(head, command=f"gh pr review 7 -R acme/lib --comment --body 'Head: {head}'")
         self.assertEqual(self.ask(f"Review PR 7, head {HEADS[5]}", cwd=self.plain, session="reviews"), "")  # which of the two?
 
     def test_a_verdict_from_a_throwaway_clone_counts(self):

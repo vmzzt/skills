@@ -208,8 +208,9 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
   a ready card counts as `task-intake`. A dry run, the removal of a branch, a task that changed nothing, a review round and a house entry
   skill pass.
 - **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
-  machine. It asks GitHub nothing. A message that names two pull requests, a head already reviewed or no full head passes.
-- Replayed on the 37,800 real calls of the two days: `publish` asked 14 times, each with a step that was missing; `rounds` held 6 of 975
+  machine. It asks GitHub nothing. The head it asks for is the end of a range or the hash after the word
+  "head", so a base or a merge commit counts for nothing. A message that names two pull requests, a head already reviewed or no full head passes.
+- Replayed on the 37,800 real calls of the two days: `publish` asked 14 times, each with a step that was missing; `rounds` held 5 of 975
   messages to agents, all of them a fourth round or later, and 3 more like them passed unseen; `text` asked in 6 stretches of 4 hours.
 - Cost, in CPU time per call (median of 21 runs, Linux): 19 to 23 ms off, as before this part; 22 ms on for most commands, 25 to 29 ms on for a push, a
   message and a dispatch.

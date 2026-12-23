@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Optional Claude Code hook: no change inside a git repository before the entry skill of a lane.
 
-Events: PreToolUse (Skill, Write, Edit, NotebookEdit, Bash) and UserPromptExpansion (a /skill the owner
+Events: PreToolUse (Skill, Write, Edit, NotebookEdit, Bash, and the tools of the optional parts) and UserPromptExpansion (a /skill the owner
 types never reaches PreToolUse).
   - A skill call is recorded for its agent (agent_state.py). No transcript is read.
   - The first Write, Edit, NotebookEdit or git command that commits (MAKES_COMMITS) inside a git repository needs deliver-task,

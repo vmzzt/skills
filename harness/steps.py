@@ -21,10 +21,12 @@ from shell_words import commands
 
 FRESH_SECONDS = 4 * 3600  # how long a skill called before still counts: its text is in the context, until a compaction
 MAX_HEADS = 3  # round 1, round 2, and who asked for a fix confirms it: core/workflow/review/SKILL.md Step 3
-SHA = re.compile(r"\b[0-9a-f]{40}\b")
-VERDICT = re.compile(r"\bHead:\s*`?([0-9a-f]{40})\b")
+# the head a message asks for: the end of a range, or the hash after the word head. A base or a merge commit is none.
+ASKED_HEAD = re.compile(r"(?:\.\.\.?|\bhead\b[^\n.;,]{0,24}?[\s`:(])`?([0-9a-f]{40})\b", re.I)
+VERDICT = re.compile(r"(?:\b|\\n)Head:\s*`?([0-9a-f]{40})\b")
 PR_PATH = re.compile(r"(?:^|/)repos/([^/]+/[^/]+)/pulls/(\d+)/reviews$")
 PR_URL = re.compile(r"github\.com/([\w.-]+/[\w.-]+)/pull/(\d+)")
+REPO_OPTION = re.compile(r"(?:--repo|(?<!\S)-R)[ =]([\w.-]+/[\w.-]+)")
 PR_NUMBER = re.compile(r"(?:\bPR ?#?|(?<![\w/])#|/pull/)(\d{1,6})\b", re.I)
 ORIGIN = re.compile(r'\[remote "origin"\][^\[]*?^\s*url\s*=\s*(\S+)', re.M)
 ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
@@ -108,7 +110,7 @@ def unfinished(event, now):
         return ""
     for folder in filter(None, map(publishes, commands(text, event.get("cwd") or "/"))):
         gaps, start = owed(session, os.path.realpath(folder), now)
-        if gaps and asked(session, agent, "publish_asked", now, 1, start):
+        if gaps and asked(session, agent, "publish_asked", now, 1, key=f"{start:.0f}"):
             return ("Before you publish: this task did not call these skills of its lane: " + ", ".join(gaps) + ". Call each now with the "
                     "Skill tool and do its step, or write one line per skill saying why it does not apply. Then repeat this call. This is "
                     "asked once per task.")
@@ -159,26 +161,28 @@ def round_file(slug, number):
 
 def verdicts(text, cwd):
     """(owner/name, number, head) of each review with a verdict that a Bash line posts."""
+    written = {}  # what this same line puts in a file: the hook runs before it, and the disk still has the old text
     for cmd in commands(text, cwd):
         words, folder = cmd.words, cmd.cwd or cwd
+        for name in cmd.writes:
+            written[os.path.join(folder, name)] = "\n".join([*words, *cmd.fed])
         if os.path.basename(words[0]) != "gh":
             continue
         names = {w.partition("=")[0] for w in words}
         if words[1:3] == ["pr", "review"] and names & REVIEW_TEXT:
-            number = next((w for w in words[3:] if w.isdigit()), "")
-            slug = option(words, "-R", "--repo") or origin(folder)
+            address = next(filter(None, map(PR_URL.search, words[3:])), None)
+            slug, number = address.groups() if address else (
+                option(words, "-R", "--repo") or origin(folder), next((w for w in words[3:] if w.isdigit()), ""))
         else:
             path = next(filter(None, map(PR_PATH.search, words)), None)
             if words[1:2] != ["api"] or not path or not names & API_WRITES:
                 continue
             slug, number = path.groups()
-        said = "\n".join([*words, *cmd.fed])
-        file = re.sub(r"^(?:body=)?@?", "", option(words, *FILE_OPTIONS))
-        path = os.path.join(folder, file)
-        if file and os.path.isfile(path):
+        path = os.path.join(folder, re.sub(r"^(?:body=)?@?", "", option(words, *FILE_OPTIONS)))
+        head = next(filter(None, map(VERDICT.search, ("\n".join([*words, *cmd.fed]), written.get(path, ""), text))), None)
+        if not head and os.path.isfile(path):
             with open(path, encoding="utf-8", errors="replace") as fh:
-                said += "\n" + fh.read(4000)
-        head = VERDICT.search(said) or VERDICT.search(text)  # the same line may write the file
+                head = VERDICT.search(fh.read(4000))
         if slug and number and head:
             yield slug, number, head.group(1)
 
@@ -201,7 +205,8 @@ def extra_round(event, now):
     if len(numbers) != 1 or not ASKS_REVIEW.search(text):
         return ""
     number = numbers.pop()
-    slug = next(iter(urls))[0] if urls else origin(event.get("cwd") or "/")
+    named = REPO_OPTION.search(text)
+    slug = next(iter(urls))[0] if urls else named.group(1) if named else origin(event.get("cwd") or "/")
     if slug:
         file = round_file(slug, number)
     else:  # a conductor outside a repository: the one pull request of this number that its agents reviewed
@@ -210,12 +215,11 @@ def extra_round(event, now):
             return ""
         file = "rounds", known.pop()
     heads = {r.get("head") for r in state.read(*file) if r["kind"] == "verdict"}
-    new = [s for s in SHA.findall(text) if s[:12] not in heads]
-    if len(heads) < MAX_HEADS or not new or REASON.search(text):
+    if len(heads) < MAX_HEADS or all(s[:12] in heads for s in ASKED_HEAD.findall(text)) or REASON.search(text):
         return ""
     if not asked(*state.who(event), "round_asked", now, state.MAX_ROUNDS, key=f"{file[1]}.{len(heads)}"):
         return ""
-    return (f"This pull request already has {len(heads)} reviewed heads: two rounds and the confirmation are the limit of skill review. "
+    return (f"Pull request {number} already has {len(heads)} reviewed heads: two rounds and the confirmation are the limit of skill review. "
             "What is left goes in a follow-up with an owner, unless a Critical is open, the fix broke what worked, data is lost or exposed, "
             "or the owner asked. Then repeat this call with a line of its own: Round reason: <which of these, and the scenario>")
 
