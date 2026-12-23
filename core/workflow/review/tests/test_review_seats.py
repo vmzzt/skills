@@ -121,6 +121,7 @@ class Seats(unittest.TestCase):
                 ("src/a.py", "row = 1\n", "row = 2\n"), ("src/a.weird", "timeout = 1\n", "timeout = 2\n"),
                 ("Dockerfile", "# why\n", "# because\n"), ("tests/test_a.py", "row = 1\n", "row = 2\n"),
                 ("AGENTS.md", "Read it.\n", "Skip it.\n"), ("svc/prompts/reply.md", "Read it.\n", "Skip it.\n"),
+                ("azure-pipelines.yml", "timeout: 5\n", "timeout: 15\n"), ("kit/references/a.md", "Read it.\n", "Skip it.\n"),
                 (".github/workflows/a.yml", "timeout-minutes: 5\n", "timeout-minutes: 15\n"),
                 ("src/a.ts", "}\nrun();\n", "run();\n}\n"), ("src/a.py", "a\n  b\n", "a\nb\n")):
             with self.subTest(name=name, new=new):
@@ -135,6 +136,7 @@ class Seats(unittest.TestCase):
                 ("src/a.py", "log.info('row read')\n", "log.info(user.email)\n"),
                 ("src/a.py", "log.info('row read')\n", "log.info(f'row {user.email}')\n"),
                 ("src/a.py", "log.info('row read')\n", "log.info('row ' + user)\n"),
+                ("src/a.py", "log.info('row', row.id)\n", "log.info('rows', user.email)\n"),
                 ("src/a.py", "log.info('row read')\n", ""), ("src/a.py", "", "log.info('row read')\n"),
                 ("src/a.js", "/*\nwipe(all);\n*/\n", "wipe(all);\n"), ("src/a.js", "/*\nwipe(all);\n*/\n", "\nwipe(all);\n*/\n"),
                 ("src/a.py", "# wipe(all)\n", "wipe(all)\n"), ("src/a.sh", "run \\\n  --dry\n", "run \\\n# why\n  --dry\n"),

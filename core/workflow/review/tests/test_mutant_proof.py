@@ -194,7 +194,7 @@ class TestOnlyDelta(unittest.TestCase):
         self.commit({"tests/test_more.py": HEAD + LABEL + END})
         more = dict(LABEL_MUTANT, test="tests/test_more.py::test_label", run=[sys.executable, "tests/test_more.py", "T.test_label"])
         self.commit({"tests/conftest.py": "X = 1\n"})
-        self.refused([more], "tests/conftest.py")
+        self.refused([more], "tests/conftest.py: not a test")
         self.commit({"tests/conftest.py": None})
         self.assertEqual(self.close([more])[0], 0)
 
@@ -282,13 +282,16 @@ class TestOnlyDelta(unittest.TestCase):
         slow = mutant("test_label", "    return 'row %d' % n", "    while True: pass")
         self.refused([dict(slow, timeout=2)], "2 s")
 
+    def test_two_new_tests_of_one_name_go_to_a_reviewer(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + EMPTY + LABEL + END})
+        self.refused([LABEL_MUTANT], "two tests with this name")
+
     def test_a_bytecode_cache_does_not_hide_the_mutant(self):
-        """The author ran the tests before: the cache is keyed by time and size, and this mutant has the same size."""
-        with open(os.path.join(self.wt, ".git", "info", "exclude"), "w", encoding="utf-8") as f:
-            f.write("__pycache__/\n")
+        """The first run writes the cache, keyed by time and size, and this mutant has the same size."""
         self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
-        subprocess.run([sys.executable, "-m", "compileall", "-q", os.path.join(self.wt, "src")], check=True)
-        code, out = self.close([mutant("test_label", "'row %d'", "'raw %d'")])
+        cached = ("import compileall, os, sys; compileall.compile_dir('src', quiet=1); "
+                  "os.execv(sys.executable, [sys.executable, 'tests/test_limits.py', 'T.test_label'])")
+        code, out = self.close([mutant("test_label", "'row %d'", "'raw %d'", run=[sys.executable, "-c", cached])])
         self.assertEqual(code, 0, out)
 
     def test_a_signal_takes_the_mutant_out(self):
