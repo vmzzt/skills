@@ -8,7 +8,13 @@ generated files) and prints JSON with verified signals and the minimum level (R0
 The config is read from the BASE ref, never from the head: a branch cannot change the rules
 that judge it. A change to `.agent/risk-paths.json` itself is a T7 signal.
 
-Standard library only. No network.
+A default infrastructure folder that holds 80% of the base files is a warning, not a signal: money, login,
+secrets and what is infrastructure by type inside it stay signals. A workflow whose parsed YAML changed
+only the name of a step or a `timeout-minutes` is a warning too. `size_only` is true when the changed lines of row 10
+are the only verified signal.
+
+Standard library only, plus PyYAML when it is installed (without it a workflow change keeps its signal).
+No network.
 """
 
 from __future__ import annotations
@@ -43,6 +49,15 @@ class OnceParser(argparse.ArgumentParser):
 
 LEVELS = ["R0", "R1", "R2", "R3"]
 
+# Files that steer an agent, at any depth: the names agent-defense scripts/instruction_files.py lists (the
+# test compares both). A glob with no `/**` also matches a link of that name and everything below the folder.
+AGENT_FILES = [
+    *(f"**/{n}{v}.md" for n in ("CLAUDE", "AGENTS", "GEMINI") for v in ("", ".local", ".override")),
+    "**/SKILL.md", "**/.mcp.json", "**/.agent-guard.json", "**/.devcontainer.json", "**/opencode.json",
+    "**/hooks/hooks.json", "**/.cursorrules", "**/.windsurfrules", "**/.clinerules", "scripts/agent_guard/**",
+    *(f"**/.{n}" for n in ("claude", "claude-plugin", "agent", "agents", "codex", "cursor", "gemini", "vscode",
+                           "devcontainer", "windsurf", "opencode", "roo", "amazonq", "kiro", "junie", "continue")),
+]
 DEFAULTS: dict[str, list[str]] = {
     "T5": ["**/billing/**"],
     "T3": [
@@ -57,9 +72,7 @@ DEFAULTS: dict[str, list[str]] = {
     "T7": [
         ".github/**", "**/Dockerfile*", "**/docker-compose*", "**/*.tf", "**/terraform/**",
         "**/k8s/**", "**/helm/**", "**/deploy/**", "**/infra/**", ".gitlab-ci.yml",
-        "**/CLAUDE.md", "**/AGENTS.md", "**/GEMINI.md", ".claude/**", ".agent-guard.json", ".agent/**",
-        "scripts/agent_guard/**", "skills/**", "**/SKILL.md", "**/prompts/**", ".agents/**",
-        ".codex/**", ".cursor/**", ".gemini/**", ".vscode/**", ".devcontainer/**", "**/.mcp.json",
+        "skills/**", "**/prompts/**", *AGENT_FILES,
     ],
 }
 HINTS: dict[str, list[str]] = {
@@ -73,9 +86,33 @@ HINTS: dict[str, list[str]] = {
 FORCES = {"T3": "R3", "T4": "R3", "T5": "R3", "T7": "R3", "T8": "R3", "T10": "R2", "T11": "R2",
           "T13": "R3", "T14": "R2", "T6": "R2"}
 # Agent and harness config: never excludable, or a merged config could hide later edits to itself.
-PROTECTED = {".github/**", "**/CLAUDE.md", "**/AGENTS.md", "**/GEMINI.md", ".claude/**", ".agent-guard.json",
-             ".agent/**", "scripts/agent_guard/**", "**/SKILL.md", ".agents/**", ".codex/**", ".cursor/**",
-             ".gemini/**", ".vscode/**", ".devcontainer/**", "**/.mcp.json"}
+PROTECTED = {".github/**", *AGENT_FILES}
+# The only globs that may become a warning, when they cover BROAD_SHARE of a base with BROAD_MIN files or more:
+# there the folder says where the repository lives, not what changed. Schema, money, access and agent files never do.
+BROAD_GLOBS = ["**/terraform/**", "**/k8s/**", "**/helm/**", "**/deploy/**", "**/infra/**"]
+BROAD_SHARE, BROAD_MIN = 0.80, 20
+# Inside a broad folder only these types lose the signal: text, image and application code. The list is closed: every
+# other type (JSON and YAML of any kind, CSV, .txt, shell, no extension, one nobody listed) is infrastructure there.
+TEXT = [f"**/*.{e}" for e in ("md", "mdx", "rst")]
+PLAIN = TEXT + [f"**/*.{e}" for e in ("svg", "png", "jpg", "jpeg", "gif", "webp", "ico", "py", "ts", "tsx", "js", "jsx",
+                                      "mjs", "cjs", "go", "rs", "java", "kt", "cs", "rb", "php", "html", "css", "scss")]
+# A name that keeps the signal of a plain file there, and the trigger it keeps.
+KEPT = {
+    "T5": re.compile(r"payment|payout|invoice|pric(e|ing)|billing|refund|coupon|credit|wallet|balance(?!r)", re.IGNORECASE),
+    "T4": re.compile(r"login|logon|sign-?in|password|credential|oauth|secret|vault|crypto|session|permission|polic(y|ies)"
+                     r"|tenant|rbac|guard|(?<![a-z])(jwt|sso|keys?|tokens?|certs?)(?![a-z])", re.IGNORECASE),
+    "T7": re.compile(r"deploy|provision|bootstrap|rollback|firewall|network|ingress|cloudformation|cluster|balancer"
+                     r"|(?<![a-z])(iam|roles?|trust|dns|stacks?|task-?def)(?![a-z])", re.IGNORECASE),
+}
+# Infrastructure written in a programming language: there code is infrastructure, so no folder is broad.
+INFRA_CODE = re.compile(r"(^|/)((cdk|cdktf)\.json|Pulumi\.ya?ml|(sst\.config|serverless)\.[cm]?[jt]s)$", re.IGNORECASE)
+WORKFLOW = re.compile(r"\.github/workflows/[^/]+\.ya?ml")
+# The only values of a workflow that may change without a signal: where they stand and how they must be written.
+NAME, DEADLINE = re.compile(r"(?!.*\$\{\{).*"), re.compile(r"[1-9]\d*")
+# The name of a job is what a required check matches, and the name of a workflow is what workflow_run reads: not free.
+FREE_VALUES = {"job": {"timeout-minutes": DEADLINE}, "step": {"name": NAME, "timeout-minutes": DEADLINE}}
+# A comment that switches a scanner off is not in the parsed YAML, so an added one keeps the signal.
+SCANNER_OFF = re.compile(r"#.*(ignore|skip|disable|allow|nosemgrep|noqa)", re.IGNORECASE)
 LOCKFILES = [
     "**/package-lock.json", "**/yarn.lock", "**/pnpm-lock.yaml", "**/poetry.lock", "**/uv.lock",
     "**/Pipfile.lock", "**/Cargo.lock", "**/go.sum", "**/Gemfile.lock", "**/packages.lock.json",
@@ -162,12 +199,13 @@ def matches(path: str, patterns: list[str]) -> str | None:
     return None
 
 
-def git_run(repo: str, *args: str) -> subprocess.CompletedProcess:
+def git_run(repo: str, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, LC_ALL="C")
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, LC_ALL="C",
+               GIT_OPTIONAL_LOCKS="0")  # a scan never writes the index
     return subprocess.run(["git", "--no-replace-objects", "-c", "advice.graftFileDeprecated=false",
                            "-c", "core.fsmonitor=false", "-C", repo, *args],
-                          check=True, capture_output=True, env=env)
+                          check=True, capture_output=True, env=env, input=stdin)
 
 
 def git(repo: str, *args: str) -> str:
@@ -458,6 +496,152 @@ def dependency_changes(repo: str, mb: str, head: str,
     return found
 
 
+def tree(repo: str, ref: str) -> dict[str, str]:
+    """path -> mode of every file of the commit."""
+    rows = (r.split("\t", 1) for r in git(repo, "ls-tree", "-r", "-z", "--full-tree", ref).split("\0") if r)
+    return {path: meta.split()[0] for meta, path in rows}
+
+
+def workflow_shape(text: str):
+    """The parsed workflow with the plain names and deadlines of FREE_VALUES left out.
+
+    Nodes are compared (type and written value), so `on` and `yes`, or `true` and "true", stay different.
+    A repeated key, or aliases that expand without end, raise."""
+    import yaml
+    budget = [20000]
+    below = {"workflow": {"jobs": "jobs"}, "job": {"steps": "steps"}}
+
+    def shape(node, place):
+        budget[0] -= 1
+        if budget[0] < 0:
+            raise ValueError("workflow too large to compare")
+        if isinstance(node, yaml.ScalarNode):
+            return node.tag, node.value
+        if isinstance(node, yaml.SequenceNode):
+            return node.tag, tuple(shape(n, "step" if place == "steps" else "") for n in node.value)
+        pairs, seen = [], set()
+        for key, value in node.value:
+            name = shape(key, "")
+            if name in seen:
+                raise ValueError("repeated key")
+            seen.add(name)
+            label = key.value if isinstance(key, yaml.ScalarNode) else ""
+            free = FREE_VALUES.get(place, {}).get(label)
+            if free and isinstance(value, yaml.ScalarNode) and free.fullmatch(value.value):
+                continue
+            pairs.append((name, shape(value, "job" if place == "jobs" else below.get(place, {}).get(label, ""))))
+        return node.tag, tuple(pairs)
+    root = yaml.compose(text, Loader=yaml.SafeLoader)
+    if not isinstance(root, yaml.MappingNode):
+        raise ValueError("not a workflow")
+    return shape(root, "workflow")
+
+
+class Snapshot:
+    """The two commits a scan compares: the mode of every file, the changed lines and the text of a file."""
+
+    def __init__(self, repo: str, mb: str, head: str):
+        self.repo, self.mb, self.head = repo, mb, head
+        self.before, self.after = tree(repo, mb), tree(repo, head)
+        self.lines = changed_lines(repo, mb, head)
+
+    def behind(self, ref: str, link: str) -> bytes:
+        """What git finds behind a link in one commit: the object, or that it leaves the repository or leads nowhere."""
+        return git_run(self.repo, "cat-file", "--batch-check", "--follow-symlinks",
+                       stdin=f"{ref}:{link}\n".encode("utf-8", "surrogateescape")).stdout.replace(ref.encode(), b"")
+
+    def changed_agent_links(self, globs: list[str]) -> list[str]:
+        """Links with the name of an agent file or folder whose content changed. Git follows the link inside each
+        commit, so a link to a link, a new, moved or removed link and an edit of the real file all count."""
+        links = sorted({p for t in (self.before, self.after) for p, mode in t.items()
+                        if mode == "120000" and matches(p + "/x", globs)})
+        if any("\n" in link for link in links):
+            raise ValueError("a link with a line break in its name cannot be read")
+        return [link for link in links if self.behind(self.mb, link) != self.behind(self.head, link)]
+
+    def quiet_workflow(self, path: str) -> bool:
+        """True for a workflow whose parsed YAML changed only step names and deadlines. Any doubt keeps the signal."""
+        if not WORKFLOW.fullmatch(path) or any(p == path and sign == "+" and SCANNER_OFF.search(text)
+                                               for p, sign, text in self.lines):
+            return False
+        try:
+            old, new = show(self.repo, self.mb, path), show(self.repo, self.head, path)
+            return None not in (old, new) and workflow_shape(old) == workflow_shape(new)
+        except Exception:  # a link, no parser, invalid YAML, a repeated key: read as a full change
+            return False
+
+    def plain_file(self, path: str) -> bool:
+        """True for a regular file whose mode says so in both commits: not a link, not a submodule."""
+        return {self.before.get(path), self.after.get(path)} <= {"100644", "100755", None}
+
+
+def kept_by_name(path: str, folder: str, in_test: bool) -> str | None:
+    """The trigger the name of a file keeps inside a broad folder. A test named after a deploy deploys nothing."""
+    words = re.sub(rf"(?i)(^|/){re.escape(folder)}/", r"\1", path, count=1)  # the folder's own name says nothing
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", "-", words)
+    found = [trigger for trigger, rx in KEPT.items() if rx.search(words) and not (trigger == "T7" and in_test)]
+    return found[0] if found else None
+
+
+def kept_inside(snap: Snapshot, path: str, folder: str) -> str | None:
+    """The trigger a file keeps inside a broad folder, or None for the closed list of types in PLAIN."""
+    if not snap.plain_file(path):  # what a link or a submodule brings is not known
+        return "T7"
+    if matches(path, TEXT):
+        return None
+    return kept_by_name(path, folder, bool(matches(path, TESTS))) or (None if matches(path, PLAIN) else "T7")
+
+
+def broad_folders(snap: Snapshot, base: str, globs: list[str], own: list[str]) -> dict[str, tuple[float, list[str]]]:
+    """{glob: (share of the base, [])} of the infrastructure folders that hold almost the whole repository.
+    The share comes from the base, so a branch never moves it, and a glob the repository wrote is never one."""
+    base_files = tree(snap.repo, base)
+    if len(base_files) < BROAD_MIN or any(INFRA_CODE.search(p) for p in (*base_files, *snap.after)):
+        return {}
+    share = {g: sum(1 for p in base_files if glob_to_regex(g).match(p)) / len(base_files)
+             for g in BROAD_GLOBS if g in globs and g not in own}
+    return {g: (part, []) for g, part in share.items() if part >= BROAD_SHARE}
+
+
+def path_signal(snap: Snapshot, path: str, trigger: str, globs: list[str], own: list[str], broad: dict,
+                warnings: list[str]) -> list[dict]:
+    """The verified signal of one path for one trigger. What is only a warning goes to `warnings` or to `broad`."""
+    if trigger == "T7" and not matches(path, own) and snap.quiet_workflow(path):
+        warnings.append(f"{path}: the parsed workflow changed only the name of a step or a timeout-minutes, so it is"
+                        " not a row 7 signal")
+        return []
+    g, why = matches(path, [x for x in globs if x not in broad]), ""
+    folder = matches(path, list(broad)) if trigger == "T7" and not g else None
+    if folder:
+        kept = kept_inside(snap, path, folder.strip("*/"))
+        if not kept:
+            broad[folder][1].append(path)
+            return []
+        trigger, g, why = kept, folder, ": broad folder, kept by the name or the type of the file; .agent/risk-paths.json settles it"
+    return [{"trigger": trigger, "origin": "verified", "evidence": f"{path} ({g}){why}"}] if g else []
+
+
+def link_signals(snap: Snapshot, globs: list[str]) -> list[dict]:
+    """One signal per link named as an agent file or folder whose content changed."""
+    steer = [g for g in globs if g in PROTECTED or g in ("skills/**", "**/prompts/**")]
+    return [{"trigger": "T7", "origin": "verified", "evidence": f"{link} (link): what it points to changed"}
+            for link in snap.changed_agent_links(steer)]
+
+
+def broad_warnings(broad: dict) -> list[str]:
+    return [f"{g} covers {share:.0%} of the files of the base, so the folder alone is not a signal here:"
+            f" {', '.join(freed[:5])}{' and more' if len(freed) > 5 else ''}. Read row 7 for them: code that creates or changes a cloud resource is infrastructure. To settle it, the"
+            f" owner writes .agent/risk-paths.json on the base, for example"
+            f' {{"version": 1, "exclude_defaults": ["{g}"], "paths": {{"T7": ["<folder that is really infrastructure>/**"]}}}}'
+            for g, (share, freed) in broad.items() if freed]
+
+
+def only_size(signals: list[dict]) -> bool:
+    """True when the changed lines of row 10 are the only verified signal (two services are more than size)."""
+    hard = [s for s in signals if s["origin"] == "verified"]
+    return bool(hard) and all(s["trigger"] == "T10" and "forces" not in s for s in hard)
+
+
 DEP_LABEL = {"new": "new dependency", "major": "major version or source change",
              "install": "install script changed, runs on every install"}
 
@@ -476,13 +660,16 @@ def scan(repo: str, base: str, head: str) -> dict:
     mb = git(repo, "merge-base", base_sha, head_sha).strip()
     cfg = load_config(repo, base_sha)
     files = changed(repo, mb, head_sha)
-    signals = []
+    snap = Snapshot(repo, mb, head_sha)
+    signals, warnings = [], []
     dropped = set(cfg.get("exclude_defaults", []))
     verified = {k: [g for g in v if g not in dropped] for k, v in DEFAULTS.items()}
     pii = list(cfg.get("pii_paths", []))
     for trig, globs in cfg.get("paths", {}).items():
         verified.setdefault(trig, []).extend(globs)
     hints = {k: [g for g in v if g not in dropped] for k, v in HINTS.items()}
+    own = sum(cfg.get("paths", {}).values(), [])
+    broad = broad_folders(snap, base_sha, verified["T7"], own)
     skip_lines = LOCKFILES + list(cfg.get("generated", []))
 
     floor = "R0"
@@ -499,9 +686,7 @@ def scan(repo: str, base: str, head: str) -> dict:
         else:
             counted += lines
         for trig, globs in verified.items():
-            g = matches(path, globs)
-            if g:
-                signals.append({"trigger": trig, "origin": "verified", "evidence": f"{path} ({g})"})
+            signals += path_signal(snap, path, trig, globs, own, broad, warnings)
         for trig, globs in hints.items():
             if trig in verified and matches(path, verified[trig]):
                 continue
@@ -518,9 +703,12 @@ def scan(repo: str, base: str, head: str) -> dict:
                                         " audience or sink is a row 6 trigger, a person editing their"
                                         " own contact field is not"})
 
+    signals += link_signals(snap, verified["T7"])
+    warnings += broad_warnings(broad)
+
     skip_content = LOCKFILES + DOCS + list(cfg.get("generated", []))
     platform_seen = set()
-    for path, sign, text in changed_lines(repo, mb, head_sha):
+    for path, sign, text in snap.lines:
         if matches(path, skip_content):
             continue
         in_test = matches(path, TESTS)  # a fixture string in a test does not touch real data
@@ -574,7 +762,6 @@ def scan(repo: str, base: str, head: str) -> dict:
         if s["origin"] == "hint":
             continue
         level = max(level, s.get("forces", FORCES.get(s["trigger"], "R1")), key=LEVELS.index)
-    warnings = []
     incomplete = False
     if not files:
         incomplete = True
@@ -619,6 +806,7 @@ def scan(repo: str, base: str, head: str) -> dict:
         "signals": signals,
         "warnings": warnings,
         "incomplete": incomplete,
+        "size_only": only_size(signals) and not incomplete,
         "minimum": "R3" if incomplete else level,
         "note": "Hints and inferred triggers are not in `minimum`; the session resolves them.",
     }

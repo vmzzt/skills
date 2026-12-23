@@ -27,6 +27,22 @@ FIELDS = {"Objective": "[request 1]", "Why": "[src 2]", "Today": "[repo src/expo
           "Contract and data": "[PR #4]", "Proof": "[request 2]", "Rollout and rollback": "[request 1]"}
 LINK = "https://tracker.example.com/TRK-1"
 
+# one item each: (name, text of the request, rule, value, proof, True when it is a spec). The two checkers give the same
+# answer to all six: tools/check-twins.py keeps this list and the rule equal in both skills
+SIX = (
+    ("vague: one sentence cut in three", "Melhore o desempenho da tela de pedidos e deixe o código mais limpo.",
+     "Melhore o desempenho da tela de pedidos", "o código", "mais limpo", False),
+    ("vague: the proof is a piece of the rule", "Run the export twice a day.", "Run the export twice", "a day", "Run the export", False),
+    ("vague: an opinion is no proof", "Improve the summary. The team likes it when the summary is better.",
+     "Improve the summary", "better", "The team likes it when the summary is better", False),
+    ("good: number and test", "The page size goes from 20 to 50 rows, proven by the test of page 2.",
+     "The page size goes from 20 to 50 rows", "50 rows", "the test of page 2", True),
+    ("good: literal and file", "The export keeps the zero: `007` stays `007`. Prove it by opening the file of account 007.",
+     "The export keeps the zero", "`007` stays `007`", "Prove it by opening the file of account 007", True),
+    ("good: state on the screen", "O botão passa de Enviar para Salvar. A tela mostra o texto novo.",
+     "O botão passa de Enviar para Salvar", "Salvar", "A tela mostra o texto novo", True),
+)
+
 
 class Request(unittest.TestCase):
     def setUp(self):
@@ -88,6 +104,14 @@ class Request(unittest.TestCase):
                      # a word that checks, but only a piece of the rule or of the value
                      ["1", "Run the export twice", "a day", "Run the export"], ["1", "the export", "Run the export twice", "Run the export"]):
             self.refused("item 1", "proof", "how it is checked", "OK", signed=text, text=text, items=[item], fields=one)
+
+    def test_six_requests_get_the_answer_check_matrix_gives(self):
+        for name, text, rule, value, proof, good in SIX:
+            with self.subTest(name):
+                code, out = self.approved(signed=text, text=text, items=[["1", rule, value, proof]],
+                                          fields={f: "[request 1]" for f in FIELDS})
+                self.assertEqual(code, 0 if good else 1, out)
+                self.assertEqual("how it is checked" in out, not good, out)
 
     def test_a_proof_names_a_way_to_check(self):
         one = {f: "[request 1]" for f in FIELDS}

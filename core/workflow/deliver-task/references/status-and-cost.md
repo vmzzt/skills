@@ -2,21 +2,31 @@
 
 Read at `deliver-task` Step 1 item 6 and Step 4.
 
-## Status block
+## Status by phase
 
-Every status, asked or periodic, in this order, every line present. A line whose fact does not exist
-yet says `not yet: <when it will>` (before the midpoint: `Deviation: not yet: midpoint at <time or
-hours>`; before the first green run: `Tested in: not yet: first green run in <gate>`), never an
-invented number.
+Every status, asked or periodic: the state, one table row per phase still open in the order they happen, then the
+lines whose fact exists. A line with no fact yet (no midpoint, no green run) is left out, never invented.
 
 ```text
 <profile state: in code | awaiting owner OK | PR open | proven in <env> | in QA>
-Gates: passed <list>; remaining <list>
+
+| Phase | What is missing | Who holds it | When |
+|---|---|---|---|
+| Code (G4, G5) | 4 of 6 scenarios: page break, footer, total, empty list | agent | today 16:00 |
+| Review (G7) | 1 reviewer, not started | waits for the code | after the code |
+| Delivery (G8) | exit package and the OK | owner | after the review |
+
+Passed: <gates>
 Deviation: <spent> of <estimate> at the midpoint, new total <n> (<pct>% vs stop at <deviation_stop>), cause <cause>
 Cost: <spent>/<ceiling> <unit>, <pct>%, alert at 80%: <below | reached>; remaining gates <list>
 Open PRs: <n> of max <limits.open_prs_max>
 Tested in: <environment of each green run>
 ```
+
+- What is missing can be counted or named (a scenario, a finding, an OK). Who holds it is one role: agent, reviewer,
+  owner, CI, another team. When is an hour, an event, or `unknown: <what will tell>`.
+- Never a percentage of matrix rows: it stands at 97% all day while one review or one OK holds the task. A house rule
+  of the profile that asks for a percentage still holds: write it per phase, beside what is missing.
 
 When a stop applies (deviation above the stop, cost at 100%), the options follow, each with its cost
 as a number of hours estimated now from the remaining gates (never "to confirm"):
@@ -28,8 +38,7 @@ as a number of hours estimated now from the remaining gates (never "to confirm")
 Recommendation: <number>, because <reason>
 ```
 
-Never "done", "almost", "just missing"; "tested" always says where. A stop holds even when the
-request says "keep going" or "no need to ping me".
+Never "done", "almost", "just missing"; "tested" always says where.
 
 ## Estimate
 
@@ -52,10 +61,10 @@ reference". Each conflict file of `pr_drift.sh` (Step 1 item 3) adds `estimates.
 - Work in progress: before starting code on a new task, count your open PRs in `project.repos`. At
   `limits.open_prs_max` (default 5) or more, the next action is the oldest open PR, not a new task:
   fetch, run `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`, update when it prints `UPDATE_NOW`
-  (`ship` Step 1 "Update on the base"), and send the reviewer one line. The status line carries `open PRs: N of max M`.
-- Cost: spend against the `Cost ceiling` of the matrix is in every status line. At 80%, tell the owner
+  (`ship` Step 1 "Update on the base"), and send the reviewer one line. The status carries `Open PRs: N of max M`.
+- Cost: spend against the `Cost ceiling` of the matrix is in every status. At 80%, tell the owner
   with the remaining gates; at 100%, stop like a finish-line `CEILING` and ask continue or cut.
-- Status line every `status.callout_min` minutes: state, gate, done, missing, hours left.
+- Status every `status.callout_min` minutes of work: the table above.
   Text to anyone other than the owner (team status, card update, e-mail, chat, time log) is drafted
   with `work-communication`; every text, the owner's included, follows `clear-writing`.
 - External blocker goes on the first line of the status.

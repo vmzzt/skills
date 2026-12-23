@@ -20,7 +20,8 @@ A profile that points `records.matrix` outside `.agent/` decides whether it is c
 ## During a gate
 
 - Owner OK points come from `human_ok` (default: spec at the end of G2, exit package in G8, merge of
-  R3, production deploy, tag, anything destructive). While waiting, state is `awaiting owner OK`.
+  R3, production deploy, tag, anything destructive). A written request that is the spec already holds the
+  first one. While waiting, state is `awaiting owner OK`.
 - A decision for the owner is one message: context in at most 2 lines, numbered options each with its
   cost in hours, `Recommendation: <number>, because <reason>`. A business rule the request, repo rules
   or product goal already answers: decide, cite the source, move on.

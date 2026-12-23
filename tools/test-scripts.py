@@ -976,6 +976,21 @@ missed = write("close2/requirements.md", walk_req + "\nMissed by internal review
 case("check_matrix close needs an incident line when review missed defects", CM2 + [missed, "--stage", "close", "--spec", WSPEC,
      "--deliveries", deliv], 1, "2 defects missed by internal review", cwd=WALK)
 
+# check-twins: a shared definition that drifts, or that one file lost, fails with its name
+tw = os.path.join(TMP, "twins")
+for rel in subprocess.run([PY, os.path.join(ROOT, "tools", "check-twins.py"), "--list"], capture_output=True, text=True).stdout.replace(" == ", "\n").split("\n"):
+    rel = rel.split(":")[0]
+    if rel:
+        write("twins/" + rel, open(os.path.join(ROOT, rel), encoding="utf-8").read())
+TW = [PY, write("twins/tools/check-twins.py", open(os.path.join(ROOT, "tools", "check-twins.py"), encoding="utf-8").read())]
+case("check-twins equal copies", TW, 0, "7 shared definitions, 0 failed")
+cm_copy = os.path.join(tw, "core/workflow/deliver-task/scripts/check_matrix.py")
+cm_text = open(cm_copy, encoding="utf-8").read()
+write(os.path.relpath(cm_copy, TMP), cm_text.replace("not CHECKED.search(cell) or ", ""))
+case("check-twins sees a drifted function", TW, 1, "check_matrix.py: cell_errors differs")
+write(os.path.relpath(cm_copy, TMP), cm_text.replace("CHECKED = re", "OTHER = re"))
+case("check-twins sees a lost constant", TW, 1, "check_matrix.py: CHECKED differs")
+
 # walkthrough stays in sync with the scripts
 case("walkthrough outputs match the scripts", ["bash", os.path.join(WALK, "regenerate.sh"), "--check"], 0, "outputs match")
 

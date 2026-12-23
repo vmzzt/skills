@@ -14,12 +14,16 @@ description: >-
 
 Commands here run as `"$SKILLS_DIR/<skill>/scripts/<file>"`. If `$SKILLS_DIR` is unset (a subagent, a fresh shell), run first `SKILLS_DIR="${SKILLS_DIR:-$(dirname "<dir of this SKILL.md>")}"`: the folder that holds this skill and its siblings, taken from the path as loaded (never `..`, `cd` or `realpath`: the skill folder is a symlink into its group).
 
-Small work done right in few tokens. One trigger of Step 2 is enough to leave, never argued away.
+One trigger of Step 2 is enough to leave, never argued away.
 
 Lane line: the first line of your first message, before any edit, and of the final report is
-`fast lane` or `slow lane: <trigger>`. Without it this skill failed, whatever the code does.
+`fast lane` or `slow lane: <trigger>`. Without it this skill failed.
 
 ## Step 1. Read the task and the profile
+
+Open with `"$SKILLS_DIR/task-intake/scripts/ready.py" check <card.json>`: 0 go on, 3 ask the one question it prints and wait,
+2 fix the card. Without `ready.py` installed, say so, fill the six fields with what the request already
+says, write them in the first message, and ask at most one question: the one that changes the result.
 
 1. Read `.agent/profile.md` (or `## Profile` in the root `CLAUDE.md` or `AGENTS.md`) as the base has
    it (`git show <base>:<file>`; a private `.agent/` linked from outside the repository is read there):
@@ -40,7 +44,7 @@ Any line true sends the task to `deliver-task`. Check each against the task text
 | 4 | Authentication, session, token, permission or tenant | the diff touches auth middleware, guards, roles or policies |
 | 5 | Money: payment, balance, refund, credit, coupon, price | the area holds a money amount or a payment client |
 | 6 | Personal data reaches a new audience or sink | a role, user or system that did not see it gets it (another role, export, report, log, analytics, third party), or a government id, health, financial or precise location field enters. A contact field the person edits on their own record, behind the existing guard, is not this trigger (Step 6 lines 2 and 4 apply) |
-| 7 | Infrastructure, CI workflow, container, network or identity | a change under IaC, `Dockerfile`, manifests, pipeline files or cloud roles |
+| 7 | Infrastructure, CI workflow, container, network or identity | a change under IaC, `Dockerfile`, manifests, cloud roles or pipeline files (more than a step name or a `timeout-minutes`) |
 | 8 | New runtime dependency, or a major upgrade | the manifest gains a package or a package changes its major version |
 | 9 | Ambiguous requirement | two readings of the task give different behavior, or a business value no source states |
 | 10 | Large change | over 1 day, over 1 repository, a public contract change, or about 300 changed lines |
@@ -54,7 +58,7 @@ No diff yet: check the rows against the task and go on to Step 3. After Step 4, 
 WIP commit of the task branch (never pushed, no owner OK, hooks on, profile author; amended into the
 exit package before the approved push) and read every row again. A verified signal is the trigger of its row, never argued
 away; a hint is confirmed by reading the change or stays a trigger (a `pii_paths` file: who sees it
-and where it goes, row 6).
+and where it goes, row 6). A warning (a broad folder, a workflow deadline) is no signal: read row 7.
 
 | Exit | Do |
 |---|---|
@@ -69,7 +73,8 @@ The scan routes, never gives a security verdict: zero signals still means readin
 
 None true: `fast lane`. A new logged-in endpoint that copies a neighbor (same guard and pattern, no
 trigger) stays here; Step 6 line 2 checks its authorization. A trigger found mid-work: stop, say
-`slow lane: <trigger>`, hand the diff and notes to `deliver-task`.
+`slow lane: <trigger>`, hand the diff and notes to `deliver-task`. Only the size (`"size_only": true`):
+`slow lane: size of the diff`, and the code stays (`deliver-task/references/special-paths.md`).
 
 Hand-off: 3 lines for `deliver-task` (the request as given, the trigger with its evidence, what is
 left to measure or decide), no code changed. A safer path (an index instead of removing a filter) is
@@ -102,9 +107,9 @@ At most 10 minutes. Write 3 lines in the PR notes.
 First the scan of Step 2 on the WIP commit, resolved by its exit table.
 Run the SAME commands as CI (lint, typecheck, tests), scoped to the changed area when the tool allows
 (path, project or test filter); never another linter or a looser flag. Every command exits 0 before the
-PR. A red command unrelated to the change: say so with the output, do not fix it here. Code changed in this
-step: scan again. Scanners
-(secrets, dependencies, static analysis) run in pre-commit and CI; `--no-verify` is forbidden.
+PR. A red command unrelated to the change: say so with the
+output, do not fix it here. Code changed in this step: scan again. Scanners (secrets, dependencies, static
+analysis) run in pre-commit and CI; `--no-verify` is forbidden.
 
 ## Step 6. Essential checklist
 
@@ -152,7 +157,7 @@ Answer each line `ok`, `n/a` or the fix made. A `no` the task cannot fix: slow l
 
 ## Handing work to a subagent
 
-Subagent brief: open it with the three lines of `plan-and-execute/references/subagent-brief.md` (first action: invoke `fast-lane` with the skill mechanism of your tool, or read its `SKILL.md` first when it has none; for a bug or defect, a root cause only with evidence from the real environment, never inferred; the final report lists the skills used).
+Open the brief with the three lines of `plan-and-execute/references/subagent-brief.md`: first action, invoke `fast-lane` with the skill mechanism of the tool (none: read its `SKILL.md`); a root cause only with evidence from the real environment, never inferred; the report lists the skills used.
 
 ## Never
 

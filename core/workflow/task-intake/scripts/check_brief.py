@@ -150,6 +150,21 @@ def plain(words):
     return " ".join(re.sub(r"[`*\"\u201c\u201d]", "", words).lower().split())
 
 
+def cell_errors(item, words):
+    """What one row of '## Request items' lacks: a rule, a value and a proof in the words of the request, and a proof
+    that says how it is checked. check_matrix.py of deliver-task holds the same function (tools/check-twins.py)."""
+    errors = []
+    for name, cell in zip(("rule", "value", "proof"), item[1:]):
+        if VAGUE.fullmatch(cell):
+            errors.append(f"item {item[0]} has no {name}")
+        elif plain(cell) not in plain(words):
+            errors.append(f"item {item[0]}: the request does not say this {name}: {cell}")
+        elif name == "proof" and (not CHECKED.search(cell) or any(plain(cell) in plain(other) for other in item[1:3])):
+            errors.append(f"item {item[0]}: the proof does not say how it is checked: {cell} (a value, a quoted text, a path, a "
+                          "state, a command or a measure, and not a piece of the rule or of the value)")
+    return errors
+
+
 def request_errors(text, rows, line):
     """(what keeps the written request from being the approval, its link)."""
     n, signed = line.group(1), line.group(2)
@@ -166,14 +181,7 @@ def request_errors(text, rows, line):
     if not items:
         errors.append("no item in '## Request items' (# | Rule | Value | Proof)")
     for item in items:
-        for name, cell in zip(("rule", "value", "proof"), item[1:]):
-            if VAGUE.fullmatch(cell):
-                errors.append(f"item {item[0]} has no {name}")
-            elif plain(cell) not in plain(words):
-                errors.append(f"item {item[0]}: the request does not say this {name}: {cell}")
-            elif name == "proof" and (not CHECKED.search(cell) or any(plain(cell) in plain(other) for other in item[1:3])):
-                errors.append(f"item {item[0]}: the proof does not say how it is checked: {cell} (a value, a quoted text, a path, a "
-                              "state, a command or a measure, and not a piece of the rule or of the value)")
+        errors += cell_errors(item, words)
     known = {item[0] for item in items}
     errors += [f"item {i} of the request has no row in '## Request items'" for i in re.findall(r"^(\d+)[.)]\s", words, re.M) if i not in known]
     for f, (value, src) in rows.items():

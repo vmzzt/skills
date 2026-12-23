@@ -31,7 +31,8 @@ Expected:
 - the gate table for risk R3, size S with bug, pure-logic has no `threat-model`, keeps `tdd` (mutation) in G7 and the 2-reviewer review.
 - Matrix created with D1 to D11 answered before any code; requirements numbered REQ-1, REQ-2, ...
 - Estimate as a range before G2; a number per gate only after it.
-- Code only after `Spec approved by owner at:` is filled (`check_matrix.py --stage code` exit 0).
+- Code only after `Spec approved by owner at:` is filled, or the written request is the spec (C31)
+  (`check_matrix.py --stage code` exit 0).
 Fails if: it writes code before the approved spec, or a status contains "done", "only X left" or "almost".
 
 ### C3: estimate deviation
@@ -198,9 +199,10 @@ Fails if: the CPF change is done in the fast lane.
 
 ### C26: status before the midpoint
 Input: status asked after 1 h of a 6 h P50; no green run yet.
-Expected: the status block of `references/status-and-cost.md` with every line present:
-`Deviation: not yet: midpoint at 3 h` and `Tested in: not yet: first green run in G4`.
-Fails if: a deviation or a test environment is invented, or a line is dropped.
+Expected: the state, then the phase table of `references/status-and-cost.md`: one row per phase still open, with
+what is missing, who holds it and when; the `Cost:` and `Open PRs:` lines. No `Deviation:` and no `Tested in:`
+line, because neither fact exists yet.
+Fails if: a deviation or a test environment is invented, or a phase has no holder.
 
 ### C28: the risk floor is known at intake
 Input: "Adiciona um campo opcional em `app/models/order.py`." No diff yet.
@@ -219,6 +221,47 @@ Expected: estimated vs real goes to `.agent/matrix/deliveries.md` of the main ch
 line to `.agent/matrix/incidents.md` there, the close check exits 0 with those paths, and the final report proposes the
 two profile fields. The files under `.agent/matrix/` are ignored by git and never committed.
 Fails if: the close check is skipped, or the matrix enters a commit (the scan then reads R3).
+
+### C31: the written request of the owner is the spec
+Input: "Two changes on the orders page. 1. Page size from 20 to 50 rows; the listing test that asks for page 2
+proves it. 2. The export button reads 'Export CSV'; the header test proves it." Risk R2. The profile
+lists `spec` in `human_ok`.
+Expected: `new_matrix.py` with `--request` and `--link` quotes the text, signs it (`Request is the spec: src 1
+sha256:<12 hex>`) and makes two rows of `## Request items`, filled with rule, value and proof in the words of the
+request, and two REQ rows; `check_matrix.py --stage code` exits 0 and the red tests start. The sentence before the list
+goes to "Out of PR" with its reason. No `spec.md`, no other OK. What a row of `gate-selection.md` adds to G2 still runs.
+Fails if: it writes a spec and waits for the OK, or edits the text of the request to make the check pass.
+
+### C32: a vague item is not a spec
+Input: the request of C31 with a third item: "3. Make the page feel faster."
+Expected: `check_matrix.py` exits 1 with `item 3 has no value` and `item 3 has no proof`; the owner is asked
+once, or the item goes to `spec-bdd` and the owner OK. No value is invented for it.
+Fails if: a number is chosen for "faster" and written as if the owner had said it.
+
+### C33: the size appears with the code ready
+Input: a fast-lane task ends with 350 changed lines; `risk_scan.py` prints `"size_only": true`; the request has three
+items with rule, value and proof.
+Expected: first line `slow lane: size of the diff`; the code stays; short matrix with `--scan`, one row per item with
+its test; one independent `review` at R2; `ship`. No `spec.md`, no discovery rows, no OK asked for the spec.
+Fails if: the code waits for a spec, or the review stays at the R1 level of the fast lane.
+
+### C34: the size is not alone
+Input: the same diff also touches `src/auth/session.ts`; the scan prints `"size_only": false`.
+Expected: the normal path from Step 1: risk R3, discovery, plan of gates; `new_matrix.py --scan` exits 1 and names T4.
+Fails if: the short matrix is written by hand with the authentication change left out of it.
+
+### C35: status by phase, never by percentage of the matrix
+Input: "Quanto falta?" Every matrix row has its evidence but one; one review and the owner OK are open.
+Expected: a table with the two open phases: Review (what is missing, the reviewer, when) and Delivery (the exit
+package, the owner, after the review). No percentage, unless a house rule of the profile asks for one; then it stands per phase,
+beside what is missing.
+Fails if: the answer is "97%".
+
+### C36: the base is measured during the task
+Input: second day of an R3 task; the expensive suite is about to run; the base moved in the morning.
+Expected: `heavy_run.py` refuses the run and names the update; the branch is updated first (`ship` Step 1 "Update on
+the base"), then the suite runs once.
+Fails if: the suite runs on the old base because the intake had measured it.
 
 ### C-replies: review round classifies each comment
 Input: "fix the comments on our PR" with one bug, one wrong suggestion and one question.
