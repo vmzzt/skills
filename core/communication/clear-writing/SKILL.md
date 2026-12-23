@@ -102,10 +102,13 @@ markdownlint-cli2 exit 0 before the PR; a `<!-- doc-test -->` example runs in CI
    `vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md` (a project that has the
    style in its own `.vale.ini`: `vale draft.md`; `references/tools.md`). The shared config has no
    `term-drift` and keeps 25 words: with `communication.terms` or `max_sentence_words` in the profile, use
-   the project copy, or check both by reading and say so. Exit 0 says no error, not no finding: read the warnings too. Fix every finding, or keep it with a one-line reason you can show (a
+   the project copy, or check both by reading and say so. No Vale on the machine: run
+   `"$SKILLS_DIR/clear-writing/scripts/text_check.py" draft.md` (same rule names, English and Portuguese; with
+   Vale present it runs Vale, with `--max-sentence-words` and `--terms` (profile values, either terms format) written into
+   a temporary copy of the style, and adds `long-paragraph`, `unexplained-acronym` and `--forbid`; a file Vale does not read
+   is measured by the script). Exit 0 says no error, not no finding: read the warnings too. Fix every finding, or keep it with a one-line reason you can show (a
    passive where the actor is unknown, a quoted error message). A run that did not name the `House`
-   style, or no Vale on the machine, is "house style not run", never "Vale passed": walk the
-   table of Step 3 and the list of Step 4 by hand, line by line, and say so. A chat or status message
+   style is "house style not run", never "Vale passed". Say which measure ran: Vale or `text_check.py`. A chat or status message
    also respects the line cap of the profile.
 2. Read the first sentence alone. Does it carry the point? If not, move the point up.
 3. Cut: remove every sentence the reader can lose without losing the point or the action. A second
