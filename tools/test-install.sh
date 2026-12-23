@@ -30,7 +30,7 @@ bad() { echo "FAIL $1"; fails=$((fails+1)); }
 n_core=$(find core -mindepth 3 -maxdepth 3 -name SKILL.md | wc -l)
 n_tables=$(find install -maxdepth 1 -name "roles.*.yaml" | wc -l)   # each linked as _roles.<tool>.yaml
 n_extra=$((2 + 1 + 1 + n_tables))   # _adapters, _roles.yaml, _stages.yaml, _speech.yaml, the role tables
-w="$(mktemp -d)"; trap 'rm -rf "$w"' EXIT
+w="$(mktemp -d)" || exit 2; trap 'rm -rf "$w"' EXIT
 
 out="$(bash install/install.sh --root "$w/h1" --tool claude-code 2>&1)"; rc=$?
 d="$w/h1/.claude/skills"

@@ -24,7 +24,8 @@ NONE = re.compile(r"none\b[\s:.]*(.*)", re.I)
 BLANK = re.compile(r"<.*>|tbd|todo|[-?.\s]*", re.I | re.S)
 TEST = re.compile(r"([\w@./\\-]+\.\w+)::\s*([^\s;|][^;|]*)")
 FILE = r"[\w./-]+\.\w+(?::\d+)?"
-IMPOSSIBLE = re.compile(rf"impossible: (?:constraint|lock|transaction|idempotency key)(?: [\w.-]+)? \({FILE}\)")
+NAME = r"(?=[\w.-]*(?:[_.\d-]|[a-z][A-Z]))[\w.-]+"      # `payment_job`, `payments.key`, never a plain word (`lock screen`)
+IMPOSSIBLE = re.compile(rf"impossible: (?:constraint|lock|transaction|idempotency key)(?: {NAME})? \({FILE}\)")
 GUARANTEE = "`impossible: <constraint | lock | transaction | idempotency key> (<file:line>)`"
 READER = re.compile(r"[\w-]+/[\w./-]*\.\w+|[\w-]+\.\w+:\d+|https?://\S+")
 FIELD = r"[\w-]+(?:\[\])?(?:\.[\w-]+(?:\[\])?)*"
@@ -119,7 +120,9 @@ def approved(text, matrix, base):
     label, _source = cm.approval_label(SimpleNamespace(approval_label=None, base=base, profile=None))
     header, rows = cm.table_rows(matrix, "ID")
     digest = cm.spec_digest(header, [r for r in rows if re.fullmatch(r"REQ-\d+", r[0])], text)
-    return cm.approval(matrix, label.rstrip(" \t:"))[1:] == (digest, 1), ""
+    ok = cm.approval(matrix, label.rstrip(" \t:"))[1:] == (digest, 1)
+    hint = not ok and base is None and digest in matrix
+    return ok, " The matrix signs this spec under another label: run again with --base <base>, which reads the profile." if hint else ""
 
 
 def other_system(matrix):

@@ -196,6 +196,8 @@ limits:
   no_trace_windows: ""     # windows with no trace outside the machine (for example weekends)
   open_prs_max: 5          # work-in-progress cap: at it, the next action is the oldest open PR
   base_drift_commits: 20   # pr_drift.sh --max-behind
+  stall_min: 15            # minutes with no new output before heavy_run.py warns (--stall-min)
+  test_case_max_s: 5       # seconds of one test case; area_test.py fails a new or changed file over it (--max-case-s)
   pr_wait_days: 5          # a PR waiting longer goes on the first line of the status
   task_cost_max: ""        # cost ceiling per task, number and unit (tokens, money or agent hours)
   discovery_min: 45        # time box of task-intake discovery

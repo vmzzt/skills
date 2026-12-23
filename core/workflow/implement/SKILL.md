@@ -108,12 +108,12 @@ When every scenario of the slice is green:
 
 `run_gate.sh` saves the full log, prints `exit=N` and the last lines, and returns the real exit code.
 Read `exit=0` before going on. Never pipe a gate into `grep` or `tail` and chain a commit with `&&`
-after it: the commit then follows the exit code of the filter, not of the gate.
+after it: the commit follows the exit code of the filter.
 
-Formatter and autofix: run them only on the files the slice touched (pass the file list, never the whole tree). After they run, `git diff --name-only` shows no file outside the scope; a file the formatter changed that the slice did not touch is reverted and the fix narrowed. `ownership.py` of `plan-and-execute` catches a file with no owner. Final diff: no speculative abstraction, dead code, TODO, drive-by refactor, swallowed error or weakened test.
+Formatter and autofix: run them only on the files the slice touched (pass the file list, never the whole tree). After they run, `git diff --name-only` shows no file outside the scope; any other file is reverted and the fix narrowed. `ownership.py` of `plan-and-execute` catches a file with no owner. Final diff: no speculative abstraction, dead code, TODO, drive-by refactor, swallowed error or weakened test.
 
-Quality ratchet, when the profile has `quality.baseline`: `quality-gate` steps 1 and 3; the last line
-reads `ratchet: ok`.
+Each function: `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base origin/<base>` exits 0. With
+`quality.baseline`, `quality-gate` steps 1 and 3: `ratchet: ok`.
 
 The full suite, project lint, quality server and dependency audit run once, in the pre-PR check
 (`gate.pre_pr`) during `ship`, not here. A correction round (review, client-sim, QA) collects all

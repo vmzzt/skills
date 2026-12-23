@@ -87,9 +87,9 @@ if want '(SKILL\.md$|^tools/generate-catalog)'; then
 fi
 want '^harness/' && step "harness: guard hook (block and pass cases)" python3 -I harness/tests/test_guard.py
 want '^harness/' && step "harness: prompt log hook" python3 -I harness/tests/test_prompt_log.py
-want '^(harness/|tools/skill-adherence)' && step "harness: skill gates" bash -c 'for t in shell_words entry_gate exit_gate merge_gate skill_reminder; do python3 -I "harness/tests/test_$t.py" || exit 1; done'
+want '^(harness/|tools/skill-adherence|core/workflow/task-intake/scripts/ready)' && step "harness: skill gates" bash -c 'for t in shell_words entry_gate exit_gate merge_gate skill_reminder; do python3 -I "harness/tests/test_$t.py" || exit 1; done'
 want '^(harness/|tools/(merge-pr|test-merge-pr))' && step "merge tool (fake gh)" python3 -I tools/test-merge-pr.py
-want '^tools/(brief|test-brief|skill-adherence)' && step "subagent brief generator" python3 -I tools/test-brief.py
+want '^(tools/(brief|test-brief|skill-adherence)|core/workflow/task-intake/scripts/ready)' && step "subagent brief generator" python3 -I tools/test-brief.py
 want '^adapters/' && step "adapters: module rule helpers (Python, TypeScript)" python3 -I adapters/tests/test_adapters.py
 want '^templates/' && step "templates: CI workflow and pre-commit" python3 -I templates/tests/test_templates.py
 if want '^(core/[^/]+/[^/]+/(scripts|tests|references)/|profiles/example/|tools/test-scripts|tools/generate-agents|tools/(lint-skills|markdown_fences)|install/roles)'; then

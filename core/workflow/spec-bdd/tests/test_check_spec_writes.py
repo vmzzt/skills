@@ -245,12 +245,14 @@ class ReviewFindings(Case):
                    "the page hides the link (src/orders/page.ts:40)", "the interface blocks it (src/orders/page.ts:40)",
                    "the form cannot be sent (src/orders/page.ts:40)", "nobody cancels inside those 40 seconds (src/orders/cancel.ts:12)",
                    "rare, see row 2", "same transaction as row 2", "transaction", "transaction (see the code)", "",
-                   "lock: the screen is locked (src/orders/page.ts:40)", "lock (src/orders/page.ts:40), the button is off")
+                   "lock: the screen is locked (src/orders/page.ts:40)", "lock screen (src/orders/page.ts:40)",
+                   "`lock` `screen` (src/orders/page.ts:40)", "transaction page (src/orders/page.ts:40)", "lock (src/orders/page.ts:40), the button is off")
         for why in attacks:
             with self.subTest(why):
                 self.refused(paid(with_cell(3, "Opposite request midway", "impossible: " + why)), "row 3, Opposite request midway", "only accepted form")
         for why in ("constraint `payments_order_id` (migrations/012_payments.sql:8)", "lock `payment_job` (src/pay.ts:12)",
-                    "transaction (src/pay.ts:20)", "idempotency key `payments.key` (src/pay.ts:30)"):
+                    "transaction (src/pay.ts:20)", "idempotency key `payments.key` (src/pay.ts:30)", "lock paymentJob (src/pay.ts:12)",
+                    "constraint uq-orders (migrations/012_payments.sql:8)"):
             with self.subTest(why):
                 self.ready(paid(with_cell(3, "Read midway", "impossible: " + why)))
 
@@ -340,6 +342,10 @@ class ApprovedBeforeTheLine(Case):
                     code, out = self.run_spec(spec(""), self.signed(spec(""), req("lists orders"), label), ("--base", "HEAD"))
                     self.assertEqual(code, want, out)
                 self.assertEqual(self.run_spec(spec(""), req("lists orders"), ("--base", "nope"))[0], 2)
+                code, out = self.run_spec(spec(""), self.signed(spec(""), req("lists orders"), "OK do dono"))   # no --base
+                self.assertEqual(code, 3, out)
+                self.assertIn("run again with --base <base>", out)
+                self.assertNotIn("--base", self.run_spec(spec(""), req("lists orders"))[1])     # nothing signed: no hint
             finally:
                 os.chdir(here)
 

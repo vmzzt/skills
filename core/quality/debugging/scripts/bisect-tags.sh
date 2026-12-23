@@ -32,7 +32,8 @@ case "$MAX" in ''|*[!0-9]*|0) echo "--max-tags must be a positive integer: $MAX"
 git rev-parse --is-inside-work-tree >/dev/null 2>&1 || { echo "not a git work tree" >&2; exit 2; }
 BAD_SHA=$(git rev-parse --verify "$BAD^{commit}") || exit 2
 
-WT="$(mktemp -d)/bisect"
+WT="$(mktemp -d)" || { echo "no temporary folder for the worktree (TMPDIR=${TMPDIR:-})" >&2; exit 2; }
+WT="$WT/bisect"
 git worktree add --quiet --detach "$WT" "$BAD_SHA" || exit 2
 LOG="$(dirname "$WT")/runs.log"
 echo "worktree: $WT"

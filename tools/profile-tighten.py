@@ -18,8 +18,8 @@ LICENSES = {"deny": ("agpl-1.0-only", "agpl-3.0-only", "agpl-3.0-or-later", "ssp
             "allow": ("mit", "apache-2.0", "bsd-2-clause", "bsd-3-clause", "isc", "0bsd", "unlicense", "cc0-1.0",
                       "zlib", "blueoak-1.0.0", "python-2.0", "psf-2.0")}
 CAPS_ONLY_FALL = ("limits.local_subagents", "limits.remote_agents", "limits.background_jobs",
-                  "limits.env_problem_cap_min", "limits.open_prs_max", "limits.base_drift_commits",
-                  "limits.pr_wait_days", "limits.discovery_min", "limits.study_min", "finish_line.max_rounds")
+                  "limits.env_problem_cap_min", "limits.open_prs_max", "limits.base_drift_commits", "limits.stall_min",
+                  "limits.test_case_max_s", "limits.pr_wait_days", "limits.discovery_min", "limits.study_min", "finish_line.max_rounds")
 FLOORS_ONLY_RISE = {"security.scorecard_min": 5, "security.cooldown_days": 7}  # field: default when the base is silent
 # field: the only value that is tighter than the other (the project may not move away from it)
 GUARDS = {"commit.ai_marks": "forbidden", "pr.stacking": False, "pr.text_verifier": True,

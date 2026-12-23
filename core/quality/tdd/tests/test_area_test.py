@@ -278,6 +278,8 @@ class FalseGreen(unittest.TestCase):
                 code, out = p.run(["tests/a.test.js"], fake=[*kind, "tests/b.test.js"], report=report)
                 self.assertEqual(code, 1, out)
                 self.assertIn("ran without being asked: tests/b.test.js", out)
+                for way in ("jest --runTestsByPath", "vitest", "--dir", "--exclude"):   # vitest has no exact path option
+                    self.assertIn(way, out)
         code, out = p.run(["tests/a.test.js"], fake=["tests/not-on-disk.test.js"])
         self.assertEqual(code, 1, out)  # a location that names no file is not a file that was asked for
         self.assertIn("name no file", out)

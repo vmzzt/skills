@@ -327,3 +327,8 @@ changed (CONTRACT 1: every command that runs a skill script names `$SKILLS_DIR`)
 
 Runs: 1 (22 skills): 4 below 95 percent (debugging, finish-line, ship, study); 2 (those 4): study
 below; 3 (study): 12 of 12. No rubric item changed.
+
+## Friction wave (2026-12-22): scenario replaced, not run
+
+`spec-bdd` B2 is now the cancel that arrives while the receipt is issued; the old B2 is case C8. No model call was made:
+every `spec-bdd` B2 result above is of the old scenario.

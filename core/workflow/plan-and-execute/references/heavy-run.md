@@ -25,7 +25,7 @@ first two before it starts and orders the third. No text asks the agent to remem
 - Base: `origin/<base>`, compared with `git ls-remote`. A fetch made one minute ago proves nothing.
   A base that moves while the gate waits is fetched, and the gate keeps its place unless the drift says update.
 - Drift: `--max-behind` is `limits.base_drift_commits` of the profile (default 20).
-- Output that stops growing for `--stall-min` minutes (default 15) is reported and the command goes on.
+- Output that stops growing is reported and the command goes on: `--stall-min` is `limits.stall_min` (default 15).
 
 ## A wave
 

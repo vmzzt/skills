@@ -44,6 +44,16 @@ class Kinds(unittest.TestCase):
     def test_the_same_kinds_outside_git(self):
         self.assertEqual(kinds(git=False), KINDS)
 
+    def test_no_temporary_folder_is_not_no_consumers(self):
+        """Exit 1 says "no hits": without a file to collect them in, nothing was searched."""
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "a.py"), "w") as f:
+                f.write("order_status\n")
+            r = subprocess.run(["bash", SCRIPT, d, "order_status"], capture_output=True, text=True,
+                               env=dict(os.environ, TMPDIR=os.path.join(d, "gone")))
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("no temporary folder", r.stderr)
+
     def test_usage_error(self):
         r = subprocess.run(["bash", SCRIPT, "/nonexistent", "x"], capture_output=True, text=True)
         self.assertEqual(r.returncode, 2)

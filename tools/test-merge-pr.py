@@ -185,6 +185,17 @@ class MergePr(unittest.TestCase):
         self.only(self.reviewer(), sub=False)
         self.merged()
 
+    def test_a_verdict_with_the_sha_in_a_variable_says_what_to_write(self):
+        """The review was posted with `Head: $H`: GitHub got the sha, the transcript never did. Still refused."""
+        for head in ("$H", "${HEAD}", "$(git rev-parse HEAD)", HEAD[:12]):
+            calls = self.reviewer()[:2] + [("Bash", {"command": 'gh pr review 12 --body "APROVADO\nHead: %s"' % head}, "ok")]
+            with self.subTest(head):
+                self.only(calls)
+                self.refused("no text it wrote has `Head: <sha>` in full")
+                self.refused("never a shell variable")
+        self.only(self.reviewer()[:2])      # no verdict at all: the same thing to do
+        self.refused("no text it wrote has `Head: <sha>` in full")
+
     def test_the_verdict_is_for_this_head_in_one_block(self):
         # review 2, finding 3: approved another PR and only looked at this one
         look = ("Bash", {"command": "gh pr view 12 --repo o/r"}, "https://github.com/o/r/pull/12 " + HEAD)

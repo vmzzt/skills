@@ -39,11 +39,7 @@ class NotMeasured(Exception):
 
 
 class NoCompiler(NotMeasured):
-    """No typescript with a parser API; `native` when the one found is version 7."""
-
-    def __init__(self, language, why, native=False):
-        super().__init__(language, why)
-        self.native = native
+    """No typescript with a parser API."""
 
 
 def run(language, install, cmd, stdin=None, env=None, cwd=None):
@@ -253,7 +249,7 @@ def by_compiler(sources, repo, language, compiler):
         path = sources[found[None][0]][0]
         native = next((version for _folder, version, _parser in compilers(path, repo)), None)
         raise NoCompiler(language, f"typescript {native} has no parser API for node" if native
-                         else f"no typescript installed for {path}", bool(native))
+                         else f"no typescript installed for {path}")
     return found
 
 

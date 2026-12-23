@@ -50,6 +50,13 @@ def bisect(d, good, bad):
 
 
 class BisectTags(unittest.TestCase):
+    def test_no_temporary_folder_stops_before_the_worktree(self):
+        d, shas = tagged([0, 1])
+        r = subprocess.run(["bash", BISECT, "--test", "exit $(cat state.txt)"], cwd=d, capture_output=True, text=True,
+                           env=dict(ENV, TMPDIR=os.path.join(d, "gone")))
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("no temporary folder", r.stderr)
+
     def test_converged_bisect_names_the_first_bad_commit(self):
         d, s = repo([0, 1, 1])
         code, out = bisect(d, s[0], s[2])
