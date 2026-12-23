@@ -11,12 +11,14 @@ Usage:
   heavy_run.py freeze --wave FILE [--max-behind N]
   heavy_run.py status [--wave FILE] [--max-behind N]
 
-run      runs COMMAND inside the worktree (in the current folder when it is there) and passes its output and
-         exit code through. The gate is its NAME: one name per command.
+run      runs COMMAND in WORKTREE (in the current folder when it is inside; a call from another worktree is exit 2)
+         and passes its output and exit code through. The gate is its NAME: one name per command.
   refused (exit 3, one line: reason and the command that solves it) before the queue and again when the slot
   comes: uncommitted change; base here different from the remote one (git ls-remote, never the date of a
-  fetch); pr_drift.sh says UPDATE_NOW; a PR of the wave off its frozen hash. A command that ends 0 while
-  the code changed under it is also 3: its result proves no commit.
+  fetch); pr_drift.sh says UPDATE_NOW; a PR of the wave off its frozen hash, or with another base in FILE; a
+  name that belongs to another command (--again REASON gives it the new one). A base that moves during the
+  wait is fetched and the gate keeps its place, unless pr_drift.sh now says UPDATE_NOW.
+  HEAD and a clean tree are read again at the end: a change during the run is exit 1 and nothing green is kept.
   already green (exit 0, nothing runs): the last result of the same name, content (tree of HEAD) and base is 0.
   --joint the command reads every PR of the wave (a proof of all of them together): every PR is checked and
           its content is part of the key. Implied when WORKTREE is not a PR of the wave.
@@ -28,8 +30,12 @@ status   shows the queue, who runs and for how long, and each frozen PR; with --
 
 FILE has one PR per line: <pr> <worktree> <remote/branch of its base>. # starts a comment line.
 State: ${SKILLS_STATE_DIR:-~/.local/state/skills}/heavy/. runs.jsonl keeps name, content, base, queued, start,
-end and exit of each run: what each gate costs. The command is never stored: it may hold a secret.
-Exit: the code of COMMAND (128+n when a signal ended it); 2 usage error, 3 refused, 124 deadline.
+end and exit of each run: what each gate costs. Of the command only its sha256: the text may hold a secret.
+At the deadline and at a signal the command ends with every descendant, in any process group. If this process is
+killed, a guard does it and the slot stays taken until none is alive. What a command starts on another machine
+is out of reach.
+Exit: the code of COMMAND (128+n when a signal ended it); 1 the code changed during the run; 2 usage error or a
+place where this cannot work; 3 refused; 124 deadline.
 """
 import argparse
 import contextlib
@@ -45,6 +51,7 @@ import signal
 import subprocess
 import sys
 import time
+import uuid
 
 try:
     import fcntl
@@ -54,6 +61,8 @@ except ImportError:  # not a POSIX system
 POLL = 0.2        # seconds between two looks at the queue or at the output
 GRACE = 10        # seconds between SIGTERM and SIGKILL, never longer than the deadline
 SLOT_VAR = "HEAVY_RUN_SLOT"  # ticket of the runner, for a command that calls this script again
+MARK_VAR = "HEAVY_RUN_MARKS"  # one mark per runner above a process: finds a descendant that left the session
+DIRECT = "run the command directly, one at a time, and write its command, sha and exit code in the ledger"
 STOP = []         # signals that asked this process to end; read at known points, never in the middle of a write
 GIT_VARS = ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_PREFIX")  # set inside a git hook
 
@@ -67,6 +76,7 @@ class Refused(Exception):
 
     def __init__(self, reason, fix):
         super().__init__(f"{reason}; run: {fix}")
+        self.reason, self.fix = reason, fix
 
 
 class Stopped(Exception):
@@ -113,8 +123,8 @@ class OnceParser(argparse.ArgumentParser):
 # ---- the code under the gate ---------------------------------------------------------------------
 
 def ask(*cmd):
-    """Completed read-only command: never asks for a password, never takes an optional lock in the worktree of
-    another agent, never waits more than a minute."""
+    """Completed command: never asks for a password, never takes an optional lock in the worktree of another
+    agent, never waits more than a minute."""
     env = {k: v for k, v in os.environ.items() if k not in GIT_VARS}
     env.update(GIT_TERMINAL_PROMPT="0", GIT_OPTIONAL_LOCKS="0")
     try:
@@ -143,13 +153,6 @@ def snapshot(repo):
     return r.stdout.split()
 
 
-def tree_now(repo):
-    """Tree of HEAD after a run, or None when the worktree is gone."""
-    with contextlib.suppress(Bad):
-        return snapshot(repo)[1]
-    return None
-
-
 def refuse_open_code(repo):
     r = git(repo, "status", "--porcelain", "--untracked-files=normal")
     if r.returncode:
@@ -157,8 +160,17 @@ def refuse_open_code(repo):
     names = [line[3:] for line in r.stdout.splitlines()]
     if names:
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
-        q = shlex.quote(repo)
-        raise Refused(f"uncommitted change in {repo} ({shown})", f"git -C {q} add -A && git -C {q} commit")
+        raise Refused(f"uncommitted change in {repo} ({shown}): commit only the files of this task, and put what a "
+                      "tool generates in .gitignore", f"git -C {shlex.quote(repo)} status --short")
+
+
+def change_since(repo, commit):
+    """What is not as it was when the run started: HEAD or a clean tree. None when nothing changed."""
+    try:
+        refuse_open_code(repo)
+        return None if snapshot(repo)[0] == commit else f"HEAD moved in {repo}"
+    except (Refused, Bad) as e:
+        return getattr(e, "reason", str(e))
 
 
 def remote_branch(repo, base):
@@ -167,7 +179,10 @@ def remote_branch(repo, base):
     full = git(repo, "rev-parse", "--symbolic-full-name", base).stdout.strip()
     if full.startswith("refs/heads/"):
         full = git(repo, "rev-parse", "--symbolic-full-name", full[len("refs/heads/"):] + "@{upstream}").stdout.strip()
-    remotes = [r for r in git(repo, "remote").stdout.split() if full.startswith(f"refs/remotes/{r}/")]
+    names = git(repo, "remote").stdout.split()
+    if not names:
+        raise Bad(f"{repo} has no remote to compare the base with: {DIRECT}")
+    remotes = [r for r in names if full.startswith(f"refs/remotes/{r}/")]
     if not remotes:
         raise Bad(f"--base {base}: not a branch of a remote; write it as in origin/main")
     remote = max(remotes, key=len)
@@ -175,9 +190,9 @@ def remote_branch(repo, base):
     return remote, branch, f"{remote}/{branch}"
 
 
-def base_tip(repo, base):
+def base_tip(repo, base, say=None):
     """Commit of the base, the same here and on the remote now. A stale base counts the work of the team as
-    ours and makes every later answer wrong."""
+    ours and makes every later answer wrong. With `say` (after a wait) a base that moved is fetched here."""
     remote, branch, tracked = remote_branch(repo, base)
     here = git(repo, "rev-parse", "--verify", "-q", f"{base}^{{commit}}").stdout.strip()
     q = shlex.quote(repo)
@@ -188,7 +203,11 @@ def base_tip(repo, base):
     tip = dict(reversed(line.split("\t")) for line in r.stdout.splitlines()).get(f"refs/heads/{branch}")
     if not tip:
         raise Refused(f"{remote} has no branch {branch} any more", f"git -C {q} fetch --prune {remote}")
-    if tip != here:
+    if tip != here and say and base == tracked and git(
+            repo, "fetch", "-q", remote, f"+refs/heads/{branch}:refs/remotes/{tracked}").returncode == 0:
+        tip = git(repo, "rev-parse", f"refs/remotes/{tracked}").stdout.strip()
+        say(f"{base} moved while it waited, from {here[:9]} to {tip[:9]}: fetched, the gate keeps its place")
+    elif tip != here:
         hint = "" if base == tracked else f", pass --base {tracked}"
         raise Refused(f"{base} is {here[:9]} here and {tip[:9]} on the remote{hint}",
                       f"git -C {q} fetch {remote} {shlex.quote(branch)}")
@@ -218,12 +237,20 @@ def refuse_drift(repo, base, max_behind):
                   f"git -C {shlex.quote(repo)} merge {shlex.quote(base)}")
 
 
-def ready(repo, base, max_behind):
+def ready(repo, base, max_behind, say=None):
     """Tip of the base, or Refused when a result on this code would be thrown away."""
     refuse_open_code(repo)
-    tip = base_tip(repo, base)
+    tip = base_tip(repo, base, say)
     refuse_drift(repo, base, max_behind)
     return tip
+
+
+def ready_pr(repo, base, max_behind, say=None):
+    """The same for a PR of the wave, whose worktree may belong to another agent."""
+    try:
+        return ready(repo, base, max_behind, say)
+    except Refused as e:
+        raise Refused(f"{repo}, for the owner of that worktree to settle: {e.reason}", e.fix) from None
 
 
 # ---- state: queue, register, freeze --------------------------------------------------------------
@@ -354,6 +381,24 @@ def read_wave(path):
     return prs
 
 
+def freezes(state):
+    """The freeze records of the machine: {file, prs}."""
+    for name in sorted(os.listdir(state)):
+        if name.startswith("freeze-") and name.endswith(".json"):
+            with open(os.path.join(state, name), encoding="utf-8") as f:
+                yield json.load(f)
+
+
+def frozen_here(state, repo):
+    """(pr, wave file) of each frozen PR that lives in this worktree and is still in its wave."""
+    for record in freezes(state):
+        with contextlib.suppress(OSError), open(record["file"], encoding="utf-8") as f:
+            listed = {line.split()[0] for line in f if line.strip()}
+            for pr, entry in record["prs"].items():
+                if pr in listed and entry.get("repo") == repo:
+                    yield pr, record["file"]
+
+
 def freeze_file(state, wave):
     digest = hashlib.sha256(os.path.realpath(wave).encode()).hexdigest()[:16]
     return os.path.join(state, f"freeze-{digest}.json")
@@ -397,39 +442,106 @@ def now():
     return dt.datetime.now().astimezone().isoformat(timespec="seconds")
 
 
-def leash(group):
-    """A shell that kills the command when this process dies, however it dies: the pipe closes with it. A slot
-    freed by a death is then really free."""
+def processes():
+    """{pid: (parent, session)} of the live processes; a zombie is dead."""
+    found = {}
+    if os.path.exists("/proc/self/stat"):
+        for pid in filter(str.isdigit, os.listdir("/proc")):
+            with contextlib.suppress(OSError), open(f"/proc/{pid}/stat", encoding="utf-8", errors="replace") as f:
+                state, parent, _, session = f.read().rsplit(")", 1)[1].split()[:4]
+                if state not in "ZX":
+                    found[int(pid)] = (int(parent), int(session))
+        return found
+    for line in ask("ps", "-A", "-o", "pid=,ppid=,stat=").stdout.splitlines():
+        pid, parent, state = line.split()[:3]
+        with contextlib.suppress(OSError):
+            if not state.startswith("Z"):
+                found[int(pid)] = (int(parent), os.getsid(int(pid)))
+    return found
+
+
+def marked(pid, mark):
+    with contextlib.suppress(OSError), open(f"/proc/{pid}/environ", "rb") as f:
+        return any(v.startswith(MARK_VAR.encode()) and mark.encode() in v for v in f.read().split(b"\0"))
+    return False
+
+
+def family(session, mark):
+    """Live processes of the command: its session (whatever the process group), those that carry its mark, and
+    their children."""
+    alive = processes()
+    found = {pid for pid, (_, own) in alive.items() if own == session or marked(pid, mark)}
+    while more := {pid for pid, (parent, _) in alive.items() if parent in found} - found:
+        found |= more
+    return found
+
+
+def end_family(session, mark, grace):
+    """SIGTERM to the whole family, SIGKILL to what is left, until none is alive. Returns the processes that this
+    user may not end."""
+    out_of_reach = set()
+
+    def send(number):
+        left = family(session, mark) - out_of_reach
+        for pid in left:
+            try:
+                os.kill(pid, number)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                out_of_reach.add(pid)
+        return left - out_of_reach
+
+    limit = time.monotonic() + grace
+    if grace and send(signal.SIGTERM):
+        while family(session, mark) - out_of_reach and time.monotonic() < limit:
+            time.sleep(0.05)
+    while send(signal.SIGKILL):
+        time.sleep(0.05)
+    return out_of_reach
+
+
+def leash(session, mark, keep):
+    """A guard that ends the family when this process dies, however it dies: the pipe closes with it. It holds the
+    ticket until then, so a slot freed by a death is really free."""
     read_end, write_end = os.pipe()
-    shell = subprocess.Popen(["/bin/sh", "-c", 'read -r done || kill -KILL "-$1"', "sh", str(group)], stdin=read_end,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    guard_process = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "_leash", str(session), mark],
+                                     stdin=read_end, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                     start_new_session=True, pass_fds=keep)
     os.close(read_end)
-    return shell, write_end
+    return guard_process, write_end
 
 
-def end_group(proc, grace):
-    """SIGTERM to the command and its children, SIGKILL to what is left."""
-    with contextlib.suppress(ProcessLookupError):
-        os.killpg(proc.pid, signal.SIGTERM)
-        with contextlib.suppress(subprocess.TimeoutExpired):
-            proc.wait(grace)
-        os.killpg(proc.pid, signal.SIGKILL)
-    proc.wait()
+def leash_main(session, mark):
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, signal.SIG_IGN)
+    if not os.read(0, 16):
+        end_family(int(session), mark, 0)
+    return 0
 
 
-def execute(cmd, cwd, ticket_id, deadline, stall, say):
+def execute(cmd, cwd, ticket_id, keep, deadline, stall, say):
     """Run the command, pass its output through and return its exit code. A child that stays alive after the
-    command and keeps the pipes open never holds this process."""
+    command and keeps the pipes open never holds this process. The command inherits the ticket (`keep`)."""
+    mark = uuid.uuid4().hex
+    marks = ":".join(filter(None, (os.environ.get(MARK_VAR), mark)))
+
+    def stop():
+        left = end_family(proc.pid, mark, min(GRACE, deadline))
+        proc.wait()
+        if left:
+            say(f"still alive and not ours to end: {', '.join(map(str, sorted(left)))}")
+
     pairs = [os.pipe() for _ in range(2)]
     try:
         proc = subprocess.Popen(cmd, cwd=cwd, stdout=pairs[0][1], stderr=pairs[1][1], start_new_session=True,
-                                env=dict(os.environ, **{SLOT_VAR: ticket_id}))
+                                pass_fds=keep, env=dict(os.environ, **{SLOT_VAR: ticket_id, MARK_VAR: marks}))
     except OSError as e:
         raise Bad(f"the command after -- did not start ({e.strerror})") from None  # its text may hold a secret
     finally:
         for _, write_end in pairs:
             os.close(write_end)
-    shell, tied = leash(proc.pid)
+    guard_process, tied = leash(proc.pid, mark, keep)
     ours = {pairs[0][0]: 1, pairs[1][0]: 2}
     begin = last = time.monotonic()
     warnings, ended = 0, None
@@ -449,11 +561,11 @@ def execute(cmd, cwd, ticket_id, deadline, stall, say):
                 if not ready_ends or t - ended > 1:  # all it wrote is out; what a leftover child writes is not its output
                     return code if code >= 0 else 128 - code
             elif STOP:
-                end_group(proc, min(GRACE, deadline))
+                stop()
                 return 128 + STOP[0]
             elif t - begin > deadline:
                 say(f"deadline of {deadline / 60:g} min passed; the command was stopped")
-                end_group(proc, min(GRACE, deadline))
+                stop()
                 return 124
             elif t - last > stall * (warnings + 1):
                 warnings += 1
@@ -464,7 +576,7 @@ def execute(cmd, cwd, ticket_id, deadline, stall, say):
             with contextlib.suppress(OSError):
                 os.write(tied, b"done\n")
         os.close(tied)
-        shell.wait()
+        guard_process.wait()
 
 
 # ---- actions -------------------------------------------------------------------------------------
@@ -473,20 +585,25 @@ def itself(*args):
     return " ".join(shlex.quote(a) for a in (sys.argv[0], *args))
 
 
-def identity(a, repo, state):
+def identity(a, repo, state, say=None):
     """(key, watched) of the gate now. Key: content, base and, for a joint proof, content and base of every PR of
-    the wave. Watched: {worktree: content} that must not change while it runs. Refused when the result would be
+    the wave. Watched: {worktree: commit} that must not change while it runs. Refused when the result would be
     thrown away."""
-    base, joint, prs = ready(repo, a.base, a.max_behind), None, {}
+    base, joint, prs = ready(repo, a.base, a.max_behind, say), None, {}
     if a.wave:
         prs, frozen, runs = read_wave(a.wave), read_freeze(state, a.wave), read_runs(state)
         off = [m for m in (moved(pr, r, frozen, runs) for pr, (r, _) in prs.items()) if m]
         if off:
             raise Refused("; ".join(off), itself("freeze", "--wave", a.wave))
         if a.joint or repo not in [r for r, _ in prs.values()]:
-            joint = {pr: [snapshot(r)[1], ready(r, b, a.max_behind)] for pr, (r, b) in prs.items()}
-    content = snapshot(repo)[1]
-    watched = {prs[pr][0]: tree for pr, (tree, _) in (joint or {}).items()} | {repo: content}
+            joint = {pr: [snapshot(r)[1], ready_pr(r, b, a.max_behind, say)] for pr, (r, b) in prs.items()}
+        for pr, (r, b) in prs.items():
+            ours, theirs = remote_branch(repo, a.base)[2], remote_branch(r, b)[2]
+            if r == repo and ours != theirs:
+                raise Refused(f"the wave has {theirs} as the base of {pr} and --base says {ours}",
+                              f"the same line with --base {theirs}")
+    commit, content = snapshot(repo)
+    watched = {r: snapshot(r)[0] for r, _ in (prs.values() if joint else ())} | {repo: commit}
     return {"content": content, "base": base, "wave": joint}, watched
 
 
@@ -495,6 +612,15 @@ def last_result(state, name, key):
     same = [r for r in read_runs(state) if r.get("name") == name and not r.get("moved")
             and all(r.get(k) == v for k, v in key.items())]
     return same[-1] if same else None
+
+
+def refuse_borrowed_name(state, name, repo, key, command):
+    """One name, one command: a short run under the name of the suite would pass for the suite."""
+    here = [r for r in read_runs(state) if r.get("name") == name and r.get("worktree") == repo]
+    for r in (here[-1] if here else None, last_result(state, name, key)):
+        if r and r.get("command", command) != command:
+            raise Refused(f"the name {name} belongs to another command",
+                          'the same line with another --name, or with --again "<why the command of this gate changed>"')
 
 
 def take_slot(ticket, stall, say):
@@ -517,12 +643,21 @@ def minutes_since(when):
 
 def run(a, cmd, state):
     repo, here = worktree(a.repo), os.path.realpath(os.getcwd())
-    cwd = here if os.path.commonpath([repo, here]) == repo else repo
+    try:
+        root = worktree(here)
+    except Bad:
+        root = None  # called from outside any repository: the command runs in --repo
+    if root not in (None, repo):
+        raise Bad(f"--repo is {repo} and this call comes from {root} : go to the one the command must read")
+    cwd = here if root else repo
+    command = hashlib.sha256(json.dumps(cmd).encode()).hexdigest()
 
     def say(text):
         note(f"{a.name}: {text}")
 
     def green(key):
+        if not a.again:
+            refuse_borrowed_name(state, a.name, repo, key, command)
         last = None if a.again else last_result(state, a.name, key)
         if not last or last["exit"] != 0:
             return False
@@ -531,6 +666,8 @@ def run(a, cmd, state):
         return True
 
     key, watched = identity(a, repo, state)
+    for pr, wave in [] if a.wave else frozen_here(state, repo):
+        say(f"warning: {pr} is frozen in the wave {wave}; without --wave nobody checks the other PRs")
     if green(key):
         return 0
     queued, outer = now(), os.environ.get(SLOT_VAR)
@@ -542,18 +679,20 @@ def run(a, cmd, state):
     try:
         if ticket:
             if take_slot(ticket, a.stall_min * 60, say):
-                key, watched = identity(a, repo, state)
+                key, watched = identity(a, repo, state, say)
             if green(key):  # its twin may have ended while this one waited
                 return 0
         stop_if_asked()
         start = now()
         say(f"started, content {key['content'][:9]}, base {key['base'][:9]}, deadline at {clock(time.time() + a.deadline * 60)}")
-        code = execute(cmd, cwd, ticket.id if ticket else outer, a.deadline * 60, a.stall_min * 60, say)
-        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "queued": queued, "start": start, "end": now(),
-                  "exit": code}
+        code = execute(cmd, cwd, ticket.id if ticket else outer, (ticket.fd,) if ticket else (), a.deadline * 60, a.stall_min * 60, say)
+        changed = list(filter(None, (change_since(r, commit) for r, commit in watched.items())))
+        code = 1 if changed and code == 0 else code
+        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "worktree": repo, "command": command,
+                  "queued": queued, "start": start, "end": now(), "exit": code}
         if a.again:
             record["again"] = a.again
-        if any(tree_now(r) != tree for r, tree in watched.items()):
+        if changed:
             record["moved"] = True
         add_run(state, record)
     finally:
@@ -561,8 +700,8 @@ def run(a, cmd, state):
             ticket.leave()
     took = dt.datetime.fromisoformat(record["end"]) - dt.datetime.fromisoformat(start)
     say(f"exit {code} after {took.total_seconds() / 60:.1f} min")
-    if record.get("moved") and code == 0:
-        raise Refused("the code changed while it ran, so the result proves no commit", "the same line again")
+    if changed:
+        say(f"the code changed during the run, so the result proves no commit and is not kept: {'; '.join(changed)}")
     return code
 
 
@@ -572,7 +711,7 @@ def freeze(a, state):
     for pr, (repo, base) in prs.items():
         entry = frozen.get(pr)
         try:
-            ready(repo, base, a.max_behind)
+            ready_pr(repo, base, a.max_behind)
         except Refused as e:
             note(f"{pr}: refused: {e}")
             refused += 1
@@ -581,7 +720,7 @@ def freeze(a, state):
             continue
         commit, tree = snapshot(repo)
         why = moved(pr, repo, frozen, runs)
-        entries[pr] = {"commit": commit, "content": tree, "at": now()} if why else entry
+        entries[pr] = {"commit": commit, "content": tree, "repo": repo, "at": now()} if why else entry
         print((f"{why}; " if why and entry else f"{pr} ")
               + f"frozen at {clock(dt.datetime.fromisoformat(entries[pr]['at']))}, {commit[:9]}")
     path = freeze_file(state, a.wave)
@@ -602,11 +741,7 @@ def status(a, state):
         print(f"waiting {n}  {t['name']:<20} {t['priority']:<8} {t['repo']:<20} {minutes_since(t['queued'])} min")
     if not live:
         print("queue empty")
-    waves = [a.wave] if a.wave else []
-    for name in [] if a.wave else sorted(os.listdir(state)):
-        if name.startswith("freeze-") and name.endswith(".json"):
-            with open(os.path.join(state, name), encoding="utf-8") as f:
-                waves.append(json.load(f)["file"])
+    waves = [a.wave] if a.wave else [record["file"] for record in freezes(state)]
     runs = read_runs(state)
     for wave in waves:
         print(f"wave {wave}")
@@ -621,7 +756,7 @@ def status(a, state):
             line = why or f"{pr} frozen at {clock(dt.datetime.fromisoformat(frozen[pr]['at']))}, {frozen[pr]['commit'][:9]}"
             if a.wave:
                 try:
-                    ready(repo, base, a.max_behind)
+                    ready_pr(repo, base, a.max_behind)
                     line += "; ready"
                 except (Refused, Bad) as e:
                     line += f"; not ready: {e}"
@@ -684,11 +819,13 @@ def stop_if_asked():
 
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
+    if argv[:1] == ["_leash"]:  # this script guarding a run of its own
+        return leash_main(*argv[1:])
     cut = argv.index("--") if "--" in argv else len(argv)
     a, cmd = parse(argv[:cut]), argv[cut + 1:]
     try:
         if fcntl is None:
-            raise Bad("needs a POSIX system (flock)")
+            raise Bad(f"this system has no flock: {DIRECT}")
         if (a.action == "run") != bool(cmd):
             raise Bad("run needs the command after --" if not cmd else f"{a.action} takes no command")
         for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):

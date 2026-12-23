@@ -12,13 +12,18 @@ first two before it starts and orders the third. No text asks the agent to remem
 |---|---|---|
 | the code of the command | it ran | read the output; red goes to `debugging` |
 | 0 with `already green at hh:mm` | same name, content and base, last result green | use that result; `--again "<reason>"` only for a cause outside the code (new rules on the server, a flaky run) |
-| 2 | bad input, or the drift could not be measured | fix the line |
-| 3 `refused` | the result would be thrown away | run the command the line prints, then the same line again |
+| 1 with `the code changed during the run` | a file or HEAD moved under the command | close the code, then the same line again; what the tool generates goes in `.gitignore` |
+| 2 | bad input, a call from another worktree, or a place where it cannot work (below) | fix the line |
+| 3 `refused` | the result would be thrown away | do what the line says, then the same line again |
 | 124 | deadline | `debugging`; a longer `--deadline` needs the measured time of a green run |
 
-- Name: one per command (`suite`, `e2e`, `quality`). The name is the gate: another command under a
-  name that is green is answered as green.
+- No remote, or no `flock` (Windows): exit 2, and there is no gate here to go through. Then
+  run the command directly, one at a time, and write its command, sha and exit code in the ledger.
+- Name: one per command (`suite`, `e2e`, `quality`). In the same worktree the name with another command is refused;
+  `--again "<reason>"` when the command of the gate really changed. Keep a date or a counter out of the command.
+- Uncommitted code: commit only the files of the task. In the worktree of another agent, its owner decides.
 - Base: `origin/<base>`, compared with `git ls-remote`. A fetch made one minute ago proves nothing.
+  A base that moves while the gate waits is fetched, and the gate keeps its place unless the drift says update.
 - Drift: `--max-behind` is `limits.base_drift_commits` of the profile (default 20).
 - Output that stops growing for `--stall-min` minutes (default 15) is reported and the command goes on.
 
@@ -38,7 +43,8 @@ cat wave.txt
 Keep `wave.txt` outside the worktrees: inside one it is an uncommitted file, and every gate there is refused.
 
 `--joint` says the command reads every PR: all of them are checked, and a change in any of them makes
-the proof run again. Without it, a proof of the whole wave would stay green after a change in another
+the proof run again. Forgetting `--wave` in a frozen worktree prints
+a warning. Without `--joint`, a proof of the whole wave would stay green after a change in another
 PR. A PR that moves after the freeze stops every gate of the wave until `freeze` runs again; the line
 `falls: ...` names the gates to repeat, the others stay green. Take the line of a PR out of the file
 once it is merged.
@@ -47,11 +53,12 @@ once it is merged.
 
 One queue per user of the machine, one slot by default. `--slots 2` only when the machine holds two
 heavy commands; then normal gates never take the last slot, so the critical one starts at once. Every
-caller passes the same number: the smallest one in play wins. A runner that dies frees its slot and
-its command dies with it.
+caller passes the same number: the smallest one in play wins. At the deadline and at a
+signal the command ends with all its descendants, also those of a `timeout` inside it. A runner that is killed
+keeps its slot until none of them is alive. Work sent to another machine is out of reach: end it there.
 
 `runs.jsonl` in the state folder has queued, start, end and exit of each run: the cost of each gate and
-of the wait. It never has the command.
+of the wait. Of the command it has only the sha256.
 
 ## A house that already has its queue
 

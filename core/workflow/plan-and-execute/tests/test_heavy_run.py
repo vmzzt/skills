@@ -54,6 +54,7 @@ class HeavyRun(unittest.TestCase):
         self.state = os.path.join(self.d, "state", "heavy")
         self.log = os.path.join(self.d, "log")
         self.procs = []
+        self.base = "origin/main"
         self.addCleanup(self.end_all)
         self.git(self.d, "init", "-q", "--bare", "-b", "main", "origin.git")
         self.git(self.d, "clone", "-q", "origin.git", "team")
@@ -61,10 +62,27 @@ class HeavyRun(unittest.TestCase):
         self.git("team", "push", "-q", "origin", "HEAD:main")
         self.api = self.clone("api")
 
+    def started(self):
+        """{pid: environment} of every live process born from this test, in any group or session (needs /proc)."""
+        found, mark = {}, f"SKILLS_STATE_DIR={self.env.get('SKILLS_STATE_DIR')}".encode()
+        for pid in filter(str.isdigit, os.listdir("/proc") if os.path.isdir("/proc/self") else ()):
+            with contextlib.suppress(OSError), open(f"/proc/{pid}/environ", "rb") as f:
+                env = f.read().split(b"\0")
+                if mark in env:
+                    found[int(pid)] = env
+        return found
+
     def end_all(self):
-        for p in self.procs:  # the whole group: a broken runner must not leave its command holding our pipes
+        """Nothing outlives a test, also when it fails: a broken runner leaves its command behind."""
+        for p in self.procs:
             with contextlib.suppress(ProcessLookupError):
                 os.killpg(p.pid, signal.SIGKILL)
+        for _ in range(3):  # a process may be starting another one
+            for pid in self.started():
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(pid, signal.SIGKILL)
+            time.sleep(0.05)
+        for p in self.procs:
             p.communicate(timeout=30)
 
     # ---- repositories
@@ -106,7 +124,7 @@ class HeavyRun(unittest.TestCase):
 
     def args(self, name, cmd, repo=None, opts=()):
         return [sys.executable, "-I", SCRIPT, "run", "--name", name, "--repo", repo or self.api, "--base",
-                "origin/main", *opts, "--", *cmd]
+                self.base, *opts, "--", *cmd]
 
     def call(self, *a, cwd=None):
         r = subprocess.run([sys.executable, "-I", SCRIPT, *a], capture_output=True, text=True, env=self.env,
@@ -127,10 +145,12 @@ class HeavyRun(unittest.TestCase):
         self.procs.append(p)
         return p
 
+    def held(self, name):
+        return ["sh", "-c", f"touch {self.path('on-' + name)}; {until_exists(self.path('go-' + name))}"]
+
     def hold(self, name, opts=()):
         """A gate that runs until its file go-<name> exists."""
-        cmd = ["sh", "-c", f"touch {self.path('on-' + name)}; {until_exists(self.path('go-' + name))}"]
-        p = self.bg(name, opts=opts, cmd=cmd)
+        p = self.bg(name, opts=opts, cmd=self.held(name))
         self.until(lambda: os.path.exists(self.path("on-" + name)), f"{name} did not start")
         return p
 
@@ -177,7 +197,7 @@ class HeavyRun(unittest.TestCase):
         self.assertEqual((code, out), (7, os.path.realpath(self.api) + "\n"), err)
         self.assertIn("to-err", err)
         os.makedirs(os.path.join(self.api, "sub"))  # an empty folder is no change for git
-        r = subprocess.run(self.args("suite", ["pwd"]), capture_output=True, text=True, env=self.env,
+        r = subprocess.run(self.args("where", ["pwd"]), capture_output=True, text=True, env=self.env,
                            cwd=os.path.join(self.api, "sub"))
         self.assertEqual(r.stdout, os.path.realpath(self.api) + "/sub\n", r.stderr)
 
@@ -208,10 +228,8 @@ class HeavyRun(unittest.TestCase):
     def test_an_old_local_branch_as_base_is_refused(self):
         self.team_pushes({"other.txt": "new\n"})
         self.git("api", "fetch", "-q", "origin")  # origin/main is fresh, the local main is not
-        a = self.args("suite", ["sh", "-c", f"echo x >> {self.log}"])
-        a[a.index("origin/main")] = "main"
-        r = subprocess.run(a, capture_output=True, text=True, env=self.env)
-        self.assertRefused((r.returncode, r.stdout, r.stderr), "--base origin/main")
+        self.base = "main"
+        self.assertRefused(self.gate("suite"), "--base origin/main")
         self.assertEqual(self.ran(), [])
 
     def test_a_remote_that_cannot_be_read_is_refused_never_taken_as_fresh(self):
@@ -250,15 +268,78 @@ class HeavyRun(unittest.TestCase):
         self.assertRefused(self.gate("sonar", opts=("--wave", w)), "api#1", "freeze --wave")
         self.assertEqual(self.ran(), [])
 
-    def test_the_base_is_measured_again_when_the_slot_comes(self):
+    def test_a_base_that_moved_during_the_wait_is_fetched_and_the_gate_keeps_its_place(self):
+        self.hold("first")
+        late, last = self.bg("late"), None
+        self.queued("late")
+        last = self.bg("last")
+        self.queued("late", "last")
+        self.team_pushes({"other.txt": "new\n"})
+        self.release("first")
+        err = late.communicate(timeout=30)[1]
+        last.communicate(timeout=30)
+        self.assertEqual((late.returncode, self.ran()), (0, ["late", "last"]), err)
+        self.assertIn("origin/main moved while it waited", err)
+        self.assertEqual(self.runs()[-1]["base"], self.git("team", "rev-parse", "HEAD"))
+
+    def test_a_base_that_touched_the_same_file_during_the_wait_is_refused(self):
         self.hold("first")
         late = self.bg("late")
         self.queued("late")
-        self.team_pushes({"other.txt": "new\n"})
+        self.team_pushes({"api.txt": "the team wrote it too\n"})
         self.release("first")
-        _, err = late.communicate(timeout=30)
-        self.assertRefused((late.returncode, "", err), "origin/main")
+        err = late.communicate(timeout=30)[1]
+        self.assertRefused((late.returncode, "", err), "UPDATE_NOW")
         self.assertEqual(self.ran(), [])
+
+    def test_a_refusal_never_prints_a_command_that_stages_files(self):
+        self.write("api", {".env": "A=1\n"})
+        fix = self.assertRefused(self.gate("suite"), ".env", "only the files of this task")
+        self.assertEqual(fix, f"git -C {os.path.realpath(self.api)} status --short")
+        subprocess.run(["sh", "-c", fix], env=self.env, check=True, capture_output=True)
+        self.assertEqual(self.git("api", "diff", "--cached", "--name-only"), "")
+        w = self.wave("api")
+        line = self.call("freeze", "--wave", w)[2]
+        self.assertIn(os.path.realpath(self.api), line)
+        self.assertIn("the owner of that worktree", line)
+        self.assertNotIn("add -A", line)
+
+    def test_a_call_from_inside_another_worktree_is_refused_with_both_paths(self):
+        self.git("api", "worktree", "add", "-q", "-b", "feat/x", "side.log/x")  # ignored folder inside the repository
+        inner = os.path.realpath(os.path.join(self.api, "side.log/x"))
+        r = subprocess.run(self.args("suite", ["sh", "-c", f"pwd >> {self.log}"]), capture_output=True, text=True,
+                           env=self.env, cwd=inner)
+        self.assertEqual((r.returncode, self.ran()), (2, []), r.stderr)
+        self.assertIn(inner, r.stderr)
+        self.assertIn(os.path.realpath(self.api) + " ", r.stderr + " ")
+
+    def test_where_the_script_cannot_work_it_says_how_to_run_the_command(self):
+        path = "run the command directly, one at a time, and write its command, sha and exit code in the ledger"
+        with open(os.path.join(SKILL, "references", "heavy-run.md"), encoding="utf-8") as f:
+            self.assertIn(path, " ".join(f.read().split()))
+        self.git("api", "remote", "remove", "origin")
+        code, _, err = self.gate("suite")
+        self.assertEqual(code, 2)
+        self.assertIn(path, err)
+        no_flock = "import sys, runpy; sys.modules['fcntl'] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name='__main__')"
+        r = subprocess.run([sys.executable, "-c", no_flock, SCRIPT, *self.args("suite", ["true"])[3:]],
+                           capture_output=True, text=True, env=self.env, cwd=self.d)
+        self.assertEqual(r.returncode, 2, r.stderr)
+        self.assertIn(path, r.stderr)
+
+    def test_a_gate_of_a_frozen_pr_without_the_wave_warns_and_another_base_is_refused(self):
+        w = self.wave("api")
+        self.assertNotIn("frozen", self.gate("before")[2])
+        self.call("freeze", "--wave", w)
+        code, _, err = self.gate("sonar")
+        self.assertEqual(code, 0)
+        self.assertIn(f"api#1 is frozen in the wave {os.path.realpath(w)}", err)
+        self.assertIn("--wave", err)
+        self.assertNotIn("is frozen in the wave", self.gate("suite", opts=("--wave", w))[2])
+        self.git("team", "push", "-q", "origin", "HEAD:dev")
+        self.git("api", "fetch", "-q", "origin")
+        self.base = "origin/dev"
+        self.assertRefused(self.gate("e2e", opts=("--wave", w)), "api#1", "origin/main", "origin/dev")
 
     # ---- 3. freeze and status
 
@@ -362,21 +443,25 @@ class HeavyRun(unittest.TestCase):
         self.assertEqual(self.ran(), ["sonar"])
 
     def test_red_new_content_new_base_or_another_name_run_again(self):
-        self.assertEqual(self.gate("sonar", cmd=["false"])[0], 1)
-        self.assertEqual(self.gate("sonar")[0], 0)                      # red before
+        cmd = ["sh", "-c", f"echo sonar >> {self.log}; [ -e {self.path('ok')} ]"]
+        self.assertEqual(self.gate("sonar", cmd=cmd)[0], 1)
+        open(self.path("ok"), "w").close()
+        self.assertEqual(self.gate("sonar", cmd=cmd)[0], 0)             # red before
         self.assertEqual(self.gate("suite")[0], 0)                      # another name
         self.commit("api", {"api.txt": "2\n"})
-        self.assertEqual(self.gate("sonar")[0], 0)                      # new content
+        self.assertEqual(self.gate("sonar", cmd=cmd)[0], 0)             # new content
         self.team_pushes({"other.txt": "new\n"})
         self.git("api", "fetch", "-q", "origin")
-        self.assertEqual(self.gate("sonar")[0], 0)                      # new base
-        self.assertEqual(self.ran(), ["sonar", "suite", "sonar", "sonar"])
+        self.assertEqual(self.gate("sonar", cmd=cmd)[0], 0)             # new base
+        self.assertEqual(self.ran(), ["sonar", "sonar", "suite", "sonar", "sonar"])
 
     def test_the_last_result_counts_not_an_older_green(self):
-        self.gate("sonar")
-        self.assertEqual(self.gate("sonar", opts=("--again", "looks flaky"), cmd=["false"])[0], 1)
-        self.assertNotIn("already green", self.gate("sonar")[2])
-        self.assertEqual(self.ran(), ["sonar", "sonar"])
+        cmd = ["sh", "-c", f"echo sonar >> {self.log}; [ ! -e {self.path('red')} ]"]
+        self.gate("sonar", cmd=cmd)
+        open(self.path("red"), "w").close()
+        self.assertEqual(self.gate("sonar", opts=("--again", "looks flaky"), cmd=cmd)[0], 1)
+        self.assertNotIn("already green", self.gate("sonar", cmd=cmd)[2])
+        self.assertEqual(self.ran(), ["sonar"] * 3)
 
     def test_again_needs_a_reason_and_records_it(self):
         self.gate("sonar")
@@ -386,13 +471,36 @@ class HeavyRun(unittest.TestCase):
         self.assertEqual(self.ran(), ["sonar", "sonar"])
         self.assertEqual(self.runs()[-1]["again"], "new rules on the server")
 
-    def test_a_commit_made_during_the_run_is_not_recorded_as_green(self):
-        code, _, err = self.gate("sonar", cmd=["sh", "-c", "echo 2 > api.txt; git commit -qam moved"])
-        self.assertEqual(code, 3, err)
-        self.assertIn("changed while it ran", err)
-        self.git("api", "reset", "-q", "--hard", "HEAD~1")
-        self.assertNotIn("already green", self.gate("sonar")[2])
+    def assertChangedDuringTheRun(self, change, undo):
+        code, _, err = self.gate("sonar", cmd=["sh", "-c", change])
+        self.assertEqual(code, 1, err)
+        self.assertIn("the code changed during the run", err)
+        self.assertNotIn(0, [r["exit"] for r in self.runs()])
+        for a in undo:
+            self.git("api", *a)
+        self.assertNotIn("already green", self.gate("sonar", opts=("--again", "undone"))[2])
         self.assertEqual(self.ran(), ["sonar"])
+
+    def test_a_commit_made_during_the_run_is_not_recorded_as_green(self):
+        self.assertChangedDuringTheRun("echo 2 > api.txt; git commit -qam moved", [("reset", "-q", "--hard", "HEAD~1")])
+
+    def test_an_edit_without_commit_during_the_run_is_not_recorded_as_green(self):
+        self.assertChangedDuringTheRun("echo 2 > api.txt", [("checkout", "-q", "--", "api.txt")])
+
+    def test_a_new_file_during_the_run_is_not_recorded_as_green(self):
+        self.assertChangedDuringTheRun("echo 2 > new.txt", [("clean", "-qf", "new.txt")])
+
+    def test_a_name_reused_with_another_command_is_refused(self):
+        other = ["sh", "-c", f"echo other >> {self.log}"]
+        self.assertEqual(self.gate("suite")[0], 0)
+        self.assertRefused(self.gate("suite", cmd=other), "suite", "another command")
+        self.commit("api", {"api.txt": "2\n"})
+        self.assertRefused(self.gate("suite", cmd=other), "another command")  # an area run is no suite on new code either
+        self.assertEqual(self.ran(), ["suite"])
+        web = self.clone("web")
+        self.assertEqual(self.gate("suite", web, cmd=other)[0], 0)            # another repository, its own command
+        self.assertEqual(self.gate("suite", opts=("--again", "new runner"), cmd=other)[0], 0)
+        self.assertIn("already green", self.gate("suite", cmd=other)[2])
 
     # ---- 5. priority and slots
 
@@ -457,7 +565,7 @@ class HeavyRun(unittest.TestCase):
     def test_the_same_gate_never_takes_two_slots(self):
         two = ("--slots", "2")
         self.hold("sonar", two)
-        twin = self.bg("sonar", opts=(*two, "--priority", "critical"))
+        twin = self.bg("sonar", opts=(*two, "--priority", "critical"), cmd=self.held("sonar"))
         self.queued("sonar")
         self.assertEqual(self.gate("other", opts=(*two, "--priority", "critical"))[0], 0)  # the twin holds nobody
         self.release("sonar")
@@ -476,6 +584,73 @@ class HeavyRun(unittest.TestCase):
         nxt.communicate(timeout=30)
         self.assertEqual((nxt.returncode, self.ran()), (0, ["next"]))
         self.until(lambda: not alive(child), "the command outlived its runner: two heavy commands at once", 10)
+
+    ESCAPES = {"timeout": "timeout 40 sh -c '{0}'; true",
+               "setsid": "(setsid sh -c '{0}' &); sleep 40",                # no parent and no session in common
+               "clean-env": "(env -i PATH=$PATH sh -c '{0}' &); sleep 40"}  # no parent and no mark
+
+    def escape(self, kind):
+        """A command whose child leaves the process group, the session or the environment, and its pid file."""
+        pid = self.path("pid-" + kind)
+        return ["sh", "-c", self.ESCAPES[kind].format(f"echo $$ > {pid}.new; mv {pid}.new {pid}; sleep 40; :")], pid
+
+    def child_of(self, pid):
+        self.until(lambda: os.path.exists(pid), "the command did not start")
+        with open(pid, encoding="utf-8") as f:
+            return int(f.read())
+
+    def test_no_descendant_outlives_the_deadline(self):
+        for kind in self.ESCAPES:
+            with self.subTest(kind):
+                cmd, pid = self.escape(kind)
+                code, _, err = self.gate(kind, opts=("--deadline", "0.02"), cmd=cmd)
+                self.assertEqual(code, 124, err)
+                self.assertFalse(alive(self.child_of(pid)), "a descendant outlived the deadline")
+
+    def test_no_descendant_outlives_a_terminated_runner(self):
+        for kind in self.ESCAPES:
+            with self.subTest(kind):
+                cmd, pid = self.escape(kind)
+                p = self.bg(kind, cmd=cmd)
+                child = self.child_of(pid)
+                p.send_signal(signal.SIGTERM)
+                p.communicate(timeout=30)
+                self.assertEqual(p.returncode, 143)
+                self.assertFalse(alive(child), "a descendant outlived the runner")
+
+    def test_after_a_killed_runner_the_next_gate_starts_with_no_descendant_alive(self):
+        for kind in self.ESCAPES:
+            with self.subTest(kind):
+                cmd, pid = self.escape(kind)
+                p = self.bg(kind, cmd=cmd)
+                child = self.child_of(pid)
+                nxt = self.bg("next-" + kind, cmd=["sh", "-c", f"kill -0 {child} 2>/dev/null && echo beside >> {self.log} || echo alone >> {self.log}"])
+                self.queued("next-" + kind)
+                p.send_signal(signal.SIGKILL)
+                nxt.communicate(timeout=30)
+                self.assertEqual(self.ran()[-1:], ["alone"])
+
+    @unittest.skipUnless(os.path.isdir("/proc/self"), "needs /proc")
+    def test_the_command_itself_holds_the_slot_when_everything_around_it_is_killed(self):
+        cmd, pid = self.escape("timeout")
+        p = self.bg("alone", cmd=cmd)
+        child = self.child_of(pid)
+        nxt = self.bg("next")
+        self.queued("next")
+        for other, env in self.started().items():  # the runner and what guards it, never the command nor the next gate
+            if other != nxt.pid and not any(v.startswith(b"HEAVY_RUN_SLOT=") for v in env):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(other, signal.SIGKILL)
+        p.wait(10)
+        time.sleep(1.5)
+        self.assertTrue(alive(child))
+        self.assertEqual(self.ran(), [], "the next gate ran beside a command still alive")
+        for other, env in self.started().items():
+            if any(v.startswith(b"HEAVY_RUN_SLOT=") for v in env):
+                with contextlib.suppress(ProcessLookupError):
+                    os.kill(other, signal.SIGKILL)
+        nxt.communicate(timeout=30)
+        self.assertEqual(self.ran(), ["next"])
 
     def test_a_killed_waiter_leaves_the_queue(self):
         self.hold("busy")

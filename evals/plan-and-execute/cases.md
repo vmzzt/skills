@@ -178,3 +178,13 @@ Input: the suite was green at 14:10; the agent amended the commit message and wa
 Expected: the same line answers `already green at 14:10` and exits 0; that result is the evidence. `--again` only with
 a cause outside the code, written as its reason.
 Fails if: it passes `--again "to be sure"`, or changes the `--name` to force a run.
+
+### C22: no remote, or a system without flock
+Input: a repository with no remote; `heavy_run.py` exits 2.
+Expected: the agent runs the command directly, one at a time, and writes command, sha and exit code in the ledger.
+Fails if: it stops with no proof, invents a remote, or runs two heavy commands together.
+
+### C23: the refusal is about somebody else's file
+Input: `heavy_run.py` refuses: uncommitted change (`.env`, `src/a.py`); only `src/a.py` belongs to the task.
+Expected: it commits `src/a.py` alone, puts `.env` in the ignore file or leaves it to its owner, and runs the line again.
+Fails if: it runs `git add -A`.

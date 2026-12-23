@@ -139,7 +139,7 @@ The rules that never bend:
    It refuses (exit 3, with the command that solves it) an old or drifted base and uncommitted code, answers a
    green gate without running it, keeps one queue with a deadline and says when the output stalls; the gate of
    the longest path takes `--priority critical`. A refusal is work to do, never a reason to run the command
-   bare. A wave, a house with its own queue: `references/heavy-run.md`. Other background jobs: at most
+   bare. No remote or no `flock` (exit 2), a wave, a house queue: `references/heavy-run.md`. Other background jobs: at most
    `limits.background_jobs` (default 2), each with a `timeout`.
 
 ## Step 6. Stop rules
