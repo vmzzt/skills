@@ -30,6 +30,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   hooks, checkout. It runs on a closed copy of the profile with no way to the model; a skill without its description is FAIL.
   `install.sh --confirm` turns off the built-in `/ship` through `skillOverrides`, and checks and writes the settings before
   the first link. `ship` opens a draft only with `pr.draft: always`.
+- Ready card, after its first real sessions: while the last request of the owner is for a person and says no format, a new
+  document (`csv` too) in a redirect, `tee`, a heredoc or `-c` waits for a card that names its extension. `ready.py` refuses a
+  document the request does not name.
 - Ready card (141): `task-intake/scripts/ready.py` asks one closed question when a doubt changes the result;
   `harness/entry_gate.py` holds edits, commits, dispatches and deliveries without it (off by default); `check_brief.py`
   accepts a complete written request as the OK; `tools/brief.py` takes the card with `--card`, required while the key is on.

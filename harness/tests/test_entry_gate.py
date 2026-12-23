@@ -21,6 +21,7 @@ HOOK = os.path.join(ROOT, "entry_gate.py")
 sys.path.insert(0, ROOT)
 import agent_state  # noqa: E402
 import entry_gate  # noqa: E402
+import readiness  # noqa: E402
 
 
 class Base(unittest.TestCase):
@@ -353,6 +354,7 @@ CARD = {"reader": ["who uses screen Z", "card"], "format": ["label of button X",
         "in": ["X becomes Y", "card"], "out": ["everything else", "house"], "done": ["screen Z shows Y", "card"]}
 QUESTION = {**CARD, "request": "the report for the team", "format": {"looked": ["the request"], "changes_result": True,
                                "options": ["three lines of text", "a .docx", "a .pdf"]}}
+OPEN = "Preciso do arquivo do relatório das horas da semana, para eu anexar no e-mail do gerente"
 ANSWER = {**CARD, "format": ["three lines of text", "answer"]}
 READY = os.path.join(os.path.dirname(ROOT), "core", "workflow", "task-intake", "scripts", "ready.py")
 # one real tool name for each pattern of the example configuration
@@ -403,6 +405,10 @@ class ReadyCard(Base):
         with open(path, "a") as f:
             f.write(json.dumps({**line, **({"origin": {"kind": kind}} if kind else {}), **entry}) + "\n")
 
+    def asks(self, text, **who):
+        """The owner writes this in the main session, now."""
+        self.says(after=0, message={"role": "user", "content": text}, **who)
+
     # --- what needs a card --------------------------------------------------------------------------
     def test_it_is_off_until_the_key_turns_it_on(self):
         self.assertIs(self.example["on"], False)
@@ -434,6 +440,7 @@ class ReadyCard(Base):
 
     def test_each_tool_that_reaches_a_person_needs_a_card(self):
         self.assertEqual(sorted(DELIVERS), sorted(self.example["deliver"]))
+        self.assertIn("csv", self.example["documents"])
         for pattern, name in DELIVERS.items():
             who = {"agent": name}
             self.assertIn("ready.py", self.tool(name, {"message": "x"}, cwd=self.plain, **who), pattern)
@@ -441,15 +448,112 @@ class ReadyCard(Base):
             self.assertEqual(self.tool(name, {"message": "x"}, cwd=self.plain, **who), "", pattern)
 
     def test_a_document_needs_a_card_in_any_folder(self):
+        self.asks(OPEN)
         for n, ext in enumerate(self.example["documents"]):
             self.assertIn("ready.py", self.edit(os.path.join(self.plain, "report." + ext), agent="d%d" % n), ext)
-        make = ["pandoc r.md -o r.docx", "pandoc r.md --output=r.pdf", "soffice --headless --convert-to docx r.odt",
+        make = ["pandoc r.md -o r.docx", "pandoc r.md --output=r.pdf", "soffice --headless --convert-to docx r.odt", "soffice --convert-to xlsx:x r.ods",
                 "google-chrome --headless --print-to-pdf=r.pdf r.html", "chromium --headless --print-to-pdf r.html", "weasyprint r.html r.pdf", "python3 make.py r.xlsx",
                 "cd /srv && timeout 60 pandoc -o r.docx r.md"]
         for n, cmd in enumerate(make):
             self.assertIn("ready.py", self.bash(cmd, cwd=self.plain, agent="m%d" % n), cmd)
 
+    def test_a_document_named_anywhere_in_the_command_needs_a_card(self):
+        # 22/12, real session with the gate on: a .xlsx named in a heredoc and `printf ... > report.csv` went with no card
+        self.asks(OPEN)
+        py = "python3 -I - <<'EOF'\n%s\nEOF"
+        make = ["printf 'a;b\\n' > report.csv && cat report.csv", "echo a >> report.csv", "(echo a; echo b) > 'report week.csv'", "{ echo a; } >report.csv",
+                "echo a | tee report.csv", "echo a | tee -a log.txt report.csv >/dev/null", 
+                "cat > report.csv <<'EOF'\na;b\nEOF", "F=report.csv; echo a > $F", "sudo bash -c 'echo a > report.csv'", "echo a &> report.csv",
+                py % "from openpyxl import Workbook\nwb = Workbook()\nwb.save('report.xlsx')", py % "wb.save('report of the week.xlsx')", py % "name = 'out/report.xlsx'\nwb.save(name)",
+                py % "import csv\nwith open('report.csv', 'w') as f:\n    f.write('a')", "cd /srv && " + py % "df.to_csv('out/report.csv')",
+                "uv run --with openpyxl python - <<'EOF'\nwb.save('report.xlsx')\nEOF", "python3.12 -c \"open('report.csv', 'w').write('a')\"",
+                "node -e \"require('fs').writeFileSync('report.csv', 'a')\"", "node <<'EOF'\nwb.xlsx.writeFile('report.xlsx')\nEOF",
+                # the script this same line writes, and then runs
+                "cat > make.py <<'EOF'\nwb.save('report.xlsx')\nEOF\npython3 make.py"]
+        for n, cmd in enumerate(make):
+            self.assertIn("ready.py", self.bash(cmd, cwd=self.plain, agent="w%d" % n), cmd)
+
+    def test_only_a_request_for_a_person_with_no_format_makes_a_document_a_doubt(self):
+        # review 1 of PR 149, settled by the conductor: the doubt is born in the request, not in the command
+        make = "printf 'a;b' > report.csv"
+        def held(session):
+            return bool(self.bash(make, cwd=self.plain, agent=None, session=session)), bool(self.edit(os.path.join(self.plain, "r.docx"), agent=None, session=session))
+        doubt = [OPEN, "faz o relatório das horas para o fulano", "me manda uma planilha das horas", "Monta uma apresentação do projeto", "prepara um documento para o cliente",
+                 "make me a report of the week", "I need the hours spreadsheet", "write a document for the client", "junta as horas para eu anexar", "send me the file to attach"]
+        for n, text in enumerate(doubt):
+            self.asks(text, session="d%d" % n)
+            self.assertEqual(held("d%d" % n), (True, True), text)
+        clear = ["faz o relatório em pdf", "faz o relatório em csv para o fulano", "make the report as an Excel file", "um relatório de 3 linhas no chat", "fix the report page",
+                 "cria a tela de relatórios", "corrige a soma do relatório de vendas", "document the new endpoint", "põe a descrição na planilha", "não precisa fazer relatório",
+                 "exporta a lista de contas", "arruma o arquivo de tradução", "roda os testes", "create the report module", "quero um comentário no relatório"]
+        for n, text in enumerate(clear):
+            self.asks(OPEN, session="c%d" % n)
+            self.asks(text, session="c%d" % n)   # the last request counts
+            self.assertEqual(held("c%d" % n), (False, False), text)
+        self.assertEqual(held("no-transcript"), (False, False))
+        # what is not the owner does not change it, and a long session is read from its end
+        self.says("task-notification", session="d0", message={"content": "report in csv"})
+        self.says(None, session="d0", message={"content": [{"type": "tool_result", "content": "x" * 5_000_000}]})
+        self.assertEqual(held("d0"), (True, True))
+        # the answer of the question tool is no request; and a request longer than one block of the file is read whole
+        self.says(None, session="d0", toolUseResult={"answers": {"q": "x"}}, message={"content": [{"type": "text", "text": "a note"}]})
+        self.assertEqual(held("d0"), (True, True))
+        self.asks(OPEN + " x" * 2_500_000, session="long")
+        self.assertEqual(held("long"), (True, True))
+        self.says(None, session="d0", type="attachment", message=None, attachment={"type": "queued_command", "prompt": "em csv", "origin": {"kind": "human"}})
+        self.assertEqual(held("d0"), (False, False))
+        self.assertNotEqual(self.bash(make, cwd=self.plain, agent="sub", session="d1"), "")   # the request of the main session
+
+    def test_the_card_of_a_document_names_its_format(self):
+        self.asks(OPEN)
+        self.card({**CARD, "format": ["a short text", "card"]}, agent="m")
+        self.assertIn(".csv", self.bash("echo a > report.csv", cwd=self.plain, agent="m"))
+        self.card({**CARD, "format": ["a .csv", "card"]}, agent="m")
+        self.assertEqual(self.bash("echo a > report.csv", cwd=self.plain, agent="m"), "")
+        self.assertIn(".docx", self.edit(os.path.join(self.plain, "report.docx"), agent="m"))
+
+    def test_what_is_not_a_document_for_a_person_passes_under_an_open_request(self):
+        self.asks(OPEN)
+        for name in ("old.csv", "a.xlsx"):
+            open(os.path.join(self.plain, name), "w").close()
+        subprocess.run(["git", "init", "-q", self.plain], check=True)
+        with open(os.path.join(self.plain, ".gitignore"), "w") as f:
+            f.write("private/\n")
+        self.skill("fast-lane", agent="good")
+        py = "python3 - <<'EOF'\n%s\nEOF"
+        good = [py % "import glob,json,csv\nr=[len(open(f).read()) for f in glob.glob('data/*.csv')]\nopen('n.json','w').write(json.dumps(r))",
+                py % "import openpyxl\nprint(openpyxl.load_workbook(f'{A}/b.xlsx'))", py % "import openpyxl\nws=openpyxl.load_workbook('b.xlsx')", py % "import sys\nsys.stdout.write('b.xlsx')",
+                py % "import json\nopen('c.json','w').write(json.dumps({'options':['text','a .docx','see r.docx']}))", py % "wb.save(f'report-{1}.xlsx')",
+                "echo a > old.csv", "echo a > report-$(date +%F).csv", 'echo a > "$OUT/report.csv"', "echo a > *.csv", "echo a > 'a .csv'", "python3 make.py '{}.csv'", py % "wb.save(f'{A}/b.xlsx')",
+                "echo a > tests/x.csv", "echo a > src/__tests__/x.csv", "echo a > fixtures/x.csv", "echo a > logs/x.csv", "echo a > lat.csv", "echo a > metrics-week.csv", "echo a > private/x.csv",
+                "echo a > %s/x.csv" % self.temp, "echo a > /dev/shm/x.csv", "node -e \"require('fs').writeFileSync(`${d}/x.csv`, 'a')\"", "cd tests && echo a > x.csv"]
+        for cmd in good:
+            self.assertEqual(self.bash(cmd, cwd=self.plain, agent="good"), "", cmd)
+        for name in ("tests/fixtures/x.csv", "private/x.csv", "old.csv", "coverage.csv"):
+            self.assertEqual(readiness.deliveries(self.event("Write", {"file_path": os.path.join(self.plain, name)}), agent_state.ready_rules()), [], name)
+        self.assertNotEqual(self.bash("echo a > x.csv", cwd=self.plain, agent="good"), "")
+
+    def test_a_command_that_only_cites_a_document_passes(self):
+        self.asks(OPEN)
+        open(os.path.join(self.plain, "old.csv"), "w").close()
+        open(os.path.join(self.plain, "make.py"), "w").close()
+        py = "python3 - <<'EOF'\n%s\nEOF"
+        good = ["grep -rn report.csv src", "grep 'x > report.csv' notes.md", "cat report.csv", "ls report.csv", "ls *.csv | wc -l", "git add report.csv",
+                "git log --oneline -- report.csv > log.txt", "git commit -m 'writes > report.csv'", "git commit -F - <<'EOF'\nadd report.csv\nEOF",
+                "head old.csv > sample.txt", "wc -l < report.csv", "sort old.csv > sorted.json", "echo a > run.log", "echo '{}' > data.json", "echo x > a.py",
+                "make 2> build.log", "echo a >> old.csv", "echo a | tee old.csv", "echo a | tee run.log", "pytest tests/test_csv.py -k report.csv",
+                "python3 -m pytest tests/report.csv", "python3 -m unittest tests.test_csv", "python3 make.py", "test -f report.csv", "[ -f report.csv ] || echo no",
+                "cat > notes.md <<'EOF'\nrun: printf a > report.csv\nEOF", "cat > export.py <<'EOF'\ndf.to_csv('report.csv')\nEOF", "diff old.csv report.csv > d.txt",
+                py % "print(open('old.csv').read())", py % "assert 'report.csv' in names", py % "import json\nopen('out.json', 'w').write('see report.csv for more')",
+                py % "s = open('a.py').read()\nopen('a.py', 'w').write(s.replace(\"save('r.csv')\", \"save('report.csv')\"))", "python3 -c \"print('report.csv')\"",
+                py % "import csv\nrows = list(csv.reader(open('report.csv')))\nprint(len(rows))", "# > report.csv\nls",
+                py % "open('n.md', 'w').write('''a list\nsee report.csv''')", "grep python3 -e \"save('report.csv')\" notes.md"]
+        for cmd in good:
+            self.assertEqual(self.bash(cmd, cwd=self.plain, agent="good"), "", cmd)
+        self.assertEqual(self.kinds("good"), [])
+
     def test_an_extension_with_a_dot_or_in_capitals_is_the_same(self):
+        self.asks(OPEN)
         self.turn(on=True, documents=[".DOCX"])
         self.assertIn("ready.py", self.edit(os.path.join(self.plain, "R.docx"), agent="dot"))
         self.assertEqual(self.edit(os.path.join(self.plain, "R.pdf"), agent="dot"), "")
@@ -510,7 +614,7 @@ class ReadyCard(Base):
             why = self.edit(now=now, **who)
             self.assertIn("format", why)
             self.assertIn('"answer"', why)
-        self.assertIn("format", self.card({**CARD, "format": ["a .docx", "house"]}, **who))  # a source found after asking
+        self.assertIn("format", self.card({**CARD, "format": ["a label", "house"]}, **who))  # a source found after asking
         self.assertNotEqual(self.edit(**who), "")
         self.says("coordinator", **who)
         self.assertEqual(self.card(ANSWER, **who), "")

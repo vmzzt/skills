@@ -1,7 +1,8 @@
 """Which commands does a Bash line run, and in which folder? Shared by entry_gate.py and merge_gate.py.
 
-`commands(text, cwd)` returns one Command(words, cwd) per simple command, wrappers removed (sudo, env,
-timeout, `bash -c` ...). Quoted text, comments and heredoc bodies are data, not commands; `$(...)`,
+`commands(text, cwd)` returns one Command(words, cwd, writes, fed) per simple command, wrappers removed (sudo, env,
+timeout, `bash -c` ...). `writes` has the files it is redirected to, `fed` the heredocs and here-strings of its pipeline;
+a redirect with no command of its own (`{ ...; } > x`) is a `:`. Quoted text, comments and heredoc bodies are data, not commands; `$(...)`,
 backticks and a script fed to a shell are commands. `cwd` follows the `cd` of the line and is None when
 only the shell knows the folder (`cd "$(mktemp -d)"`).
 
@@ -12,7 +13,7 @@ import collections
 import os
 import re
 
-Command = collections.namedtuple("Command", "words cwd")
+Command = collections.namedtuple("Command", "words cwd writes fed", defaults=((), ()))
 MAX_DEPTH = 40
 MAX_SIZE = 400_000
 SHELLS = {"sh", "bash", "zsh", "dash", "ksh"}
@@ -125,9 +126,9 @@ class _Scan:
     # --- statements -----------------------------------------------------------------------------
     def script(self, end):
         t = self.text
-        words, cur, quoted = [], None, False
-        target = None        # what the next word is: "file", "heredoc", "heredoc-", "string"
-        pipeline = {"shell": False}
+        words, writes, cur, quoted = [], [], None, False
+        target = None        # what the next word is: "file", "out", "heredoc", "heredoc-", "string"
+        pipeline = {"shell": False, "fed": []}
         heredocs, strings = [], []
 
         def end_word():
@@ -139,22 +140,25 @@ class _Scan:
                 heredocs.append((word, target == "heredoc-", quoted, pipeline))
             elif target == "string":
                 strings.append((word, pipeline))
+                pipeline["fed"].append(word)
+            elif target == "out":
+                writes.append(word)
             elif target is None:
                 words.append(word)
             cur, quoted, target = None, False, None
 
         def end_command(joined=False):
-            nonlocal words, pipeline
+            nonlocal words, writes, pipeline
             end_word()
-            if words:
-                self.emit(words, pipeline)
-                words = []
+            if words or writes:
+                self.emit(words, pipeline, writes)
+                words, writes = [], []
             if not joined:
                 for word, owner in strings:
                     if owner["shell"]:
                         self.sub(word)
                 strings.clear()
-                pipeline = {"shell": False}
+                pipeline = {"shell": False, "fed": []}
 
         while self.i < self.n:
             c = t[self.i]
@@ -213,7 +217,7 @@ class _Scan:
                 if op.endswith("("):
                     self.scoped(")")
                 else:
-                    target = {"<<<": "string", "<<": "heredoc", "<<-": "heredoc-"}.get(op, "file")
+                    target = {"<<<": "string", "<<": "heredoc", "<<-": "heredoc-"}.get(op, "file" if op[0] == "<" else "out")
             elif c == "(":
                 self.i += 1
                 if cur and "".join(cur).endswith("="):  # an array: A=(x y)
@@ -247,14 +251,20 @@ class _Scan:
             if self.i >= self.n:
                 body = t[start:]
                 break
+        pipeline["fed"].append(body)
         if pipeline["shell"]:
             self.sub(body)
         elif not quoted and ("$(" in body or "`" in body):
             inner = _Scan(body, self.cwd, dict(self.names), self.depth + 1, self.out)
             inner.double_quoted(closed=False)
 
-    def emit(self, words, pipeline):
-        words = list(words)
+    def emit(self, words, pipeline, writes):
+        words, seen = list(words), len(self.out)
+        self.emit_words(words, pipeline, writes)
+        if writes and not any(c.writes is writes for c in self.out[seen:]):
+            self.out.append(Command([":"], self.cwd, writes, pipeline["fed"]))
+
+    def emit_words(self, words, pipeline, writes):
         while words:
             head = words[0]
             m = ASSIGN.fullmatch(head)
@@ -287,7 +297,7 @@ class _Scan:
                 if w.startswith("-") and not w.startswith("--") and "c" in w and k + 1 < len(words):
                     self.sub(words[k + 1])
                     return
-        self.out.append(Command(words, self.cwd))
+        self.out.append(Command(words, self.cwd, writes, pipeline["fed"]))
         if name in ("cd", "pushd"):
             args = [w for w in words[1:] if w not in ("-P", "-L", "--")]
             self.cwd = self.resolve(args[0] if args else "~")

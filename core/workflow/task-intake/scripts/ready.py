@@ -24,6 +24,8 @@ A field is one of:
 
 "request" holds the words of the request. A card with a question must have it, and so must a value with that origin:
 the value has a word of the request in it, and a document format its extension or its name (Word for .docx).
+A document (.docx, .pdf, .csv ...) as the format is named in the request, or comes from the card or an answer. "The file" and
+"the report" alone say no format: leave it open.
 "decisions" is optional: an object with any other open point (a business rule nobody stated, two sources in conflict),
 name -> field.
 
@@ -44,11 +46,15 @@ ORIGINS = {"request": "request", "pedido": "request", "card": "card", "code": "c
            "padrão da casa": "house", "answer": "answer", "resposta": "answer"}
 NOT_A_VALUE = re.compile(r"(unknown|not known|tbd|desconhecido|n[ãa]o sei|a definir|\?+|-+|<[^>]*>)?", re.I)
 OPEN_KEYS = {"looked", "changes_result", "options", "default", "why"}
-DOCUMENTS = {"docx", "odt", "pdf", "pptx", "xlsx"}
+DOCUMENTS = {"csv", "docx", "odt", "pdf", "pptx", "xlsx"}
 NAMED = {"word": "docx", "excel": "xlsx", "powerpoint": "pptx"}  # how a person asks for one
 # words that are in any request, so they prove nothing about where a value came from
 SMALL = set("a an the of in on to and or for with is it o os as um uma de do da dos das e em no na para por com que se".split())
-TOO_COMMON = {"yes", "sim", "não", "nao", "all", "none", "tudo"}  # an answer nobody finds by its word
+# what a person calls a thing to be delivered: it says that there is one, and not in which format
+DELIVERABLE = set("arquivo arquivos relatório relatorio planilha documento apresentação apresentacao file files report spreadsheet "
+                  "document presentation slides".split())
+NO_FORMAT = DELIVERABLE - {"planilha", "spreadsheet", "slides", "apresentação", "apresentacao", "presentation"}
+TOO_COMMON = DELIVERABLE | {"yes", "sim", "não", "nao", "all", "none", "tudo"}  # an answer nobody finds by its word
 MAX_POINTS = 7  # more than this is two tasks (SKILL.md Step 4)
 MAX_FILE = 1_000_000
 
@@ -105,6 +111,13 @@ def in_request(value, request):
     has, asks = ({NAMED.get(w, w) for w in re.findall(r"\w+", t.lower())} - SMALL for t in (request, value))
     documents = asks & DOCUMENTS
     return documents <= has if documents else bool(asks & has)
+
+
+def nobody_said(value, request):
+    """True for a format nobody asked for: one of the documents, when the request does not name it, or only the word that
+    says there is something to deliver ("the file"), which leaves the format open."""
+    has, asks = ({NAMED.get(w, w) for w in re.findall(r"\w+", t.lower())} - SMALL for t in (request, value))
+    return bool(asks & DOCUMENTS - has) or bool(asks) and asks <= NO_FORMAT
 
 
 def sources(card, field, base):
@@ -168,6 +181,16 @@ def problem(card, field, base):
     return "" if pair[1] else "does not say where it came from: " + ", ".join(sorted(set(ORIGINS.values())))
 
 
+def format_problem(card):
+    """The format of a file comes from who will read it, never from the agent: its request, its card or its answer."""
+    field, request = card.get("format"), card.get("request", "")
+    value, origin = known(field) or (field.get("default") if isinstance(field, dict) and field.get("changes_result") is False else None, None)
+    if origin in ("card", "answer") or not is_text(value) or not nobody_said(value, request):
+        return ""
+    return ('the words of the request do not say it (a file or a report is no format): ask, with "looked", "changes_result": true and "options", '
+            "for example a text in the chat, a .docx, a .xlsx")
+
+
 def problems(card, base):
     """Every problem of a card, one line each."""
     out = [f"{name}: nobody reads this name" for name in card if name not in (*FIELDS, "request", "decisions")]
@@ -179,6 +202,8 @@ def problems(card, base):
         return out + ["decisions: an object, name -> field"]
     out += [f"decisions: {name} is one of the six fields, write it there" for name in FIELDS if name in card.get("decisions", {})]
     out += [f"{name}: {p}" for name, field in points(card).items() for p in [problem(card, field, base)] if p]
+    if format_problem(card):
+        out = [line for line in out if not line.startswith("format: ")] + ["format: " + format_problem(card)]
     count = len(asked(card))
     if count and "request" not in card:
         out.append("request: a question quotes the words of the request it is about")
