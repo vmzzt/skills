@@ -31,7 +31,7 @@ PR_NUMBER = re.compile(r"(?:\bPR ?#?|(?<![\w/])#|/pull/)(\d{1,6})\b", re.I)
 REMOTE = re.compile(r'^[ \t]*\[remote "origin"\]([^\[]*)', re.M)
 REMOTE_URL = re.compile(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", re.M)
 ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
-ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|verdict|delta|revis[ea]\w*|rodada|veredito|leitura)\b", re.I)
+ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|delta|revis\w+|rodada|leitura)\b", re.I)
 REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
@@ -99,9 +99,18 @@ def owed(session, folder, now):
     fresh = [r for r in records + others if r["kind"] == "skill" and r["name"] not in state.ENTRY
              and r.get("at", 0) >= min(start, now - FRESH_SECONDS)]
     gaps = exit_gate.missing([task[0], *fresh], "")
-    if any(r["kind"] == "ready" for r in task):
+    if any(r["kind"] in ("ready", "card") for r in task):
         gaps = [g for g in gaps if g != "task-intake"]  # the card is the intake
     return gaps, start
+
+
+def record_card(event, now):
+    """Keeps that a card of `ready.py check` passed. With the ready card on, readiness.py does it, with its own rules."""
+    import readiness
+    ready = readiness.load_ready()
+    for card, folder in readiness.cards(ready, event["tool_input"]["command"], event.get("cwd") or "/"):
+        if card is not None and not ready.problems(card, folder) and not ready.asked(card):
+            state.add(*state.who(event), "card", at=now)
 
 
 def unfinished(event, now):
@@ -221,7 +230,7 @@ def extra_round(event, now):
         return ""
     return (f"Pull request {number} already has {len(heads)} reviewed heads: two rounds and the confirmation are the limit of skill review. "
             "What is left goes in a follow-up with an owner, unless a Critical is open, the fix broke what worked, data is lost or exposed, "
-            "or the owner asked. Then repeat this call with a line of its own: Round reason: <which of these, and the scenario>")
+            "or the owner asked. Then repeat this call with a line of its own: Round reason: <which of these, and the scenario, 15 characters or more>")
 
 
 # --- the gate ---------------------------------------------------------------------------------------
@@ -232,6 +241,8 @@ def missed(event, rules, now):
     if tool == "Bash":
         if rules["rounds"] and "review" in event["tool_input"]["command"] and not is_ignored(event.get("cwd") or "/"):
             record_verdicts(event, now)
+        if rules["publish"] and "ready.py" in event["tool_input"]["command"]:
+            record_card(event, now)
         return unfinished(event, now) if rules["publish"] else ""
     if tool in ("Agent", "Task", "SendMessage"):
         why = extra_round(event, now) if rules["rounds"] else ""

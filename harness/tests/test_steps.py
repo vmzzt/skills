@@ -157,6 +157,20 @@ class Publish(Base):
         self.assertIn("ship", why)
         self.assertNotIn("task-intake", why)
 
+    def test_the_card_that_ready_py_passes_is_the_intake_with_the_ready_gate_off(self):
+        known = {f: ["the button", "request"] for f in ("reader", "format", "size", "in", "out", "done")}
+        card = {"request": "change the button of the page", **known}
+        doubt = {**card, "size": {"looked": ["the card"], "changes_result": True, "options": ["one", "two"], "why": "two sources"}}
+        script = os.path.join(os.path.dirname(ROOT), "core", "workflow", "task-intake", "scripts", "ready.py")
+        for n, (sent, missing) in enumerate(((card, False), (doubt, True), ({"request": "x"}, True))):
+            who = {"session": f"c{n}"}
+            self.skill("deliver-task", **who)
+            self.assertEqual(self.bash(f"python3 {script} check '{json.dumps(sent)}'", **who), "")
+            self.edit(**who)
+            why = self.bash("git push", **who)
+            self.assertIn("ship", why)
+            self.assertEqual("task-intake" in why, missing, sent)
+
     def test_what_is_no_publication_of_a_change_passes(self):
         self.work()
         for command in ("git push --dry-run origin x", "git push -n", "git push origin --delete x", "git push origin :x", "git push --help",
@@ -322,6 +336,7 @@ class Rounds(Base):
         for text in (f"Second seat of PR 7: review head {HEADS[2]}",  # a head already reviewed
                      f"PR 7 was merged in {HEADS[4]}, PR 8 is next: review head {HEADS[3]}",  # two pull requests
                      f"PR 7: the fix is in, head {HEADS[3]}",  # no review asked
+                     f"O veredito do PR 7 saiu. O head novo é {HEADS[3]}. Atualize o card.",
                      "Review PR 7 again when you can",  # no head
                      f"Review the head {HEADS[3]}",  # no pull request
                      f"Review PR 9, head {HEADS[3]}"):  # another one
@@ -338,7 +353,7 @@ class Rounds(Base):
             with self.subTest(text):
                 self.assertEqual(self.ask(text), "")
         for n, text in enumerate((f"Review PR 7, base {base} head {HEADS[3]}", f"Review PR 7: git diff {HEADS[2]}..{HEADS[3]}", f"Rodada do PR 7. Head esperado: {HEADS[3]}",
-                                  f"Review PR 7. The new head is `{HEADS[3]}`")):
+                                  f"Review PR 7. The new head is `{HEADS[3]}`", f"Revisão do PR 7: head {HEADS[3]}", f"Seja o revisor do PR 7, head {HEADS[3]}")):
             with self.subTest(text):
                 self.assertTrue(self.ask(text, session=f"n{n}"))
 

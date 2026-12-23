@@ -3,7 +3,7 @@
 `<state>/agents/<session>.<agent>.jsonl` (agent "main" for the main session), mode 0600, one JSON
 record per line: skill (name, and the risk and review-round words of its arguments), edit, commit,
 denied, gave_up, exit_block, of the ready card ready, asked, held, let_go (readiness.py), and of the steps
-publish_asked, text_asked, round_asked, reviewed, verdict (steps.py). Fixed words, times, the number of a pull request, a hash of its
+card, publish_asked, text_asked, round_asked, reviewed, verdict (steps.py). Fixed words, times, the number of a pull request, a hash of its
 repository and the start of its heads: never a path, a command or a text. A record is one O_APPEND write; what is read first and written after
 (the rounds of refuse()) takes the lock of the file. <state> is $SKILLS_STATE_DIR, else
 $XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness, as in prompt_log.py. A file with no

@@ -114,7 +114,7 @@ def since_entry(records, extra=()):
 
 def skipped_step(event, now):
     """The reason to hold a call whose step of the chain was skipped, None when it goes on."""
-    if event["tool_name"] == "Bash" and not any(w in event["tool_input"]["command"] for w in ("push", "create", "review")):
+    if event["tool_name"] == "Bash" and not any(w in event["tool_input"]["command"] for w in ("push", "create", "review", "ready.py")):
         return None  # nearly every command: nothing to read
     rules = state.step_rules()
     if not rules:

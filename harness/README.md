@@ -128,7 +128,7 @@ reminder for a session that starts there. Use it to install in steps.
 
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
-gave_up, exit_block, ready, asked, held, let_go, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
+gave_up, exit_block, ready, asked, held, let_go, card, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
 request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, the names of the six fields, a document extension of the
 configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
 record for 7 days is deleted.
@@ -205,7 +205,7 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
 
 - **`publish`** compares with the author chain of `tools/skill-adherence.py`, as the stop of a subagent does. The risk comes from the
   arguments of the entry skill; without one the smallest chain (R0) is asked. A skill called in the last 4 hours counts for the next task, and
-  a ready card counts as `task-intake`. A dry run, the removal of a branch, a task that changed nothing, a review round and a house entry
+  a card that `ready.py check` passes counts as `task-intake`, with the ready card on or off. A dry run, the removal of a branch, a task that changed nothing, a review round and a house entry
   skill pass.
 - **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
   machine. It asks GitHub nothing. The head it asks for is the end of a range or the hash after the word
@@ -215,7 +215,8 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
 - Cost, in CPU time per call (median of 21 runs, Linux): 19 to 23 ms off, as before this part; 22 ms on for most commands, 25 to 29 ms on for a push, a
   message and a dispatch.
 - A verdict counts when the command is about to run, so one that then fails counts too.
-- Not seen: a push inside a script, a message sent by a Bash command, a verdict posted on another machine or in a file the
+- Not seen: a session that got past the entry gate with no entry skill (it has no lane to compare), a push inside a script or in a folder only the shell knows,
+  `gh -R OWNER/REPO pr create`, a message sent by a Bash command, a verdict posted on another machine or in a file the
   hook cannot open. An agent can call the skill and not follow it.
 
 ### Merge: `tools/merge-pr.py`
