@@ -79,7 +79,7 @@ O merge passa por `tools/merge-pr.py --repo DONO/REPO --pr N`: CI verde no head,
 Com a chave ligada, a tarefa precisa de um cartão que o `ready.py check` aprove (skill `task-intake`; o `ready.py --help`
 mostra um): quem lê, formato, tamanho, o que entra, o que fica fora, como saber que acabou, cada um com a origem.
 
-Para ligar, ponha `"ready": {"on": true}` no arquivo local e copie o matcher da trava de entrada de
+Para ligar, ponha `{"ready": {"on": true}}` no arquivo local (pode ser só isso) e copie o matcher da trava de entrada de
 `harness/settings.example.json`. A lista que faltar é a de `harness/skill-gate.example.json`.
 
 - Pedem cartão: a primeira edição e o primeiro commit depois da skill de entrada, o disparo de subagente, a ferramenta que

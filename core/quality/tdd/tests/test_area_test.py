@@ -419,14 +419,14 @@ class Rounds(unittest.TestCase):
         code, out = p.run(["tests/a.test.js"], gate=["--repeat", "3"])
         self.assertEqual((code, "3/3 rounds passed" in out), (0, True), out)
 
-    def test_load_is_one_busy_process_per_core_at_normal_priority(self):
+    def test_load_is_one_busy_process_per_core_at_the_priority_of_the_caller(self):
         p = Project(self)
         out_file = os.path.join(p.dir, "load.json")
         code, out = p.run(["tests/a.test.js"], fake=["--count-load", out_file, "--sleep", "0.3"], gate=["--load"])
         self.assertEqual(code, 0, out)
         count, nice = json.loads(slurp(out_file))
         self.assertEqual(count, os.cpu_count())
-        self.assertEqual(set(nice), {"0"})
+        self.assertEqual(set(nice), {str(os.nice(0))})
 
     def test_nothing_outlives_a_stopped_script_not_even_the_child_of_a_child(self):
         for sig in (signal.SIGTERM, signal.SIGHUP, signal.SIGINT, signal.SIGKILL):
@@ -511,6 +511,40 @@ class SkillText(unittest.TestCase):
             text = f.read()
         self.assertIn('"$SKILLS_DIR/tdd/scripts/flaky.sh"', text)
         self.assertIn('"$SKILLS_DIR/tdd/scripts/area_test.py"', text)
+
+    def test_a_run_under_load_enters_by_the_door_of_heavy_commands(self):
+        """Audit of 22/12: one busy process per core, and two agents had no queue between them."""
+        folder, seen = os.path.dirname(SKILL), 0
+        for path in [SKILL, *(os.path.join(folder, "references", n) for n in sorted(os.listdir(os.path.join(folder, "references"))))]:
+            for line in slurp(path).splitlines():
+                if "area_test.py" in line and " run " in line and "--load" in line:
+                    seen += 1
+                    self.assertIn("heavy_run.py", line.split("area_test.py")[0], os.path.basename(path))
+        self.assertGreater(seen, 0)
+        self.assertIn("no `heavy_run.py`: one at a time", " ".join(slurp(SKILL).split()))
+
+    @unittest.skipUnless(shutil.which("flock"), "flock: heavy_run.py needs it")
+    def test_the_command_of_the_skill_runs_as_written(self):
+        command = next(x for x in slurp(SKILL).splitlines() if "heavy_run.py" in x and "--load" in x)
+        command = command[command.index('"$SKILLS_DIR'):command.rindex("`")].replace("--repeat 30", "--repeat 2")
+        with tempfile.TemporaryDirectory() as d:
+            p, core = Project(self), os.path.dirname(os.path.dirname(os.path.dirname(SKILL)))
+            for skill in ("quality/tdd", "workflow/plan-and-execute"):
+                os.symlink(os.path.join(core, skill), os.path.join(d, os.path.basename(skill)))
+            p.git("init", "-q", "-b", "main")
+            p.commit_all("base")
+            p.git("init", "-q", "--bare", os.path.join(d, "origin.git"))
+            p.git("remote", "add", "origin", os.path.join(d, "origin.git"))
+            p.git("push", "-q", "-u", "origin", "main")
+            report = os.path.join(d, "rep.xml")
+            for name, value in (("<test>", "a"), ("<wt>", p.dir), ("<base>", "main"), ("<test file>", "tests/a.test.js"),
+                                ("<report>", report), ("<test command>", f"{sys.executable} fake_runner.py --report {report}")):
+                self.assertIn(name, command)
+                command = command.replace(name, value)
+            r = subprocess.run(["bash", "-c", command], cwd=p.dir, capture_output=True, text=True,
+                               env=dict(os.environ, SKILLS_DIR=d, SKILLS_STATE_DIR=os.path.join(d, "state")))
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertIn("2/2 rounds passed", r.stdout)
 
 
 if __name__ == "__main__":

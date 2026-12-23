@@ -71,9 +71,10 @@ matrix as the plan of gates. Review sizing: `review.sizing` of the profile (see 
   --g2-skipped` refuses a matrix whose `Risk:` line reads R2 or R3, whose `Gates:` line lists G2, or
   a money change (`--money`).
 - G2 by the written request of the owner: `check_matrix.py` accepts it when each item brings rule, value and proof in
-  the words of the text, with the link and the hash (`requirements-matrix.md`). `spec-bdd` writes nothing, but for
-  `## Writes` with money or an external effect, and nobody waits for an OK; other skills that ask for `--spec <spec>` run without it. What a row
-  of the table adds to G2 (`threat-model`, `api-contract`, `supply-chain` and others) still runs, and `--money` still
+  the words of the text, with the link and the hash (`requirements-matrix.md`), and nobody waits for an OK. `spec-bdd`
+  writes a file when any of the three holds (R3, money, another system): the `External effect:` line, and `## Writes` closed
+  when there is an effect; the script refuses the code without it. None of the three: other skills that ask for
+  `--spec <spec>` run without it. What a row of the table adds to G2 (`threat-model`, `api-contract`, `supply-chain` and others) still runs, and `--money` still
   asks its two rows. A request of anyone but the owner, or a text that changed, is not this path.
 - The threat model: `threat-model` enters G2, at any risk, when a marked row names it: new surface,
   authentication, outside route, personal data, money that moves, model in the product, perimeter or

@@ -161,7 +161,9 @@ def folder_rules(*targets):
     for a worktree, its repository)."""
     def read(config):
         names, ignored = [], False
-        for rule in config["folders"]:
+        for rule in config.get("folders", []):
+            if "path" not in rule:  # it names no folder, so it changes none
+                continue
             base = os.path.realpath(os.path.expanduser(rule["path"]))
             if any(t == base or t.startswith(base.rstrip(os.sep) + os.sep) for t in targets):
                 names += [n for n in rule.get("entry", []) if installed(n, targets[0])]
@@ -185,7 +187,7 @@ def ready_rules():
             if not isinstance(rules[name], list) or not all(isinstance(x, str) for x in rules[name]):
                 raise TypeError
         documents = [e.lstrip(".").lower() for e in rules["documents"]]
-        return {**rules, "documents": documents, "entries": {*ENTRY, *(n for f in config["folders"] for n in f.get("entry", []))}}
+        return {**rules, "documents": documents, "entries": {*ENTRY, *(n for f in config.get("folders", []) for n in f.get("entry", []))}}
     return configured(read, None)
 
 

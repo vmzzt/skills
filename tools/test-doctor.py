@@ -4,7 +4,7 @@ throwaway skills repository with a local bare `origin`, a fake `claude` that pri
 real program does (its list of skills comes from the profile it is given), a fake `codex`, and a PATH made of
 fakes. No network but a local counting server, no model call.
 
-Expected values come from the request of the maestro (22/12): the truth is the list the program gives; a
+Expected values come from the request of the owner (22/12): the truth is the list the program gives; a
 skill that is not in it is FAIL whatever the cause; what could not be seen is NOT CHECKED, never OK; the
 profile that was asked reaches every program and every fix; the checks write nothing.
 
@@ -94,7 +94,7 @@ with open(os.path.join(cfg, "projects", "p", "s.jsonl"), "w") as f:
     f.write(json.dumps({"type": "attachment", "attachment": {"type": "skill_listing", "content": "\n".join(shown), "isInitial": True}}) + "\n")
 time.sleep(50)
 """
-# The whole of what may reach the program (decision 2 of the maestro); the last two are put there by the system.
+# The whole of what may reach the program (decision 2 of the owner); the last two are put there by the system.
 CLOSED_ENV = {"PATH", "HOME", "LANG", "TMPDIR", "CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
               "DISABLE_AUTOUPDATER", "SLASH_COMMAND_TOOL_CHAR_BUDGET", "LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
 

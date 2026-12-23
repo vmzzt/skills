@@ -28,7 +28,9 @@ Options:
                           section of REV:CLAUDE.md, then REV:AGENTS.md. Never the branch copy.
   --profile PATH          a profile file OUTSIDE the repository (a path inside it is exit 2: use --base)
   --spec FILE             the spec of G2; required by --digest and by stages code, ship and close
-                          unless --g2-skipped or the written request is the spec
+                          unless --g2-skipped or the written request is the spec. A written request frees the second OK
+                          and nothing else: with Risk: R3, money or another system (D3) the file is required, with its
+                          `External effect:` line and `## Writes` closed (writes_table.py of spec-bdd)
   --scan FILE             output of fast-lane/scripts/risk_scan.py on the commit checked out, with a written request:
                           when "size_only" is true, the discovery rows are not required
 The written request of the owner is the spec when the matrix holds, in place of the approval line, its own line
@@ -48,6 +50,7 @@ text before ':' in the first '# ' heading).
 """
 import argparse
 import hashlib
+import importlib.util
 import json
 import os
 import re
@@ -174,10 +177,15 @@ def label_from_text(text):
     return value or None
 
 
+def risks_of(text):
+    """The filled `Risk: Rn` of the matrix; a template placeholder (`R0|R1|...`) is no risk."""
+    return [m.group(1) for m in re.finditer(r"\bRisk:[ \t]*(R[0-3])\b(?![ \t]*\|)", text)]
+
+
 def g2_skip_errors(text):
     """Why the matrix itself forbids skipping G2 (SKILL.md Step 2: G2 is skipped only at R0 and R1).
-    The highest filled `Risk: Rn` wins; a template placeholder (`R0|R1|...`) is no risk."""
-    risks = [m.group(1) for m in re.finditer(r"\bRisk:[ \t]*(R[0-3])\b(?![ \t]*\|)", text)]
+    The highest one wins."""
+    risks = risks_of(text)
     errs = []
     if not risks:
         errs.append("--g2-skipped needs a filled 'Risk: R0' or 'Risk: R1' line in the matrix (none found)")
@@ -567,12 +575,56 @@ def scan_errors(path, base=None):
     return []
 
 
+def writes_table():
+    """writes_table.py of the sibling spec-bdd (same prefix), None when it is not installed."""
+    skill = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    path = os.path.join(os.path.dirname(skill), os.path.basename(skill).replace("deliver-task", "spec-bdd"), "scripts", "writes_table.py")
+    if not os.path.isfile(path):
+        return None
+    spec = importlib.util.spec_from_file_location("writes_table", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def effect_named(a, text, table):
+    """Why the writes are declared before the code, or "": the risk, money, or another system."""
+    if "R3" in risks_of(text):
+        return "the matrix reads Risk: R3"
+    if a.money:
+        return "the change moves money (--money)"
+    return table and (table.matrix_money(text) or table.other_system(text)) or ""
+
+
+def writes_gaps(a, text, spec_text, asked):
+    """(errors, lines to print) on the external effect of the spec. An approved spec is in work: it is never refused here."""
+    table = writes_table()
+    why = "" if a.g2_skipped else effect_named(a, text, table)
+    if not why:
+        return [], []
+    if not a.spec:
+        return [], [f"next: {why}, so --stage code needs --spec: {SPEC_OF_REQUEST}"] if asked else []
+    if table is None:
+        said = f"{why}, and the external effect was not checked: `spec-bdd` is not installed beside this skill"
+        return ([said], []) if asked else ([], ["WARNING: " + said])
+    errors, question, note = table.check(spec_text, text, base=a.base)
+    found = errors + ([" ".join(question)] if question else [])
+    return (found, [note] if note else []) if asked else ([], [f"WARNING: {e}" for e in found] + ([note] if note else []))
+
+
+SPEC_OF_REQUEST = ("a file with `External effect: none` under the title, or the effects and `## Writes` closed (spec-bdd step 3); "
+                   "the written request frees only the second OK of the owner")
+
+
 def read_origin(a, text):
     """(lines that make a written request the spec, what the scan does not prove or None with no scan).
     ValueError: the options do not go with the matrix."""
     asked = [] if a.g2_skipped else own_lines(text, REQUEST_LINE)
     if a.stage in ("code", "ship", "close") and not (a.g2_skipped or asked or a.spec):
         raise ValueError("--spec <spec file> is required: the owner OK covers the matrix rows and the spec")
+    why = effect_named(a, text, writes_table()) if a.stage in ("code", "ship", "close") and asked and not a.spec else ""
+    if why:
+        raise ValueError(f"--spec <spec file> is required, {why}: {SPEC_OF_REQUEST}")
     if a.scan and not asked:
         raise ValueError("--scan goes with a written request: the matrix has no line 'Request is the spec: src N sha256:<12 hex>'")
     return asked, scan_errors(a.scan, a.base) if a.scan else None
@@ -689,6 +741,8 @@ def main(argv=None):
             errors.extend(request_errors(text, header, req_rows, asked[0].group(1)))
         else:
             errors.extend(approval_errors(text, label, source, spec_digest(header, req_rows, spec_text)))
+    gaps, notes = writes_gaps(a, text, spec_text, asked)
+    errors.extend(gaps)
 
     if errors:
         print(f"matrix NOT ready for stage '{a.stage}':")
@@ -697,7 +751,7 @@ def main(argv=None):
         return 1
     print(f"matrix ready for stage '{a.stage}': {len(req_rows)} requirements, "
           + ("size only, no discovery rows" if sized == [] else "11 discovery rows answered")
-          + (", the spec is the written request" if asked else ""))
+          + (", the spec is the written request" if asked else ""), *notes, sep="\n")
     return 0
 
 

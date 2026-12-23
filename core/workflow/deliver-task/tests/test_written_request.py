@@ -81,13 +81,13 @@ class Case(unittest.TestCase):
         return path
 
     def matrix(self, rows=(ROW_1, ROW_2), items=(ITEM_1, ITEM_2), line=None, discovery=DISCOVERY, tail="", out=OUT,
-               request=REQUEST, signed=None, where=LINK, role="owner"):
+               request=REQUEST, signed=None, where=LINK, role="owner", head="Size: S   Risk: R2   Gates: G0 G1 G2 G4 G5 G7 G8"):
         line = f"Request is the spec: src 1 {sha(signed or request)}" if line is None else line
         return self.put("matrix.md", "\n".join([
             "# TRK-7: orders page", "", "## Sources", "", "| # | Kind | Where | Date | Author role |", "|---|---|---|---|---|",
             f"| 1 | card | {where} | 22/12 | {role} |", "", "> src 1, verbatim:",
             *("> " + text if text else ">" for text in request.splitlines()), "",
-            "Size: S   Risk: R2   Gates: G0 G1 G2 G4 G5 G7 G8", line, "", "## Request items", "",
+            head, line, "", "## Request items", "",
             "| # | Rule | Value | Proof |", "|---|---|---|---|", *items, "", "## Requirements", "",
             "| ID | Source (quote) | Requirement | Scenario(s) | How I prove | Consumer(s) | Evidence | State |",
             "|---|---|---|---|---|---|---|---|", *rows, "", "## Discovery", "", "| ID | Question | Answer |", "|---|---|---|",
@@ -101,6 +101,96 @@ class Case(unittest.TestCase):
         self.assertEqual(code, 1, out)
         self.assertIn(words, out)
         return out
+
+
+REFUND = """1. The late fee is rounded to 50 cents, proven by the test of the late fee.
+2. The job must call the payment provider refund of 1 cent per invoice, proven by the refund test.
+"""
+R3 = "Size: S   Risk: R3   Gates: G0 G1 G2 G4 G5 G7 G8"
+WRITES = os.path.join(os.path.dirname(HERE), "spec-bdd", "references", "writes-table.md")
+
+
+class MoneyByWrittenRequest(Case):
+    """The audit of 22/12: the request frees the second OK of the owner and nothing else. Before the code, the
+    external effect is declared and `## Writes` is closed (spec-bdd step 3)."""
+
+    def refund(self, head=R3, **more):
+        items = ("| 1 | The late fee is rounded to 50 cents | 50 cents | the test of the late fee |",
+                 "| 2 | The job must call the payment provider refund of 1 cent per invoice | 1 cent per invoice | the refund test |")
+        return self.matrix(**{"request": REFUND, "items": items, "out": "", "head": head, **more})
+
+    def spec(self, body):
+        return self.put("spec.md", f"# Spec: TRK-7 refund\n\n{body}\n")
+
+    def example(self):
+        with open(WRITES, encoding="utf-8") as f:
+            return re.search(r"^```markdown\n(.*?)^```$", f.read(), re.M | re.S).group(1)
+
+    def test_r3_does_not_reach_the_code_without_a_spec(self):
+        for stage in ("code", "ship", "close"):
+            with self.subTest(stage):
+                code, out = self.check(self.refund(), stage=stage)
+                self.assertEqual(code, 2, out)
+                for word in ("--spec", "Risk: R3", "External effect: none", "## Writes"):
+                    self.assertIn(word, out)
+
+    def test_money_or_another_system_below_r3_asks_the_same(self):
+        effect = DISCOVERY.replace("| D3 | question | not applicable: a label, src 1 |", "| D3 | question | the payment provider |")
+        self.assertNotEqual(effect, DISCOVERY)
+        r2 = R3.replace("R3", "R2")
+        for name, more, extra in (("money row", {"head": r2 + " slow lane (money rule)"}, ()), ("--money", {"head": r2}, ("--money",)),
+                                  ("D3", {"head": r2, "discovery": effect}, ())):
+            with self.subTest(name):
+                code, out = self.check(self.refund(**more), *extra)
+                self.assertEqual(code, 2, out)
+                self.assertIn("--spec", out)
+
+    def test_the_spec_says_the_effect_and_closes_the_writes(self):
+        for body, words in (("Nothing.", "External effect"), ("External effect: refund card", "section missing: ## Writes")):
+            with self.subTest(body):
+                code, out = self.check(self.refund(), "--spec", self.spec(body))
+                self.assertEqual(code, 1, out)
+                self.assertIn(words, out)
+        money = self.refund(head=R3 + " slow lane (money rule)")
+        code, out = self.check(money, "--spec", self.spec("External effect: none"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("the matrix says that money moves", out)
+
+    def test_a_closed_spec_needs_no_other_ok(self):
+        for body in ("External effect: none", self.example()):
+            for stage in ("spec", "code", "ship"):
+                with self.subTest(body[:30], stage=stage):
+                    code, out = self.check(self.refund(), "--spec", self.spec(body), stage=stage)
+                    self.assertEqual(code, 0, out)
+                    self.assertIn("written request", out)
+
+    def test_stage_spec_says_what_the_code_will_ask(self):
+        code, out = self.check(self.refund(), stage="spec")
+        self.assertEqual(code, 0, out)
+        self.assertIn("--stage code needs --spec", out)
+        self.assertNotIn("needs --spec", self.check(self.matrix(), stage="spec")[1])
+
+    def test_a_matrix_the_owner_approved_before_goes_on_with_the_warning(self):
+        """In work since before the rule: check_spec.py lets it pass with the same words (writes_table.py)."""
+        rows = [r.replace("| | tests", "| S1 | tests").replace("| | `npm", "| S2 | `npm") for r in (ROW_1, ROW_2)]
+        spec, line = self.spec("Old spec."), "Spec approved by owner at: 07/12 16:40 "
+        head = R3 + " slow lane (money rule)"
+        signed = run(CHECK, self.refund(head=head, line="", rows=rows), "--digest", "--spec", spec)[1].strip()
+        for stage in ("code", "ship"):
+            code, out = self.check(self.refund(head=head, line=line + signed, rows=rows), "--spec", spec, stage=stage)
+            self.assertEqual(code, 0, out)
+            self.assertIn("the next delta adds the line", out)
+            self.assertIn("WARNING: close `## Writes` in the next delta", out)
+
+    def test_without_spec_bdd_beside_it_r3_is_refused(self):
+        import shutil
+        alone = os.path.join(self.dir, "deliver-task")
+        shutil.copytree(os.path.join(HERE, "scripts"), os.path.join(alone, "scripts"))
+        script = os.path.join(alone, "scripts", "check_matrix.py")
+        code, out = run(script, self.refund(), "--stage", "code", "--spec", self.spec("External effect: none"))
+        self.assertEqual(code, 1, out)
+        self.assertIn("spec-bdd", out)
+        self.assertEqual(run(script, self.matrix(), "--stage", "code")[0], 0)
 
 
 class TheRequestIsTheSpec(Case):
@@ -238,7 +328,7 @@ class TheRequestIsTheSpec(Case):
         code, out = self.check(self.matrix(rows=(ROW_1.replace("| link |", "| |"), ROW_2)), stage="ship")
         self.assertEqual(code, 1, out)
         self.assertIn("REQ-1: no evidence link", out)
-        self.refused("no REQ row for double spend", "--money")
+        self.refused("no REQ row for double spend", "--money", "--spec", self.put("spec.md", "# Spec: x\n\nExternal effect: none\n"))
 
     def test_long_dash_is_refused_in_our_text_and_kept_in_the_quote_of_the_owner(self):
         text = REQUEST.replace("Two small changes, for", "Two small changes \u2014 for")

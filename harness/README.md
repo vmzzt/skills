@@ -144,7 +144,7 @@ The agent that guesses the format, the size or the scope works for nothing. With
 that `ready.py check` passes (skill `task-intake`; `ready.py --help` shows one): who reads the result, format, size,
 what goes in, what stays out, how to know it is finished, each with where it came from.
 
-Turn it on in `~/.config/skills-repo/skill-gate.json` with `"ready": {"on": true}`. A list you leave out is the one of
+Turn it on in `~/.config/skills-repo/skill-gate.json` with `{"ready": {"on": true}}`, also as the whole file. A list you leave out is the one of
 `harness/skill-gate.example.json`. The matcher of the entry gate in your settings has to name the tools of the lists:
 copy it from `harness/settings.example.json`. `"on": false`, or no block, turns only this part off.
 

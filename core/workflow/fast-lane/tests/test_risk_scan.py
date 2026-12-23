@@ -1093,6 +1093,22 @@ class WorkflowNameOrDeadline(Base):
                 self.assertIn("T7", triggers(r), r["warnings"])
                 self.assertEqual(r["minimum"], "R3")
 
+    def test_the_deadline_of_a_step_whose_failure_is_hidden_stays_r3(self):
+        """Audit of 22/12: from 10 to 1 the scanner stops running, and the job is still green."""
+        step = FLOW.replace("      - name: run\n", "      - name: scan\n        continue-on-error: true\n        timeout-minutes: 7\n        run: scan\n      - name: run\n")
+        job = step.replace("        continue-on-error: true\n", "").replace("    name: unit\n", "    name: unit\n    continue-on-error: ${{ matrix.soft }}\n")
+        for base, pair in ((step, ("timeout-minutes: 7", "timeout-minutes: 1")), (job, ("timeout-minutes: 7", "timeout-minutes: 1")),
+                           (job, ("timeout-minutes: 10", "timeout-minutes: 1"))):
+            with self.subTest(pair=pair):
+                r = self.change(pair, base=base)
+                self.assertIn("T7", triggers(r), r["warnings"])
+                self.assertEqual(r["minimum"], "R3")
+        shown = step.replace("continue-on-error: true", "continue-on-error: false")
+        for base, pair in ((shown, ("timeout-minutes: 7", "timeout-minutes: 1")), (step, ("timeout-minutes: 10", "timeout-minutes: 25")),
+                           (step, ("- name: scan", "- name: scan it"))):
+            with self.subTest(free=pair):
+                self.assertNotIn("T7", triggers(self.change(pair, base=base)))
+
     def test_an_expression_in_a_name_that_did_not_change_is_no_obstacle(self):
         base = FLOW.replace("name: unit", "name: unit ${{ matrix.os }}")
         r = self.change(("    timeout-minutes: 10\n", "    timeout-minutes: 25\n"), base=base)

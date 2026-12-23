@@ -33,4 +33,6 @@ line and the same table, so nothing is written twice (rules: `check_matrix.py --
   The proof says how it is checked (a value, a quoted text, a path, a state, a command or a measure) and is no piece of the
   rule or of the value.
 - Each REQ row reads `request <item>` in Source and names the test or the `command` that proves it. No scenario is needed.
+- Risk R3, money, or another system in D3 (any of the three): `--spec <file>` too, `External effect: none` under the title, or the effects
+  and `## Writes` closed (`spec-bdd` step 3). The request frees the second OK, never the declaration of what is written.
 - A value or a proof is missing: ask the owner once. The answer joins the quoted text with its date, and the hash is taken again.

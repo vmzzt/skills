@@ -29,6 +29,9 @@ class Rules(unittest.TestCase):
         self.git("init", "-q", "-b", "main")
         self.commit(0)
         self.git("checkout", "-q", "-b", "feat")
+        os.mkdir(self.d)
+        with open(os.path.join(self.d, "reviews.jsonl"), "w", encoding="utf-8") as f:    # round 2 comes after a round 1
+            f.write('{"hash": "first", "verdict": "merge-with-fixes", "round": 1, "risk": "R2"}\n')
 
     def git(self, *args):
         return subprocess.run(["git", "-C", self.wt, *args], check=True, capture_output=True, text=True, env=ENV).stdout
@@ -53,7 +56,7 @@ class Rules(unittest.TestCase):
         if not os.path.exists(path):
             return []
         with open(path, encoding="utf-8") as f:
-            return [json.loads(x) for x in f]
+            return [x for x in map(json.loads, f) if x["hash"] != "first"]
 
     def test_r3_needs_three_different_reviewers(self):
         self.commit(61)
@@ -184,6 +187,30 @@ class Rules(unittest.TestCase):
         self.assertTrue(self.saved()[-1]["seats"].startswith("3"), self.saved()[-1])
         code, out = self.record("--reviewers", "guard", "--confirms", "h9", h="h10", rnd="2")
         self.assertEqual(code, 3, "a merge verdict holds nothing to confirm")
+
+    def test_round_one_does_not_merge_with_an_important_open(self):
+        """review Step 3: Merge is only Optional; an Important is fixed in this PR, or it blocks (audit of 22/12)."""
+        self.commit(5)
+        item = "Important: refund runs twice on retry - bob"
+        code, out = self.record("--reviewers", "a", "--follow-up", item, risk="R2")
+        self.assertEqual((code, self.saved()), (3, []), out)
+        for way in ("merge-with-fixes", "block", "round 1"):
+            self.assertIn(way, out)
+        self.assertEqual(self.record("--follow-up", "Optional: rename - bob", "--follow-up", item, risk="R2")[0], 3)
+        self.assertEqual(self.record("--follow-up", "Optional: rename - bob", risk="R2")[0], 0)
+        self.assertEqual(self.record("--follow-up", item, verdict="merge-with-fixes", risk="R2")[0], 0)
+        self.assertEqual(self.record("--follow-up", item, rnd="2", risk="R2")[0], 0)
+
+    def test_round_two_comes_after_a_round_one(self):
+        self.commit(5)
+        os.remove(os.path.join(self.d, "reviews.jsonl"))
+        for verdict, extra in (("merge", ()), ("block", ("--holds", "data"))):
+            code, out = self.record(*extra, rnd="2", verdict=verdict, risk="R2")
+            self.assertEqual((code, self.saved()), (3, []), out)
+            self.assertIn("no round 1", out)
+            self.assertIn(self.d, out)
+        self.assertEqual(self.record(verdict="merge-with-fixes", risk="R2")[0], 0)
+        self.assertEqual(self.record(h="h2", rnd="2", risk="R2")[0], 0)
 
     def test_a_records_folder_outside_leaves_git_untouched(self):
         self.commit(5)

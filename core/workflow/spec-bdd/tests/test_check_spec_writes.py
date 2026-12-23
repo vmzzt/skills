@@ -250,6 +250,7 @@ class ReviewFindings(Case):
         for why in attacks:
             with self.subTest(why):
                 self.refused(paid(with_cell(3, "Opposite request midway", "impossible: " + why)), "row 3, Opposite request midway", "only accepted form")
+        self.refused(paid(with_cell(3, "Read midway", "impossible: lock orders (src/pay.ts:12)")), "a name of one plain word (`lock orders`) stays out")
         for why in ("constraint `payments_order_id` (migrations/012_payments.sql:8)", "lock `payment_job` (src/pay.ts:12)",
                     "transaction (src/pay.ts:20)", "idempotency key `payments.key` (src/pay.ts:30)", "lock paymentJob (src/pay.ts:12)",
                     "constraint uq-orders (migrations/012_payments.sql:8)"):

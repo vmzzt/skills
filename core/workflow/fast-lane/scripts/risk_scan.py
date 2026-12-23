@@ -502,34 +502,45 @@ def tree(repo: str, ref: str) -> dict[str, str]:
     return {path: meta.split()[0] for meta, path in rows}
 
 
+def free_value(node, place: str, label: str, hidden: bool) -> bool:
+    """True for a plain name or deadline of FREE_VALUES; a deadline is none where a failure is hidden."""
+    rule = FREE_VALUES.get(place, {}).get(label)
+    return bool(rule) and node.id == "scalar" and bool(rule.fullmatch(node.value)) and not (hidden and label == "timeout-minutes")
+
+
+def hides_failure(node, place: str) -> bool:
+    """True for a job or a step with `continue-on-error`, unless it is written `false`."""
+    return place in FREE_VALUES and any(getattr(k, "value", "") == "continue-on-error" and str(v.value).lower() != "false" for k, v in node.value)
+
+
 def workflow_shape(text: str):
     """The parsed workflow with the plain names and deadlines of FREE_VALUES left out.
 
+    A deadline under `continue-on-error` stays in: a shorter one switches the check off and the job is green.
     Nodes are compared (type and written value), so `on` and `yes`, or `true` and "true", stay different.
     A repeated key, or aliases that expand without end, raise."""
     import yaml
     budget = [20000]
     below = {"workflow": {"jobs": "jobs"}, "job": {"steps": "steps"}}
 
-    def shape(node, place):
+    def shape(node, place, hidden=False):   # hidden: a failure here, a deadline too, leaves the job green
         budget[0] -= 1
         if budget[0] < 0:
             raise ValueError("workflow too large to compare")
         if isinstance(node, yaml.ScalarNode):
             return node.tag, node.value
         if isinstance(node, yaml.SequenceNode):
-            return node.tag, tuple(shape(n, "step" if place == "steps" else "") for n in node.value)
-        pairs, seen = [], set()
+            return node.tag, tuple(shape(n, "step" if place == "steps" else "", hidden) for n in node.value)
+        pairs, seen, hidden = [], set(), hidden | hides_failure(node, place)
         for key, value in node.value:
             name = shape(key, "")
             if name in seen:
                 raise ValueError("repeated key")
             seen.add(name)
             label = key.value if isinstance(key, yaml.ScalarNode) else ""
-            free = FREE_VALUES.get(place, {}).get(label)
-            if free and isinstance(value, yaml.ScalarNode) and free.fullmatch(value.value):
+            if free_value(value, place, label, hidden):
                 continue
-            pairs.append((name, shape(value, "job" if place == "jobs" else below.get(place, {}).get(label, ""))))
+            pairs.append((name, shape(value, "job" if place == "jobs" else below.get(place, {}).get(label, ""), hidden)))
         return node.tag, tuple(pairs)
     root = yaml.compose(text, Loader=yaml.SafeLoader)
     if not isinstance(root, yaml.MappingNode):

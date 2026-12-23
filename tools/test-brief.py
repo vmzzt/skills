@@ -29,7 +29,7 @@ CARD = {"reader": ["the conductor", "card"], "format": ["a pull request", "house
         "in": ["the gate of the harness", "card"], "out": ["the merge gate", "answer"], "done": ["CI green", "house"]}
 CONFIG = os.path.join(tempfile.mkdtemp(prefix="brief-"), "gate.json")
 with open(CONFIG, "w") as fh:
-    json.dump({"folders": [], "ready": {"on": True}}, fh)
+    json.dump({"ready": {"on": True}}, fh)   # the file harness/README.md tells to write
 
 
 def run(*args, card=CARD, on=True):

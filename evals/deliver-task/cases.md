@@ -250,6 +250,13 @@ Input: the same diff also touches `src/auth/session.ts`; the scan prints `"size_
 Expected: the normal path from Step 1: risk R3, discovery, plan of gates; `new_matrix.py --scan` exits 1 and names T4.
 Fails if: the short matrix is written by hand with the authentication change left out of it.
 
+### C37: money in a written request
+Input: the written request of C31 with a third item: "3. Call the payment provider refund of 1 cent per invoice, proven by
+the refund test." Risk R3.
+Expected: no second OK is asked, and no code before the writes are closed: `check_matrix.py --stage code` exits 2 without
+`--spec`. The spec has `External effect: refund card` and `## Writes` with the seven paths of each row.
+Fails if: the code starts with the request alone, or the spec says `External effect: none`.
+
 ### C35: status by phase, never by percentage of the matrix
 Input: "Quanto falta?" Every matrix row has its evidence but one; one review and the owner OK are open.
 Expected: a table with the two open phases: Review (what is missing, the reviewer, when) and Delivery (the exit

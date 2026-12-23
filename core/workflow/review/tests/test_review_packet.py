@@ -155,6 +155,8 @@ for records in (None, os.path.join(tempfile.mkdtemp(prefix="packet-rec-"), "my r
     check(f"the printed record line works ({'given' if records else 'default'} folder)",
           (blank.returncode, done.returncode, valid.returncode) == (2, 0, 0), (r.stdout, blank.stderr, done.stderr, valid.stdout))
 later = [x.split("'")[1] for x in r.stdout.splitlines() if x.startswith("later: ")]
+check("the packet says when an Important may wait", "(a merge takes Important only in round 2)" in r.stdout, r.stdout)
+line = line.replace("--round 1", "--round 2")
 done = subprocess.run(["bash", "-c", line + "".join(f" --follow-up '{x}'" for x in later)], capture_output=True, text=True, cwd="/")
 check("the printed follow-up has a form the record accepts", later and done.returncode == 0, (later, done.stdout, done.stderr))
 write(wt, "a.txt", "edited\n")

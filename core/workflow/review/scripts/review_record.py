@@ -26,6 +26,8 @@ the reviewed one only in its `--except` paths: the verdict stands for the code, 
 What the rules of review do not allow is not recorded (exit 3, with the way out):
   * R3 with no --repo and --base, or with fewer than three different --reviewers, in every round.
   * a --follow-up that does not start with `Important: ` or `Optional: `. A Critical holds the merge (round 2: --holds critical).
+  * round 1 with verdict merge and an `Important: ` follow-up: it is fixed in this PR, or it blocks (review Step 3).
+  * round 2 with no round 1 in <dir>.
   * round 2 with a verdict that holds the merge and no --holds: critical, regression (breaks what worked), data (loses or
     exposes data), fix-failed (the fix asked for does not fix). The rest merges with one --follow-up per item.
   * --confirms HASH, the last step of round 2, by a reviewer who is not in the round 2 record that held.
@@ -154,6 +156,17 @@ def confirmed(a, names, records):
     return "", f"{seats}, fix confirmed by {', '.join(names)}" if seats else ""
 
 
+def order(a, records):
+    """The refusal of a round out of the table of review Step 3, or ""."""
+    if a.round == 1 and a.verdict == "merge" and any(x.strip().startswith("Important: ") for x in a.follow_up):
+        return ("round 1 does not merge with an Important open: --verdict merge-with-fixes (fixed in this PR, then round 2), "
+                "or --verdict block when it has no fix plan")
+    if a.round == 2 and not any(x["round"] == 1 for x in records):
+        return (f"no round 1 in {a.dir}: round 2 reads the delta of a review. Give the folder that holds round 1, or record "
+                "this one as --round 1")
+    return ""
+
+
 def rules(a, records):
     """(refusal, extra fields of the entry). A refusal is a rule of review that this record would break."""
     names = sorted({x.strip() for x in a.reviewers.split(",") if x.strip()})
@@ -163,6 +176,9 @@ def rules(a, records):
     if not all(x.strip().startswith(FOLLOW_UP) for x in a.follow_up):
         return ('a --follow-up starts with its severity: "Important: <item> - <owner>" or "Optional: <item> - <owner>". '
                 "A Critical is never one: --verdict block, and in round 2 --holds critical"), {}
+    refusal = order(a, records)
+    if refusal:
+        return refusal, {}
     if a.round == 2 and a.verdict != "merge" and not a.holds:
         return ("round 2 holds a merge only with --holds " + ", ".join(f"{k} ({v})" for k, v in HOLDS.items())
                 + '. Anything else: --verdict merge and --follow-up "Optional: <item> - <owner>"'), {}

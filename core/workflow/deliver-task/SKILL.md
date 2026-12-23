@@ -54,8 +54,8 @@ says, write them in the first message, and ask at most one question: the one tha
 2. Run `task-intake` on every source; it returns when `check_brief.py --stage approved` exits 0. Write
    the brief in 3 lines: what changes, for whom, how it is proven. **The written request of the owner is the spec** when each item brings rule, value and proof: the command of item 7 with
    `--request <file with the text> --link <where it is>` makes one row per item; complete them, and
-   `check_matrix.py` passes with no `--spec` and no other OK. What it refuses is vague: `spec-bdd` and the owner OK.
-   A written request with money or an external effect still closes `## Writes` (`spec-bdd` step 3) and runs `check_spec.py`.
+   `check_matrix.py` passes with no other OK. What it refuses is vague: `spec-bdd` and the owner OK. R3, money or
+   another system: it asks `--spec`, `External effect: none`, or `## Writes` closed (`spec-bdd` step 3).
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
    Measure the base again each day and before each expensive gate: `"$SKILLS_DIR/plan-and-execute/scripts/heavy_run.py" run`
    refuses one that moved (not installed: say so and run `pr_drift.sh` by hand).
