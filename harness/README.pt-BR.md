@@ -55,7 +55,12 @@ agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava c
   resumo da compactação, resultado de ferramenta, saída de comando que o dono rodou (`! cat página`), mensagem de outro agente e pedido que o dono desfez ficam fora. Linha sem
   marca (CLI antigo, ou `/plan <pedido>`), ou com marca que o gancho não conhece, fica fora, e a última linha conta. O pedido de uma chamada sem
   tela (`claude -p`) conta como do dono. A resposta escolhida numa pergunta do agente é resultado de ferramenta: fica fora.
-- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos.
+- O pedido que o dono interrompeu (Esc), ou em que recusou uma ferramenta, volta com essa nota. O texto da recusa não volta: é
+  resultado de ferramenta, e uma ferramenta pode escrever as mesmas palavras. O pedido desfeito logo antes da compactação ainda volta,
+  porque o gancho roda antes de a conversa registrar a troca de ramo. Por isso a introdução diz que, sobre o que foi cancelado, vale o resumo.
+- O que o dono colou (`<pasted_content>`) volta com as marcas, e a introdução diz que é dado. O corte nunca tira as marcas.
+- O arquivo não distingue o dono de um programa que digita no terminal da sessão, nem de quem escreve no próprio arquivo.
+- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos. O gancho não grava cópia, mas a ferramenta guarda na conversa o que ele devolve.
 - Até 9.000 caracteres no Claude Code e 7.000 no Codex, para a ferramenta não cortar. Os mais novos têm preferência, um pedido
   longo é cortado no meio, e a última linha diz quantos ficaram de fora.
 - Quando a conversa não abre, o agente recebe o aviso de que o gancho não conseguiu reler, e segue.

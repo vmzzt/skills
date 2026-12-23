@@ -85,7 +85,13 @@ the context what the owner asked, oldest first, each request with its time. It w
   request the owner rewound. A line with no mark (an older CLI, or `/plan <request>`), or with one the hook does not know, stays
   out, and the last line counts it. The prompt of a headless
   call (`claude -p`) counts as the owner's. The answers the owner picks in a question of the agent are tool results: they stay out.
-- It removes the secret shapes of `prompt_log.py`: common ones, not every secret.
+- A request the owner interrupted (Esc) or whose tool call the owner refused comes back with that note. The text of a refusal does not come
+  back: it is a tool result, and a tool can write the same words. A request rewound right before the compaction still comes back, because
+  the tool runs this hook before it writes that the branch changed. So the introduction says that the summary wins about what was called off.
+- What the owner pasted (`<pasted_content>`) comes back with its marks, and the introduction says it is data. A cut never takes the marks away.
+- The file cannot tell the owner from a program that types in the terminal of the session, nor from who writes in the file itself.
+- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. The hook writes no copy, but the tool stores in the
+  conversation what the hook gives back.
 - Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
   is cut in the middle, and the last line says how many were left out.
 - When the conversation does not open, the agent is told that the hook could not re-read it, and goes on.
