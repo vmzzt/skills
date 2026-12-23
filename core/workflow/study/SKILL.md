@@ -22,7 +22,13 @@ Boundary: "where is the rule of X" or "what breaks if I change Y" is `impact-map
 plan or process document by cold readers is `review` (document mode); a bug with a cause to find is
 `debugging`.
 
-## Step 0. Load the profile and pick the mode
+## Step 0. For whom, in what format, then the profile and the mode
+
+One line before anything: `ready.py check <card.json>` of `task-intake` with who reads the report, its format
+and size, what is in, what is out, and how we know it is done. Exit 0 go; exit 3 print the one question it
+returns and wait; exit 2 fix the card. Without `ready.py` installed, say so, fill the six fields with what the request already says, write them in the first message, and ask at most one question: the one that changes the result. Default: a short answer in the channel of the request; a document, PDF or sheet only
+when the person asked or the reader receives it that way. In doubt, ask that closed question first. The report file of Steps 1 and 5 is the record; what the person reads in the channel is the short answer.
+
 
 Read `records.studies` (default `.agent/studies/`), `limits.study_min` (default 120 min), the status
 states, the words the profile forbids in published text, and who may be named in text that goes out.
@@ -104,7 +110,8 @@ Each row carries exactly one verdict. The claims file opens with `Text sha256:<1
 and any later edit makes it stale. Run `"$SKILLS_DIR/study/scripts/check_claims.py" <claims.md> --text <text-file>
 [--forbid <word> ...]` and state its pass rule with it: exit 0 only when
 every row is `SUPPORTED`, every sentence of the text is a row or is listed under `## Not claims`, every
-data row of its tables is under `## Table rows checked` with its evidence, and the text has no em dash
+data row of its tables is under `## Table rows checked` with its evidence (a table with a source column is
+different: the source is a place someone opens, in the row, and the claims file says `Table rows verified: N of N SUPPORTED`; `references/verify-text.md`), and the text has no em dash
 and no forbidden word. Otherwise return the table and a corrected text where each failing sentence is rewritten with the true value or removed. A
 forbidden status word becomes a status the profile allows; a person named becomes the role. The
 author publishes; this mode never posts.

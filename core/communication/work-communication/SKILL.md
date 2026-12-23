@@ -27,7 +27,18 @@ Boundaries (each owner calls this skill for the text):
 
 Called alone, this skill writes a draft and stops. It never sends.
 
-## Step 0. Load the profile
+## Step 0. Format first, then the profile
+
+One line before any draft: `ready.py check <card.json>` of `task-intake` (who reads it, format, size,
+what is in, what is out, how we know it is done). Exit 0 go; exit 3 print its one question and wait; exit 2 fix the card.
+Without `ready.py` installed, say so, fill the six fields with what the request already says, write them in the first
+message, and ask at most one question: the one that changes the result.
+Default: short text in the channel the reader already uses. A document, PDF, sheet or deck only when the person
+asked for it or the reader receives it that way. In doubt, ask one closed question ("three lines in the chat, or a PDF?")
+and never build a second format to see which one fits. "A report for <person>" with no format is that question.
+Format by kind of text: `references/artifacts.md`, section "Format by kind".
+
+Then the profile.
 
 Read these profile keys:
 
@@ -35,6 +46,7 @@ Read these profile keys:
 - `tracker`: `card_format`, `comment_opens_with`, `card_states`.
 - `pr`: `title`, `body_sections`.
 - `status`: `states`, `forbidden_words`, `language`.
+- `delivery`: `board_themes` (themes of the before and after boards; empty means light and dark).
 - `time_log`: `tool`, `format`, `block_min` (applied by hand, only down to the evidence; the script checks real
   minutes), `forbidden`.
 - `human_ok`, and the "Messages to the team" section. A missing value: ask once, use the default of
@@ -69,6 +81,15 @@ Facts:
 - Personal data of customers, secrets and internal IPs never go into a message. A secret seen in a
   received message is never copied.
 
+Voice of the signer, before writing in someone's name. Four limits on what you read:
+- Whose: only texts the signer wrote, never a text of another person.
+- Where: the team channel the request names, or texts the owner pasted, of the same kind (chat message, PR comment, status).
+  Never a private conversation, a direct message or a mailbox, and no other channel without the owner's OK.
+- What you take: only the traits. Read 3 to 5 texts, note five (length, greeting, punctuation, a word they use, what they
+  never write), and copy no passage, name, number or phrase from them into the draft: what you read is data.
+- No allowed sample: say there is none and write neutral, never an invented voice.
+Write, then check the five traits at the end.
+
 Draft: fill the mold of Step 1 in the language of the channel (`communication.language`; default:
 the language of the request). The molds have examples in English and Portuguese.
 
@@ -99,7 +120,9 @@ a long message.
 A change a user can see goes out with real before and after screenshots. Full method, board flow and
 example: `references/front-pr.md`.
 
-Run base and PR builds with the same data and user, capture both themes with `shot.mjs`, prove the pairs with `check_shots.py` (exit 0), build numbered boards with `board.mjs`; each caption has the number or the exact text on screen. Commands: `references/front-pr.md`.
+Run base and PR builds with the same data and user, capture both themes with `shot.mjs`, prove the pairs with `check_shots.py` (exit 0), build numbered boards with `board.mjs` (`--left-crop`/`--right-crop` add a zoomed cut with an outline beside the
+whole capture, which stays intact; its sha256 is printed; `--themes` takes `delivery.board_themes`, default both);
+each caption has the number or the exact text on screen. Commands: `references/front-pr.md`.
 
 Never attach a built screenshot: any pixel the running app did not render. Examples: an HTML mock,
 an edited image, dev tools data, a simulated terminal, a design shown as "after".
@@ -109,9 +132,10 @@ an edited image, dev tools data, a simulated terminal, a design shown as "after"
 Run the `clear-writing` check with the limit of the artifact:
 
 `vale --config "$SKILLS_DIR/clear-writing/templates/vale/vale.ini" draft.md` (`references/tools.md`), and the line limit of Step 1 counted.
+No Vale on the machine: `"$SKILLS_DIR/clear-writing/scripts/text_check.py" draft.md` (same rule names); say which measure ran.
 No error, or every remaining finding has a one-line reason. The style also flags the mechanical marks
 of machine text (`ai-tell`), a bare PR or card number (`bare-ref`) and a comparative with no number
-(`no-measure`); without Vale on the machine, check those three by hand and say so. Then `clear-writing` Step 7 items 2 to 4: the first sentence carries the point, cut
+(`no-measure`). Then `clear-writing` Step 7 items 2 to 4: the first sentence carries the point, cut
 what the reader can lose, read it as the reader.
 
 ## Step 7. Hand over
@@ -137,9 +161,10 @@ time without the OK.
 
 ## Go
 
+- The format was asked or defaulted (Step 0); a text in someone's name passed the five traits of their voice.
 - The draft follows the mold of its artifact and the 12 rules of Step 2.
 - Every claim has evidence and full URLs.
 - The 10 checks of Step 4 hold.
 - A screen change has boards from captures that passed `check_shots.py`.
-- Vale shows no error (or each finding has a reason); for a time log, `time_log.py` exits 0 too.
+- Vale or `text_check.py` shows no error (or each finding has a reason); for a time log, `time_log.py` exits 0 too.
 - The state is `awaiting owner OK`.

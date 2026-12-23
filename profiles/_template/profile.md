@@ -233,6 +233,7 @@ estimates:
   quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
 
 delivery:
+  board_themes: [light, dark]   # themes of the before and after boards (work-communication board.mjs --themes); empty = both
   pr_granularity: slice    # slice = one PR per slice (default) | wave = slices of up to 1 day reviewed on the delta, one PR per wave
 
 output:
