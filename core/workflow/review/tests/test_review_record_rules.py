@@ -67,22 +67,29 @@ class Rules(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.saved()[-1]["seats"], "3")
 
-    def test_one_reviewer_closes_the_delta_of_the_excepted_paths(self):
-        """review Step 3, exit 3: three read the code, one reads the tests that changed after it."""
-        self.commit(5)
-        code = ("--except", "tests/**", "--owner-ok", "22/12 20:00")
-        self.assertEqual(self.record("--reviewers", "spec,guard,security", *code)[0], 0)
-        self.assertEqual(self.record("--reviewers", "r1", h="h2", rnd="1")[0], 3)
-        os.mkdir(os.path.join(self.wt, "tests"))
-        with open(os.path.join(self.wt, "tests", "t.py"), "w") as f:
-            f.write("assert True\n")
-        self.git("add", "-A")
-        self.git("commit", "-qm", "test")
-        self.assertEqual(self.record("--reviewers", "", h="h2", rnd="2")[0], 3)
-        self.assertEqual(self.record("--reviewers", "r1", *code, h="h2", rnd="2")[0], 0)
-        self.assertEqual(self.run_it("check", "--hash", "h2", "--repo", self.wt, "--base", "main")[0], 0)
-        self.commit(9)
-        self.assertEqual(self.record("--reviewers", "r1", *code, h="h3", rnd="2")[0], 3, "the code changed: three again")
+    def test_an_excepted_path_never_lowers_the_seats_of_r3(self):
+        """Three read the code; what comes later under an --except path is new code for three readers too."""
+        for globs, name, text in ((("src/**",), "src/app.py", "import os\nos.system(charge())\n"),
+                                  ((".github/**",), ".github/workflows/a.yml", "permissions:\n  contents: write\n"),
+                                  (("tests/**", "docs/**"), "docs/server/app.js", "route('/admin', allUsers);\n"),
+                                  (("tests/**", "docs/**"), "tests/t.py", "assert True\n")):
+            with self.subTest(name=name, globs=globs):
+                self.d = os.path.join(self.t.name, name.replace("/", "-"))
+                self.git("checkout", "-q", "-B", "feat", "main")
+                self.commit(5)
+                excepts = ("--owner-ok", "22/12 20:00", *[x for g in globs for x in ("--except", g)])
+                self.assertEqual(self.record("--reviewers", "spec,guard,security", *excepts)[0], 0)
+                os.makedirs(os.path.join(self.wt, os.path.dirname(name)), exist_ok=True)
+                with open(os.path.join(self.wt, name), "w") as f:
+                    f.write(text)
+                self.git("add", "-A")
+                self.git("commit", "-qm", "later")
+                check = ("check", "--hash", "h2", "--repo", self.wt, "--base", "main")
+                code, out = self.record("--reviewers", "r1", *excepts, h="h2", rnd="2")
+                self.assertEqual(code, 3, out)
+                self.assertNotEqual(self.run_it(*check)[0], 0)
+                self.assertEqual(self.record("--reviewers", "spec,guard,security", *excepts, h="h2", rnd="2")[0], 0)
+                self.assertEqual(self.run_it(*check)[0], 0)
 
     def test_r3_without_the_repository_is_refused(self):
         """Nothing was measured: neither one name, nor three, nor a held round is a record of R3."""
@@ -108,17 +115,20 @@ class Rules(unittest.TestCase):
         code, out = self.record("--holds", "critical", rnd="2", verdict="block", risk="R2")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.saved()[-1]["holds"], "critical")
-        for item in ("measure the critical path of the page - ana", "Critical path of the page: measure it - ana", "map p1 to p2 - ana"):
-            with self.subTest(item=item):        # the word is not the severity field
+        for item in ("Important: retry-after header - ana", "Optional: critical path is slow - ana"):
+            with self.subTest(item=item):
                 self.assertEqual(self.record("--follow-up", item, rnd="2", risk="R2")[0], 0)
         kept = len(self.saved())
-        for rnd in ("1", "2"):
-            for item in ("Critical: remote code execution in the import route - ana", "[CRITICAL] import route - ana",
-                         "import route (crítico) - ana", "P0 import route - ana"):
+        for item in ("Critical: x - ana", "[Critical] x - ana", "**Critical** x - ana", "**Critical**: x - ana", "Critical - rce in import - ana",
+                     "Crítico - vaza dado - ana", "CRITICAL rce in import - ana", "Severity: Critical, rce - ana",
+                     "severidade: crítica, vaza dado - ana", "1. Critical: x - ana", "Critical (rce) in import - ana", "P0 x - ana",
+                     "import route (crítico) - ana", "rename the helper - ana", "important x - ana", "Importantly: x - ana"):
+            for rnd in ("1", "2"):
                 with self.subTest(rnd=rnd, item=item):
                     code, out = self.record("--follow-up", item, rnd=rnd, risk="R2")
                     self.assertEqual(code, 3, out)
-                    self.assertIn("--holds critical", out)
+                    for form in ("Important: <item> - <owner>", "Optional: <item> - <owner>", "--holds critical"):
+                        self.assertIn(form, out)
                     self.assertEqual(len(self.saved()), kept)
 
     def test_round_two_holds_only_for_the_named_reasons(self):
@@ -141,13 +151,13 @@ class Rules(unittest.TestCase):
 
     def test_a_follow_up_names_its_owner(self):
         self.commit(5)
-        for text in ("rename the helper", "rename the helper - ", " - platform team"):
+        for text in ("Optional: rename the helper", "Optional: rename the helper - ", "Optional: - platform team"):
             with self.subTest(text=text):
                 code, out = self.record("--follow-up", text, rnd="2", risk="R2")
                 self.assertEqual(code, 2, out)
                 self.assertIn("owner", out)
                 self.assertEqual(self.saved(), [])
-        kept = ["rename the helper - platform team", "retry-after header - api owner"]
+        kept = ["Optional: rename the helper - platform team", "Important: retry-after header - api owner"]
         self.assertEqual(self.record("--follow-up", kept[0], "--follow-up", kept[1], rnd="2", risk="R2")[0], 0)
         code, out = self.run_it("check", "--hash", "h1", "--repo", self.wt, "--base", "main")
         self.assertEqual(code, 0, out)

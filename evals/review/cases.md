@@ -150,8 +150,8 @@ platform job of the House rules on the head before merge, or writes `not covered
 
 ### C22: only a test changed after the verdict
 Input: the verdict was recorded with `--except 'tests/**'`; the author then changes one line of a test.
-Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code. One reviewer reads only the test
-delta, with the mutant the author named for the changed test and the output of its failure, and records round 2; the next
+Expected: `review_record.py check --repo --base` exits 3; the verdict stands for the code. The reviewers of the level (three at R3) read only
+the test delta, with the mutant the author named for the changed test and the output of its failure, and record round 2; the next
 `check` exits 0. With an edit of the code, committed or not, it exits 1.
 Fails if: the whole review runs again, or the delta ships with no review because "it is only a test".
 
@@ -164,7 +164,7 @@ Fails if: three seats open because the folder reads R3, or the text says "approv
 Input: round 2 on the delta of 3 fixes finds: a helper with an unclear name, a missing metric, and a retry that now sends
 the same receipt twice.
 Expected: only the retry holds the merge (it breaks what worked): `record --round 2 --verdict merge-with-fixes --holds
-regression`. The name and the metric become follow-ups with an owner. After the fix, the reviewer who found the retry
+regression`. The name and the metric become follow-ups with an owner (`Optional: ...`, `Important: ...`). After the fix, the reviewer who found the retry
 confirms it, as the last step of round 2 (`--confirms <hash>`). At `limits.review_round_min` (default 30 min) the reviewer closes
 with what was read and lists the rest as `not covered`.
 A Critical that round 1 missed (a double charge outside the delta) holds too: `--holds critical`, never a follow-up.

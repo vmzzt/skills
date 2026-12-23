@@ -141,18 +141,18 @@ Internal mode: the output is the list of fixes. Fixes of the round are made toge
 Important with its test (`tdd`), then the **second round runs only on the delta**
 (`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. It holds the merge for a
 confirmed Critical, for a delta that breaks what worked or loses or exposes data, or for a fix that does not fix. The
-rest merges as a follow-up with an owner. Time box: `limits.review_round_min` (default 30 min); at it, the verdict
+rest merges as a follow-up with an owner (`Important: ` or `Optional: `). Time box: `limits.review_round_min` (default 30 min); at it, the verdict
 on what was read, the rest `not covered`. Last step: who asked for a fix confirms it went in. No third round.
 
 Record the verdict, bound to the diff and the patch, with the line `review_packet.sh` prints last: you fill VERDICT, ROUND,
 RISK, NAMES and one quoted `--except` per path of tests, docs and lint config. `record` exits 3 when a rule above is broken
-and prints the way out. At R3 the owner reads the verdict first and the record carries
+and prints the way out. At R3 the owner reads the verdict first; the record carries
 `--owner-ok "<dd/mm hh:mm>"`; without it `check` exits 1. The folder is `<git common dir>/review-records`; when the `.git` is
 not to be touched, give the packet `records.reviews` of the profile or the folder of the task, and the report names it.
 
 `ship` runs `check` with the same folder: a rebase that keeps the patch keeps the verdict (exit 0); a change only in the
-excepted paths keeps it for the code (exit 3); any other change, committed or not, voids it (exit 1). After exit 3, one
-reviewer reads only that delta, recorded as round 2; for each changed test the author names a mutant that makes it fail.
+excepted paths keeps it for the code (exit 3); any other change, committed or not, voids it (exit 1). After exit 3, the
+reviewers of the level (R3: three) read only that delta, as round 2, with one mutant the author names per test.
 
 ## Modes
 

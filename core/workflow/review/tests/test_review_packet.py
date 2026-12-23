@@ -154,6 +154,9 @@ for records in (None, os.path.join(tempfile.mkdtemp(prefix="packet-rec-"), "my r
     valid = subprocess.run(["python3", "-I", RECORD, folder, "check", "--hash", sha], capture_output=True, text=True)
     check(f"the printed record line works ({'given' if records else 'default'} folder)",
           (blank.returncode, done.returncode, valid.returncode) == (2, 0, 0), (r.stdout, blank.stderr, done.stderr, valid.stdout))
+later = [x.split("'")[1] for x in r.stdout.splitlines() if x.startswith("later: ")]
+done = subprocess.run(["bash", "-c", line + "".join(f" --follow-up '{x}'" for x in later)], capture_output=True, text=True, cwd="/")
+check("the printed follow-up has a form the record accepts", later and done.returncode == 0, (later, done.stdout, done.stderr))
 write(wt, "a.txt", "edited\n")
 r = subprocess.run(["bash", SH, wt, "HEAD~1", tempfile.mkdtemp(prefix="packet-out-")], capture_output=True, text=True)
 check("uncommitted work is told before the record refuses it", "commit first" in r.stdout, r.stdout)

@@ -97,6 +97,9 @@ echo "hidden:     $(grep -vc '^none$' "$out/modes-and-hidden.txt" || true) lead(
 echo "packet:     $out"
 [ -z "$(git -C "$wt" status --porcelain --ignore-submodules=none)" ] || echo "commit first (no push): the record refuses uncommitted work"
 records=${4:-$(git -C "$wt" rev-parse --path-format=absolute --git-common-dir)/review-records}
-echo "record: fill VERDICT (block, merge-with-fixes, merge), ROUND (1, 2), RISK (R0 to R3) and NAMES (one per reviewer, by comma):"
+echo "record: fill VERDICT (block, merge-with-fixes, merge), ROUND (1, 2), RISK (R0 to R3) and NAMES (one per reviewer, by comma);"
+echo "one --follow-up per finding left for later, with its severity and owner, in one of these forms:"
+echo "later: 'Important: ITEM - OWNER'"
+echo "later: 'Optional: ITEM - OWNER'"
 printf '%q %q record --hash %s --verdict VERDICT --round ROUND --risk RISK --reviewers NAMES --repo %q --base %q --except %s --except %s\n' \
   "$(cd "$(dirname "$0")" && pwd)/review_record.py" "$records" "$(cat "$out/diff.sha256")" "$(cd "$wt" && pwd)" "$base" "'tests/**'" "'docs/**'"

@@ -5,13 +5,13 @@ Usage:
   review_record.py <dir> record --hash H --verdict block|merge-with-fixes|merge --round 1|2 --risk R0..R3
                                 [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"]
                                 [--repo R --base B [--head REF] [--except GLOB]... | --patch-id ID]
-                                [--holds critical|regression|data|fix-failed] [--follow-up "ITEM - OWNER"]...
+                                [--holds critical|regression|data|fix-failed] [--follow-up "Important|Optional: ITEM - OWNER"]...
                                 [--confirms HASH]
   review_record.py <dir> check --hash H [--repo R --base B [--head REF] [--patch-id ID]]
 
 `record --repo --base` computes the patch id of the committed change and stores it, so nobody copies an id;
 each `--except` (tests, docs, lint config; one glob per option) also stores the id of the code without
-those paths. It exits 2 when the tree has uncommitted work (edited, staged, or new and not ignored: the
+those paths. Its one use is exit 3 of `check`: the delta to read is only in them. It never lowers the number of reviewers. It exits 2 when the tree has uncommitted work (edited, staged, or new and not ignored: the
 patch would not be what was reviewed) or when <dir> is inside that worktree and not ignored (the new file
 would change the diff hash).
 `check` exits 0 only when the latest record for H has verdict merge, and R3 records carry the owner
@@ -24,9 +24,8 @@ commits only: with uncommitted work in the tree a record is found by its hash, n
 the reviewed one only in its `--except` paths: the verdict stands for the code, review that delta and record it.
 
 What the rules of review do not allow is not recorded (exit 3, with the way out):
-  * R3 with no --repo and --base, or with fewer than three different --reviewers. One is enough in round 2 when the
-    patch differs only in the --except paths from the one that three reviewers read.
-  * a --follow-up with the severity Critical, P0 or P1 (`Critical:`, `[Critical]`, `P0`), in any round: it holds the merge (round 2: --holds critical).
+  * R3 with no --repo and --base, or with fewer than three different --reviewers, in every round.
+  * a --follow-up that does not start with `Important: ` or `Optional: `. A Critical holds the merge (round 2: --holds critical).
   * round 2 with a verdict that holds the merge and no --holds: critical, regression (breaks what worked), data (loses or
     exposes data), fix-failed (the fix asked for does not fix). The rest merges with one --follow-up per item.
   * --confirms HASH, the last step of round 2, by a reviewer who is not in the round 2 record that held.
@@ -66,9 +65,8 @@ FILE = "reviews.jsonl"
 SEATS = 3  # Spec, Guard, Security (review Step 1, R3)
 HOLDS = {"regression": "breaks what worked", "data": "loses or exposes data", "fix-failed": "the fix asked for does not fix",
          "critical": "a Critical confirmed with its scenario, inside or outside the delta"}
-SEVERITY = r"(critical|critic[oa]|cr[ií]tic[oa]|P[01])"
-# the severity field of a finding, never the word inside its text ("the critical path of the page")
-CRITICAL = re.compile(rf"^\W*{SEVERITY}\s*:|[\[(]\s*{SEVERITY}\s*[\])]|^\W*P[01]\b", re.I)
+# a closed list: how a follow-up starts. Nothing is searched in its text
+FOLLOW_UP = ("Important: ", "Optional: ")
 
 
 def git(repo, *args, stdin=None):
@@ -137,13 +135,10 @@ def read(d):
         raise SystemExit(2)
 
 
-def seats_of(a, names, records):
-    """(refusal, seats) at R3: three different reviewers, or one on the excepted paths of a patch that three have read."""
+def seats_of(names):
+    """(refusal, seats) at R3: three different reviewers, in every round and whatever the --except paths."""
     if len(names) >= SEATS:
         return "", str(len(names))
-    read = [x for x in records if x["risk"] == "R3" and x["verdict"] == "merge" and x.get("seats") == str(SEATS) and x.get("code_id")]
-    if a.round == 2 and names and any(current_patch_id(a.repo, a.base, a.head, x["excepts"]) == x["code_id"] for x in read):
-        return "", f"{len(names)} on the delta of the excepted paths, {SEATS} on the code"
     return f"R3 needs {SEATS} different --reviewers (Spec, Guard, Security), {len(names)} named", ""
 
 
@@ -165,18 +160,18 @@ def rules(a, records):
     if a.risk == "R3" and not a.repo:
         return ("R3 is recorded only on the measured diff: commit the work and add --repo <worktree> --base <base-ref> "
                 "(review_packet.sh prints the whole line)"), {}
-    if any(CRITICAL.search(x) for x in a.follow_up):
-        return ("a Critical is never a follow-up: --verdict block, and in round 2 --holds critical; "
-                "not confirmed with a scenario, it is not a Critical"), {}
+    if not all(x.strip().startswith(FOLLOW_UP) for x in a.follow_up):
+        return ('a --follow-up starts with its severity: "Important: <item> - <owner>" or "Optional: <item> - <owner>". '
+                "A Critical is never one: --verdict block, and in round 2 --holds critical"), {}
     if a.round == 2 and a.verdict != "merge" and not a.holds:
         return ("round 2 holds a merge only with --holds " + ", ".join(f"{k} ({v})" for k, v in HOLDS.items())
-                + '. Anything else: --verdict merge and --follow-up "<item> - <owner>"'), {}
+                + '. Anything else: --verdict merge and --follow-up "Optional: <item> - <owner>"'), {}
     extra = {k: v for k, v in (("holds", a.holds), ("follow_ups", a.follow_up), ("confirms", a.confirms)) if v}
     refusal, seats = "", ""
     if a.confirms:
         refusal, seats = confirmed(a, names, records)
     if not refusal and not seats and a.risk == "R3":
-        refusal, seats = seats_of(a, names, records)
+        refusal, seats = seats_of(names)
     return refusal, dict(extra, seats=seats) if seats else extra
 
 
@@ -185,8 +180,8 @@ def usage(p, a):
         p.error("--holds is the reason of a round 2 whose verdict holds the merge")
     if a.confirms and a.round != 2:
         p.error("--confirms is the last step of round 2")
-    if any(not re.fullmatch(r"\S.* - \S.*", x.strip()) for x in a.follow_up):
-        p.error('--follow-up needs its owner: "<item> - <owner>"')
+    if any(not re.fullmatch(r"(?!(\w+:)?\s*- )\S.* - \S.*", x.strip()) for x in a.follow_up):
+        p.error('--follow-up needs its owner: "Optional: <item> - <owner>"')
 
 
 def write(a, records, code_id):
@@ -235,7 +230,7 @@ def main(argv=None):
     r.add_argument("--patch-id", default="")
     r.add_argument("--except", dest="excepts", action="append", default=[], metavar="GLOB")
     r.add_argument("--holds", choices=sorted(HOLDS))
-    r.add_argument("--follow-up", action="append", default=[], metavar="'ITEM - OWNER'")
+    r.add_argument("--follow-up", action="append", default=[], metavar="'Optional: ITEM - OWNER'")
     r.add_argument("--confirms", default="", metavar="HASH")
     c = sub.add_parser("check")
     c.add_argument("--hash", required=True)
