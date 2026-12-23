@@ -10,9 +10,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   date with time zone). It first asks the date that matters to the other side, refuses a total above a senior's hours with no
   reason, and never gives the limit back as the date. `task-intake`, `fast-lane` and the review round call it before any
   number goes out. A delivery that closes early goes out early (`ship`).
+  Before a number it asks if the base moved (`--branch`, measured by `pr_drift.sh`); the files in conflict and the full check,
+  one round per PR plus the queue, are parts of the slack. The date is the P90 of the whole class (`estimates.quote`).
 - `active_h` in `estimates.history`: the hours with at least one agent at work, measured from the transcripts by
   `record_actual.py`. Only it makes a date; `agent_h` (the sum) and `clock_h` (nights and waits) never do. A file without the
-  column stays valid. `quote.py --precision` shows the median error and the hits inside P80 per class.
+  column stays valid. `quote.py --precision` shows the median error and the hits inside P80 and P90 per class.
 - `plan-and-execute/scripts/rerun_scope.py`: after a green full pre-PR run, says `full` or `delta` for what changed since. In
   doubt, `full`. The CI of the PR always runs whole.
 

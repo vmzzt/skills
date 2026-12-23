@@ -36,8 +36,8 @@ dependencies between waves taken from the items.
 | Number | Meaning | Use |
 |---|---|---|
 | P50 | half of the deliveries of this class cost less | the plan and the checkpoint at half of it |
-| P80 | 4 in 5 cost less | what is promised to the owner (`estimates.quote`) |
-| P90 | 9 in 10 cost less | the risk line: what a bad case costs |
+| P80 | 4 in 5 cost less | what is promised to the owner for a plan |
+| P90 | 9 in 10 cost less | the risk line of a plan; the date told for one card (`estimates.quote` changes it) |
 
 PR layer: agent hours per item and on the total (Monte Carlo sum, never the sum of the high ends),
 and the critical path with N agents in agent hours. Wave layer: clock hours per wave, on the wave
@@ -53,11 +53,18 @@ path, and the share of it that is waits added.
 | the sum of the agents | `agent_h` | size and cost |
 | from the request to the merge, nights included | `clock_h` | what the other side lived; never a forecast |
 
-- **Number**: the last 10 deliveries of the class with `active_h` (at least 5, of the same risk when there are 5). The work shows
-  P50 to `estimates.quote` (P80). The total is that quantile of whole deliveries, waits included; the slack is the rest.
+- **Number**: every delivery of the class with `active_h` (at least 5). The work shows P50 to `estimates.quote` (P90). The
+  slack starts with that quantile of whole deliveries, waits included, less the work. Why every one: on a history of 365
+  deliveries, the P90 from the whole class held 85% of 319 forecasts, and from its last 10 it held 76%.
+- **Did the base move?** Asked before any number when a branch or a PR exists. `--branch <wt>=origin/<base>` runs
+  `pr_drift.sh` against the base the remote has now, and each file in conflict adds `estimates.per_conflict_min`. The base
+  can still move after the quote: quote again when it does.
+- **Full check**: a round per PR (`--prs`), one after the other unless `--slots`, plus one wait in the queue. `--gate` takes both
+  from the last 10 green runs of the register of `heavy_run.py`, at the same quantile; no run there: `--check <hours>`. It adds
+  to the history on purpose, so the account can count a check twice when the agents of the class waited for theirs.
 - **No calibration**: `--work <low>-<high>` declared by the agent, for the agent. Count the build, the suite and the
   review round, not a person typing. The line says it is not calibrated.
-- **Windows**: work and CI count in `output.agent_hours` (empty: every hour, agents work at night). Waits for people
+- **Windows**: work, base, full check and CI count in `output.agent_hours` (empty: every hour, agents work at night). Waits for people
   count in `output.work_hours`. The work comes first, then the waits.
 - **Sanity**: `--senior` is what a person who knows the code would take. A total above it is nearly always wait or
   excess: name the wait in `--why`, or cut.
@@ -71,7 +78,7 @@ Examples (generic; hours of the senior are the answer of who asks):
 | Request | Work | Slack | Real |
 |---|---|---|---|
 | one line of production configuration | `--work 0:20-0:28` | `--wait ok=2`, with `--why` | 2h28 to the open PR, about 2 h of them waiting for an OK |
-| drop a rule lock in an API and in a panel, with a review | the range of the day, no calibration yet | `--wait review=<h>` | not measured yet |
+| drop a rule lock in an API and in a panel, 5 PRs, with a review | `--work 0:20-0:30` | the base (54 min for 5 PRs in conflict), `--prs 5` (1h45 of full checks, queue included), `--wait ci=0:32`, `--wait ok=0:04`, `--wait review=<h>` | 3h17 to the end of the CI, some parts at the same time; the review still open |
 
 ## Granularity
 

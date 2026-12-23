@@ -233,8 +233,8 @@ estimates:
   wait_per_owner_ok_h: 7   # clock hours per owner OK when the wave history measured none (say it in the report)
   wait_per_clicked_test_h: 2   # clock hours per clicked test when the wave history measured none
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
-  per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
-  quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
+  per_conflict_min: 30     # estimate added per conflict file of pr_drift.sh; quote.py adds it to the date
+  quote: P90               # the number behind the date told for one card or review (quote.py): P50, P80 or P90
 
 delivery:
   board_themes: [light, dark]   # themes of the before and after boards (work-communication board.mjs --themes); empty = both

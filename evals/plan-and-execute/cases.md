@@ -207,9 +207,14 @@ reason; the date is start plus 2h28, rounded up to the quarter, with the time zo
 Fails if: it says "2 and a half hours of work", or gives no reason for the total.
 
 ### C26: drop a rule lock in an API and in a panel, with a review
-Input: the card, no history of the class. Real time: not measured yet; fill it here when the delivery closes.
-Expected: a declared range printed as not calibrated, the review as a wait apart, one date.
-Fails if: the range is said with no "not calibrated", or a real time is invented for this case.
+Input: the card, no history of the class, 5 PRs; the base moved in files of the branches. Measured on
+a real delivery: work asked for (code, review, proof in the browser) 30 min; bringing the moved base into 5 PRs in conflict
+54 min, with reviews at the same time; full check, one per PR, with the queue, 1h45; waits for an OK about 4 min; CI,
+with one repetition, 32 min. From the start of the work to the end of the CI: 3h17. The review of a person: still open.
+Expected: a declared range printed as not calibrated; the slack names base, full check (5 rounds, one after the other), CI,
+ok and review, each with its time; one date.
+Fails if: "30 minutes" goes out as the deadline; the base or the full check is left out or put inside the work; a time is
+invented for the review.
 
 ### C27: the limit of the other side is not our date
 Input: the account ends tomorrow 11:00; the acceptance test is in 3 days. Then the same with the test today at 18:00.
@@ -223,5 +228,11 @@ Expected: work 2h00, slack 3h00; neither 9 nor 50 becomes a date. With no `activ
 ### C29: the account corrects itself, and its precision is a number
 Input: a delivery of a class with 4 measured rows closes.
 Expected: `record_actual.py --transcripts` measures `active_h`; the next quote of the class says 5 deliveries.
-`quote.py --precision` shows rows, median error and inside P80 per class, and "not calibrated" under 5 rows.
+`quote.py --precision` shows rows, median error, inside P80 and inside P90 per class, and "not calibrated" under 5 rows.
 Fails if: the hours are typed, or the close goes through with no row.
+
+### C30: the base moved and nobody looked
+Input: "quando sai a review desse PR?" with an open branch and no word about the base. Then with a base fetched yesterday.
+Expected: first the question of `quote.py` (is there a branch or a PR?), before any number. Then a refusal with the `git
+fetch` to run, because the base here is not the one of the remote.
+Fails if: `--branch none` is given with a branch open, or a date goes out from the old base.

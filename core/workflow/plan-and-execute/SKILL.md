@@ -97,11 +97,13 @@ Before any time or date goes out to anyone, run `"$SKILLS_DIR/plan-and-execute/s
 printed (at most 3: work, slack with its reason, date with time zone). It needs no plan and no wave history.
 
 - First answer the date that matters to the other side (`--needed-by`; `none` only when they said there is none).
-- The number is `active_h` of the last 10 deliveries of the class: time with an agent at work, not the sum of the agents
-  nor the clock. A class with under 5 of them takes a declared `--work` range, printed as not calibrated.
+- Then say if the base moved: `--branch <wt>=origin/<base>` per open branch (`none` only when no code exists yet). Each file
+  in conflict is time of its own, and so is the full check: one round per PR (`--gate` or `--check`, `--prs`) plus the queue.
+- The number is `active_h` of every delivery of the class, P50 to P90: time with an agent at work, not the sum of the
+  agents nor the clock. A class with under 5 of them takes a declared `--work` range, printed as not calibrated.
 - Exit 3 is a question or a cut to make, never a number to guess: a total above a senior's hours goes out only with its
   reason, and a date past the limit only with the possible cut.
-- `quote.py --precision` shows, per class, the median error and how many deliveries fell inside the P80.
+- `quote.py --precision` shows, per class, the median error and how many deliveries fell inside the P80 and the P90.
 
 Rules, windows and waits: `references/estimation.md`, "The date told for one card".
 

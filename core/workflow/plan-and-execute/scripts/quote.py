@@ -3,7 +3,9 @@
 
 Usage:
   quote.py --needed-by <ISO date and hour | none> [--needed-for TEXT] --senior H [--why TEXT] [--cut TEXT]
-           --class CLASS [--risk R] [--history CSV] [--work LOW-HIGH] [--wait KIND=H ... | --wait none]
+           --branch WORKTREE=REMOTE/BRANCH ... | --branch none
+           --class CLASS [--history CSV] [--work LOW-HIGH] [--wait KIND=H ... | --wait none]
+           [--gate NAME] [--check H | --check none] [--prs N] [--slots N] [--queue H]
            [--start ISO] [--time-zone ZONE] [--work-hours WINDOW] [--agent-hours WINDOW] [--lang pt|en] [--profile FILE]
   quote.py --precision --history CSV [--lang pt|en] [--profile FILE]
 
@@ -12,26 +14,35 @@ its reason, and the date to tell, with its time zone.
 
 --needed-by  the date that matters to the other side (deploy, acceptance test). It is the first question. `none` is an
              answer, and it has to be said. The date told is always the one of the account, never this one.
+--branch     did the base move? One per worktree that already has a branch or a PR, with the base of that PR; `none` when
+             no code exists yet. It runs pr_drift.sh: each file in conflict takes `estimates.per_conflict_min` (default 30).
+             A base that is not the one of the remote now is refused.
 --senior     hours a senior who knows the code would take. A total above it needs --why, one sentence.
 --cut        what can leave the scope, needed when the account passes --needed-by.
 --work       hours with an agent at work, only when the history cannot say it. Printed as not calibrated.
 --wait       ok, review, ci or access, with hours (ok alone: `estimates.wait_per_owner_ok_h`). Given: it replaces the
              waits of the history. Needed with --work.
+--gate       name of the full check in heavy_run.py: the time of one round, and of the queue, comes from its last green
+             runs in these repositories (with --branch none: in the current folder).
+--check      time of one round, when the register has none; `none` when the repository has no full check.
+--prs        PRs that will take a round each (default: one per --branch). Rounds one after the other add up; with
+             --slots N, N of them run at once. --queue replaces the queue of the register.
 Hours are written 2.5, 2h30, 2:30 or 45min.
 
-The number comes from `estimates.history` (columns in estimate.py): the active_h of the last 10 deliveries of the class
-(at least 5), of the same risk when there are 5 of those. active_h is the time with at least one agent at work. The sum of
-the agents (agent_h) and the clock (clock_h) never become a date. The work and the wait for the CI use the window of
-the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours`.
+The number comes from `estimates.history` (columns in estimate.py): the active_h of every delivery of the class (at
+least 5): P50 to `estimates.quote` (P90 when the profile says nothing). active_h is the time with at least one agent at work. The sum of
+the agents (agent_h) and the clock (clock_h) never become a date. The work, the base, the
+full check and the wait for the CI use the window of the agents (`output.agent_hours`, empty: every hour); the waits for people use `output.work_hours`.
 
---precision  one row per class: deliveries with active_h, median error of the P50, how many fell inside the P80. Each
-             delivery is forecast from the ones of its class that closed on an earlier day. It checks the work, not the
-             waits. Under 5 rows: not calibrated; the second number of the last column is how many were checked.
+--precision  one row per class: deliveries with active_h, median error of the P50, how many fell inside the P80 and the
+             P90. Each delivery is forecast from the ones of its class that closed on an earlier day. It checks the work, not the
+             waits. Under 5 rows: not calibrated; the second number of a pair is how many were checked.
 
 Exit 0 told, 2 usage error, 3 refused: one question to answer, or one thing to cut, and no date.
 """
 import argparse
 import datetime as dt
+import heapq
 import importlib.util
 import math
 import os
@@ -39,18 +50,34 @@ import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-spec = importlib.util.spec_from_file_location("estimate", os.path.join(HERE, "estimate.py"))
-est = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(est)
 
-RECENT = 10       # deliveries of the class that count: the way of working changes, and the account follows it
+
+def sibling(name):
+    spec = importlib.util.spec_from_file_location(name, os.path.join(HERE, name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+est, hr = sibling("estimate"), sibling("heavy_run")
+
+RUNS = 10         # green runs of the full check that say how long a round takes: a suite grows, the last ones count
+PER_CONFLICT_MIN = 30
 MAX_H = 2000      # above this it is a project, not a card
 STEP_MIN = 15     # the hour told is rounded up to this
-WAITS = ("ok", "review", "ci", "access")
+WAITS = ("ci", "ok", "review", "access")  # the order of the slack line
 TEXT = {
     "pt": {
         "date": "Qual data importa para o outro lado (deploy, homologação)? Responda com --needed-by <data e hora ISO>, "
                 "ou --needed-by none se a pessoa disse que não há data.",
+        "branch": "Já existe ramo ou PR? A base pode ter mudado. Responda com --branch <worktree>=<origin/base>, um por ramo, ou "
+                  "--branch none se ainda não há código.",
+        "stale": "A base não responde se mudou: {why}",
+        "check": "Quanto dura uma rodada da verificação completa? {why}Responda com --check <horas>, com --gate <nome dela no "
+                 "heavy_run.py>, ou com --check none se não há; com mais de um PR, junte --prs <número>.",
+        "noruns": "O registro não tem rodada verde de {gate} nestes repositórios. ",
+        "measured": "O registro tem o tempo de {gate}: tire o --check.",
+        "base": "base", "round": "verificação",
         "senior": "Quantas horas um sênior que conhece o código levaria? Responda com --senior <horas>.",
         "work": "Quanto tempo de agente trabalhando, do menor ao maior? {why} Responda com --work <menor>-<maior>.",
         "norows": "O histórico não tem 5 entregas da classe com active_h.",
@@ -67,12 +94,20 @@ TEXT = {
         "l3": "Fale: {told} ({zone}).", "past": " Passa em {over} do limite{what} ({limit}). Corte possível: {cut}.",
         "to": "{a} a {b}", "for": " de {x}", "and": " e ", "when": "%d/%m/%Y %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "acesso",
-        "head": ("classe", "linhas", "erro mediano", "dentro do P80"), "none": "sem calibração",
+        "head": ("classe", "linhas", "erro mediano", "dentro do P80", "dentro do P90"), "none": "sem calibração",
         "unproven": "nenhuma previsão conferida",
     },
     "en": {
         "date": "Which date matters to the other side (deploy, acceptance test)? Answer with --needed-by <ISO date and hour>, "
                 "or --needed-by none when the person said there is no date.",
+        "branch": "Is there already a branch or a PR? The base may have moved. Answer with --branch <worktree>=<origin/base>, one "
+                  "per branch, or --branch none when no code exists yet.",
+        "stale": "The base does not say if it moved: {why}",
+        "check": "How long does one round of the full check take? {why}Answer with --check <hours>, with --gate <its name in "
+                 "heavy_run.py>, or with --check none when there is none; with more than one PR, add --prs <number>.",
+        "noruns": "The register has no green run of {gate} in these repositories. ",
+        "measured": "The register has the time of {gate}: drop --check.",
+        "base": "base", "round": "full check",
         "senior": "How many hours would a senior who knows the code take? Answer with --senior <hours>.",
         "work": "How long with an agent at work, from low to high? {why} Answer with --work <low>-<high>.",
         "norows": "The history has no 5 deliveries of the class with active_h.",
@@ -89,7 +124,7 @@ TEXT = {
         "l3": "Tell: {told} ({zone}).", "past": " It is {over} past the limit{what} ({limit}). Possible cut: {cut}.",
         "to": "{a} to {b}", "for": " of {x}", "and": " and ", "when": "%Y-%m-%d %H:%M",
         "ok": "ok", "review": "review", "ci": "CI", "access": "access",
-        "head": ("class", "rows", "median error", "inside P80"), "none": "not calibrated",
+        "head": ("class", "rows", "median error", "inside P80", "inside P90"), "none": "not calibrated",
         "unproven": "no forecast checked yet",
     },
 }
@@ -136,7 +171,7 @@ def hours(text, name, low=0.0):
     if not m and not n:
         die(f"{name}: {text!r} is not a time (2.5, 2h30, 2:30 or 45min)")
     value = int(m[1]) + int(m[2]) / 60 if m else float(n[1]) / (60 if n[2] == "min" else 1)
-    if value > MAX_H or value < low or (low == 0.0 and name != "--wait" and value == 0):
+    if value > MAX_H or value < low or (low == 0.0 and name not in ("--wait", "--queue") and value == 0):
         die(f"{name}: {text!r} must be above 0 and at most {MAX_H} hours")
     return value
 
@@ -179,10 +214,11 @@ def measured(path):
     return rows
 
 
-def of_class(rows, cls, risk):
-    """The deliveries that calibrate this one: the last ones of its class, never the rest of the history."""
-    name, ref = est.reference(rows, cls, risk)
-    return sorted(ref, key=lambda r: r.get("closed") or "")[-RECENT:] if name.startswith("class ") else []
+def of_class(rows, cls):
+    """The deliveries that calibrate this one: every one of its class, never the rest of the history. Not only the last
+    ones nor those of its risk: on a real history both held the promised number less often."""
+    ref = [r for r in rows if r.get("class") == cls]
+    return ref if len(ref) >= est.MIN_CLASS else []
 
 
 def from_history(ref, q):
@@ -214,7 +250,7 @@ def typed_waits(given, profile):
 
 
 def promised(profile):
-    name = est.profile_value(profile, "estimates.quote") or "P80"
+    name = est.profile_value(profile, "estimates.quote") or "P90"
     if name not in ("P50", "P80", "P90"):
         die(f"estimates.quote must be P50, P80 or P90, not {name!r}")
     return int(name[1:]) / 100
@@ -229,7 +265,7 @@ def account(a, words):
     if path and not a.history and not os.path.exists(path):
         print(f"quote.py: {path} does not exist yet; the first record_actual.py creates it", file=sys.stderr)
         path = ""
-    ref = of_class(measured(path), a.cls, a.risk or "") if path else []
+    ref = of_class(measured(path), a.cls) if path else []
     if ref and a.work:
         raise Refused(words["typed"].format(n=len(ref), cls=a.cls))
     if ref:
@@ -252,7 +288,105 @@ def account(a, words):
         return low, high, people, ci, words["and"].join(filter(None, (", ".join(names[:-1]), *names[-1:]))), source
     waits = typed_waits(a.wait, a.profile)
     ci = waits.get("ci", 0.0)
-    return low, high, sum(waits.values()) - ci, ci, ", ".join(f"{words[k]} {show(v)}" for k, v in waits.items()), source
+    return low, high, sum(waits.values()) - ci, ci, ", ".join(f"{words[k]} {show(waits[k])}" for k in WAITS if k in waits), source
+
+
+# ---- what the branch and the full check add --------------------------------------------------------
+
+def branches(given):
+    """[(worktree, base)] of the --branch options; [] for `none`."""
+    if given == ["none"]:
+        return []
+    found = {}
+    for item in given:
+        path, _, base = item.rpartition("=")
+        if not path or not base:
+            die(f"--branch {item!r}: use <worktree>=<remote/branch>, one per worktree, or none alone")
+        repo = hr.worktree(os.path.expanduser(path))
+        if repo in found:
+            die(f"--branch: {path} given twice")
+        found[repo] = base
+    return list(found.items())
+
+
+def moved_base(repos, profile, words):
+    """Hours to bring the base in: each file in conflict, now, against the base the remote has now."""
+    text = est.profile_value(profile, "estimates.per_conflict_min")
+    minutes = est.num(text, math.nan) if text else PER_CONFLICT_MIN
+    if not 0 <= minutes <= MAX_H:
+        die(f"estimates.per_conflict_min must be a number of minutes, not {text!r}")
+    files = 0
+    for repo, base in repos:
+        try:
+            hr.base_tip(repo, base)
+        except hr.Refused as e:
+            raise Refused(words["stale"].format(why=e)) from None
+        r = hr.ask("bash", hr.drift_script(), repo, base)
+        count = re.search(r"^conflicts=(\d+)$", r.stdout, re.M)
+        if r.returncode not in (0, 1) or not count:
+            raise Refused(words["stale"].format(why=f"pr_drift.sh, exit {r.returncode}"))
+        files += int(count[1])
+    return files * minutes / 60
+
+
+def green_runs(repo, gate):
+    """[(hours in the queue, hours of the run)] of the last green runs of this gate on commits of this repository."""
+    found = []
+    for r in reversed(hr.read_runs(hr.state_dir())):
+        if len(found) == RUNS:
+            break
+        sha = str(r.get("commit", ""))
+        if r.get("name") != gate or r.get("exit") != 0 or r.get("moved") or not re.fullmatch(r"[0-9a-f]{40,64}", sha):
+            continue
+        try:
+            queued, start, end = (dt.datetime.fromisoformat(r[k]) for k in ("queued", "start", "end"))
+            took = (start - queued).total_seconds() / 3600, (end - start).total_seconds() / 3600
+        except (KeyError, TypeError, ValueError):
+            continue
+        if min(took) >= 0 and hr.git(repo, "cat-file", "-e", sha + "^{commit}").returncode == 0:
+            found.append(took)
+    return found
+
+
+def count(text, name, default):
+    if text is None:
+        return default
+    if not re.fullmatch(r"[1-9]\d{0,2}", text):
+        die(f"{name} is a whole number from 1 to 999, not {text!r}")
+    return int(text)
+
+
+def full_check(a, repos, words):
+    """Hours of the full check: a round per PR, on --slots at once, after one wait in the queue."""
+    prs, slots = count(a.prs, "--prs", max(1, len(repos))), count(a.slots, "--slots", 1)
+    if prs < len(repos):
+        die(f"--prs {prs} is under the {len(repos)} branches given")
+    if a.gate is not None and not a.gate.strip():
+        die("--gate is the name of the full check in heavy_run.py")
+    typed = 0.0 if a.check in (None, "none") else hours(a.check, "--check")
+    queue = hours(a.queue, "--queue") if a.queue else None
+    if a.check == "none":
+        return 0.0
+    q, rounds, waits, where = promised(a.profile), [], [], [repo for repo, _ in repos]
+    if a.gate and not where:
+        where = [hr.worktree(os.getcwd())]
+    for repo in where if a.gate else ():
+        runs = green_runs(repo, a.gate)
+        if runs:
+            waits.append(est.quantile([w for w, _ in runs], q))
+            rounds.append(est.quantile([t for _, t in runs], q))
+        elif a.check:
+            rounds.append(typed)
+    if waits and a.check and len(waits) == len(where):
+        raise Refused(words["measured"].format(gate=a.gate))
+    if (a.gate and len(rounds) < len(where)) or not (a.gate or a.check):
+        raise Refused(words["check"].format(why=words["noruns"].format(gate=a.gate) if a.gate else ""))
+    rounds = rounds or [typed]
+    rounds += [max(rounds)] * (prs - len(rounds))
+    free = [0.0] * slots
+    for one in sorted(rounds, reverse=True):
+        heapq.heapreplace(free, free[0] + one)
+    return max(free) + (queue if queue is not None else max(waits, default=0.0))
 
 
 # ---- the date ------------------------------------------------------------------------------------
@@ -273,12 +407,21 @@ def tell(a, words, clock):
     zone, start, limit, agents, people_window = clock
     if not a.needed_by:
         raise Refused(words["date"])
+    if not a.branch:
+        raise Refused(words["branch"])
+    repos = branches(a.branch)
+    base = moved_base(repos, a.profile, words)
     if not a.senior:
         raise Refused(words["senior"])
     senior = hours(a.senior, "--senior")
     low, high, people, ci, why, source = account(a, words)
-    total = high + people + ci
-    told = round_up(add(add(start, high + ci, agents), people, people_window))
+    check = full_check(a, repos, words)
+    extra = ", ".join(f"{words[k]} {show(v)}" for k, v in (("base", base), ("round", check)) if v)
+    if extra and why:
+        why = f"{extra}, {why}" if a.wait else f"{extra}; {why} {show(people + ci)}"
+    why, slack = why or extra, base + check + people + ci
+    total = high + slack
+    told = round_up(add(add(start, high + base + check + ci, agents), people, people_window))
     above = total > senior + 1 / 120
     if above and a.why is None:
         raise Refused(words["above"].format(total=show(total), senior=show(senior)))
@@ -288,7 +431,7 @@ def tell(a, words, clock):
     if over > 0 and a.cut is None:
         raise Refused(words["late"].format(**date))
     span = show(high) if show(low) == show(high) else words["to"].format(a=show(low), b=show(high))
-    second = words["l2" if why else "l2none"].format(slack=show(people + ci), why=why, total=show(total))
+    second = words["l2" if why else "l2none"].format(slack=show(slack), why=why, total=show(total))
     if above:
         second += words["over"].format(senior=show(senior), why=one_sentence(a.why, "--why"))
     third = words["l3"].format(told=date["told"], zone=zone.key)
@@ -326,27 +469,27 @@ def precision(a, words):
         die("--precision needs --history, or estimates.history in the profile")
     path = os.path.expanduser(path)
     rows = sorted(measured(path), key=lambda r: (r.get("closed") or "", r.get("id") or ""))
-    print("| " + " | ".join(words["head"]) + " |\n|---|---|---|---|")
+    print("| " + " | ".join(words["head"]) + " |\n|---|---|---|---|---|")
     for cls in sorted({r["class"] for r in est.read_csv(path) if r.get("class")}):
-        mine, errors, inside = [r for r in rows if r.get("class") == cls], [], 0
+        mine, errors, inside = [r for r in rows if r.get("class") == cls], [], [0, 0]
         for i, r in enumerate(mine):
-            ref = of_class([x for x in mine[:i] if (x.get("closed") or "") < (r.get("closed") or "")], cls, r.get("risk", ""))
+            ref = of_class([x for x in mine[:i] if (x.get("closed") or "") < (r.get("closed") or "")], cls)
             if ref:
                 errors.append(abs(est.quantile([x["_active"] for x in ref], .5) - r["_active"]) / r["_active"])
-                inside += r["_active"] <= est.quantile([x["_active"] for x in ref], .8)
+                inside = [n + (r["_active"] <= est.quantile([x["_active"] for x in ref], q)) for n, q in zip(inside, (.8, .9))]
         few = len(mine) < est.MIN_CLASS
         error = words["none"] if few else f"{est.quantile(errors, .5):.0%}" if errors else words["unproven"]
-        print(f"| {cls} | {len(mine)} | {error} | {'-' if few else f'{inside}/{len(errors)}'} |")
+        print(f"| {cls} | {len(mine)} | {error} | {' | '.join('-' if few else f'{n}/{len(errors)}' for n in inside)} |")
 
 
 def main():
     p = OnceParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     for name in ("needed-by", "needed-for", "senior", "why", "cut", "history", "work", "start", "time-zone", "work-hours",
-                 "agent-hours"):
+                 "agent-hours", "gate", "check", "queue", "prs", "slots"):
         p.add_argument("--" + name)
     p.add_argument("--class", dest="cls", choices=list(est.CLASSES))
-    p.add_argument("--risk", choices=est.RISKS)
     p.add_argument("--wait", action="append", default=[])
+    p.add_argument("--branch", action="append", default=[])
     p.add_argument("--profile", default=".agent/profile.md")
     p.add_argument("--lang", choices=sorted(TEXT))
     p.add_argument("--precision", action="store_true")
@@ -358,6 +501,8 @@ def main():
     except Refused as e:
         print(e)
         return 3
+    except hr.Bad as e:
+        die(e)
     except (OSError, OverflowError) as e:
         die(getattr(e, "strerror", None) or e)
     return 0
