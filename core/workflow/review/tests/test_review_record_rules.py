@@ -61,38 +61,72 @@ class Rules(unittest.TestCase):
             with self.subTest(names=names):
                 code, out = self.record("--reviewers", names)
                 self.assertEqual(code, 3, out)
-                self.assertIn("61 logic lines", out)
+                self.assertIn("62 changed code lines", out)
                 self.assertEqual(self.saved(), [])
         code, out = self.record("--reviewers", "spec,guard,security")
         self.assertEqual(code, 0, out)
         self.assertEqual(self.saved()[-1]["seats"], "3")
 
+    def limits(self, value):
+        """30 time limits: raising them changes 60 lines of the closed list of review_seats.py."""
+        with open(os.path.join(self.wt, "report.py"), "w") as f:
+            f.write(f"timeout = {value}\n" * 30)
+        self.git("add", "-A")
+        self.git("commit", "-qm", f"limits {value}")
+
     def test_the_record_says_why_one_seat_was_enough(self):
-        self.commit(60)
+        self.git("checkout", "-q", "main")
+        self.limits(5)
+        self.git("checkout", "-q", "-B", "feat")
+        self.limits(9)
         self.assertEqual(self.record()[0], 3, "a record at R3 names who read the diff")
         code, out = self.record("--reviewers", "r1", "--owner-ok", "22/12 20:00")
         self.assertEqual(code, 0, out)
-        self.assertRegex(self.saved()[-1]["seats"], r"^1 \(compact: 60 logic lines")
+        self.assertRegex(self.saved()[-1]["seats"], r"^1 \(compact: 60 changed code lines")
         code, out = self.run_it("check", "--hash", "h1", "--repo", self.wt, "--base", "main")
         self.assertEqual(code, 0, out)
-        self.assertIn("seats: 1 (compact: 60 logic lines", out)
+        self.assertIn("seats: 1 (compact: 60 changed code lines", out)
 
-    def test_a_record_below_r3_and_one_with_no_repository_are_as_before(self):
+    def test_r3_without_the_repository_is_refused(self):
+        """Nothing was measured: neither one name, nor three, nor a held round is a record of R3."""
+        for extra in (("--reviewers", "r1"), (), ("--reviewers", "spec,guard,security"), ("--patch-id", "a" * 40)):
+            with self.subTest(extra=extra):
+                code, out = self.record(*extra, repo=False)
+                self.assertEqual(code, 3, out)
+                self.assertIn("--repo <worktree> --base <base-ref>", out)
+                self.assertEqual(self.saved(), [])
+
+    def test_a_record_below_r3_and_an_old_one_are_as_before(self):
         self.commit(61)
         self.assertEqual(self.record("--reviewers", "r1", risk="R2")[0], 0)
         self.assertNotIn("seats", self.saved()[-1])
-        # the walkthrough of the example profile compares this output byte for byte
-        self.assertEqual(self.record("--reviewers", "arithmetic,guard", "--owner-ok", "08/12 11:00", h="h2", repo=False),
-                         (0, "recorded: round 1 merge for h2\n"))
+        self.assertEqual(self.record("--reviewers", "r1", h="h3", risk="R2", repo=False), (0, "recorded: round 1 merge for h3\n"))
+        with open(os.path.join(self.d, "reviews.jsonl"), "a", encoding="utf-8") as f:   # written before this rule
+            f.write('{"hash": "h2", "verdict": "merge", "round": 1, "risk": "R3", "owner_ok": "08/12 11:00"}\n')
         self.assertEqual(self.run_it("check", "--hash", "h2"), (0, "review valid: round 1 merge R3 for h2\n"))
 
-    def test_round_two_holds_only_for_the_three_reasons(self):
+    def test_a_critical_holds_in_any_round_and_is_never_a_follow_up(self):
+        """review Step 3: Block is any Critical, also one that round 1 did not see."""
+        self.commit(5)
+        code, out = self.record("--holds", "critical", rnd="2", verdict="block", risk="R2")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.saved()[-1]["holds"], "critical")
+        for rnd in ("1", "2"):
+            for item in ("Critical: remote code execution in the import route - ana", "[CRITICAL] import route - ana",
+                         "import route (crítico) - ana", "P0 import route - ana"):
+                with self.subTest(rnd=rnd, item=item):
+                    code, out = self.record("--follow-up", item, rnd=rnd, risk="R2")
+                    self.assertEqual(code, 3, out)
+                    self.assertIn("--holds critical", out)
+                    self.assertEqual(len(self.saved()), 1)
+
+    def test_round_two_holds_only_for_the_named_reasons(self):
         self.commit(5)
         for verdict in ("block", "merge-with-fixes"):
             with self.subTest(verdict=verdict):
                 code, out = self.record(rnd="2", verdict=verdict, risk="R2")
                 self.assertEqual(code, 3, out)
-                for reason in ("regression", "data", "fix-failed", "--follow-up"):
+                for reason in ("critical", "regression", "data", "fix-failed", "--follow-up"):
                     self.assertIn(reason, out)
                 self.assertEqual(self.saved(), [])
         for reason in ("regression", "data", "fix-failed"):

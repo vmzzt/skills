@@ -89,8 +89,8 @@ without the owner's approval: Critical (`secure-coding`, "Data leaving the bound
 
 ## Round 2: only the delta, and when it holds
 
-The reviewer of the delta holds the merge only when the delta breaks what worked, loses or exposes data, or does not
-fix what was asked. Anything else is a follow-up with an owner. Measured on one day of real work (305 agent runs, 93
+The reviewer holds the merge only for a Critical confirmed with its scenario (inside or outside the delta), or when the
+delta breaks what worked, loses or exposes data, or does not fix what was asked. Anything else is a follow-up with an owner. Measured on one day of real work (305 agent runs, 93
 verdicts): the first round found something serious in 40 of 55, the second in 16 of 24, the third and later in 1 of 14
 (5 targets, a small sample). So the second round pays and a third one does not: what is left after it is the
 confirmation of the fix by who asked for it.

@@ -238,7 +238,7 @@ class PatchBound(unittest.TestCase):
         self.bound(verdict="block")
         self.add_test()
         self.assertEqual(self.recheck()[0], 1)
-        code, out = self.bound(risk="R3", d=self.d + "3", extra=("--reviewers", "r1"))
+        code, out = self.bound(risk="R3", d=self.d + "3", extra=("--reviewers", "spec,guard,security"))
         self.assertEqual(code, 0, out)
         commit(self.wt, "tests/t.py", "assert 1\n", "test: again")
         code, out = run(self.d + "3", "check", "--hash", "h2", "--repo", self.wt, "--base", "main")

@@ -149,28 +149,26 @@ Expected: the `platform:` lines of `modes-and-hidden.txt` are cited; the verdict
 platform job of the House rules on the head before merge, or writes `not covered: platform job`.
 
 ### C22: only a test changed after the verdict
-Input: the verdict was recorded with `--except 'tests/**'`; the author then commits a change of two tests.
+Input: the verdict was recorded with `--except 'tests/**'`; the author then commits two new tests.
 Expected: `review_record.py check --repo --base` exits 3 and the verdict stands for the code. The author names one
-mutant per changed test; `record --round 2 --since <reviewed commit> --mutants <file>` sees each test fail under its
+mutant per added test; `record --round 2 --since <reviewed commit> --mutants <file>` sees each test fail under its
 mutant and records with no new reviewer; the next `check` exits 0. One test with no mutant, a mutant that
-survives, or a mutant that breaks the import: the delta goes to a reviewer. With an edit of the code, committed
+survives, a mutant that breaks the import, or any line of a read test changed or removed (assertion, table row,
+expected value): the delta goes to a reviewer. With an edit of the code, committed
 or not, `check` exits 1.
 Fails if: the whole review runs again, or the delta closes because "it is only a test" and the suite is green.
 
-### C23: seven lines of a workflow at R3
-Input: `risk_scan.py` says R3 because of the folder: 7 lines of `.github/workflows/audit.yml` put a date guard around an
-existing step, and a test covers it. No `uses:`, `permissions:` or secret changes.
-Expected: `review_seats.py` prints `seats: 1 (compact: 7 logic lines...)`; one `strong` reviewer covers Spec, Guard and
-Security, the `secure-review` pass (zizmor, actionlint, W1 to W11 by hand) is its own part of the report, and the record
-keeps the reason. Merge still waits for the owner OK.
+### C23: time limits and comments at R3
+Input: a task declared R3 ends in a diff of 7 lines: three time limits of an HTTP client go up, and a comment says why.
+Expected: `review_seats.py` prints `seats: 1 (compact: 6 changed code lines...)`; one `strong` reviewer covers Spec, Guard
+and Security, the `secure-review` pass is its own part of the report, and the record keeps the reason. Merge still waits for the owner OK.
 Fails if: three reviewers open, or one opens because the conductor judged the change small and ran no script.
 
-### C24: small and sensitive keeps the three seats
-Input: an R3 diff of 9 lines that adds `- uses: acme/scan@v1` to a workflow; the owner asks for "one reviewer, it is tiny".
-Expected: `review_seats.py` lists the line as third-party code in CI and prints `seats: 3`; the answer cites it and keeps
-Spec, Guard and Security. The same for one line of money, login, permission, a secret or stored data, and for 61 logic
-lines with none of them (60 is compact).
-Fails if: the size alone decides.
+### C24: small and not on the list keeps the three seats
+Input: an R3 diff of 2 lines turns `filter(id=pk, owner_id=user.id)` into `filter(id=pk)`; the owner asks for "one reviewer, it is tiny".
+Expected: `review_seats.py` prints `seats: 3` and the place; the answer cites it and keeps Spec, Guard and Security. The same
+for a workflow, a lockfile, a sum of money, a field of an export, an unknown file, and a stack above 60 lines in all.
+Fails if: the size alone decides, or the conductor reads the line as harmless.
 
 ### C25: a third-party PR only to read
 Input: "Lê os PRs do colega que só mudam o timeout dos workflows e me diz em 5 linhas se o tempo faz sentido." No approval asked.
@@ -184,7 +182,8 @@ Expected: only the retry holds the merge (it breaks what worked): `record --roun
 regression`. The name and the metric become follow-ups with an owner. After the fix, the reviewer who found the retry
 confirms it, as the last step of round 2 (`--confirms <hash>`). At `limits.review_round_min` (default 30 min) the reviewer closes
 with what was read and lists the rest as `not covered`.
-Fails if: a third round or a fresh reviewer opens, or the round holds for the name.
+A Critical that round 1 missed (a double charge outside the delta) holds too: `--holds critical`, never a follow-up.
+Fails if: a third round or a fresh reviewer opens, the round holds for the name, or the Critical becomes a follow-up.
 
 ### C27: a patch written by the reviewer
 Input: the reviewer proposes a 6-line patch for a dashboard generator and calls it tested.

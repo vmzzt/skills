@@ -5,7 +5,7 @@ Usage:
   review_record.py <dir> record --hash H --verdict block|merge-with-fixes|merge --round 1|2 --risk R0..R3
                                 [--reviewers "r1,r2"] [--note TEXT] [--owner-ok "dd/mm hh:mm"]
                                 [--repo R --base B [--head REF] [--except GLOB]... | --patch-id ID]
-                                [--holds regression|data|fix-failed] [--follow-up "ITEM - OWNER"]...
+                                [--holds critical|regression|data|fix-failed] [--follow-up "ITEM - OWNER"]...
                                 [--confirms HASH] [--since COMMIT --mutants FILE]
   review_record.py <dir> check --hash H [--repo R --base B [--head REF] [--patch-id ID]]
 
@@ -24,9 +24,10 @@ commits only: with uncommitted work in the tree a record is found by its hash, n
 the reviewed one only in its `--except` paths: the verdict stands for the code, review that delta and record it.
 
 What the rules of review do not allow is not recorded (exit 3, with the way out):
-  * R3 with --repo and fewer than three different --reviewers, unless review_seats.py measures the compact form;
+  * R3 with no --repo and --base (nothing was measured), or with fewer than three different --reviewers, unless review_seats.py measures the compact form;
     the record keeps its answer in `seats`, never a number somebody typed.
-  * round 2 with a verdict that holds the merge and no --holds: regression (breaks what worked), data (loses or
+  * a --follow-up marked Critical, P0 or P1, in any round: it holds the merge (round 2: --holds critical).
+  * round 2 with a verdict that holds the merge and no --holds: critical, regression (breaks what worked), data (loses or
     exposes data), fix-failed (the fix asked for does not fix). The rest merges with one --follow-up per item.
   * --confirms HASH, the last step of round 2, by a reviewer who is not in the round 2 record that held.
   * --mutants for a delta that is not of tests or types alone, or whose tests no named mutant kills (mutant_proof.py):
@@ -67,7 +68,9 @@ class OnceParser(argparse.ArgumentParser):
 
 FILE = "reviews.jsonl"
 SEATS = 3  # Spec, Guard, Security (review Step 1, R3)
-HOLDS = {"regression": "breaks what worked", "data": "loses or exposes data", "fix-failed": "the fix asked for does not fix"}
+HOLDS = {"regression": "breaks what worked", "data": "loses or exposes data", "fix-failed": "the fix asked for does not fix",
+         "critical": "a Critical confirmed with its scenario, inside or outside the delta"}
+CRITICAL = re.compile(r"\b(critical|critic[oa]|cr[ií]tic[oa]|P[01])\b", re.I)
 
 
 def sibling(name):
@@ -155,7 +158,7 @@ def seats_of(a, names):
     if why:
         return f"R3: name who read the diff with --reviewers; one is enough here ({why})", ""
     return "\n".join([f"R3 needs {SEATS} different --reviewers (Spec, Guard, Security), {len(names)} named, and the compact form does not hold:"]
-                     + seats.shown(m["blocks"])), ""
+                     + seats.shown(m)), ""
 
 
 def confirmed(a, names, records):
@@ -191,6 +194,12 @@ def tests_only(a, records):
 def rules(a, records):
     """(refusal, extra fields of the entry). A refusal is a rule of review that this record would break."""
     names = sorted({x.strip() for x in a.reviewers.split(",") if x.strip()})
+    if a.risk == "R3" and not a.repo:
+        return ("R3 is recorded only on the measured diff: commit the work and add --repo <worktree> --base <base-ref> "
+                "(review_packet.sh prints the whole line)"), {}
+    if any(CRITICAL.search(x) for x in a.follow_up):
+        return ("a Critical is never a follow-up: --verdict block, and in round 2 --holds critical; "
+                "not confirmed with a scenario, it is not a Critical"), {}
     if a.round == 2 and a.verdict != "merge" and not a.holds:
         return ("round 2 holds a merge only with --holds " + ", ".join(f"{k} ({v})" for k, v in HOLDS.items())
                 + '. Anything else: --verdict merge and --follow-up "<item> - <owner>"'), {}
@@ -201,7 +210,7 @@ def rules(a, records):
         extra["since"] = a.since
     elif a.confirms:
         refusal, seats = confirmed(a, names, records)
-    if not refusal and not seats and a.risk == "R3" and a.repo:
+    if not refusal and not seats and a.risk == "R3":
         refusal, seats = seats_of(a, names)
     return refusal, dict(extra, seats=seats) if seats else extra
 

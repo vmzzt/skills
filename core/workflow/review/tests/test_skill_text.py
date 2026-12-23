@@ -25,9 +25,16 @@ class Text(unittest.TestCase):
     def test_the_patch_of_a_reviewer_brings_its_test_output(self):
         self.assertRegex(step("Step 1."), r"patch a reviewer writes comes with the test command of that folder and its last line, or `tests: not run`")
 
-    def test_round_two_has_three_reasons_a_time_box_and_no_third_round(self):
+    def test_the_critical_rule_is_the_same_in_the_three_places(self):
+        here = [os.path.join(SKILL, *p) for p in (("SKILL.md",), ("references", "dimensions.md"), ("scripts", "review_record.py"))]
+        for path, needle in zip(here, ("holds the merge for a confirmed Critical", "holds the merge only for a Critical confirmed with its scenario",
+                                       '"critical": "a Critical confirmed with its scenario')):
+            with self.subTest(path=os.path.basename(path)), open(path, encoding="utf-8") as f:
+                self.assertIn(needle, " ".join(f.read().split()))
+
+    def test_round_two_has_named_reasons_a_time_box_and_no_third_round(self):
         text = step("Step 3.")
-        for needle in ("breaks what worked", "loses or exposes data", "the fix asked for does not fix", "follow-up with an owner",
+        for needle in ("breaks what worked", "loses or exposes data", "confirmed Critical", "a fix that does not fix", "follow-up with an owner",
                        "`limits.review_round_min` (default 30 min)", "who asked for a fix confirms it went in", "No third round"):
             self.assertIn(needle, text)
 

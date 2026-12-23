@@ -3,20 +3,21 @@
 
 Usage: mutant_proof.py --repo WORKTREE --base REF --since REVIEWED_COMMIT --mutants FILE
 
-FILE is a JSON list, one object per changed test, written by the author:
-  {"test": "tests/test_limits.py::test_equal_is_not_over",   the changed test
+FILE is a JSON list, one object per added test, written by the author:
+  {"test": "tests/test_limits.py::test_equal_is_not_over",   the added test
    "file": "src/limits.py", "find": "total > limit", "replace": "total >= limit",   the mutant (find occurs once)
    "run": ["python3", "tests/test_limits.py", "T.test_equal_is_not_over"],   one program, no shell
-   "covers": "tests/rows.json", "timeout": 600}   optional: the changed fixture this test reads; seconds
+   "timeout": 600}   optional, seconds
 A list with no object ([]) closes a delta of type declarations (.d.ts, .pyi) only.
 
 It closes when, since the reviewed commit (a rebase brings nothing of the base into the delta):
-  * every changed file is a test or a type declaration; no test is removed, skipped or focused, and no file has
-    fewer assertions than the reviewer read;
-  * each changed test passes as it is, and fails, by name, with its mutant in the production file. A file that no
+  * every changed file is a test or a type declaration, and the tests only gain: a line changed or removed, a line added
+    to a test already read or outside a test, a second test of one name, a skip or a focus goes to a reviewer;
+  * each added test passes as it is, and fails, by name, with its mutant in the production file. A file that no
     longer loads or builds (syntax, import, name, type error) is red for another reason and proves nothing.
-The mutant is written in the worktree and taken out at once, also after a deadline or a signal. It runs the tests:
-our own work only, never a third-party PR. review_record.py runs this proof when it records with --mutants.
+The mutant lives in a throwaway copy of the tracked files (node_modules, .venv, venv and vendor are linked), never in the
+worktree. A test that needs more than the copy has is red without the mutant: a reviewer. It runs the tests: our own
+work only, never a third-party PR. review_record.py runs this proof when it records with --mutants.
 Exit 0 closes; 1 goes to a reviewer; 2 usage error.
 """
 import argparse
@@ -24,9 +25,11 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 
 
 class Once(argparse.Action):
@@ -58,9 +61,10 @@ def sibling(name):
 
 
 seats = sibling("review_seats")
-git, paths = seats.git, seats.paths
+git, paths, TYPES = seats.git, seats.paths, seats.TYPES
 TIMEOUT = 600
-TYPES = re.compile(r"\.d\.[cm]?ts$|\.pyi$")
+LINKED = ("node_modules", ".venv", "venv", "vendor")
+SUPPORT = re.compile(r"(^|/)(conftest\.py|[^/]*(setup|config)[^/]*)$", re.I)
 NAMED = re.compile(r"""^\s*(?:async\s+)?def\s+(test\w*)"""
                    r"""|\b(?:it|test|specify)(?:\.\w+)*\s*(?:\(.*?\)\s*)?\(\s*(?:"([^"]+)"|'([^']+)'|`([^`]+)`)"""
                    r"""|^func\s+(Test\w+)""")
@@ -69,7 +73,6 @@ MARKED = re.compile(r"^\s*(\[(Fact|Theory|Test|TestMethod|TestCase|DataTestMetho
 METHOD = re.compile(r"(\w+)\s*(?:<[^>]*>)?\s*\(")
 WEAKER = re.compile(r"pytest\.mark\.(skip|xfail)|pytest\.(skip|xfail)\(|unittest\.skip|\.skipTest\(|\b(it|test|describe)\.(skip|only|todo)\b"
                     r"|\b[xf](it|describe)\(|@Disabled\b|\[(Ignore|Skip)\b|\bSkip\s*=\s*\"|\bt\.Skip(f|Now)?\(|#\[ignore")
-ASSERTION = re.compile(r"assert|\bexpect\w*\s*\(|\.should\b|\bverify\w*\(|\brequire\.", re.I)
 FAILED = re.compile(r"FAIL|[Ff]ailed|✕|✖|✗|×|●|not ok|^\s*\d+\) |^rspec ")
 OTHER_REASON = re.compile(r"SyntaxError|IndentationError|ImportError|ModuleNotFoundError|NameError|AttributeError|TypeError|ReferenceError"
                           r"|Cannot find module|cannot find symbol|error (?:TS|CS)\d+|error\[E\d+\]|could not compile|[Bb]uild (?:FAILED|failed)"
@@ -111,27 +114,40 @@ def content(repo, commit, name):
     return git(repo, "show", f"{commit}:{name}").split("\n") if git(repo, "ls-tree", commit, "--", f":(literal){name}") else None
 
 
-def changed_tests(repo, since, head, name):
-    """(problems, names of the changed tests; None stands for code they share) of one file under a test path."""
+def added_tests(repo, since, head, name):
+    """(problems, names of the added tests) of one file under a test path. Only what adds a test closes: a line that
+    left or changed, a line inside a test already read, and code the tests share all go to a reviewer."""
     new, old = content(repo, head, name), content(repo, since, name)
     if new is None:
-        return [f"{name}: test file removed"], set()
-    tests = list(declared(new))
-    problems = [f"{name}::{n}: test removed or renamed" for _, n in declared(old or []) if n not in {t for _, t in tests}]
+        return [f"{name}: test file removed"], []
+    tests, read = list(declared(new)), [n for _, n in declared(old or [])]
+    names = [n for _, n in tests]
+    problems = [f"{name}::{n}: test removed or renamed" for n in read if n not in names]
+    problems += [f"{name}::{n}: two tests with this name" for n in sorted(set(names)) if names.count(n) > read.count(n) and names.count(n) > 1]
     diff = git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-color", "--no-renames", "-U0", since, head, "--", f":(literal){name}")
-    touched, asserted = set(), 0
     for hunk in re.split(r"^(?=@@ -)", diff, flags=re.M)[1:]:
-        start, count = (int(x or 1) for x in re.match(r"@@ -\S+ \+(\d+)(?:,(\d+))?", hunk).groups())
-        body = hunk.split("\n")[1:]
+        body, start = hunk.split("\n")[1:], int(re.match(r"@@ -\S+ \+(\d+)", hunk).group(1))
+        if any(x.startswith("-") and x[1:].strip() for x in body):
+            problems.append(f"{name}:{start}: a line the reviewer read was changed or removed")
         if any(WEAKER.search(x[1:]) for x in body if x.startswith("+")):
             problems.append(f"{name}:{start}: a skip or a focus was added")
-        asserted += sum({"+": 1, "-": -1}.get(x[:1], 0) for x in body if ASSERTION.search(x))
-        # a hunk that only removes lines touches the test around the line above it, blank or not
-        lines = [n for n in range(start, start + count) if new[n - 1].strip()] if count else [start]
-        touched |= {next((t for at, t in reversed(tests) if at <= n), None) for n in lines}
-    if asserted < 0:
-        problems.append(f"{name}: {-asserted} assertion(s) fewer than the reviewer read")
-    return problems, touched or {None}
+        if old is not None:
+            problems += [f"{name}:{n}: added outside a new test" for n, x in enumerate((x for x in body if x.startswith("+")), start)
+                         if x[1:].strip() and owner(new, tests, n) in (None, *read)]
+    if not [n for n in names if n not in read] and not problems:
+        problems.append(f"{name}: no new test in it")
+    return problems, [n for n in names if n not in read]
+
+
+def owner(lines, tests, n):
+    """Name of the test that holds line n, by indentation; None for code outside every test."""
+    at, name = max(((a, t) for a, t in tests if a <= n), default=(0, None))
+    first = next((i for i in range(at, len(lines) + 1) if name and name in lines[i - 1]), at)  # below its decorators
+    deep = len(lines[first - 1]) - len(lines[first - 1].lstrip())
+    for s in lines[first:n]:
+        if s.strip() and len(s) - len(s.lstrip()) <= deep and not s.strip().startswith(("}", ")", "]", "{", "@", "#[", "[")) and not NAMED.search(s):
+            return None
+    return name
 
 
 def load(repo, path):
@@ -156,14 +172,15 @@ def malformed(m):
         return "needs test (path::name), file, find and replace, as text"
     if not isinstance(m.get("run"), list) or not m["run"] or not all(isinstance(x, str) for x in m["run"]):
         return "run is a list, one program and its arguments"
-    if not isinstance(m.get("timeout", 1), (int, float)) or m.get("timeout", 1) <= 0 or not isinstance(m.get("covers", ""), str):
-        return "timeout is a number of seconds above 0, covers is the path of a changed fixture"
+    if not isinstance(m.get("timeout", 1), (int, float)) or m.get("timeout", 1) <= 0:
+        return "timeout is a number of seconds above 0"
     return "replace is the same text as find" if m["find"] == m["replace"] else ""
 
 
 def misplaced(repo, m, tracked):
     full = os.path.join(repo, m["file"])
-    if m["file"] not in tracked or os.path.islink(full) or seats.kind(m["file"]) or TYPES.search(m["file"]):
+    if m["file"] not in tracked or os.path.islink(full) or seats.is_test(m["file"]) or seats.PROSE.search(m["file"]) \
+            or TYPES.search(m["file"]):
         return f"{m['file']} is not a tracked production file of this repository"
     with open(full, "rb") as f:
         n = f.read().count(m["find"].encode("utf-8")) if m["find"] else 0
@@ -187,8 +204,27 @@ def run(repo, m):
         p.communicate()
 
 
+def copy(repo, to):
+    """The tracked files of the worktree in a new folder, with the installed dependencies linked."""
+    for name in paths(repo, "ls-files"):
+        full, there = os.path.join(repo, name), os.path.join(to, name)
+        if os.path.isdir(full) and not os.path.islink(full):
+            continue  # a submodule
+        os.makedirs(os.path.dirname(there), exist_ok=True)
+        shutil.copy2(full, there, follow_symlinks=False)
+    for name in LINKED:
+        if os.path.isdir(os.path.join(repo, name)) and not os.path.lexists(os.path.join(to, name)):
+            os.symlink(os.path.abspath(os.path.join(repo, name)), os.path.join(to, name))
+
+
 def killed(repo, m):
     """Empty when the test fails by name under the mutant and passes without it, else the reason."""
+    with tempfile.TemporaryDirectory(prefix="mutant-", ignore_cleanup_errors=True) as to:
+        copy(repo, to)
+        return judge(to, m)
+
+
+def judge(repo, m):
     limit = m.get("timeout", TIMEOUT)
     code, clean = run(repo, m)
     if code != 0:
@@ -197,15 +233,10 @@ def killed(repo, m):
     with open(full, "rb") as f:
         original = f.read()
     at = os.stat(full)
-    try:
-        with open(full, "wb") as f:
-            f.write(original.replace(m["find"].encode("utf-8"), m["replace"].encode("utf-8")))
-        os.utime(full, ns=(at.st_atime_ns, at.st_mtime_ns + 2 * 10**9))  # a cache keyed by time reads the mutant
-        code, out = run(repo, m)
-    finally:
-        with open(full, "wb") as f:
-            f.write(original)
-        os.utime(full, ns=(at.st_atime_ns, at.st_mtime_ns))
+    with open(full, "wb") as f:
+        f.write(original.replace(m["find"].encode("utf-8"), m["replace"].encode("utf-8")))
+    os.utime(full, ns=(at.st_atime_ns, at.st_mtime_ns + 2 * 10**9))  # a cache keyed by time reads the mutant
+    code, out = run(repo, m)
     if code is None:
         return f"stopped after {limit} s under the mutant: a stuck test proves nothing"
     if code == 0:
@@ -222,7 +253,7 @@ def killed(repo, m):
 
 def prove(repo, base, since, mutants, head="HEAD"):
     """(reasons to call a reviewer, summary, lines to show). ValueError or OSError: a usage error."""
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # the mutant is taken out by `finally`, here and in review_record.py
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # the copy is removed on the way out
     if not re.fullmatch(r"[0-9a-f]{7,64}", since) or subprocess.run(
             ["git", "-C", repo, "cat-file", "-e", since + "^{commit}"], capture_output=True).returncode:
         raise ValueError(f"--since {since}: no such commit here (a force push?): the delta goes to a reviewer")
@@ -234,12 +265,12 @@ def prove(repo, base, since, mutants, head="HEAD"):
     for name in names:
         if name in types:
             continue
-        if seats.kind(name) != "test":
+        if not seats.is_test(name) or SUPPORT.search(name):
             needs.append(f"{name}: not a test nor a type declaration")
             continue
-        problems, touched = changed_tests(repo, since, head, name)
+        problems, added = added_tests(repo, since, head, name)
         needs += problems
-        wanted += [(name, t) for t in sorted(touched, key=str)]
+        wanted += [(name, t) for t in added]
     if needs:
         return needs, "", []
     proven, shown = set(), []
@@ -249,11 +280,11 @@ def prove(repo, base, since, mutants, head="HEAD"):
         if why:
             needs.append(f"{m['test']}: {why}")
             continue
-        proven |= {(path, name), (path, None), (m.get("covers", path), None)}
+        proven.add((path, name))
         shown.append(f"killed: {m['test']} by a mutant of {m['file']}")
-    needs += [f"{f}::{t}: changed and no mutant kills it" if t else f"{f}: changed and no mutant covers it"
-              for f, t in wanted if (f, t) not in proven and not any(x.startswith(f"{f}::") and x.split(": ")[0].endswith(str(t)) for x in needs)]
-    parts = [f"tests only: {len(wanted)} changed, each killed by a named mutant"] * bool(wanted) + \
+    needs += [f"{f}::{t}: added and no mutant kills it" for f, t in wanted
+              if (f, t) not in proven and not any(x.startswith(f"{f}::") and x.split(": ")[0].endswith(t) for x in needs)]
+    parts = [f"tests only: {len(wanted)} added, each killed by a named mutant"] * bool(wanted) + \
             [f"types only: {', '.join(types)}"] * bool(types)
     return needs, "; ".join(parts), shown
 

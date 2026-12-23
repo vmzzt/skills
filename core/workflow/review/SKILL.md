@@ -82,9 +82,9 @@ generated files.
 | R3 | gate and three seats, one fresh reviewer each (`strong`): Spec, adversarial Guard, and Security running `secure-review`; in parallel up to `limits.local_subagents`, the rest in sequence; or the compact form below; second round on the delta, merge only with owner OK |
 
 **Compact form of R3:** one `strong` reviewer covers the three seats when
-`"$SKILLS_DIR/review/scripts/review_seats.py" --repo <worktree> --base <base-ref>` prints `seats: 1 (compact: ...)`: up to 60
-logic lines, none about money, login, permission, a secret, stored data or a third-party action in CI. The
-number is the script's, never the conductor's. The `secure-review` pass stays a separate part of the report.
+`"$SKILLS_DIR/review/scripts/review_seats.py" --repo <worktree> --base <base-ref>` prints `seats: 1 (compact: ...)`: up to
+60 changed lines, all of a closed list (time limit, comment, log text, document, type declaration). Any other line or
+file, or a doubt, is three seats. The `secure-review` pass stays a separate part of the report.
 A third-party PR only read (no approval and no comment asked): one reader at any level, and no record.
 
 Every reviewer brief carries the fixed line: "Token saving does not apply to review, audit or proof: run the real command and read the whole output." A polish finding met on the way is delegated, never dropped.
@@ -143,8 +143,8 @@ Recheck the missing evidence before clearing the block.
 
 Internal mode: the output is the list of fixes. Fixes of the round are made together, each Critical or
 Important with its test (`tdd`), then the **second round runs only on the delta**
-(`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. It holds the merge for three
-reasons only: the delta breaks what worked, it loses or exposes data, or the fix asked for does not fix. The
+(`git diff <old-head> <new-head>`), same reviewers' dimensions, same format. It holds the merge for a
+confirmed Critical, for a delta that breaks what worked or loses or exposes data, or for a fix that does not fix. The
 rest merges as a follow-up with an owner. Time box: `limits.review_round_min` (default 30 min); at it, the verdict
 on what was read, the rest `not covered`. Last step: who asked for a fix confirms it went in. No third round.
 
@@ -156,9 +156,9 @@ path of tests, docs and lint config. `record` exits 3 when a rule above is broke
 not to be touched, give the packet `records.reviews` of the profile or the folder of the task, and the report names it.
 
 `ship` runs `check` with the same folder: a rebase that keeps the patch keeps the verdict (exit 0); a change only in the
-excepted paths keeps it for the code (exit 3); any other change, committed or not, voids it (exit 1). After exit 3, tests or
-type declarations alone close with no new reviewer when `record --round 2 --since <reviewed commit> --mutants <file>` sees
-each changed test fail under the mutant its author named (`mutant_proof.py --help`); else that delta is reviewed, as round 2.
+excepted paths keeps it for the code (exit 3); any other change, committed or not, voids it (exit 1). After exit 3, added
+tests or type declarations alone close with no new reviewer when `record --round 2 --since <reviewed commit> --mutants <file>`
+sees each one fail under the mutant its author named (`mutant_proof.py --help`); else that delta is reviewed, as round 2.
 
 ## Modes
 

@@ -5,6 +5,7 @@ reviewer (exit 3) and records nothing. Run on real repositories, with a real tes
 
 Run: python3 -I core/workflow/review/tests/test_mutant_proof.py
 """
+import glob
 import json
 import os
 import subprocess
@@ -66,7 +67,7 @@ class TestOnlyDelta(unittest.TestCase):
             with open(path, "w", encoding="utf-8") as f:
                 f.write(text)
         self.git("add", "-A")
-        self.git("commit", "-qm", msg)
+        self.git("commit", "-q", "--allow-empty", "-m", msg)
 
     def run_it(self, *args, script=RECORD, where=None):
         r = subprocess.run([sys.executable, "-I", script, *([self.d] if script == RECORD else []), *args],
@@ -156,6 +157,72 @@ class TestOnlyDelta(unittest.TestCase):
         self.commit({"tests/test_limits.py": None})
         self.refused([], "tests/test_limits.py", "removed")
 
+    def read_and_change(self, before, after, *mutants):
+        """The reviewer read `before`; the author then commits `after`."""
+        self.commit({"tests/test_limits.py": HEAD + before + END})
+        self.reviewed = self.git("rev-parse", "HEAD").strip()
+        self.run_it("record", "--hash", "h1", "--verdict", "merge", "--round", "1", "--risk", "R1", "--repo", self.wt, "--base", "main")
+        n = len(self.records())
+        self.commit({"tests/test_limits.py": HEAD + after + END})
+        code, out = self.close(list(mutants))
+        self.assertEqual(code, 3, out)
+        self.assertEqual(len(self.records()), n)
+        return out
+
+    def test_a_looser_assertion_goes_to_a_reviewer(self):
+        out = self.read_and_change(LABEL, LABEL.replace("assertEqual(label(2), 'row 2')", "assertTrue(label(2))"),
+                                   mutant("test_label", "'row %d' % n", "''"))
+        self.assertIn("test_limits.py", out)
+
+    def test_a_changed_expected_value_goes_to_a_reviewer(self):
+        self.read_and_change(LABEL, LABEL.replace("'row 2')", "'row 2', 'why')"), LABEL_MUTANT)
+
+    def test_a_lost_table_row_goes_to_a_reviewer(self):
+        table = "\n    def test_over(self):\n        for a, b in (\n            (4, 3),\n            (9, 1),\n        ):\n            self.assertTrue(over(a, b))\n"
+        self.read_and_change(table, table.replace("            (4, 3),\n", ""), mutant("test_over", "total > limit", "total < limit"))
+
+    def test_a_line_added_to_a_test_already_read_goes_to_a_reviewer(self):
+        self.read_and_change(OVER, OVER.replace("(self):\n", "(self):\n        return\n"), mutant("test_over", "total > limit", "total < limit"))
+
+    def test_shared_code_or_a_shadowed_name_goes_to_a_reviewer(self):
+        """An added line outside a new test, or a second test of the same name, changes the tests already read."""
+        self.read_and_change(OVER, OVER + LABEL + "\n    def over(self):\n        return True\n", LABEL_MUTANT)
+        self.read_and_change(OVER, "    limit = 3\n\n" + OVER + LABEL, LABEL_MUTANT)
+        self.read_and_change(OVER, OVER + "\n    def test_over(self):\n        self.assertFalse(over(3, 3))\n", mutant("test_over"))
+
+    def test_a_new_test_file_closes_and_a_new_support_file_does_not(self):
+        self.commit({"tests/test_more.py": HEAD + LABEL + END})
+        more = dict(LABEL_MUTANT, test="tests/test_more.py::test_label", run=[sys.executable, "tests/test_more.py", "T.test_label"])
+        self.commit({"tests/conftest.py": "X = 1\n"})
+        self.refused([more], "tests/conftest.py")
+        self.commit({"tests/conftest.py": None})
+        self.assertEqual(self.close([more])[0], 0)
+
+    def test_the_mutant_never_touches_the_worktree(self):
+        """The run sees the mutant in a copy; the file of the author keeps its bytes and its time."""
+        self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
+        seen, code = os.path.join(self.t.name, "seen"), os.path.join(self.wt, "src/limits.py")
+        spy = (f"import os, sys; open({seen!r}, 'a').write(open({code!r}).read() + os.getcwd() + '\\n'); "
+               "os.execv(sys.executable, [sys.executable, 'tests/test_limits.py', 'T.test_label'])")
+        before = os.stat(code).st_mtime_ns
+        out = self.close([dict(LABEL_MUTANT, run=[sys.executable, "-c", spy])])
+        self.assertEqual(out[0], 0, out[1])
+        with open(seen, encoding="utf-8") as f:
+            text = f.read()
+        self.assertEqual(text.count("'row %d'"), 2, "both runs see the file of the author as it is")
+        self.assertNotIn(self.wt + "\n", text)
+        self.assertEqual(os.stat(code).st_mtime_ns, before)
+
+    def test_two_proofs_at_once_leave_the_code_as_it_was(self):
+        self.commit({"tests/test_limits.py": HEAD + OVER + LABEL + END})
+        path = os.path.join(self.t.name, "m.json")
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump([LABEL_MUTANT], f)
+        args = [sys.executable, "-I", PROOF, "--repo", self.wt, "--base", "main", "--since", self.reviewed, "--mutants", path]
+        runs = [subprocess.Popen(args, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV) for _ in range(2)]
+        self.assertEqual([p.wait(timeout=60) for p in runs], [0, 0])
+        self.assertEqual(self.git("status", "--porcelain"), "")
+
     def test_a_removed_assertion_goes_to_a_reviewer(self):
         two = OVER + "\n        self.assertFalse(over(3, 3))\n"
         self.commit({"tests/test_limits.py": HEAD + two + LABEL + END})
@@ -165,7 +232,7 @@ class TestOnlyDelta(unittest.TestCase):
         self.assertEqual(len(self.records()), 2)
         code, out = self.close([mutant("test_over", "total > limit", "total < limit"), LABEL_MUTANT])
         self.assertEqual(code, 3, out)
-        self.assertIn("assertion", out)
+        self.assertIn("changed or removed", out)
 
     def test_the_line_after_a_blank_one_belongs_to_its_test(self):
         """The line left above a removed one may be blank: the changed test is still the one around it."""
@@ -176,7 +243,7 @@ class TestOnlyDelta(unittest.TestCase):
         self.commit({"tests/test_limits.py": HEAD + OVER + "\n" + LABEL + END})
         code, out = self.close([LABEL_MUTANT])
         self.assertEqual(code, 3, out)
-        self.assertIn("tests/test_limits.py::test_over", out)
+        self.assertIn("changed or removed", out)
 
     def test_type_declarations_need_no_mutant(self):
         self.commit({"types/api.d.ts": "export type Row = { id: string };\n", "src/limits.pyi": "def over(total: int, limit: int) -> bool: ...\n"})
@@ -229,23 +296,25 @@ class TestOnlyDelta(unittest.TestCase):
         path = os.path.join(self.t.name, "m.json")
         with open(path, "w", encoding="utf-8") as f:
             json.dump([mutant("test_label", "    return 'row %d' % n", "    while True: pass")], f)
+        tmp = os.path.join(self.t.name, "tmp")
+        os.mkdir(tmp)
         p = subprocess.Popen([sys.executable, "-I", RECORD, self.d, "record", "--hash", "h2", "--verdict", "merge", "--round", "2", "--risk",
                               "R1", "--repo", self.wt, "--base", "main", "--since", self.reviewed, "--mutants", path],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=ENV)
-        code = os.path.join(self.wt, "src/limits.py")
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=dict(ENV, TMPDIR=tmp))
         end = time.monotonic() + 60
-        while "while True" not in open(code, encoding="utf-8").read():
+        while not any("while True" in open(x, encoding="utf-8").read() for x in glob.glob(tmp + "/*/src/limits.py")):
             self.assertLess(time.monotonic(), end, "the mutant never came")
             time.sleep(0.02)
         p.terminate()
         self.assertNotEqual(p.wait(timeout=60), 0)
+        self.assertEqual(os.listdir(tmp), [], "the copy goes away too")
         self.assertEqual(self.git("status", "--porcelain"), "")
 
     def test_usage_errors_are_short(self):
         self.commit({"tests/test_limits.py": HEAD + OVER + EQUAL + END})
         good = mutant("test_equal_is_not_over")
         for bad, needle in (("not json", "JSON"), ({"a": 1}, "list"), ([{"test": "x"}], "file"),
-                            ([dict(good, run="python3 x")], "run"), ([dict(good, timeout="soon")], "timeout"), ([dict(good, covers=1)], "covers"), ([dict(good, find="no such text")], "once"),
+                            ([dict(good, run="python3 x")], "run"), ([dict(good, timeout="soon")], "timeout"), ([dict(good, find="no such text")], "once"),
                             ([dict(good, find="n")], "once"), ([dict(good, replace="total > limit")], "same"),
                             ([dict(good, file="tests/test_limits.py", find="over(3, 3)")], "production"),
                             ([dict(good, file="../wt/src/limits.py")], "src/limits.py"), ([dict(good, file="/etc/hostname")], "/etc/hostname")):
