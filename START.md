@@ -41,6 +41,7 @@ trigger of `fast-lane` Step 2 (`tools/check-change.py` compares the two lists).
 | Read, update or audit the business rulebook | none | `domain-knowledge` |
 | A vague task to understand and describe, no code yet | none | `task-intake` |
 | Only SIZE a task or project (estimate, roadmap, no code, no PR) | none | sizing only path: `task-intake`, then `impact-map`, then `plan-and-execute` Steps 2 and 3; no matrix, no gates G0 to G8 |
+| "How long will this card take?", a deadline to tell someone about one card or review | none | `plan-and-execute` Step 2, "One card or one review" (`quote.py`), before any number goes out |
 | A read-only question, feasibility, gap matrix, or a text to fact-check | none | `study` |
 | Review of a PR, ours or someone else's, or a reply to its comments without code | none | `review` (`secure-review` for a security pass) |
 | Fix the review comments on our open PR ("resolve") | slow (fast: a fast-lane PR, no trigger) | `deliver-task` route "Fix the review comments" (`references/review-round.md`: same PR; a fast-lane PR without a trigger goes to `fast-lane` Step 7) |

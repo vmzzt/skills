@@ -126,13 +126,13 @@ Rules of the tables: `references/gate-selection.md`.
 2. Ask the owner, before the exit package, every value or branch in the diff that no source states:
    "Decisions to confirm", `task-intake` Step 4 format.
 3. Record estimated vs real at `records.deliveries` and, when set, `estimates.history` (`plan-and-execute`
-   `record_actual.py`); write `Missed by internal review: <N>`. No such field in the profile: `deliveries.md`
+   `record_actual.py`, active hours from the transcripts); write `Missed by internal review: <N>`. No such field in the profile: `deliveries.md`
    or `incidents.md` in `.agent/matrix/` of the main checkout (a removed worktree deletes its own), and
    propose the field in the report. Then the close check, never skipped:
    - G2 in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --spec <spec> --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
    - G2 not in the plan: `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage close --g2-skipped --base <base> --deliveries <records.deliveries> --incidents <records.incidents>`
 
-   It exits 0.
+   It exits 0. With `estimates.history` in the profile it fails until the real time is recorded, and prints the line to run.
 4. Each defect a human or QA found that our review missed: a regression test (`tdd`) and one line in
    `review.team_rubric`.
 5. New business rule: one line in `records.rules_index`. Closed decision: `decision-record`.
@@ -146,6 +146,6 @@ Open the brief with the three lines of `plan-and-execute/references/subagent-bri
 ## Never
 
 - Code before the spec is approved when G2 applies. A PR per attempt. A draft PR as a shortcut.
-- Run the full suite, project lint or quality server outside the pre-PR check (once per code state).
+- Run the full suite, project lint or quality server outside the pre-PR check (`ship` Step 1: whole once, then what `rerun_scope.py` says).
 - Report a gate as passed from memory or from a subagent's word.
 - Cross the write boundary of another project in the same session.

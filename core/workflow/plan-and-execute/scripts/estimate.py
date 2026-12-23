@@ -9,11 +9,16 @@ closed delivery; `record_actual.py` appends it. Columns (header row required; un
   class         reference class (references/estimation.md, section Classes)
   risk          R0, R1, R2 or R3
   estimate_h    hours the old method gave before the start (blank when none)
+  active_h      hours in which at least one agent worked: the union of their intervals, measured by
+                record_actual.py; quote.py dates come from it (blank in an old file: not used there)
   agent_h       real agent hours: sum of the gaps between transcript events shorter than the idle cap,
                 every agent (conductor and subagents) counted
   clock_h       real clock hours from start to merge or close
-  human_wait_h  clock hours waiting on a person (OK, access, answer); blank = 0
-  review_wait_h clock hours waiting on a review queue or CI; blank = 0
+  human_wait_h  hours waiting on a person (OK, access, answer), inside the work window; blank = not measured (0 here;
+                quote.py asks for the wait instead)
+  review_wait_h hours waiting on a review, inside the work window (and on the CI when ci_wait_h is absent);
+                blank = not measured, as above
+  ci_wait_h     hours waiting on the CI with no agent at work, at any hour (optional)
   files, lines  size of the diff (blank when unknown)
   factors       uncertainty factors that held, separated by ";" (references/estimation.md)
   p50_h, p80_h, p90_h   the forecast given at the start (filled by record_actual.py when known)
@@ -308,27 +313,31 @@ def profile_value(path, key):
     YAML dependency."""
     if not path or not os.path.isfile(path):
         return None
-    sect, _, name = key.partition(".")
-    cur = None
     with open(path, encoding="utf-8") as f:
         try:
-            lines = f.readlines()
+            return text_value(f.read(), key)
         except UnicodeDecodeError as e:
             die(f"{path} is not UTF-8: {e}")
-        for line in lines:
-            if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
-                cur = line.split(":")[0]
-                continue
-            one = re.match(r"^([A-Za-z_]+):\s*\{(.*)\}\s*(#.*)?$", line)
-            if one:
-                cur = None
-                m = re.search(r"(?:^|,)\s*" + re.escape(name) + r"\s*:\s*(\"[^\"]*\"|'[^']*'|[^,]*)", one.group(2))
-                if one.group(1) == sect and m:
-                    return m.group(1).strip().strip('"').strip("'")
-                continue
-            m = re.match(r"^\s+([A-Za-z_]+):\s*(.*?)\s*(#.*)?$", line)
-            if m and cur == sect and m.group(1) == name:
-                return m.group(2).strip().strip('"').strip("'")
+
+
+def text_value(text, key):
+    """profile_value of a profile already read (check_matrix.py reads it from the base)."""
+    sect, _, name = key.partition(".")
+    cur = None
+    for line in text.splitlines(keepends=True):
+        if re.match(r"^[A-Za-z_]+:\s*(#.*)?$", line):
+            cur = line.split(":")[0]
+            continue
+        one = re.match(r"^([A-Za-z_]+):\s*\{(.*)\}\s*(#.*)?$", line)
+        if one:
+            cur = None
+            m = re.search(r"(?:^|,)\s*" + re.escape(name) + r"\s*:\s*(\"[^\"]*\"|'[^']*'|[^,]*)", one.group(2))
+            if one.group(1) == sect and m:
+                return m.group(1).strip().strip('"').strip("'")
+            continue
+        m = re.match(r"^\s+([A-Za-z_]+):\s*(.*?)\s*(#.*)?$", line)
+        if m and cur == sect and m.group(1) == name:
+            return m.group(2).strip().strip('"').strip("'")
     return None
 
 

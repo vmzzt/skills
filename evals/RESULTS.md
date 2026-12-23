@@ -25,6 +25,25 @@ role. Every number below is the average over the runs, never the best run.
 - **Real work.** Whether the agents that delivered real tasks ran the chain of their lane and its gates,
   read from their transcripts: `evals/REAL-WORK-BENCHMARK.md` (`tools/skill-adherence.py`).
 
+## Deadline of one card in `plan-and-execute`, PARTIAL run, 2026-12-23
+
+PARTIAL: one run, filtered with `--skills`, so there is no noise band and it does not replace the full record. Changed: the
+description of `plan-and-execute` gained "qual o prazo", "quando entrega" and "how long will this card take"; cases F10 to F12
+are new. Local judge (`claude-haiku-5-5`, `--judge claude`).
+
+| Skill | Right |
+|---|---|
+| `plan-and-execute` | 16 of 16 |
+| `task-intake` | 9 of 9 |
+| `work-communication` | 19 of 19 |
+| `fast-lane` | 42 of 44 |
+| `capacity-and-cost` | 8 of 8 |
+
+The two misses are `fast-lane` N13 (`supply-chain` wins) and N19 (stays in `fast-lane`). Neither went to
+`plan-and-execute`. The old text was not measured again on them, so nothing is claimed about their cause.
+
+Behavior (`tools/behavior-eval.py`) was not run on the changed skills.
+
 ## The list a session really shows, 2026-12-21
 
 A session on a model with a 200K window received **0 of the 46** core descriptions. With the two settings that

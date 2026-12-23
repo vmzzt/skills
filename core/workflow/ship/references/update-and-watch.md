@@ -11,7 +11,8 @@ Update on the base (Step 1, first item): once, before every other item (fetch wi
    parity" when the merge touched docs or config, "Review record" (the hash binds the base). The quality server measures new code from the merge-base (`git merge-base HEAD
    origin/<base>`), never from the oldest commit of the branch. The base moving after the pre-PR
    check started is not a reason to rerun it: rerun only when `git diff --name-only <old-base>
-   <new-base>` intersects the diff; otherwise the CI of the PR proves the merged state.
+   <new-base>` intersects the diff, or touches a risk path, a dependency, a migration or build, test or CI configuration
+   (`rerun_scope.py` reads both); otherwise the CI of the PR proves the merged state.
 
 Docs and changelog (Step 1): when the change alters what a user or integrator sees (command, flag, route,
    config key, default, message), the README or docs page that describes it is in the same diff, and
