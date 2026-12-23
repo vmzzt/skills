@@ -27,6 +27,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,7 +50,7 @@ TEST_DATA = re.compile(r"(^|/)(_*fixtures?_*|testdata|test-data|_*mocks?_*|data)
 SNAPSHOT = re.compile(r"(^|/)(golden|_*snapshots?_*)/|\.snap$|\.approved\.", re.IGNORECASE)
 # Names of access and money that risk_scan.py does not list. "author" is not one of them.
 ACCESS = re.compile(r"auth(?!or(s|ed|ing|ship)?(?![a-z]))|access(?!ib|or(y|ies))|identity|entitlement|impersonat|security|encrypt|decrypt|cipher|sanitiz|csrf|cors"
-                    r"|(?<![a-z])(acls?|mfa|otp|2fa|saml|ldap)(?![a-z])|ledger|checkout|charge|subscription|payroll", re.IGNORECASE)
+                    r"|(?<![a-z])(acls?|mfa|otp|2fa|saml|ldap)(?![a-z])|totp|oidc|passkey|signature|sign-?up|withdraw|ledger|checkout|charge|subscription|payroll", re.IGNORECASE)
 LICENCE = re.compile(r"(.*/)?LICENSE(\.(md|txt))?")
 ASSERTION = re.compile(r"\bassert|\bexpect\w*\s*\(|\bshould\b|\brequire\.|\bverify\w*\s*\(|\bt\.(Error|Fatal|Fail)", re.IGNORECASE)
 # A row of a table of cases. Like an assertion, it may leave only when the same line comes back.
@@ -121,7 +122,8 @@ def green_run(hr, repo, gate, command):
     if last.get("exit") != 0 or last.get("moved"):
         raise Full(f"the last run of {gate} was not green")
     if last.get("folder") != ".":
-        raise Full(f"the last run of {gate} was not at the root of the worktree (folder on record: {last.get('folder', 'none')})")
+        raise Full(f"the last run of {gate} was not at the root of the worktree (folder on record: {last.get('folder', 'none')}); "
+                   "run it there, with --again \"<reason>\" when heavy_run.py says it is already green")
     with open(os.path.join(hr.state_dir(), "runs.jsonl"), encoding="utf-8", errors="replace") as f:
         for line in reversed(f.read().splitlines()):
             try:
@@ -272,16 +274,17 @@ def answer(hr, repo, base, gate, command):
         if both:
             raise Full(f"{base} moved in files this branch changes: {shown(both)}")
     where = f"{gate} was green at {green[:9]} ({last.get('end', '')[:16]})"
+    # The push sends every commit, also one that a later commit took back; a scan with no path reads the folder it runs in.
+    scan = f"\nrun, before any push: gitleaks git --redact --log-opts={green}..HEAD {shlex.quote(repo)}" if green != head else ""
     if not files and moved:
         return (f"nothing changed in the branch since then, and {base} moved in {len(moved)} file(s), none that asks for the full run; {where}.\n"
-                f"run: the tests of the area that use {shown([p for p, _ in moved])}.")
+                f"run: the tests of the area that use {shown([p for p, _ in moved])}.{scan}")
     if not files:
-        return f"nothing changed since then; {where}. Nothing to run."
+        return f"nothing changed since then; {where}. " + (f"No test to run.{scan}" if scan else "Nothing to run.")
     names = [p for p, _ in files]
     return (f"{len(files)} file(s) since then, none that asks for the full run; {where}.\n"
-            f"run: the tests of the area; the local linter on {' '.join(names)}; before any push, a scan for "
-            f"secrets in the new commits: gitleaks git --redact --log-opts={green}..HEAD; at most a read of the quality server, with no new suite.\n"
-            f"say: full run at {green[:9]}; only the delta after it: {shown(names)}.")
+            f"run: the tests of the area; the local linter on {' '.join(map(shlex.quote, names))}; at most a read of the quality server, with no new suite.\n"
+            f"say: full run at {green[:9]}; only the delta after it: {shown(names)}.{scan}")
 
 
 def main():

@@ -7,7 +7,10 @@ Run: python3 -I core/workflow/plan-and-execute/tests/test_rerun_scope.py
 """
 import json
 import os
+import random
+import shlex
 import shutil
+import string
 import subprocess
 import sys
 import tempfile
@@ -194,7 +197,8 @@ class RerunScope(unittest.TestCase):
     def test_other_names_of_access_money_and_tools_are_full(self):
         self.green()
         for path in ("src/authentication/service.py", "src/authorization/service.py", "src/authz/service.py", "src/acl/rules.py",
-                     "src/mfa/verify.py", "src/checkout/charge.py", "src/ledger/transfer.py", "src/db/versions/0002_x.py",
+                     "src/mfa/verify.py", "src/checkout/charge.py", "src/ledger/transfer.py", "src/totp.py", "src/oidc.py", "src/passkeys.py", "src/signature.py",
+                     "src/signup.py", "src/withdraw.py", "src/db/versions/0002_x.py",
                      ".pnpmfile.cjs", ".yarn/releases/yarn-4.cjs", "external/zlib/inflate.c", ".storybook/main.ts", "src/plan.mdx"):
             with self.subTest(path=path):
                 self.after({path: "x = 1\n"}, "full", path)
@@ -276,9 +280,38 @@ class RerunScope(unittest.TestCase):
         self.assertEqual(self.heavy(cmd=("false",)), 1)
         self.scope("full", "register")
 
-    def test_a_delta_still_looks_for_a_secret(self):
+    def scan(self, out):
+        """The scan for secrets that the answer prints, as a command."""
+        line = next(x for x in out.splitlines() if "gitleaks git" in x)
+        return shlex.split(line[line.index("gitleaks git"):].split(";")[0])
+
+    def test_every_delta_with_new_commits_scans_them_for_secrets_from_any_folder(self):
+        """Also when a commit takes the secret back: the push sends the history."""
+        token = "gh" + "p_" + "".join(random.Random(7).choices(string.ascii_letters + string.digits, k=36))
         sha = self.green()
-        self.after({"tests/fixtures/u.json": "{}\n"}, "delta", "gitleaks", f"{sha}..HEAD")
+        self.commit("wt", {"tests/fixtures/u.json": f'{{"token": "{token}"}}\n'})
+        first = self.scan(self.scope("delta"))
+        self.commit("wt", {"tests/fixtures/u.json": None})
+        undone = self.scan(self.scope("delta"))
+        self.base_moves({"src/report/table.py": "ROWS = 11\n"})
+        for cmd in (first, undone, self.scan(self.scope("delta"))):
+            self.assertEqual(cmd, ["gitleaks", "git", "--redact", f"--log-opts={sha}..HEAD", os.path.realpath(self.wt)])
+            if shutil.which("gitleaks"):
+                self.assertEqual(subprocess.run(cmd, cwd=self.d, capture_output=True, env=self.env).returncode, 1)
+
+    def test_a_file_name_in_the_line_of_the_linter_is_one_word(self):
+        self.green()
+        out = self.after({"tests/a;touch x;.py": "x = 1\n"}, "delta")
+        self.assertIn("'tests/a;touch x;.py'", out)
+
+    def test_a_record_with_no_folder_says_how_to_run_again(self):
+        self.green()
+        with open(self.register, encoding="utf-8") as f:
+            rec = json.loads(f.read())
+        del rec["folder"]
+        with open(self.register, "w", encoding="utf-8") as f:
+            f.write(json.dumps(rec) + "\n")
+        self.scope("full", "--again")
 
     # ---- what does not
 
