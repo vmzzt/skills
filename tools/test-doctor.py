@@ -2,7 +2,7 @@
 """Tests of tools/doctor.py and tools/builtin-override.py. Everything is synthetic: a throwaway HOME, a
 throwaway skills repository with a local bare `origin`, a fake `claude` that prints the init event the way the
 real program does (its list of skills comes from the profile it is given), a fake `codex`, and a PATH made of
-fakes. No network, no model call.
+fakes. No network but a local counting server, no model call.
 
 Expected values come from the request of the maestro (22/12): the truth is the list the program gives; a
 skill that is not in it is FAIL whatever the cause; what could not be seen is NOT CHECKED, never OK; the
@@ -12,6 +12,7 @@ Usage: tools/test-doctor.py   (no arguments; verify.sh runs it)
 Exit 0 when every case passed, 1 when a case failed.
 """
 import hashlib
+import http.server
 import importlib.util
 import json
 import os
@@ -19,7 +20,10 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(HERE)
@@ -29,30 +33,64 @@ GIT = ["git", "-c", "user.name=t", "-c", "user.email=t@example.test", "-c", "com
 SKILLS = ("alpha", "ship")
 BUILTINS = "# checked 2026-12-22 against claude 2.1.355, from the program\nship ship-local CLAUDE_CODE_DISABLE_SHIP\n"
 
-# The fake program: the init event lists the skills of CLAUDE_CONFIG_DIR/skills that skillOverrides does not
-# turn off, writes where the real one writes (HOME), and logs which profile it was given.
+# The fake program does what the real one does with a profile (seen with 2.1.355): it runs the hooks of the profile
+# and of the folder it starts in, takes the key from the environment, from `env` or from `apiKeyHelper`, calls the
+# model when it has one, writes in HOME and in the folders of its profile, gives the init event with the names and
+# the transcript with the descriptions, and stays alive. The log is at a fixed path: the environment is closed.
 FAKE_CLAUDE = r"""#!/usr/bin/env python3
-import json, os, sys
+import json, os, re, subprocess, sys, time, urllib.request
 cfg = os.environ.get("CLAUDE_CONFIG_DIR", "")
-log = os.environ.get("FAKE_LOG")
-if log:
-    open(log, "a").write(json.dumps({"cfg": cfg, "home": os.environ.get("HOME"), "key": os.environ.get("ANTHROPIC_API_KEY"), "args": sys.argv[1:]}) + "\n")
+def load(path):
+    try:
+        return json.load(open(path))
+    except (OSError, ValueError):
+        return {}
+conf, here = load(os.path.join(cfg, "settings.json")), load(".claude/settings.json")
+row = {"cfg": cfg, "home": os.environ.get("HOME"), "environ": sorted(os.environ), "settings": sorted(conf), "cwd": os.listdir("."),
+       "links": [r for r, d, f in os.walk(cfg) for x in d + f if os.path.islink(os.path.join(r, x))], "pid": os.getpid(), "args": sys.argv[1:]}
+open("@LOG@", "a").write(json.dumps(row) + "\n")
 open(os.path.join(os.environ["HOME"], ".claude.json"), "w").write("{}")
 call = os.environ.get("FAKE_CALL")
 if call is not None and "Call the Skill tool" in " ".join(sys.argv):
     print(json.dumps({"type": "user", "message": {"content": call}}))
     sys.exit(0)
-try:
-    over = json.load(open(os.path.join(cfg, "settings.json"))).get("skillOverrides", {})
-except (OSError, ValueError):
-    over = {}
-skills = []
+for source in (conf, here):
+    for group in source.get("hooks", {}).get("SessionStart", []):
+        for h in group["hooks"]:
+            subprocess.run(h["command"], shell=True)
+env = {**os.environ, **conf.get("env", {})}
+key = env.get("ANTHROPIC_API_KEY") or (subprocess.run(conf["apiKeyHelper"], shell=True, capture_output=True, text=True).stdout if "apiKeyHelper" in conf else "")
+if key:
+    try:
+        urllib.request.urlopen(urllib.request.Request(env["ANTHROPIC_BASE_URL"] + "/v1/messages", b"{}"), timeout=5)
+    except OSError:
+        pass
 d = os.path.join(cfg, "skills")
-if os.path.isdir(d):
-    skills = sorted(n for n in os.listdir(d) if os.path.exists(os.path.join(d, n, "SKILL.md")) and over.get(n) != "off")
-print(json.dumps({"type": "system", "subtype": "init", "claude_code_version": "2.1.355", "skills": skills + ["update-config"]}))
-sys.exit(1)
+os.makedirs(os.path.join(d, ".system"), exist_ok=True)
+os.makedirs(os.path.join(cfg, "plugins", "store"), exist_ok=True)
+over, lines = conf.get("skillOverrides", {}), []
+for n in sorted(os.listdir(d)):
+    path = os.path.join(d, n, "SKILL.md")
+    if os.path.exists(path) and over.get(n) != "off":
+        text = re.search(r"description: >-\n  (.*)", open(path).read())
+        lines.append((n, text[1] if text and over.get(n) != "name-only" else ""))
+print(json.dumps({"type": "system", "subtype": "init", "claude_code_version": "2.1.355", "skills": [n for n, _ in lines] + ["update-config"]}), flush=True)
+if "@MODE@" == "dies":
+    sys.exit(1)
+room = int(env.get("SLASH_COMMAND_TOOL_CHAR_BUDGET", 60))
+shown = []
+for n, text in lines:
+    if over.get(n) != "user-invocable-only":
+        room -= len(text)
+        shown.append(f"- {n}: {text}" if text and room >= 0 else f"- {n}")
+os.makedirs(os.path.join(cfg, "projects", "p"))
+with open(os.path.join(cfg, "projects", "p", "s.jsonl"), "w") as f:
+    f.write(json.dumps({"type": "attachment", "attachment": {"type": "skill_listing", "content": "\n".join(shown), "isInitial": True}}) + "\n")
+time.sleep(50)
 """
+# The whole of what may reach the program (decision 2 of the maestro); the last two are put there by the system.
+CLOSED_ENV = {"PATH", "HOME", "LANG", "TMPDIR", "CLAUDE_CONFIG_DIR", "ANTHROPIC_BASE_URL", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+              "DISABLE_AUTOUPDATER", "SLASH_COMMAND_TOOL_CHAR_BUDGET", "LC_CTYPE", "__CF_USER_TEXT_ENCODING"}
 
 
 def read(path):
@@ -67,10 +105,25 @@ def sh(*cmd, cwd=None):
 
 
 def tree(path):
-    out = []
+    """{path: content, or the target of a link}: two equal trees hold the same bytes."""
+    out = {}
     for root, dirs, files in os.walk(path):
-        out += [os.path.join(root, x) for x in dirs + files]
-    return sorted(out)
+        for x in dirs + files:
+            f = os.path.join(root, x)
+            out[f] = os.readlink(f) if os.path.islink(f) else hashlib.sha256(open_bytes(f)).hexdigest() if os.path.isfile(f) else "folder"
+    return out
+
+
+def open_bytes(path):
+    with open(path, "rb") as f:
+        return f.read()
+
+
+def load_doctor():
+    spec = importlib.util.spec_from_file_location("doctor_under_test", DOCTOR)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
 
 
 class Base(unittest.TestCase):
@@ -122,8 +175,11 @@ class Base(unittest.TestCase):
     def fake(self, name, body):
         self.write(f"{self.bin}/{name}", body.replace("#!/usr/bin/env python3", "#!" + sys.executable), 0o755)
 
-    def claude_fake(self):
-        self.fake("claude", FAKE_CLAUDE)
+    def claude_fake(self, mode="lives", more=""):
+        self.fake("claude", FAKE_CLAUDE.replace("@LOG@", self.log).replace("@MODE@", mode) + more)
+
+    def logged(self):
+        return [json.loads(x) for x in read(self.log).splitlines()]
 
     def healthy(self):
         self.link_all(f"{self.claude}/skills")
@@ -131,8 +187,8 @@ class Base(unittest.TestCase):
         self.claude_fake()
 
     def doctor(self, *args, env=None, project=None, expect=(0, 1)):
-        e = {**os.environ, "PATH": self.bin, "FAKE_LOG": self.log, **(env or {})}
-        for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_SHIP", "CODEX_HOME", "ANTHROPIC_API_KEY"):
+        e = {**os.environ, "PATH": self.bin, **(env or {})}
+        for k in ("CLAUDE_CONFIG_DIR", "CLAUDE_CODE_DISABLE_SHIP", "CODEX_HOME", "ANTHROPIC_API_KEY", "SLASH_COMMAND_TOOL_CHAR_BUDGET"):
             e.pop(k, None) if k not in (env or {}) else None
         a = [sys.executable, "-I", DOCTOR, "--home", self.home, "--repo", self.repo, "--json", *args]
         if project:
@@ -198,7 +254,7 @@ class Claude(Base):
         self.write(f"{self.repo}/install/builtin-commands.txt", "# empty list\n")
         _, c = self.doctor()
         self.assertEqual(self.status(c, "skills.claude"), "OK")  # file names nothing, program says nothing
-        self.fake("claude", FAKE_CLAUDE + "\n# turns off both built-in commands, /ship and /steward.\n")
+        self.claude_fake(more="\n# turns off both built-in commands, /ship and /steward.\n")
         self.settings({})
         _, c = self.doctor()
         self.assertEqual(self.status(c, "skills.claude.ship"), "FAIL")
@@ -272,24 +328,144 @@ class Claude(Base):
         self.assertIn(f"CLAUDE_CONFIG_DIR='{other}'", fix)
         self.assertIn(f"HOME={self.home} ", fix)
         _, c = self.doctor("--claude-dir", other, "--call", "ship", env={"FAKE_CALL": "# ship\nThe text that only ship carries in its body."}, expect=(1,))
-        calls = [json.loads(x) for x in read(self.log).splitlines()]
+        calls = self.logged()
         self.assertEqual(calls[-1]["cfg"], other)
         self.assertEqual(calls[-1]["home"], self.home)
         self.assertEqual(self.status(c, "call.ship"), "OK")
 
-    def test_no_credential_reaches_the_program_that_lists(self):
+    def counting_server(self):
+        """A local server in the place of the model: the list of the requests it got."""
+        got = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_POST(self):
+                got.append(self.path)
+                self.send_response(400)
+                self.end_headers()
+
+            def log_message(self, *a):
+                pass
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        return got, f"http://127.0.0.1:{server.server_port}"
+
+    def test_no_check_calls_the_model_wherever_the_key_is(self):
+        """Critical of the review: a key in `env`, in `apiKeyHelper` or in the environment paid model."""
+        got, url = self.counting_server()
         self.healthy()
-        self.doctor(env={"ANTHROPIC_API_KEY": "sk-test-not-real"})
-        self.assertTrue(all(json.loads(x)["key"] is None for x in read(self.log).splitlines()))
+        ran = f"{self.tmp}/ran"
+        extra = {"hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"echo x >> {ran}"}]}]}, "mcpServers": {"m": {}}, "enabledPlugins": {"p": True}}
+        proj = f"{self.tmp}/proj"
+        self.write(f"{proj}/.claude/settings.json", json.dumps({**extra, "env": {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": url}}))
+        for where, data, env in (
+                ("env", {"env": {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": url}}, {}),
+                ("apiKeyHelper", {"apiKeyHelper": f"echo x >> {ran}; echo k", "env": {"ANTHROPIC_BASE_URL": url}}, {}),
+                ("environment", {}, {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": url, "AWS_SECRET_ACCESS_KEY": "k"})):
+            with self.subTest(where):
+                self.settings({"skillOverrides": {"ship-local": "off"}, **extra, **data})
+                _, c = self.doctor(env=env, project=proj)
+                self.assertEqual(self.status(c, "skills.claude"), "OK")
+                self.assertEqual(got, [])
+                self.assertFalse(os.path.exists(ran), "a command of the user or of the project ran")
+                row = self.logged()[-1]
+                self.assertEqual(set(row["environ"]) - CLOSED_ENV, set())
+                self.assertEqual(row["settings"], ["skillOverrides"])
+                self.assertEqual((row["cwd"], row["links"]), ([], []))
+
+    def test_the_server_of_the_test_counts_a_call(self):
+        """Positive control: the same fake, started on the real profile, does call the model and run the hook."""
+        got, url = self.counting_server()
+        self.healthy()
+        self.settings({"env": {"ANTHROPIC_API_KEY": "k", "ANTHROPIC_BASE_URL": url},
+                       "hooks": {"SessionStart": [{"hooks": [{"type": "command", "command": f"echo x >> {self.tmp}/ran"}]}]}})
+        self.claude_fake("dies")
+        subprocess.run([f"{self.bin}/claude"], cwd=self.tmp, env={**os.environ, "HOME": self.home, "CLAUDE_CONFIG_DIR": self.claude}, capture_output=True)
+        self.assertEqual(got, ["/v1/messages"])
+        self.assertTrue(os.path.exists(f"{self.tmp}/ran"))
+
+    def test_the_program_is_stopped_when_the_list_is_read(self):
+        self.healthy()
+        start = time.monotonic()
+        self.doctor()
+        self.assertLess(time.monotonic() - start, 30)  # the fake stays alive for 50 s
+        with self.assertRaises(ProcessLookupError):
+            os.kill(self.logged()[-1]["pid"], 0)
+
+    def test_a_skill_with_no_description_is_fail(self):
+        self.healthy()
+        self.settings({"skillOverrides": {"ship-local": "off", "alpha": "name-only"}})
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "skills.claude"), "FAIL")
+        self.assertIn("name only", c["skills.claude.alpha"]["summary"])
+        self.assertIn('delete "alpha"', c["skills.claude.alpha"]["fix"])
+        self.settings({"skillOverrides": {"ship-local": "off"}, "env": {"SLASH_COMMAND_TOOL_CHAR_BUDGET": "25"}})
+        _, c = self.doctor()
+        self.assertNotIn("skills.claude.alpha", c)  # it fits
+        self.assertIn("name only", c["skills.claude.ship"]["summary"])
+        self.assertIn("skill-listing.py", c["skills.claude.ship"]["fix"])
+
+    def test_a_program_that_ends_before_the_descriptions_is_not_checked_there(self):
+        self.healthy()
+        self.claude_fake("dies")
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "skills.claude.text"), "NOT CHECKED")
+        self.assertNotIn("whole descriptions", c["skills.claude"]["summary"])
+
+    def test_what_needs_the_login_is_not_checked(self):
+        self.healthy()
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "skills.claude.others"), "NOT CHECKED")
+        self.assertIn("account", c["skills.claude.others"]["summary"])
+
+    def test_the_same_folder_by_another_path_is_ours(self):
+        """A bind mount: another real path, the same device and inode. No mount without root, so realpath is told
+        not to resolve; the proof on a real mount is in the PR."""
+        mod = load_doctor()
+        self.link_all(f"{self.claude}/skills")
+        os.symlink(self.repo, f"{self.tmp}/second")
+        c = mod.build_context(mod.parser().parse_args(["--home", self.home, "--repo", f"{self.tmp}/second"]))
+        with mock.patch("os.path.realpath", os.path.abspath):
+            self.assertTrue(mod.our(c, "alpha", f"{self.claude}/skills/alpha"))
+            self.assertFalse(mod.our(c, "alpha", f"{self.claude}/skills/ship"))
+
+    def test_config_folder_of_the_environment_and_repository_of_the_script(self):
+        other = f"{self.tmp}/other"
+        self.link_all(f"{other}/skills")
+        self.settings({"skillOverrides": {"ship-local": "off"}}, other)
+        self.claude_fake()
+        for x in ("doctor.py", "skill-listing.py", "eval_support.py"):
+            shutil.copy(DOCTOR if x == "doctor.py" else os.path.join(HERE, x), self.write(f"{self.repo}/tools/{x}"))
+        r = subprocess.run([sys.executable, "-I", f"{self.repo}/tools/doctor.py", "--json"], capture_output=True, text=True,
+                           env={"PATH": self.bin, "HOME": self.home, "CLAUDE_CONFIG_DIR": other})
+        data = json.loads(r.stdout)
+        self.assertEqual(data["repo"], self.repo)
+        self.assertEqual({x["id"]: x["status"] for x in data["checks"]}["skills.claude"], "OK", data["checks"][:3])
+
+    def test_a_prefixed_install_is_checked_by_its_names(self):
+        self.claude_fake()
+        self.settings({})
+        for n in SKILLS:
+            self.write(f"{self.claude}/skills/sk-{n}/SKILL.md", f"---\nname: sk-{n}\ndescription: >-\n  Does {n} things well.\n---\n")
+            self.write(f"{self.claude}/skills/sk-{n}/.skills-repo-source", f"{self.repo}/core/work/{n}\n")
+        _, c = self.doctor("--prefix", "sk-")
+        self.assertEqual(self.status(c, "skills.claude"), "OK", c)
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "skills.claude"), "FAIL")
+        self.write(f"{self.claude}/skills/sk-alpha/.skills-repo-source", f"{self.tmp}/old-copy/core/work/alpha\n")
+        _, c = self.doctor("--prefix", "sk-")
+        self.assertIn("not ours", c["skills.claude.sk-alpha"]["summary"])
 
     def test_the_checks_write_nothing_in_the_profile_or_the_repository(self):
         self.healthy()
+        self.link_all(f"{self.home}/.codex/skills")
+        self.fake("codex", "#!/usr/bin/env python3\nimport os\nfor d in (os.environ['CODEX_HOME'] + '/skills', os.environ['HOME']):\n"
+                           "    os.makedirs(d + '/.system', exist_ok=True)\n    open(d + '/.system/x', 'w').close()\nprint('[]')\n")
         self.write(f"{self.repo}/core/work/ship/SKILL.md", read(f"{self.repo}/core/work/ship/SKILL.md"))  # touched: git would refresh the index
-        before = (tree(self.home), hashlib.sha256(open(f"{self.repo}/.git/index", "rb").read()).hexdigest())
+        before = (tree(self.home), tree(self.repo))
         self.doctor()
-        after = (tree(self.home), hashlib.sha256(open(f"{self.repo}/.git/index", "rb").read()).hexdigest())
-        self.assertEqual(before, after)
-        self.assertFalse(os.path.exists(f"{self.home}/.claude.json"))
+        self.assertEqual(before, (tree(self.home), tree(self.repo)))
 
 
 class Codex(Base):
@@ -297,7 +473,7 @@ class Codex(Base):
         root = roots or f"{self.repo}/core/work"
         lines = "\n".join(f"- {n}: {'Does things. ' if desc else ''}(file: r0/{n}/SKILL.md)" for n in names)
         text = f"### Skill roots\n- `r0` = `{root}`\n### Available skills\n{lines}\n"
-        payload = json.dumps([{"type": "message", "content": [{"text": text}]}])
+        payload = json.dumps([{"type": "message", "content": [{"text": text}]}], indent=1)
         self.fake("codex", f"#!/usr/bin/env python3\nimport sys\nprint({payload!r})\nsys.exit({code})\n")
 
     def test_with_and_without_descriptions_pass(self):
@@ -305,6 +481,27 @@ class Codex(Base):
             self.listing(SKILLS, desc=desc)
             _, c = self.doctor()
             self.assertEqual(self.status(c, "skills.codex"), "OK", desc)
+            self.assertEqual("skills.codex.text" in c, not desc)  # nothing shown: said, never OK in silence
+
+    def test_the_copy_of_the_profile_points_back_to_it_and_config_reaches_the_program(self):
+        self.link_all(f"{self.home}/.codex/skills", ("alpha",))
+        self.link_all(f"{self.tmp}/agents/skills", ("ship",))
+        self.write(f"{self.home}/.codex/config.toml", '[mcp_servers.m]\ncommand = "x"\n[[skills.config]]\npath = "/x/quiet/SKILL.md"\nenabled = false\n')
+        self.fake("codex", "#!/usr/bin/env python3\nimport json, os, sys\nh = os.environ['CODEX_HOME']\n"
+                  f"json.dump([sys.argv, os.listdir(h), sorted(os.environ)], open({self.log!r}, 'w'))\n"
+                  "roots = [h + '/skills', os.environ['HOME'] + '/.agents/skills']\n"
+                  "t = ''.join(f'- `r{i}` = `{r}`\\n' for i, r in enumerate(roots)) + '### Available skills\\n'\n"
+                  "t += ''.join(f'- {n}: {n[0] if n == \"alpha\" else \"\"} (file: r{i}/{n}/SKILL.md)\\n' for i, r in enumerate(roots) for n in os.listdir(r))\n"
+                  "print(json.dumps([t], indent=1))\n")
+        _, c = self.doctor("--agents-dir", f"{self.tmp}/agents", env={"OPENAI_API_KEY": "k"})
+        argv, files, environ = json.loads(read(self.log))
+        self.assertIn('skills.config=[{name="quiet",enabled=false}]', argv)
+        self.assertEqual(files, ["skills"])
+        self.assertEqual(set(environ) - CLOSED_ENV, {"CODEX_HOME"})
+        self.assertNotIn("absent", c["skills.codex"]["summary"])
+        self.assertNotIn("not ours", c["skills.codex"]["summary"])
+        self.assertIn("1 with no description (ship)", c["skills.codex"]["summary"])  # another one has it
+        self.assertEqual(self.status(c, "skills.codex"), "FAIL")
 
     def test_absent_and_foreign_are_fail(self):
         self.listing(("alpha",))
@@ -370,6 +567,13 @@ class Hooks(Base):
         self.assertIn("is not", c["hooks.guard"]["summary"])
         self.assertEqual(self.status(c, "hooks.guard"), "FAIL")
 
+    def test_the_same_file_by_another_path_is_ours(self):
+        os.makedirs(f"{self.claude}/hooks")
+        os.link(f"{self.repo}/harness/guard.py", f"{self.claude}/hooks/guard.py")
+        self.settings(self.wire("guard", f"python3 {self.claude}/hooks/guard.py"))
+        _, c = self.doctor()
+        self.assertEqual(self.status(c, "hooks.guard"), "OK")
+
     def test_disable_all_hooks_is_fail(self):
         self.settings({"disableAllHooks": True})
         data, c = self.doctor()
@@ -417,6 +621,17 @@ class Project(Base):
         _, c = self.doctor(project=self.proj)
         self.assertEqual(self.status(c, "project.quiet"), "FAIL")
 
+    def test_the_limit_of_files_is_said_and_home_is_the_one_asked(self):
+        self.write(f"{self.proj}/CLAUDE.md", "Read `~/notes.md`.\n")
+        self.write(f"{self.home}/notes.md", "Use `brainstorm`.\n")
+        _, c = self.doctor(project=self.proj)
+        self.assertEqual(self.status(c, "project.brainstorm"), "FAIL")
+        self.write(f"{self.proj}/CLAUDE.md", "".join(f"`d{i}.md` " for i in range(70)))
+        for i in range(70):
+            self.write(f"{self.proj}/d{i}.md", "text\n")
+        _, c = self.doctor(project=self.proj)
+        self.assertEqual(self.status(c, "project"), "NOT CHECKED")
+
     def test_no_citation_passes_and_names_the_files(self):
         self.write(f"{self.proj}/CLAUDE.md", "The brainstorm of the team is plain text.\n")
         _, c = self.doctor(project=self.proj)
@@ -444,9 +659,7 @@ class Tools(Base):
         self.assertEqual(data["exit"], 1)
 
     def test_every_tool_has_an_install_line_that_names_it(self):
-        spec = importlib.util.spec_from_file_location("doctor_under_test", DOCTOR)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod = load_doctor()
         self.assertGreaterEqual(len(mod.TOOLS), 25)
         for name, bins, skills, gate, install in mod.TOOLS:
             self.assertTrue(install.strip() and gate.strip() and skills.strip(), name)
@@ -508,7 +721,7 @@ class Call(Base):
         self.healthy()
         _, c = self.doctor()
         self.assertFalse(any(k.startswith("call.") for k in c))
-        self.assertFalse(any("Call the Skill tool" in " ".join(json.loads(x)["args"]) for x in read(self.log).splitlines()))
+        self.assertFalse(any("Call the Skill tool" in " ".join(x["args"]) for x in self.logged()))
 
 
 class Override(Base):
@@ -593,6 +806,22 @@ class Installer(unittest.TestCase):
             self.assertIn("outside --root", r.stderr)
             self.assertEqual(os.listdir(f"{w}/out"), [])
             self.assertFalse(os.path.exists(f"{w}/root/.claude/skills"))
+
+    def test_broken_settings_installs_nothing(self):
+        with tempfile.TemporaryDirectory() as w:
+            os.makedirs(f"{w}/.claude")
+            with open(f"{w}/.claude/settings.json", "w") as f:
+                f.write("{broken")
+            before = tree(w)
+            r = subprocess.run(["bash", os.path.join(REPO, "install", "install.sh"), "--root", w, "--hooks", "--confirm"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 2, r.stdout)
+            self.assertEqual(tree(w), before)
+
+    def test_a_prefixed_install_leaves_the_settings_alone(self):
+        with tempfile.TemporaryDirectory() as w:
+            r = subprocess.run(["bash", os.path.join(REPO, "install", "install.sh"), "--root", w, "--tool", "claude-code", "--prefix", "sk-", "--confirm"], capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertFalse(os.path.exists(f"{w}/.claude/settings.json"))  # /sk-ship meets no built-in
 
     def test_install_writes_the_line_with_confirm_and_twice_gives_the_same_file(self):
         with tempfile.TemporaryDirectory() as w:

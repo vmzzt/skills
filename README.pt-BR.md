@@ -79,9 +79,10 @@ skills e rode `plan`, depois `apply`: eles gravam os dois ajustes que mantêm o 
 Um comando diz se as skills estão de pé nesta máquina, só leitura: `python3 ~/src/skills/tools/doctor.py`
 (`--project DIR` lê também as instruções de um projeto, `--json` para uma vigia, `--call ship` faz uma chamada
 real, que custa modelo). A verdade é a lista que o próprio programa entrega: o Claude Code sobe numa cópia
-descartável do perfil, sem login e sem modelo, e o Codex responde a `codex debug prompt-input`. Skill do core
-fora dessa lista é FAIL, com qualquer causa, e a linha traz o conserto. Cada linha é OK, FAIL ou NOT CHECKED
-(programa não instalado, ferramenta ou gancho opcional ausente); a última linha conta os três. Skill com o nome
+descartável do perfil, que só leva o texto das skills e os ajustes da lista, sem credencial, sem gancho e sem caminho
+até o modelo; o Codex responde a `codex debug prompt-input` do mesmo jeito. Skill do core fora dessa lista, ou nela
+sem descrição, é FAIL, e a linha traz o conserto. Cada linha é OK, FAIL ou NOT CHECKED (programa não instalado, skill
+que pede login, ferramenta ou gancho opcional ausente); a última linha conta os três. Skill com o nome
 de um comando embutido do Claude Code pode não carregar: hoje, `ship` ("Nothing started. A custom /ship isn't
 loaded"). `install.sh --confirm` grava `"skillOverrides": {"ship-local": "off"}` no seu settings e avisa;
 `--dry-run` mostra a linha e não grava nada. Nunca muda regra que já existe.

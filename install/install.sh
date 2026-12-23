@@ -352,6 +352,14 @@ for t in "${tools[@]}"; do  # before the first write: a settings.json that is a 
     inside_root "$(readlink -m "$claude_dir/settings.json")" || { echo "refused: settings.json $claude_dir/settings.json resolves to $(readlink -m "$claude_dir/settings.json"), outside --root $root (nothing was installed)" >&2; exit 2; }
   fi
 done
+for t in "${tools[@]}"; do  # before the first link: a settings.json that cannot be read or written installs nothing
+  if [ "$t" = claude-code ] && [ -z "$prefix" ]; then
+    flag=(); [ "$confirm" = 1 ] && [ "$dry" = 0 ] && { flag=(--confirm); mkdir -p "$claude_dir"; }
+    rootflag=(); [ -n "$root" ] && rootflag=(--root "$root")
+    python3 -I "$here/tools/builtin-override.py" --settings "$claude_dir/settings.json" --repo "$here" ${rootflag[@]+"${rootflag[@]}"} ${flag[@]+"${flag[@]}"} \
+      || { echo "refused or failed: the built-in command line was not written (see above; nothing was installed)" >&2; exit 2; }
+  fi
+done
 declare -A done_dirs=()
 for dest in "${dests[@]}"; do
   real="$(readlink -m "$dest")"
@@ -372,14 +380,6 @@ for dest in "${dests[@]}"; do
   done_dirs[$real]="$dest"
 done
 
-for t in "${tools[@]}"; do
-  if [ "$t" = claude-code ] && [ -z "$prefix" ]; then
-    flag=(); [ "$confirm" = 1 ] && [ "$dry" = 0 ] && flag=(--confirm)
-    rootflag=(); [ -n "$root" ] && rootflag=(--root "$root")
-    python3 -I "$here/tools/builtin-override.py" --settings "$claude_dir/settings.json" --repo "$here" ${rootflag[@]+"${rootflag[@]}"} ${flag[@]+"${flag[@]}"} \
-      || { echo "refused or failed: the built-in command line was not written (see above)" >&2; exit 2; }
-  fi
-done
 if [ "$hooks" = 1 ]; then
   hd="$claude_dir/hooks"
   inside_root "$hd" || { echo "refused: $hd is outside --root $root" >&2; exit 2; }

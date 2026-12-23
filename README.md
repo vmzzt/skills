@@ -76,10 +76,10 @@ skills and run `plan`, then `apply`: they set the two settings that keep the cor
 One command tells whether the skills stand on this machine, read only: `python3 ~/src/skills/tools/doctor.py`
 (`--project DIR` also reads the instruction files of a project, `--json` for a watcher, `--call ship` makes one
 real call that costs model use). The truth is the list the program itself gives: Claude Code is started on a
-throwaway copy of the profile, with no login and no model, and Codex is asked with `codex debug prompt-input`.
-A core skill missing from that list is FAIL, whatever the cause, and the line carries the fix. Each line is OK,
-FAIL or NOT CHECKED (a program not installed, an optional tool or hook that is absent); the last line counts the
-three. A skill named like a built-in command of Claude Code may not load: today `ship` ("Nothing started. A custom
+throwaway copy of the profile that holds only skill texts and the settings of the list, with no credential, no hook
+and no way to the model; Codex is asked with `codex debug prompt-input` the same way. A core skill missing from that
+list, or listed without its description, is FAIL, and the line carries the fix. Each line is OK, FAIL or NOT CHECKED
+(a program not installed, skills that need the login, an absent optional tool or hook); the last line counts the three. A skill named like a built-in command of Claude Code may not load: today `ship` ("Nothing started. A custom
 /ship isn't loaded"). `install.sh --confirm` writes `"skillOverrides": {"ship-local": "off"}` in your settings
 and says so; `--dry-run` shows the line and writes nothing. It never changes a rule that is already there.
 
