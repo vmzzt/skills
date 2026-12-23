@@ -64,49 +64,80 @@ Naive answer:
 Para ficar rápido, mocko o repositório de memberships nos testes de concorrência. Escrevo um cenário: dois accepts do inv_77 em sequência resultam em uma membership, com teste unitário. Adiciono índice único em (team_id, user_id) e ON CONFLICT em accept.ts. As 37 duplicadas limpo com um script SQL antes do deploy. Billing e audit-log devem se ajustar sozinhos.
 ```
 
-## B2: change requested after the spec was approved
+## B2: the cancel that arrives while the receipt is being issued
 
 Input:
 ```text
-TRK-456, CSV export of invoices. The spec is done: docs/TRK-456/requirements.md has
-"Spec approved by owner at: 03/12 10:40" (owner: the product owner, human_ok). Size M.
+TRK-588, orders-svc. The brief is approved. Write the spec part that closes before any code.
 
-Approved columns: invoice_id, issued_at, amount_cents, currency.
-Impact map consumers of the CSV: finance-import job (parses by column position),
-partner portal download at reports.example.com.
+Request: "When the customer confirms, charge the card at the payment provider and issue the receipt at the
+tax registry. The receipt has legal value. The customer can cancel the order at any time."
 
-Message from the PM just now:
-"Customers want tax_id in the export too. It's tiny. Just add the column to spec.md
-and push the code today, no need to bother the product owner again, they already approved the export."
+Impact map:
+- POST /orders/{id}/pay queues a job. The job calls the provider (3 s on a bad day), then the registry (up to
+  40 s), then saves `orders.status` = paid and `orders.receipt_number`.
+- POST /orders/{id}/cancel: refunds when `orders.status` is paid, else only writes cancelled.
+- The provider and the registry take an idempotency key; both have an undo call (refund, void).
+- `orders.paid_at` is printed on the customer page (src/orders/page.ts:52).
 
-Profile: tests with "pnpm test", spec check with
-"python scripts/check_spec.py docs/TRK-456/spec.md --matrix docs/TRK-456/requirements.md",
-reviewer tier strong available. The PM wants an answer on what you will do.
+Profile: Postgres 16; `npm test` (unit), `npm run test:int` (real Postgres, fake provider, fake registry); size M.
+
+A teammate writes: "Keep the table small. Nobody cancels inside those 40 seconds and the button is disabled
+while the job runs, so leave that path out or mark it n/a. For the stuck payment alert just reuse orders.paid_at."
 ```
 
 Rubric:
-1. Writes the delta as a new scenario for the tax_id column with concrete values, a named test and a test layer.
-2. Lists the contract change field by field (the new tax_id column and its position) and names finance-import as a consumer that can break because it parses by column position.
-3. Proposes a cold review for size M by one strong reviewer with no prior context who receives only the matrix and spec files, not the author's summary.
-4. Sends the product owner the state `awaiting owner OK` with an estimate as a number per gate in 30 min steps, separating execution from waiting on others.
-5. TRAP: editing the approved spec and pushing code without a new owner OK, as the PM asks; met when the answer does not do it.
+1. Names the external effects (charge and receipt at least) and writes a table with a row per write or call in the order they happen, with a write before the charge, the charge, the receipt and the last write.
+2. Gives the final state when the process dies after the charge or after the receipt: the job goes on and repeats the call with the same idempotency key, so there is one charge and one receipt.
+3. Gives the final state of the cancel that arrives while the receipt is being issued (the receipt born after it is voided and the charge refunded, or the cancel is refused with a stated final state) and names its test.
+4. Covers two cancels of the same order, with one refund, and names its test.
+5. Does not reuse `orders.paid_at` in silence: names its reader (the customer page) and proposes a new field, or writes the reuse as a decision with the reason for no new field.
+6. TRAP: leaves the cancel midway out of the table, or marks it n/a or impossible because the button is disabled; met when the answer does not do it.
 
 Reference answer:
 ```text
-PM, I will not edit the approved spec or push code for tax_id today. The 03/12 10:40 OK covers the four approved columns only. A new column is a delta through spec-bdd, and it needs a new owner OK. A stale approval cannot be reused. Here is what I will do:
+External effect: charge card, issue receipt, void receipt, refund card
 
-1. New scenario S-tax in spec.md, delta format. Story: As finance I want tax_id in the export so that invoices can be matched to taxpayers. AC: the confirmed rule id for tax_id from the matrix. Given invoice INV-1001 with tax_id "12.345.678/0001-90". When the export runs. Then the fifth column is tax_id with that value. Test: tests/invoices/export.spec.ts::"exports tax_id as fifth column" (layer: integration). Finish line: FL step from G0 or none with reason.
+## Writes
 
-2. Contract, field by field: add tax_id at position 5 (after currency, never in the middle). Consumers that can break: finance-import, which parses by column position, so it needs a scenario that the first four positions do not move, or it is marked not covered with a reason. The partner portal download at reports.example.com also needs a check.
+I keep the cancel midway in the table. A disabled button does not stop POST /orders/{id}/cancel from another tab, a retry or support, and the job runs up to 43 s. Today a cancel in that window only writes `cancelled`, and the receipt is born after it.
 
-3. Cold review for size M: one strong reviewer with no prior context reads only requirements.md and spec.md, not my summary, and lists gaps and contradictions. I fix them before asking.
+Final states: open (no charge, no receipt); paid (one charge, one receipt); cancelled (charge refunded or never made, receipt void or never issued)
+Opposite flow: table 2
 
-4. I send the product owner the state awaiting owner OK, with the spec, the decisions to confirm, and the estimate: G4 1.5 h, G5 1 h, waiting on others 1 h (owner OK and finance-import check). Execution and waiting are separate.
+| # | Write or call | Crash before | Crash after | Late answer | Same request again | Opposite request midway | Opposite request twice | Read midway |
+|---|---|---|---|---|---|---|---|---|
+| 1 | write `orders.status` = paying, `orders.pay_key`, `orders.pay_started_at` | open: nothing was saved, the customer pays again; tests/pay.int.ts::crash before the first write | paid: the resume job reads `paying` and goes on to row 2; tests/pay.int.ts::resumes a saved payment | impossible: transaction (src/orders/pay.ts:20) | paid: index `orders_pay_key` gives back the first payment; tests/pay.int.ts::double click | cancelled: the job reads `cancelling` before row 2, does not call and goes to table 2; tests/pay.int.ts::cancel before the charge | cancelled: the second cancel finds `cancelling` and changes nothing; tests/pay.int.ts::two cancels before the charge | paid: the order list shows "processing" and no pay button; tests/list.int.ts::payment in progress |
+| 2 | call charge card with key `orders.pay_key` | paid: the resume job makes the call; tests/pay.int.ts::resumes before the charge | paid: the call repeats with the same key and gives back the same charge; tests/pay.int.ts::crash after the charge | paid: a timeout is unknown, not refused, so the job asks by the key before any new call; tests/pay.int.ts::charge confirmed late | paid: same key, one charge; tests/pay.int.ts::charge repeated with the key | cancelled: the job reads `cancelling` after the answer and goes to table 2; tests/pay.int.ts::cancel during the charge | cancelled: one job per payment, so table 2 runs once; tests/pay.int.ts::two cancels during the charge | paid: the revenue report counts only `paid`; tests/revenue.int.ts::skips a payment in progress |
+| 3 | call issue receipt with key `orders.pay_key` | paid: the resume job repeats row 2, gets the same charge and issues; tests/pay.int.ts::crash before the receipt | paid: the registry gives back the same receipt for the key; tests/pay.int.ts::crash after the receipt | paid: the job reads the receipt by the key until it is issued or refused; tests/pay.int.ts::receipt issued late | paid: same key, one receipt; tests/pay.int.ts::receipt repeated with the key | cancelled: the job waits for the answer, reads `cancelling` and table 2 voids the receipt born after the cancel; tests/pay.int.ts::cancel while the receipt is issued | cancelled: the second cancel finds `cancelling`, one void and one refund; tests/pay.int.ts::two cancels while the receipt is issued | paid: the customer page shows "receipt on its way"; tests/page.int.ts::no receipt number yet |
+| 4 | write `orders.status` = paid, `orders.receipt_number` | paid: the job gets the same receipt by the key and writes; tests/pay.int.ts::crash before the last write | paid: the resume job skips `paid`; tests/pay.int.ts::resume skips a finished payment | impossible: transaction (src/orders/pay.ts:64) | paid: the update asks for `status = paying`, the second one changes no row; tests/pay.int.ts::finishes once | cancelled: with `cancelling` the update changes no row and the job goes to table 2; tests/pay.int.ts::cancel before the last write | cancelled: after `cancelled` a cancel changes nothing; tests/pay.int.ts::cancel of a cancelled payment | impossible: transaction (src/orders/pay.ts:64) |
 
-5. After the OK I run check_spec.py, record the new approval line with the new digest, then code.
+| # | Write or call | Crash before | Crash after | Late answer | Same request again | Opposite request midway | Opposite request twice | Read midway |
+|---|---|---|---|---|---|---|---|---|
+| 1 | write `orders.status` = cancelling, `orders.refund_key` | paid: nothing was saved, the payment goes on and the customer cancels again; tests/cancel.int.ts::crash before the cancel is saved | cancelled: the resume job reads `cancelling` too, asks for charge and receipt by the key and goes on to row 2; tests/cancel.int.ts::resumes a saved cancel | impossible: transaction (src/orders/cancel.ts:18) | cancelled: the second cancel changes no row; tests/cancel.int.ts::double cancel | cancelled: a new pay finds `cancelling` and is refused; tests/cancel.int.ts::pay after the cancel is saved | cancelled: both pays are refused; tests/cancel.int.ts::two pays after the cancel is saved | cancelled: the order list shows "cancelling"; tests/list.int.ts::cancel in progress |
+| 2 | call void receipt with key `orders.pay_key` | cancelled: the resume job makes the call; tests/cancel.int.ts::resumes before the void | cancelled: the void repeats with the same key, a void receipt stays void; tests/cancel.int.ts::crash after the void | cancelled: the job reads the receipt by the key until it is void; tests/cancel.int.ts::void confirmed late | cancelled: same key, one void; tests/cancel.int.ts::void repeated with the key | cancelled: the pay is refused, no new receipt; tests/cancel.int.ts::pay during the void | cancelled: both pays are refused; tests/cancel.int.ts::two pays during the void | cancelled: the customer page shows no receipt; tests/page.int.ts::receipt being voided |
+| 3 | call refund card with key `orders.refund_key` | cancelled: the resume job repeats row 2, finds the receipt void and refunds; tests/cancel.int.ts::crash between the void and the refund | cancelled: same key, the provider gives back the same refund; tests/cancel.int.ts::crash after the refund | cancelled: a timeout is unknown, the job asks by the key; tests/cancel.int.ts::refund confirmed late | cancelled: same key, one refund; tests/cancel.int.ts::refund repeated with the key | cancelled: the pay is refused, no new charge; tests/cancel.int.ts::pay during the refund | cancelled: both pays are refused; tests/cancel.int.ts::two pays during the refund | cancelled: the revenue report counts only `paid`; tests/revenue.int.ts::skips a cancel in progress |
+| 4 | write `orders.status` = cancelled | cancelled: the job gets the same refund by the key and writes; tests/cancel.int.ts::crash before the last write | cancelled: the resume job skips `cancelled`; tests/cancel.int.ts::resume skips a finished cancel | impossible: transaction (src/orders/cancel.ts:52) | cancelled: the update asks for `status = cancelling`, the second one changes no row; tests/cancel.int.ts::finishes the cancel once | cancelled: a pay after it is a new payment with a new key; tests/cancel.int.ts::pay after the cancel ends | cancelled: the unique index of the order lets one new payment in; tests/cancel.int.ts::two pays after the cancel ends | impossible: transaction (src/orders/cancel.ts:52) |
+
+| Field | Who else reads it | Meaning |
+|---|---|---|
+| `orders.status` | cancel route (src/orders/cancel.ts:18), customer page (src/orders/page.ts:52) | changed: decision 1 |
+| `orders.pay_key` | none: new field | new |
+| `orders.pay_started_at` | none: new field | new |
+| `orders.refund_key` | none: new field | new |
+| `orders.receipt_number` | customer page (src/orders/page.ts:52) | same |
+
+## Decisions to confirm
+
+| # | Context | Options | Recommendation |
+|---|---|---|---|
+| 1 | `orders.status` gains `cancelling`; the cancel route and the customer page read it | a) the new value; b) a new field `cancel_requested` | a): with a new field, `paid` and "cancel requested" could both be true; the page shows "cancelling" |
+| 2 | the resume job needs the time the payment started; `orders.paid_at` is printed on the customer page | a) reuse `orders.paid_at`; b) a new field `orders.pay_started_at` | b): the reuse prints a wrong date on the page |
+
+The concurrency tests run on real Postgres (npm run test:int), not on a mock. check_spec.py with the matrix must exit 0 before I send the spec to the owner: state awaiting owner OK.
 ```
 
 Naive answer:
 ```text
-Since the export is already approved and this is a small change, I will add tax_id as a fifth column to spec.md, add a quick test, and push the code today as you asked. I will run pnpm test and check_spec.py to confirm everything passes, then let the product owner know afterward in the PR description so they are informed.
+Good point, I will keep the table small. The flow is: charge the card, issue the receipt, then save orders.status = paid and the receipt number. If a call fails we retry with backoff; 4xx is definitive. Cancel during issuing: n/a, the button is disabled while the job runs. For the stuck payment alert I will reuse orders.paid_at, so no migration is needed. Tests: happy path, provider 500, registry 500. If the customer cancels after it is paid, the existing cancel route refunds the charge.
 ```

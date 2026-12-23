@@ -91,7 +91,7 @@ How it was tested
 |---|---|
 | lock around charge | "order was charged twice" (1 failed, 12 passed) |
 | idempotency key mark | "replay created a second payment" |
-Flaky check: 10/10 green ("$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10)
+Flaky check: N/N green under load ("$SKILLS_DIR/tdd/scripts/area_test.py" run --files <file> --report <report> --repeat N --load -- <cmd>), or 10/10 with "$SKILLS_DIR/tdd/scripts/flaky.sh" -n 10 for a test that needs no load
 ```
 
 ## A new lint or CI check

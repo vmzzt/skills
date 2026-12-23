@@ -4,7 +4,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 
 ## Checklist while building
 
-- [ ] Failure table written; one test per row exists and was red before the code.
+- [ ] Failure table written, and the writes table of `spec-bdd` step 3 closed when the flow has an external effect; one test per row exists and was red before the code.
 - [ ] Every outbound call has a timeout; no default infinite timeout of the client library.
 - [ ] Retries: closed transient list, backoff with jitter, single layer, budget under deadline.
 - [ ] Every non-idempotent write retried anywhere has an idempotency key with a unique constraint.
@@ -16,6 +16,7 @@ Detail moved from `SKILL.md`; read it at the step that cites this file.
 ## Checklist while reviewing
 
 - [ ] Find every network call in the diff (`grep` for the HTTP client, SDK, producer). Each one: timeout, retry policy, idempotency.
+- [ ] With an external effect: each write and call of the diff is a row of the writes table, in the same order. A write with no row is a blocker.
 - [ ] Any `catch` around a remote call that returns success or empty is a blocker.
 - [ ] Any "save then publish" or "publish then save" without outbox is a blocker.
 - [ ] Consumer handles duplicate and out-of-order delivery, with tests FM-5 and FM-6.

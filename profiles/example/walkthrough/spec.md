@@ -5,6 +5,7 @@ fingerprint and the first answer; the insert of the key and of the order run in 
 the unique index decides between two concurrent requests. Alternative rejected: an in-memory cache
 (lost on deploy, not shared between instances).
 Decision records: ADR-012 (idempotency key scope per partner)
+External effect: none
 
 ## Scenarios
 
