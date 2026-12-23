@@ -12,6 +12,7 @@
 #   templates      templates/tests/test_templates.py (CI workflow and pre-commit config)
 #   adherence      tools/test-skill-adherence.py (real-work benchmark of skill adherence)
 #   scripts        tools/test-scripts.py (every kept core script, the walkthrough) and core/*/*/tests
+#   doctor         tools/test-doctor.py (the health command and the built-in override; fake home, repo and PATH)
 #   install        tools/test-install.sh (throwaway folders, never the real HOME)
 #   gitleaks       secrets in the working tree, when gitleaks is installed (not installed = said so)
 # Every check runs with no git identity and no global git config, as in CI.
@@ -105,6 +106,7 @@ skill_tests() {  # core/*/*/tests/test_*.py of the skills the change touches, ea
   echo "$n test files"; return $rc
 }
 step "skill tests (core/*/*/tests)" skill_tests
+want '^(install/|tools/(doctor|builtin-override|skill-listing|test-doctor|eval_support))' && step "doctor and built-in override (fake home, fake repo, fake claude)" python3 -I tools/test-doctor.py
 want '^(install/|core/|harness/[a-z_]+\.py|adapters/|profiles/|tools/test-install)' && step "install (throwaway folders)" bash tools/test-install.sh
 if command -v gitleaks >/dev/null; then
   step "gitleaks" gitleaks dir . --no-banner --redact

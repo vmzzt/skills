@@ -90,7 +90,8 @@ the package will hold is not a package):
 - team message drafts in the profile style, 2 to 4 lines each, written in full now even when they go
   out later; before the PR exists, the URL is the literal `<PR URL>` inside the full text. A text that
   is only named ("the PR body will cover the filter") is a missing text. The package states how the
-  PR will open: ready for review (never draft), reviewers from `pr.reviewers`, target `pr.target`.
+  PR will open: ready for review when `pr.draft` is `never` (default), a draft when the profile at the base
+  sets `pr.draft: always`, reviewers from `pr.reviewers`, target `pr.target`.
 
 Each text follows its `work-communication` mold and human checklist and the `clear-writing` check.
 Before it goes out (`pr.text_verifier`, on by default), `study` in verify-text mode (an agent that did not write it) checks every text
@@ -130,7 +131,8 @@ defect of the PR text.
    Never force over someone else's commits (`--force-with-lease` only after your own rebase); never
    push to a protected branch. A PR someone already reviewed gets a one-line notice to that reviewer, by name, first and, after
    the push, the range to re-read (`git diff --stat <last-reviewed-sha> <new-head>`).
-2. Open the PR ready for review (never draft), with reviewers from `pr.reviewers` and target `pr.target`.
+2. Open the PR ready for review (`pr.draft: never`, the default), or as a draft when `pr.draft` is `always` at
+   the base, with reviewers from `pr.reviewers` and target `pr.target`.
 3. `"$SKILLS_DIR/ship/scripts/ship_check.sh" post <wt> <remote-head-sha>` with the head SHA read from the PR through the
    API: it must equal the local HEAD. Then read the published body back and diff it against the file.
 4. Tracker: show the exact comment and status before writing; write through `tracker.publish_cmd`

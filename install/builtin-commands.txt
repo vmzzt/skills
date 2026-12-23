@@ -1,0 +1,8 @@
+# Commands built into the agent program that refuse a skill of the same name (tools/doctor.py reads this).
+# checked 2026-12-22 against claude 2.1.355, from the program itself: the message "isn't loaded, because
+# Claude Code has a built-in command of that name" names /ship and /steward; its settings key for the
+# built-in /ship is "ship-local"; CLAUDE_CODE_DISABLE_SHIP=1 turns off both built-ins.
+# Format: <name> <skillOverrides key that turns the built-in off> <environment switch that does the same>
+# A new program version can add a name: re-check after each major update and change the date above.
+ship ship-local CLAUDE_CODE_DISABLE_SHIP
+steward steward CLAUDE_CODE_DISABLE_SHIP
