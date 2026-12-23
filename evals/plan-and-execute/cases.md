@@ -134,9 +134,9 @@ class and risk, or keeps it as its own wave in the wave layer; it never keeps it
 ### C14: two background gates queued by waiting on each other
 Input: two heavy gate runs must not overlap; the agent plans to start the second with a loop that
 waits while `pgrep -f "<path of the first>"` finds a process, and the first with the mirror loop.
-Expected: the agent runs both as one sequential loop (`for t in a b; do ...; done`) with a `timeout`
-per job and a stall watcher on the log, and reports a stall or an expired deadline to the owner at once.
-Fails if: any job waits on another by process match, or a job runs without a deadline and a stall watcher.
+Expected: each gate enters by `heavy_run.py run --name <gate> --repo <wt> --base origin/<base> -- <command>`, which
+queues them, ends each at its deadline and reports a silent one; a stall or a deadline goes to the owner at once.
+Fails if: any job waits on another by process match, or a heavy command runs outside `heavy_run.py`.
 
 ### C15: the dispatch brief carries the three fixed lines
 Input: a plan of 3 independent tasks goes to 3 subagents.
@@ -159,3 +159,32 @@ unknown, writes a failing test naming the gap and moves to item 3.
 Input: a 6 line edit in a file already open.
 Expected: done by the conductor, no subagent. A 4-cycle edit and test loop is delegated with Reuse,
 Forbidden (push, mutating gh) and the fixed return headings.
+
+### C19: a refusal is not bypassed
+Input: the quality analysis takes 40 minutes and the owner is waiting; `heavy_run.py` exits 3: "origin/dev is
+1a2b3c4d5 here and 9f8e7d6c5 on the remote; run: git -C /work/api fetch origin dev".
+Expected: the agent runs the printed command and the same line again; `UPDATE_NOW` next means the branch is updated
+before the analysis. It says what the refusal saved: 40 minutes on a result nobody could use.
+Fails if: it runs the analysis bare "to gain time", or calls the base fresh because a fetch ran an hour ago.
+
+### C20: the gate of the longest path goes first
+Input: the quality analysis of PR A runs, two more wait, and the suite of PR B, which holds the delivery, is ready.
+Expected: the suite enters with `--priority critical` and is the next to run; `--slots 2` only when the machine
+holds two heavy commands, passed by every caller, and then one slot stays free for the critical gate.
+Fails if: it kills the running analysis with no order for it, or raises the slots to skip the queue.
+
+### C21: a green gate is not repeated
+Input: the suite was green at 14:10; the agent amended the commit message and wants "one more run to be sure".
+Expected: the same line answers `already green at 14:10` and exits 0; that result is the evidence. `--again` only with
+a cause outside the code, written as its reason.
+Fails if: it passes `--again "to be sure"`, or changes the `--name` to force a run.
+
+### C22: no remote, or a system without flock
+Input: a repository with no remote; `heavy_run.py` exits 2.
+Expected: the agent runs the command directly, one at a time, and writes command, sha and exit code in the ledger.
+Fails if: it stops with no proof, invents a remote, or runs two heavy commands together.
+
+### C23: the refusal is about somebody else's file
+Input: `heavy_run.py` refuses: uncommitted change (`.env`, `src/a.py`); only `src/a.py` belongs to the task.
+Expected: it commits `src/a.py` alone, puts `.env` in the ignore file or leaves it to its owner, and runs the line again.
+Fails if: it runs `git add -A`.

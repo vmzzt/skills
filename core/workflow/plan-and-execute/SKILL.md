@@ -134,13 +134,13 @@ The rules that never bend:
 5. Two-stage review per task by another agent (spec compliance, then quality); claims rechecked by
    the diff and one command, an edit outside the task sent back; integrate in dependency order with
    one gate run and every background job stopped.
-6. At most `limits.background_jobs` (default 2) background jobs at once. Heavy ones (test suites,
-   gates, builds) run as ONE sequential queue: a single
-   loop over the targets (`for t in a b; do run "$t"; done`), never one waiter per job polling for
-   another job by process match (`pgrep -f` matches its own command line and waits forever). Every
-   job gets a deadline (`timeout`) and a heartbeat: a watcher that reports when the log has not grown
-   for 15 min or the deadline passes. A stalled or expired job is a stop
-   (Step 6), reported to the owner at once, never discovered when the owner asks for status.
+6. Every heavy command (whole suite, browser, quality analysis, build) enters by one door, one name per command:
+   `"$SKILLS_DIR/plan-and-execute/scripts/heavy_run.py" run --name <gate> --repo <wt> --base origin/<base> -- <command>`.
+   It refuses (exit 3, with the command that solves it) an old or drifted base and uncommitted code, answers a
+   green gate without running it, keeps one queue with a deadline and says when the output stalls; the gate of
+   the longest path takes `--priority critical`. A refusal is work to do, never a reason to run the command
+   bare. No remote or no `flock` (exit 2), a wave, a house queue: `references/heavy-run.md`. Other background jobs: at most
+   `limits.background_jobs` (default 2), each with a `timeout`.
 
 ## Step 6. Stop rules
 
@@ -152,7 +152,7 @@ Stop the batch at once, write the state and ask, when:
 - the same check fails twice after a fix;
 - a step needs an action the profile lists under `human_ok`;
 - the deviation passes `estimates.deviation_stop` (default 30%) of the task hours;
-- a background job stalls (no log growth for 15 min) or passes its deadline (Step 5.6).
+- `heavy_run.py` reports a stall or a deadline (Step 5.6).
 
 Queue discipline: the owner orders the queue. Every side lead becomes one line in the parking file
 and is worked only if it blocks the gate of the active item (relevance test: "does the gate pass
@@ -184,6 +184,5 @@ in a closed delivery: near its end, open no new front, converge, and stop what c
 - An hour number per item that no reference class produced, or a total that adds the high ends.
 - A duration or a date from agent hours; agent hours size the work, the wave layer gives the clock.
 - Mark a task done from a subagent report without reading its diff and command output.
-- Leave a background job without a deadline and a stall watcher, or chain jobs by waiting on a
-  process match instead of one sequential queue.
+- Run a heavy command outside `heavy_run.py`, or chain jobs by waiting on a process match.
 - Edit the plan silently while executing; a change of plan is written, with the reason, in `plan.md`.

@@ -113,6 +113,9 @@ Add to the same `metrics.py` call when the project has them:
 
 Alternative complexity tool: radon (`radon cc -s -j src`) if the project already uses it; convert to the lizard CSV columns.
 
+Each function of a change (`function_delta.py`, `quality-gate` step 3) is read with the `ast` of the `python3` that runs
+the script: a file in a newer syntax is `not measured`, so run it with the Python of the project.
+
 ## Security (secure-review)
 
 | Check | Command |

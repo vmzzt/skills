@@ -121,6 +121,10 @@ Add to the same `metrics.py` call when the project has them:
 
 Alternative complexity tool: the ESLint `complexity` rule (`["error", 10]`) as a local guard; the gate still reads lizard.
 
+Each function of a change (`function_delta.py`, `quality-gate` step 3) is read with an installed `typescript`, 6 or older.
+A change that touches a manifest, a lockfile or the package manager configuration, and any change of someone else, takes
+`--compiler <node_modules>` installed from the base, outside the tree: `quality-gate/references/cognitive.md`.
+
 ## Security (secure-review)
 
 | Check | Command |

@@ -16,6 +16,9 @@
 Per file, `metrics.py` also records `lines` and `max_ccn`, so the gate catches a file that grows even
 when the totals hide it (a big file grew while another shrank).
 
+The table is of the whole code base. Each function of a change is `function_delta.py`: cognitive complexity, base
+against now, limit 15, on the compiler of the project (`references/cognitive.md`).
+
 Not metrics of the gate, on purpose: the number of tests (it barely tracks bugs found and invites
 volume), and a mutation score (it belongs to the change, `tdd` step 8, reported raw).
 

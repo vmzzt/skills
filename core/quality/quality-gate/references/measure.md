@@ -29,7 +29,8 @@ Pin the version of `lizard`, `jscpd` and the linter in the project (`npx jscpd@<
 moves a metric with no change of code.
 
 A tool that is not installed: the metric is absent from the measurement, and the report says
-`not measured: <metric>`. Never type a number by hand into a measurement file.
+`not measured: <metric>` (`--run-lizard` without lizard: exit 2 with the languages and what to install). Never
+type a number by hand into a measurement file.
 
 ## Introduce the gate (its own change)
 

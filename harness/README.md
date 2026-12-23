@@ -80,13 +80,14 @@ not an audit log: a pattern list removes common secrets, not every secret.
 
 A chain written in a brief is not followed: the real-work benchmark (`evals/REAL-WORK-BENCHMARK.md`)
 measured it. The gates act on the first change, when the agent can still do the work in the right order.
-No gate reads a transcript.
+No gate reads a transcript, but for one question of the ready card: did the owner write after it was asked?
 
 | Piece | Event | What it does |
 |---|---|---|
 | `skill_reminder.py` | UserPromptSubmit, SubagentStart | adds one text of at most 400 characters: which skill opens a task; nothing on an automatic notice (background task, message of another agent) |
 | `entry_gate.py` | PreToolUse on Skill, UserPromptExpansion | records each skill call of each agent |
 | `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
+| `entry_gate.py` with `readiness.py`, off by default | PreToolUse on the same tools, on the ones that launch a subagent and on the ones that reach a person | the ready card (below): in doubt the agent does not do it, it asks |
 | `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, answers it at the end of its whole report, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
@@ -125,7 +126,9 @@ reminder for a session that starts there. Use it to install in steps.
 
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
-gave_up, exit_block; never a path, a command or a text. A file with no new record for 7 days is deleted.
+gave_up, exit_block, ready, asked, held, let_go, with a time, the names of the six fields, a document extension of the
+configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
+record for 7 days is deleted.
 
 **Off.** `SKILLS_GATE=off` in the environment of the tool turns the gates off for a run. A broken event,
 state or configuration lets the agent go on.
@@ -134,6 +137,44 @@ state or configuration lets the agent go on.
 Usual causes: a typo in `skill-gate.json` (check it with `python3 -m json.tool`), a state folder that cannot be
 written, a full disk. A hook file that is not there is different: the command of the example exits 0 and shows
 nothing, so a checkout of an older branch in the linked clone never stops the work, and never checks it either.
+
+### Ready card (off by default)
+
+The agent that guesses the format, the size or the scope works for nothing. With the key on, a task needs a card
+that `ready.py check` passes (skill `task-intake`; `ready.py --help` shows one): who reads the result, format, size,
+what goes in, what stays out, how to know it is finished, each with where it came from.
+
+Turn it on in `~/.config/skills-repo/skill-gate.json` with `"ready": {"on": true}`. A list you leave out is the one of
+`harness/skill-gate.example.json`. The matcher of the entry gate in your settings has to name the tools of the lists:
+copy it from `harness/settings.example.json`. `"on": false`, or no block, turns only this part off.
+
+| Needs a card | Key of the block |
+|---|---|
+| the first edit and the first commit after the entry skill, in a git repository | always |
+| a call that launches a subagent; a type that only reads passes | `dispatch`, `read_only_agents` |
+| a tool that reaches a person: a message or its draft, a page, a file. A tool whose name reads (`get`, `list`, `search`) passes, whatever the pattern | `deliver` |
+| a new document, in any folder: Write or Edit, or a converter or a script that names a document that does not exist yet (`pandoc r.md -o r.docx`, `python3 build.py out.xlsx`); any card will do | `documents` |
+
+- **The card is read by the hook, not believed.** It takes the card of the `ready.py check` line, on the command line or in a
+  saved file, and applies the rules of `ready.py`. One behind a pipe or a shell variable is refused, with the reason.
+- **A question does not open the gate** and is not released after 2 rounds. A new card does, when each point asked has the
+  origin `answer` and the owner wrote after the question: a prompt, one typed while the agent worked, or the answer of the
+  question tool. A tool result, an automatic notice, the summary of a compaction and a message of another session do not
+  count. To check the open card again asks nothing new; another request or other options make a new question. For a subagent, the
+  message is of who launched it. A transcript that does not open is accepted, and the record says `not checked`.
+- A value found somewhere else after asking is refused, and so is an answer to a question nobody asked.
+- **A document that goes out needs its extension in the format of the card**: a card that says three lines of text sends
+  no `.docx`. A default nobody confirmed, a house standard and a memory do not count.
+- No card at all: after 2 denied rounds the call goes and `let_go` is recorded, as in the entry gate. A round is one answer
+  of the agent: the calls it makes in parallel count once. In a session that calls no entry skill, `let_go` lasts.
+- Each entry skill starts a task and needs a new card. A session that calls no entry skill keeps its last card, so a second
+  message goes with the card of the first; a document still has to be in its format.
+- A subagent is covered by the main session, which needed a card or was let go to launch it, until it has a question of its own.
+- The matrix, the brief and the card itself (`.agent/`, `<task>-brief.md`, `<task>-card.json`) are written before it passes.
+- What passes with no card: a document made inside a script or a heredoc that does not name it on the command line, an
+  office converter to PDF (how an agent looks at the pages), a message sent by a Bash command, and a text in the chat.
+- Cost of the hook, in CPU time per call (median of 21 runs, Linux): 18 to 21 ms off, 18 to 20 ms before this part, 20 to
+  24 ms on. Python alone takes 10 ms.
 
 ### Merge: `tools/merge-pr.py`
 
@@ -159,9 +200,10 @@ the lie in the log. Tools without these hooks (Codex and others) call the same c
 
 ### Brief: `tools/brief.py`
 
-`tools/brief.py --lane slow --risk R3 --task-file card.md` prints the brief of a subagent: the three fixed
-lines, the author chain of the lane, no self-review, the closing fields. `--check FILE` rejects a brief
-that misses one.
+`tools/brief.py --lane slow --risk R3 --card card.json --task-file task.md` prints the brief of a subagent: the three
+fixed lines, the author chain of the lane, no self-review, the six fields of the ready card, the closing fields.
+A card with an open question makes no brief. `--check FILE` rejects a brief that misses one of these. While the ready card
+is off, `--card` is optional and a brief without the six fields passes the check, both with a warning.
 
 ## Install
 
@@ -186,4 +228,5 @@ python3 -I tools/test-merge-pr.py && python3 -I tools/test-brief.py
 ```
 
 Source: https://code.claude.com/docs/en/hooks (PreToolUse, exit code 2), checked 2026-12-09. Skill gates (agent_id in PreToolUse,
-permissionDecision, UserPromptExpansion, SubagentStart, SubagentStop), checked 2026-12-21, CLI 2.1.354.
+permissionDecision, UserPromptExpansion, SubagentStart, SubagentStop), checked 2026-12-21, CLI 2.1.354. Matcher rules and the
+name of the tool that launches a subagent (`Agent`), checked 2026-12-22 in a session of CLI 2.1.355.
