@@ -80,8 +80,10 @@ not an audit log: a pattern list removes common secrets, not every secret.
 `original_requests.py` runs after a context compaction (source `compact`), re-reads the conversation on disk and adds to
 the context what the owner asked, oldest first, each request with its time. It writes no copy of the text.
 
-- Only what a person wrote comes back: no automatic notice, compaction summary, tool result, message of another agent, or
-  request the owner rewound. The answers the owner picks in a question of the agent are tool results: they stay out.
+- Only a line that the file marks as written by the owner comes back, with or without a slash command: no scheduled run,
+  automatic notice, compaction summary, tool result, message of another agent, or request the owner rewound. A line with no
+  mark (an older CLI), or with one the hook does not know, stays out, and the last line counts it. The prompt of a headless
+  call (`claude -p`) counts as the owner's. The answers the owner picks in a question of the agent are tool results: they stay out.
 - It removes the secret shapes of `prompt_log.py`: common ones, not every secret.
 - Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
   is cut in the middle, and the last line says how many were left out.

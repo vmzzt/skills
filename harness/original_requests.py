@@ -5,8 +5,9 @@ A summary drops the constraints of the start of a task, but the conversation on 
 This hook re-reads it and adds the requests to the context, oldest first, each with its time, common secret shapes
 removed (the list of prompt_log.py). It writes no copy of the text.
 
-Only what a person wrote counts: no automatic notice, compaction summary, tool result, message of another agent, or
-request the owner rewound. The text fits the limit of each tool (Claude Code cuts at 10,000 characters, Codex at
+Only what the file marks as written by the owner counts: no automatic notice, scheduled run, compaction summary, tool
+result, message of another agent, or request the owner rewound. A line with no mark, or with one this hook does not know,
+stays out and is counted. The text fits the limit of each tool (Claude Code cuts at 10,000 characters, Codex at
 about 2,500 tokens): the newest requests win, a long one is cut in the middle, the last line says how many were left
 out. When the conversation does not open, the agent is told so. It always exits 0.
 
@@ -22,8 +23,6 @@ from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 from prompt_log import SECRETS  # noqa: E402
-from readiness import is_message  # noqa: E402
-from skill_reminder import NOTICES  # noqa: E402
 
 CLAUDE_LIMIT, CODEX_LIMIT = 9000, 7000
 SHORT = 1500  # a request up to this size is never cut to make room for an older one
@@ -39,6 +38,7 @@ PARENT = re.compile(rb'\{"parentUuid":\s*(?:null|"([^"]+)")')
 UUID = re.compile(rb'"uuid":\s*"([^"]+)"')
 SIDECHAIN = re.compile(rb'"isSidechain":\s*true')
 COMMAND = re.compile(r"<command-name>/?([^<]*)</command-name>")
+ADDED = ("<system-reminder>", "<ide_")  # blocks the tool puts next to the words of the owner
 ARGUMENTS = re.compile(r"<command-args>([\s\S]*)</command-args>")
 CODEX_EVENTS = (b'"user_message"', b'"UserMessage"', b'"thread_rolled_back"', b'"task_started"', b'"turn_started"')
 
@@ -67,8 +67,20 @@ def link(line):
         return None
 
 
+def by_owner(marks):
+    """True only when the file says that the owner wrote this. A value that is not on these lists is not the owner: the
+    scheduler, another agent, or something a later version adds. `origin` names the author; without it, the marks of the
+    turn must all agree. "sdk" is a headless call (`claude -p`): the prompt is of who made the call."""
+    if marks.get("isMeta") or marks.get("isCompactSummary"):
+        return False
+    if marks.get("origin") is not None:
+        return isinstance(marks["origin"], dict) and marks["origin"].get("kind") == "human"
+    turn, source = marks.get("turnOrigin"), marks.get("promptSource")
+    return not (turn is source is None) and turn in (None, "human", "sdk") and source in (None, "typed", "queued", "sdk")
+
+
 def claude_request(line):
-    """(time, text) when a person wrote this line."""
+    """(time, text) of a message, with the text None when the file does not say that the owner wrote it."""
     if b'"queued_command"' not in line and (b'"user"' not in line or b'"tool_result"' in line):
         return None
     try:
@@ -76,17 +88,20 @@ def claude_request(line):
         said_in = entry["attachment"] if entry["type"] == "attachment" else entry
         text = said_in["prompt"] if said_in is not entry else entry["message"]["content"]
         if isinstance(text, list):
-            text = "\n".join(b["text"] for b in text if b.get("type") == "text" and not b["text"].startswith("<system-reminder>"))
-        when = moment(said_in.get("timestamp") or entry["timestamp"])
+            text = "\n".join(b["text"] for b in text if b.get("type") == "text" and not b["text"].startswith(ADDED))
         command = COMMAND.search(text) if text.startswith("<command-") else None
-        if command:  # what the owner typed after a slash command; the text after /compact is for the summary
+        if command:  # what was typed after a slash command; the text after /compact is for the summary
             words = ARGUMENTS.search(text)
-            if entry.get("isMeta") or command[1] == "compact" or not words or not words[1].strip():
+            if command[1] == "compact" or not words or not words[1].strip():
                 return None
-            return when, f"/{command[1]} {words[1].strip()}"
-        if not is_message(line, "main", 0) or not said_in.get("origin") and text.lstrip().startswith(NOTICES):
-            return None
-        return when, text
+            text = f"/{command[1]} {words[1].strip()}"
+        marks = {**entry, **said_in}
+        when = moment(marks["timestamp"])
+        if by_owner(marks):
+            return when, text
+        # what the tool itself writes in the place of the owner is no message: nothing was left out
+        own = marks.get("isMeta") or marks.get("isCompactSummary") or text.lstrip()[:1] in ("", "<", "[")
+        return None if own and not marks.get("origin") and not marks.get("turnOrigin") else (when, None)
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
 
@@ -142,7 +157,7 @@ def codex_requests(lines):
                 said.append((turn, (moment(entry["timestamp"]), text)))
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             continue
-    return [request for _, request in said if not request[1].lstrip().startswith(NOTICES)]
+    return [request for _, request in said]
 
 
 # --- the text ---------------------------------------------------------------------------------------
@@ -163,10 +178,11 @@ def quoted(text):
 
 
 def report(requests, limit):
-    requests = sorted((r for r in requests if r[1].strip()), key=lambda r: r[0])
+    unmarked = sum(text is None for _, text in requests)
+    requests = sorted((r for r in requests if r[1] and r[1].strip()), key=lambda r: r[0])
     if not requests:
         raise ValueError("no request of a person in it")
-    room, shown = limit - size(INTRO) - 60, []  # 60: the last line
+    room, shown = limit - size(INTRO) - 160, []  # 160: the last line
     for n, (when, text) in enumerate(reversed(requests), 1):
         head, body = f"[{when:%Y-%m-%d %H:%M %z}]", quoted(text)
         cost = size(head) + size(body) + 2
@@ -182,7 +198,10 @@ def report(requests, limit):
             cost = size(head) + size(body) + 2
         shown.append(f"{head}\n{body}")
         room -= cost
-    return "\n".join([INTRO, *reversed(shown), f"{len(requests) - len(shown)} older requests were left out."])
+    last = f"{len(requests) - len(shown)} older requests were left out."
+    if unmarked:
+        last += f" {unmarked} messages that the conversation does not mark as the owner's were left out too."
+    return "\n".join([INTRO, *reversed(shown), last])
 
 
 def reread(path):

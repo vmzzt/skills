@@ -6,7 +6,8 @@ message of another agent), oldest first, with its time and without secrets; the 
 tool, the newest requests win, and the last line says how many were left out; a conversation that does not
 open never stops the agent and says so; no copy of the text is written.
 
-Every conversation here is made up. Formats: Claude Code as CLI 2.1.357 writes it (made-up session, 2026-12-23);
+Every conversation here is made up. Formats: Claude Code as CLI 2.1.357 writes it (made-up sessions, headless and
+interactive with a fake model, 2026-12-23: a typed line has origin human, a scheduled one only turnOrigin scheduled);
 Codex as in codex-rs/protocol/src/protocol.rs and items.rs of github.com/openai/codex, read 2026-12-23.
 
 Run: python3 -I harness/tests/test_original_requests.py
@@ -23,6 +24,15 @@ import unittest
 HOOK = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "original_requests.py")
 CLAUDE_LIMIT, CODEX_LIMIT = 9000, 7000
 FAILED = "could not re-read"
+SCHEDULED = {"turnOrigin": "scheduled", "wakeupSource": "schedule_wakeup", "rowSource": "recorded"}
+
+
+def command(args, name="x"):
+    return f"<command-message>{name}</command-message>\n<command-name>/{name}</command-name>\n<command-args>{args}</command-args>"
+
+
+def unmarked(n):
+    return f"{n} messages that the conversation does not mark as the owner's were left out too."
 
 
 def stamp(n):
@@ -48,7 +58,7 @@ class Claude:
         return self.add("user", parent, message={"role": "user", "content": content}, **fields)
 
     def ask(self, content, parent="last", **fields):
-        return self.user(content, parent, **{"origin": {"kind": "human"}, **fields})
+        return self.user(content, parent, **{"origin": {"kind": "human"}, "turnOrigin": "human", **fields})
 
     def answer(self, text="ok"):
         return self.add("assistant", message={"role": "assistant", "content": [{"type": "text", "text": text}]})
@@ -90,12 +100,12 @@ class Base(unittest.TestCase):
             fh.write("".join(line + "\n" for line in chat.lines).encode() + extra)
         return path
 
-    def hook(self, path, raw=None, **fields):
+    def hook(self, path, raw=None, tz="UTC", **fields):
         event = {"hook_event_name": "SessionStart", "source": "compact", "session_id": "made-up",
                  "transcript_path": path, **fields}
         r = subprocess.run([sys.executable, "-I", HOOK], input=raw if raw is not None else json.dumps(event),
                            capture_output=True, text=True, timeout=60,
-                           env={"PATH": os.environ.get("PATH", ""), "HOME": self.dir, "TZ": "UTC"})
+                           env={"PATH": os.environ.get("PATH", ""), "HOME": self.dir, "TZ": tz})
         self.assertEqual((r.returncode, r.stderr), (0, ""))
         return r.stdout
 
@@ -146,18 +156,77 @@ class WhoWrote(Base):
 
     def test_every_way_a_person_writes_comes_back(self):
         c = Claude()
-        c.user("headless request", promptSource="sdk")
+        c.user("headless request", promptSource="sdk", turnOrigin="sdk")
         c.ask([{"type": "text", "text": "request with a picture"}, {"type": "image", "source": {"data": "PICTURE-DATA"}}])
         c.add("attachment", attachment={"type": "queued_command", "prompt": "typed while it worked",
                                         "origin": {"kind": "human"}, "timestamp": stamp(3)})
-        c.user("<command-message>plan</command-message>\n<command-name>/plan</command-name>\n"
-               "<command-args>the billing page</command-args>")
+        c.ask(command("the billing page", "plan"))
+        c.user(command("headless", "plan"), turnOrigin="sdk")
+        c.ask(command("", "status"))
         c.ask("[urgent] bracket first")
         c.compact()
         text = self.context(c)
         self.assertInOrder(text, "headless request", "request with a picture", "typed while it worked",
-                           "/plan the billing page", "[urgent] bracket first")
+                           "/plan the billing page", "/plan headless", "[urgent] bracket first")
         self.assertNotIn("PICTURE-DATA", text)
+        self.assertNotIn("/status", text)
+        self.assertEqual(text.splitlines()[-1], "0 older requests were left out.")
+
+    def test_only_a_line_that_the_file_marks_as_the_owners_comes_back(self):
+        """One question for every line, with or without a slash, in a message or in the queue."""
+        marks = [SCHEDULED, {"turnOrigin": "a-new-origin"}, {"turnOrigin": "sdk", "promptSource": "a-new-source"},
+                 {"promptSource": "system"}, {"origin": "human"}, {"origin": {}}, {"origin": {}, "turnOrigin": "human"}, {"origin": []}, {"origin": {"kind": ["human"]}},
+                 {"turnOrigin": ["human"]}, {}]
+        marks += [{"origin": {"kind": k}, "turnOrigin": "human", "promptSource": "typed"}
+                  for k in ("peer", "coordinator", "task-notification", "channel", "a-new-kind")]
+        for mark in marks:
+            for text in ("AGENT-ORDER", command("AGENT-ORDER")):
+                with self.subTest(mark=mark, text=text[:9]):
+                    c = Claude()
+                    c.ask("REAL")
+                    c.user(text, **mark)
+                    c.add("attachment", attachment={"type": "queued_command", "prompt": text, **mark})
+                    given = self.context(c)
+                    self.assertIn("REAL", given)
+                    self.assertNotIn("AGENT-ORDER", given)
+                    self.assertEqual(given.splitlines()[-1], "0 older requests were left out. " + unmarked(2))
+
+    def test_a_text_the_tool_wrote_never_counts_as_the_owners(self):
+        for fields in ({"isMeta": True}, {"isCompactSummary": True}):
+            for text in ("TOOL-TEXT", command("TOOL-TEXT")):
+                c = Claude()
+                c.ask("REAL")
+                c.ask(text, **fields)
+                self.assertNotIn("TOOL-TEXT", self.context(c), (fields, text))
+
+    def test_what_the_owner_typed_while_a_scheduled_turn_ran_comes_back(self):
+        c = Claude()
+        c.user(command("AGENT-ORDER"), **SCHEDULED)
+        c.ask("TYPED", turnOrigin="scheduled")
+        text = self.context(c)
+        self.assertIn("TYPED", text)
+        self.assertNotIn("AGENT-ORDER", text)
+
+    def test_300_scheduled_runs_do_not_push_the_request_out(self):
+        c = Claude()
+        c.ask("REAL")
+        for _ in range(300):
+            c.user(command("AGENT-ORDER with args"), **SCHEDULED)
+            c.user("Do this: AGENT-ORDER with args", isMeta=True, turnCompanion=True, wakeupSource="schedule_wakeup")
+            c.answer()
+        c.compact()
+        text = self.context(c)
+        self.assertIn("REAL", text)
+        self.assertNotIn("AGENT-ORDER", text)
+        self.assertEqual(text.splitlines()[-1], "0 older requests were left out. " + unmarked(300))
+
+    def test_text_the_tool_adds_to_a_message_does_not_come_back(self):
+        c = Claude()
+        c.ask([{"type": "text", "text": "<system-reminder>NOISE</system-reminder>"},
+               {"type": "text", "text": "<ide_selection>NOISE</ide_selection>"}, {"type": "text", "text": "explain it"}])
+        text = self.context(c)
+        self.assertIn("explain it", text)
+        self.assertNotIn("NOISE", text)
 
     def test_two_compactions_keep_the_request_from_before_the_first(self):
         c = Claude()
@@ -194,12 +263,29 @@ class WhoWrote(Base):
                                         "timestamp": stamp(1)})
         self.assertInOrder(self.context(c), "FIRST", "SECOND")
 
+    def test_a_first_request_the_owner_wrote_again_does_not_come_back(self):
+        c = Claude()
+        c.ask("ABANDONED")
+        c.answer()
+        c.ask("TAKEN", parent=None)
+        text = self.context(c)
+        self.assertIn("TAKEN", text)
+        self.assertNotIn("ABANDONED", text)
+
     def test_a_missing_link_does_not_lose_the_requests_before_it(self):
         c = Claude()
         c.ask("BEFORE-THE-GAP")
         c.answer()
         c.ask("AFTER-THE-GAP", parent="00000000-0000-4000-8000-ffffffffffff")
         self.assertInOrder(self.context(c), "BEFORE-THE-GAP", "AFTER-THE-GAP")
+
+    def test_a_missing_link_among_lines_out_of_order_ends(self):
+        c = Claude()
+        c.ask("FIRST")
+        c.ask("CHILD", parent="00000000-0000-4000-8000-000000000003")
+        c.ask("PARENT", parent="00000000-0000-4000-8000-ffffffffffff")
+        c.ask("LAST", parent="00000000-0000-4000-8000-000000000002")
+        self.assertInOrder(self.context(c), "FIRST", "CHILD", "PARENT", "LAST")
 
     def test_a_tool_input_with_its_own_uuid_does_not_break_the_chain(self):
         c = Claude()
@@ -214,6 +300,20 @@ class WhoWrote(Base):
 
 
 class Text(Base):
+    def test_the_time_is_the_local_time_of_the_machine(self):
+        c = Claude()
+        c.ask("x")
+        self.assertIn("[2026-05-28 17:27 -0300]", self.context(c, tz="XXX3"))
+
+    def test_a_short_request_is_never_cut_to_make_room_for_an_older_one(self):
+        c = Claude()
+        c.ask("OLD " + "o" * 1400)
+        for i in range(5):
+            c.ask(f"request-{i} " + "w" * 1440)
+        text = self.context(c)
+        for i in range(5):
+            self.assertIn(f"request-{i} " + "w" * 1440 + "\n", text)
+
     def test_secrets_are_removed(self):
         secrets = ["ghp_" + "a" * 36, "sk-" + "b" * 40, "AKIA" + "C" * 16, "password=hunter2secret"]
         c = Claude()
@@ -287,6 +387,16 @@ class NeverStops(Base):
             with self.subTest(path=path):
                 self.assertIn(FAILED, self.hook(path))
 
+    @unittest.skipIf(os.geteuid() == 0, "root reads every file")
+    def test_the_reason_of_a_failure_does_not_show_the_path(self):
+        c = Claude()
+        c.ask("x")
+        path = self.save(c)
+        os.chmod(path, 0)
+        out = self.hook(path)
+        self.assertIn("PermissionError", out)
+        self.assertNotIn("chat.jsonl", out)
+
     def test_a_broken_event_says_so(self):
         for raw in ("", "not json", "[]", "{}"):
             self.assertIn(FAILED, self.hook(None, raw=raw), raw)
@@ -344,7 +454,7 @@ class CodexRollout(Base):
         c.ask("AFTER token=" + "a" * 12)
         text = self.context(c)
         self.assertLessEqual(len(text), CODEX_LIMIT)
-        self.assertGreater(len(text), CODEX_LIMIT * 0.9)
+        self.assertGreater(len(text), CODEX_LIMIT - 400)
         self.assertInOrder(text, "request-299", "AFTER <REDACTED>")
         self.assertEqual(text.count("request-299"), 1)
         self.assertNotIn("NOISE", text)
