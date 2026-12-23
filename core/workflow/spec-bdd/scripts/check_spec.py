@@ -14,6 +14,7 @@ A finish line names one step: `FLn step m` (or `steps m and k`), never a bare FL
 numbered list under the heading or the journey JSON of its Script line; '- Steps: n' must equal the count.
 
 Usage: check_spec.py spec.md [--matrix requirements.md] [--finish-line finish-line.md] [--sections "A,B,..."]
+                     [--base REV]
 Exit 0 when ready for owner approval, 1 when something is wrong, 2 on a usage error, 3 when one question is
 open: the spec has no `External effect:` line.
 """
@@ -182,6 +183,7 @@ def main(argv=None):
     p = OnceParser()
     p.add_argument("spec")
     p.add_argument("--matrix")
+    p.add_argument("--base", help="read the approval label of the profile as this revision has it, like check_matrix.py --base")
     p.add_argument("--sections", help="comma separated section names, in order")
     p.add_argument("--finish-line", help="finish line file: every FLn a scenario names must be a heading of it, every step within its Steps line")
     a = p.parse_args(argv)
@@ -263,7 +265,11 @@ def main(argv=None):
             if r not in covered:
                 errors.append(f"{r}: requirement without scenario")
 
-    gaps, ask, note = writes_table.check(text, mt, sections[-1])
+    try:
+        gaps, ask, note = writes_table.check(text, mt, sections[-1], a.base)
+    except ValueError as e:
+        print(f"bad input: {e}", file=sys.stderr)
+        return 2
     errors += gaps
     if errors:
         print("spec NOT ready:")

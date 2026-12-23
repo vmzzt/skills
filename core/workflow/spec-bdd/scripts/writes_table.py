@@ -14,6 +14,7 @@ import os
 import re
 import sys
 import unicodedata
+from types import SimpleNamespace
 
 PATHS = ["Crash before", "Crash after", "Late answer", "Same request again", "Opposite request midway",
          "Opposite request twice", "Read midway"]
@@ -23,7 +24,7 @@ NONE = re.compile(r"none\b[\s:.]*(.*)", re.I)
 BLANK = re.compile(r"<.*>|tbd|todo|[-?.\s]*", re.I | re.S)
 TEST = re.compile(r"([\w@./\\-]+\.\w+)::\s*([^\s;|][^;|]*)")
 FILE = r"[\w./-]+\.\w+(?::\d+)?"
-IMPOSSIBLE = re.compile(rf"impossible: (?:constraint|lock|transaction|idempotency key)(?: `[\w.-]+`)? \({FILE}\)")
+IMPOSSIBLE = re.compile(rf"impossible: (?:constraint|lock|transaction|idempotency key)(?: [\w.-]+)? \({FILE}\)")
 GUARANTEE = "`impossible: <constraint | lock | transaction | idempotency key> (<file:line>)`"
 READER = re.compile(r"[\w-]+/[\w./-]*\.\w+|[\w-]+\.\w+:\d+|https?://\S+")
 FIELD = r"[\w-]+(?:\[\])?(?:\.[\w-]+(?:\[\])?)*"
@@ -41,9 +42,10 @@ def label(text, name):
 
 
 def row_cells(line):
-    """The cells of a table line; an escaped pipe stays inside its cell."""
+    """The cells of a table line, without backticks and bold: a closed value is the same with them. An escaped pipe
+    stays inside its cell."""
     body = re.sub(r"(?<!\\)\|$", "", line.strip()[1:])
-    return [c.strip() for c in re.split(r"(?<!\\)\|", body)]
+    return [c.replace("`", "").replace("**", "").strip() for c in re.split(r"(?<!\\)\|", body)]
 
 
 def tables(text):
@@ -102,21 +104,29 @@ def matrix_money(matrix):
     return "the `Gates:` line has the money row" if named and "pure logic" not in plain(matrix) else ""
 
 
-def approved(text, matrix):
-    """True when the matrix holds an approval line whose digest is the one of this spec and these requirements. The digest
-    and the form of the line have one owner, check_matrix.py of the sibling `deliver-task` (absent: no approval known)."""
+def approved(text, matrix, base):
+    """(True when the matrix holds the approval of this spec and these requirements, why it could not be read). The label,
+    the form of the line and the digest have one owner: check_matrix.py of the sibling `deliver-task`."""
+    if not matrix:
+        return False, " A spec already approved: run again with --matrix <matrix>."
     skill = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
     path = os.path.join(os.path.dirname(skill), os.path.basename(skill).replace("spec-bdd", "deliver-task"), "scripts", "check_matrix.py")
-    if not matrix or not os.path.isfile(path):
-        return False
+    if not os.path.isfile(path):
+        return False, " An approval in the matrix was not read: `deliver-task` is not installed beside this skill."
     spec = importlib.util.spec_from_file_location("check_matrix", path)
     cm = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(cm)
+    label, _source = cm.approval_label(SimpleNamespace(approval_label=None, base=base, profile=None))
     header, rows = cm.table_rows(matrix, "ID")
     digest = cm.spec_digest(header, [r for r in rows if re.fullmatch(r"REQ-\d+", r[0])], text)
-    # the label of the line is a choice of the profile
-    labels = {m.rstrip(" \t:") for m in re.findall(r"^ {0,3}(\S.*?)[ \t]*\d{2}/\d{2}[ \t]+\d{2}:\d{2}\b", matrix, re.M) if m[0] not in ">|"}
-    return any(cm.approval(matrix, label)[1:] == (digest, 1) for label in labels)
+    return cm.approval(matrix, label.rstrip(" \t:"))[1:] == (digest, 1), ""
+
+
+def other_system(matrix):
+    """The answer of D3 of the matrix, or "" when it names no system."""
+    answer = next((r[2] for t in tables(matrix) for r in t if r[0] == "D3" and len(r) > 2), "")
+    no = re.fullmatch(r"(?:none|nenhum|n/a|not applicable|nao se aplica)\s*(?:[:;,.(].*)?", plain(answer))
+    return "" if no or BLANK.fullmatch(answer) else f"D3 names `{answer}`"
 
 
 # ---- the table
@@ -124,21 +134,20 @@ def approved(text, matrix):
 def read_act(cell, effects):
     """(effect or "", fields it writes, what is wrong or "") of the second column: `call <effect> with key <field>`,
     `write <field> = <value>, <field>`, or `write <effect>: <field>` when the write is the effect itself."""
-    text = cell.replace("`", "").strip()
-    call = re.fullmatch(rf"call (.+?)(?: with key {FIELD})?", text)
+    call = re.fullmatch(rf"call (.+?)(?: with key {FIELD})?", cell)
     if call:
         effect = names(call.group(1))
         if len(effect) == 1 and effect[0] in effects:
             return effect[0], [], ""
-        return "", [], (f"`{text}` is not `call <effect> with key <field>` with a name of the `External effect:` line; "
+        return "", [], (f"`{cell}` is not `call <effect> with key <field>` with a name of the `External effect:` line; "
                         "what it saves is a `write` row of its own")
-    write = re.fullmatch(r"write (?:([^:=]+): *)?(.+)", text)
+    write = re.fullmatch(r"write (?:([^:=]+): *)?(.+)", cell)
     if not write:
         return "", [], "open the second column with `write` or `call`"
     effect = plain(write.group(1) or "").strip()
     items = [re.fullmatch(rf"({FIELD})(?:\s*=.*)?", i.strip()) for i in write.group(2).split(",")]
     if not all(items) or (effect and effect not in effects):
-        return "", [], f"`{text}` is not `write <field> = <value>, <field>`: only the fields, no other text"
+        return "", [], f"`{cell}` is not `write <field> = <value>, <field>`: only the fields, no other text"
     return effect, [i.group(1).lower() for i in items], ""
 
 
@@ -150,7 +159,7 @@ def cell_gap(cell, states, waivable):
         if not waivable:
             return "never impossible: a process can die at any point and an answer can always be late; give the final state and its test"
         return "" if IMPOSSIBLE.fullmatch(cell) else f"the only accepted form is {GUARANTEE}, with nothing else"
-    if states and plain(re.split(r"[:;,(]", cell, maxsplit=1)[0]).strip(" `*") not in states:
+    if states and plain(re.split(r"[:;,(]", cell, maxsplit=1)[0]).strip() not in states:
         return f"opens with no final state ({', '.join(states)}); the only other form is {GUARANTEE}"
     return "" if TEST.search(cell) else "no test (path::name)"
 
@@ -204,7 +213,7 @@ def field_gaps(rows, written, decisions, decisions_name):
     errors, listed = [], []
     for row in rows:
         field, readers, meaning = (row + ["", "", ""])[:3]
-        field = field.strip("`* ").lower()
+        field = field.lower()
         listed.append(field)
         none = NONE.match(readers)
         if BLANK.fullmatch(readers) or not (none.group(1) if none else READER.search(readers)):
@@ -258,18 +267,18 @@ def table_gaps(body, effects, decisions, decisions_name):
     return errors, f"writes table: {len(effects)} effects, {rows} rows, {len(PATHS)} paths each, {len(field_rows)} fields"
 
 
-def check(text, matrix, decisions_name="Decisions to confirm"):
+def check(text, matrix, decisions_name="Decisions to confirm", base=None):
     effects, errors = declared(text)
     money = matrix_money(matrix or "")
     body = section(text, "Writes")
-    if effects is None and approved(text, matrix):
-        d3 = re.search(r"^\|\s*D3\s*\|[^|]*\|\s*([^|]*?)\s*\|", matrix, re.M)
-        other = money or (d3 and d3.group(1) and not d3.group(1).lower().startswith("not applicable") and f"D3 names `{d3.group(1)}`")
-        return [], [], ("no `External effect:` line: do not edit the approved spec; the next delta adds the line"
-                        + (f"\nWARNING: close `## Writes` in the next delta: {other}" if other else ""))
     if effects is None:
+        ok, why = approved(text, matrix, base)
+        other = money or other_system(matrix or "")
+        if ok:
+            return [], [], ("no `External effect:` line: do not edit the approved spec; the next delta adds the line"
+                            + (f"\nWARNING: close `## Writes` in the next delta: {other}" if other else ""))
         return [], ["Does this flow have an external effect: money that moves, a document with legal value, a message out, a write "
-                    "in a system that is not ours?" + (f" The matrix says that money moves ({money})." if money else ""),
+                    "in a system that is not ours?" + (f" The matrix says that money moves ({money})." if money else "") + why,
                     f"a) yes: under the title write `External effect: <name>, <name>`, and close `## Writes`: {COPY}",
                     "b) no: under the title write `External effect: none`"], ""
     if errors:

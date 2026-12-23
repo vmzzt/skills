@@ -120,7 +120,7 @@ approval.
 
 ## Step 6. Owner OK
 
-Write each scenario id in the `Scenario(s)` cell of its REQ row, then run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --finish-line <finish line file>`, then
+Write each scenario id in the `Scenario(s)` cell of its REQ row, then run `"$SKILLS_DIR/spec-bdd/scripts/check_spec.py" spec.md --matrix <matrix> --base <base> --finish-line <finish line file>`, then
 `"$SKILLS_DIR/deliver-task/scripts/check_matrix.py" <matrix> --stage spec --base <base>` (add `--money` when
 money moves). Both must exit 0 before the owner sees the spec. Exit 3 of `check_spec.py` is one question: the
 spec has no `External effect:` line. Answer it from the sources, never with `none` to pass; ask the owner only when

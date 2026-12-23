@@ -14,6 +14,7 @@ import importlib.util
 import io
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -313,16 +314,52 @@ class ApprovedBeforeTheLine(Case):
         return matrix + f"\n{label}: 07/12 16:40 {r.stdout.strip()}\n"
 
     def test_approved_and_equal_passes_with_a_note(self):
-        for label in ("Spec approved by owner at", "OK do dono"):
+        out = self.ready(spec(""), matrix=self.signed(spec(""), req("lists orders")))
+        self.assertIn("do not edit the approved spec; the next delta adds the line", out)
+        self.assertNotIn("WARNING", out)
+
+    def test_another_label_is_no_approval(self):
+        """Only the label check_matrix.py reads: the default, or the one of the profile at --base."""
+        for label in ("Spec refused by owner at", "Awaiting owner OK since", "Brief approved by owner at", "OK do dono"):
             with self.subTest(label):
-                out = self.ready(spec(""), matrix=self.signed(spec(""), req("lists orders"), label))
-                self.assertIn("do not edit the approved spec; the next delta adds the line", out)
-                self.assertNotIn("WARNING", out)
+                code, out = self.run_spec(spec(""), self.signed(spec(""), req("lists orders"), label))
+                self.assertEqual(code, 3, out)
+
+    def test_the_label_of_the_profile_at_the_base(self):
+        with tempfile.TemporaryDirectory(prefix="writes-") as d:
+            def git(*a):
+                subprocess.run(["git", "-C", d, "-c", "user.name=t", "-c", "user.email=t@example.test", *a], check=True, capture_output=True)
+            git("init", "-q")
+            with open(os.path.join(d, "AGENTS.md"), "w", encoding="utf-8") as f:
+                f.write("## Profile\nrecords:\n  matrix_approval_line: \"OK do dono\"\n")
+            git("add", "."), git("commit", "-qm", "base")
+            here = os.getcwd()
+            os.chdir(d)
+            try:
+                for label, want in (("OK do dono", 0), ("Spec approved by owner at", 3)):
+                    code, out = self.run_spec(spec(""), self.signed(spec(""), req("lists orders"), label), ("--base", "HEAD"))
+                    self.assertEqual(code, want, out)
+                self.assertEqual(self.run_spec(spec(""), req("lists orders"), ("--base", "nope"))[0], 2)
+            finally:
+                os.chdir(here)
+
+    def test_the_question_says_why_an_approval_was_not_read(self):
+        self.assertIn("--matrix", self.run_spec(spec(""))[1])
+        with tempfile.TemporaryDirectory(prefix="writes-") as d:
+            shutil.copytree(os.path.join(HERE, "scripts"), os.path.join(d, "spec-bdd", "scripts"))
+            for name, body in (("s.md", spec("")), ("m.md", self.signed(spec(""), req("lists orders")))):
+                with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                    f.write(body)
+            r = subprocess.run([sys.executable, "-I", os.path.join(d, "spec-bdd", "scripts", "check_spec.py"), os.path.join(d, "s.md"),
+                                "--matrix", os.path.join(d, "m.md")], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 3, r.stdout)
+        self.assertIn("`deliver-task` is not installed", r.stdout)
 
     def test_approved_with_money_or_another_system_passes_with_a_warning(self):
         d3 = "\n| D3 | Which other system is involved? | {} |\n"
         for m, warn in ((req("two parallel payments charge once (double spend)"), True), (req("pays") + d3.format("the tax registry"), True),
-                        (req("lists") + d3.format("not applicable: no other system; source: request"), False)):
+                        *((req("lists") + d3.format(x), False) for x in ("not applicable: no other system; source: request", "none", "`n/a`", "Nenhum.", "-", "None: local")),
+                        (req("lists") + d3.format("none of ours, the tax registry"), True)):
             with self.subTest(m):
                 out = self.ready(spec(""), matrix=self.signed(spec(""), m))
                 self.assertEqual("WARNING: close `## Writes` in the next delta" in out, warn, out)
@@ -436,6 +473,26 @@ class Cells(Case):
             code, out = self.run_spec(body, options=("--sections", ",".join(names)))
             self.assertEqual(code, want, out)
         self.assertIn("## Decisões", out)
+
+
+class Backticks(Case):
+    """A closed value in backticks or bold is the same value, in every column."""
+
+    def test_the_late_answer_of_a_call_in_backticks(self):
+        for act in ("`call charge card with key payments.key`", "`call` charge card with key `payments.key`", "**call** charge card"):
+            text = with_cell(2, "Write or call", act)
+            with self.subTest(act):
+                self.ready(paid(text))
+                self.refused(paid(with_cell(2, "Late answer", "impossible: lock (src/pay.ts:20)", text)), "row 2, Late answer: never impossible")
+
+    def test_the_other_closed_columns(self):
+        for old, new in (("| 2 | call", "| `2` | call"), ("| write `payments.status` = done", "| `write` `payments.status` = done"), ("| none: new field | new |", "| none: new field | `new` |"),
+                         ("| changed: decision 1 |", "| `changed: decision 1` |"), ("| 1 | `payments.status` gains", "| `1` | `payments.status` gains"),
+                         ("| impossible: transaction (src/pay.ts:20) |", "| `impossible: transaction (src/pay.ts:20)` |"),
+                         ("| done: same key, one receipt;", "| `done`: same key, one receipt;"), ("| Crash before |", "| `Crash before` |"), ("| Field |", "| `Field` |")):
+            with self.subTest(new):
+                self.assertIn(old, EXAMPLE)
+                self.assertIn(NOTE, self.ready(paid(EXAMPLE.replace(old, new))))
 
 
 class Fields(Case):
