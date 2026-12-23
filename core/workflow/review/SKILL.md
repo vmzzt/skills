@@ -53,7 +53,7 @@ author's story about the code. The conductor keeps only findings it can reproduc
    touches path handling, line endings, file locks or git plumbing (the `platform:` lines of
    `modes-and-hidden.txt`) is not gated by Linux alone: the platform job named in the House rules of
    the profile must be green on the head before merge; none named or not run: `not covered: platform job`. CI green counts
-   only when every changed file is on the allowlist of `references/third-party.md` section 1; any other file is
+   only when every changed file is on the allowlist of `references/third-party.md` section 1; any other is
    read by hand first. Red by a real defect blocks; red caused by someone else is registered, not fixed here. Function complexity:
    `"$SKILLS_DIR/quality-gate/scripts/function_delta.py" --repo <worktree> --base <base-ref>`; worse
    above the limit (exit 1) is an Important finding; exit 2 is `not covered: complexity`. Someone else's PR:
@@ -157,7 +157,7 @@ reviewers of the level (R3: three) read only that delta, as round 2, with one mu
 ## Modes
 
 - **Third-party PR** (method: `references/third-party.md`): never comment, approve or merge, nor run its
-  code on the owner's machine. Output: part 1 for the conductor, part 2 for the author, pasted by the owner. Save at `records.reviews` with the head SHA.
+  code on the owner's machine. Output: part 1 for the conductor, part 2 for the author (owner pastes it). Save at `records.reviews` with the head SHA.
 - **Answering review on our PR** (inside the round of `deliver-task/references/review-round.md` or
   `fast-lane` Step 7, which own the fix; method: `references/answering.md`): read every comment first, verify
   each against the code, one short reply per comment with the commit link. The response table passes
