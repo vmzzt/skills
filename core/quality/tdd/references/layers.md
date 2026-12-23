@@ -112,7 +112,7 @@ at-least-once delivery, replay with the same idempotency key, partial failure, p
 | 1 | Each new or changed rule has a test at the lowest layer that proves it | list `rule, layer, test` |
 | 2 | Class rule or reason: each fixed bug class has a static rule (or a scan test), or a written reason none fits | `class \| rule \| fixture`, or `class \| scan test \| reason no rule fits` |
 | 3 | Each fix has a regression proof, per part | table `reverted part, how it fails` |
-| 4 | No flaky: N/N green; zero `skip`, `only`, retry; no locked count lowered | `flaky.sh` output |
+| 4 | No flaky: N/N green; zero `skip`, `only`, retry; no locked count lowered | `area_test.py --repeat N --load` output (`flaky.sh` alone is no proof for a screen, time or concurrency test) |
 | 5 | Fixtures synthetic; new sensitive field masked with test | diff of fixtures |
 | 6 | Error paths come from a state table, one test per row | the table |
 | 7 | Effects that leave the machine proven on the real resource | command and output, or "not covered" |
