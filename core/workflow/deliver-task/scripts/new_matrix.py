@@ -109,10 +109,6 @@ def matrix_pattern(profile=None, text=None):
     return first(m) or None if m else None
 
 
-def quote_free(quote):
-    return "\n".join(re.sub(r"^> ?", "", line) for line in quote.splitlines())
-
-
 def from_request(template, cm, request, link, short):
     """The template with the request as the spec: its line, its source and one row per item."""
     def rule(item):  # up to a character that would break the table or the dash rule
@@ -126,7 +122,7 @@ def from_request(template, cm, request, link, short):
     out = "\n".join(f"| {re.sub('[|\u2014]', ' ', s)} | <why it is not a requirement, or where it went> | |" for s in rest)
     steps = [(r"^\| 1 \| <tracker card.*$", f"| 1 | written request | {link} | dd/mm | owner |"),
              (r"^> <the text of the source, unedited>$", quote),
-             (r"^Spec approved by owner at:.*$", f"Request is the spec: src 1 {cm.request_hash(quote_free(quote))}"),
+             (r"^Spec approved by owner at:.*$", f"Request is the spec: src 1 {cm.text_digest(cm.quoted('> src 1, verbatim:' + chr(10) + quote, 1))}"),
              (r"^## Requirements$", f"## Request items\n\n| # | Rule | Value | Proof |\n|---|---|---|---|\n{items}\n\n## Requirements"),
              (r"^\| REQ-1 \|.*$", rows),
              (r"^## Out of PR\n\n.*\n\|---\|---\|---\|$", None)]

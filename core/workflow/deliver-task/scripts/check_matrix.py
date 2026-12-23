@@ -348,30 +348,34 @@ def approval(text, label):
 
 REQUEST_LINE = re.compile(r"^ {0,3}Request is the spec:(.*)$")
 LOOSE = 2   # words in a row that may stay out of a quote: "proven by"
-EMPTY = re.compile(r"(unknown|\?+|-+|<[^>]*>)?", re.I)
+VAGUE = re.compile(r"(unknown|\?+|-+|<[^>]*>)?", re.I)
+# how a proof says it is checked: a value, a quoted text, a path, then a command, a state and a measure in words
+CHECKED = re.compile(
+    r"""\d|"[^"]+"|`[^`]+`|\u201c[^\u201d]+\u201d|\w/\w|\w\.[a-z]\w{0,4}\b|\b(?:run|runs|roda[r]?|test\w*|exit|"""
+    r"""green|red|verde|vermelh[oa]|pass(?:es|a)?|fails?|falha|opens?|abre|closed|fechad[oa]|shows?|mostra|appears?|aparece|"""
+    r"""returns?|devolve|prints?|imprime|says|diz|equals?|igual|match(?:es)?|bate|empty|vazi[oa]|"""
+    r"""(?:second|minute|hour|segundo|minuto|hora|line|linha|row|page)s?|p[a\u00e1]ginas?)\b""", re.I)
 ITEM = re.compile(r" {0,3}(?:[-*+]|\d{1,3}[.)])[ \t]+(?=\S)")
 ADDED_LATER = re.compile(r"(QA|review|.*after G2)\b", re.I)
 
 
-def plain(text):
+def clean(text):
     """Text in single spaces, with no emphasis or code marks."""
     return " ".join(re.sub(r"[*`]", "", text).split())
 
 
-def bare(text):
-    """What two texts are compared by: `plain`, in lower case and with no quotes, as check_brief.py does."""
-    return plain(re.sub(r"[\"\u201c\u201d]", "", text)).lower()
+def plain(words):
+    return " ".join(re.sub(r"[`*\"\u201c\u201d]", "", words).lower().split())
 
 
-def quoted_source(text, n):
-    """The text of source `n`, quoted in the matrix after `> src N, verbatim:`; "" when it is not there."""
-    m = re.search(rf"^>[ \t]*src {n}\b[^\n]*verbatim[^\n]*\n((?:>[^\n]*(?:\n|\Z))+)", text, re.M | re.I)
-    return "\n".join(re.sub(r"^> ?", "", line) for line in m.group(1).splitlines()) if m else ""
+def quoted(text, n):
+    """The words of source `n`, quoted in the brief after `> src N, verbatim:`; "" when it is not."""
+    m = re.search(r"^>[ \t]*src " + str(n) + r"\b[^\n]*verbatim[^\n]*\n((?:>[^\n]*(?:\n|\Z))+)", text, re.M | re.I)
+    return "\n".join(re.sub(r"^> ?", "", l).rstrip() for l in m.group(1).splitlines()).strip() if m else ""
 
 
-def request_hash(words):
-    lines = "\n".join(line.strip() for line in words.splitlines()).strip()
-    return "sha256:" + hashlib.sha256(lines.encode("utf-8")).hexdigest()[:12]
+def text_digest(words):
+    return "sha256:" + hashlib.sha256(words.encode("utf-8")).hexdigest()[:12]
 
 
 def rows_under(text, heading):
@@ -416,33 +420,33 @@ def sentences(text):
         else:
             blocks.append(line[marker.end():] if marker else line.lstrip("# \t") if alone else line)
         joined = bool(line.strip()) and not alone
-    return [s for block in blocks for s in re.split(r"(?<=[.!?])\s+", plain(block)) if tokens(s)]
+    return [s for block in blocks for s in re.split(r"(?<=[.!?])\s+", clean(block)) if tokens(s)]
 
 
 def tokens(text):
     """The words of a text, without case, quotes, marks and punctuation."""
-    return [w for w in (re.sub(r"^\W+|\W+$", "", w) for w in bare(text).split()) if w]
+    return [w for w in (re.sub(r"^\W+|\W+$", "", w) for w in plain(text).split()) if w]
 
 
 def request_items(text):
     """What the request asks, in words: its list items or, with no list, each sentence outside a heading."""
     prose = "\n".join("" if line.startswith("#") else line for line in text.splitlines())
-    return [words for words in map(plain, list_items(text) or sentences(prose)) if words]
+    return [words for words in map(clean, list_items(text) or sentences(prose)) if words]
 
 
-def item_errors(item, words):
-    """What one row of '## Request items' lacks: a rule, a value and a proof, each in the words of the request."""
-    errs, cells = [], (item[1:4] + [""] * 3)[:3]
-    for part, cell in zip(("rule", "value", "proof"), cells):
-        if EMPTY.fullmatch(cell):
-            errs.append(f"item {item[0]} of the request gives no {part}: it is vague, write its spec with spec-bdd and ask "
-                        "the owner OK")
-        elif bare(cell) not in words:
-            errs.append(f"item {item[0]}: the {part} is not in the text of the request: \"{cell[:80]}\"")
-    rule, value, proof = map(bare, cells)
-    if not errs and (rule == value or proof in (rule, value)):
-        errs.append(f"item {item[0]}: rule, value and proof are the same words; quote each one where the request says it")
-    return errs
+def cell_errors(item, words):
+    """What one row of '## Request items' lacks: a rule, a value and a proof in the words of the request, and a proof
+    that says how it is checked. check_matrix.py of deliver-task holds the same function (tools/check-twins.py)."""
+    errors = []
+    for name, cell in zip(("rule", "value", "proof"), item[1:]):
+        if VAGUE.fullmatch(cell):
+            errors.append(f"item {item[0]} has no {name}")
+        elif plain(cell) not in plain(words):
+            errors.append(f"item {item[0]}: the request does not say this {name}: {cell}")
+        elif name == "proof" and (not CHECKED.search(cell) or any(plain(cell) in plain(other) for other in item[1:3])):
+            errors.append(f"item {item[0]}: the proof does not say how it is checked: {cell} (a value, a quoted text, a path, a "
+                          "state, a command or a measure, and not a piece of the rule or of the value)")
+    return errors
 
 
 def row_errors(req, source, prove, known):
@@ -484,8 +488,8 @@ def coverage_errors(text, items, req_rows, sources, words):
     """Items with no REQ row, and every sentence of the request in no item and not out of the PR with its reason."""
     cited = {n for source in sources for n in re.findall(r"\brequest (\d+)", source)}
     errs = [f"item {item[0]} of the request has no REQ row" for item in items if item[0] not in cited]
-    rows = [["" if EMPTY.fullmatch(c) else c for c in (item[1:4] + [""] * 3)[:3]] for item in items]
-    out = [row[0] for row in rows_under(text, "Out of PR") if len(row) > 1 and not EMPTY.fullmatch(row[1])]
+    rows = [["" if VAGUE.fullmatch(c) else c for c in (item[1:4] + [""] * 3)[:3]] for item in items]
+    out = [row[0] for row in rows_under(text, "Out of PR") if len(row) > 1 and not VAGUE.fullmatch(row[1])]
     return errs + [f"not in a row nor in \"## Out of PR\" with its reason: \"{asked[:80]}\" (quote the whole sentence)"
                    for asked in sentences(words) if not is_quoted(asked, rows, out)]
 
@@ -493,22 +497,25 @@ def coverage_errors(text, items, req_rows, sources, words):
 def request_errors(text, header, req_rows, line):
     """What keeps the written request from being the spec."""
     m = re.fullmatch(r"[ \t]*src (\d+)[ \t]+(sha256:[0-9a-f]{12})[ \t]*", line)
-    words = quoted_source(text, m.group(1)) if m else ""
+    words = quoted(text, m.group(1)) if m else ""
     if not words.strip():
         return ["the line is 'Request is the spec: src N sha256:<12 hex>', with the text of the request quoted after "
                 "'> src N, verbatim:'"]
-    n, signed, now = m.group(1), m.group(2), request_hash(words)
+    n, signed, now = m.group(1), m.group(2), text_digest(words)
     source = next((r for r in rows_under(text, "Sources") if r[0] == n), []) + [""] * 5
     items, errs = rows_under(text, "Request items"), []
     if signed != now:
         errs.append(f"the text of the request changed: signed {signed}, the quoted text is now {now}; a changed request is a "
                     "new decision of the owner")
-    if "/" not in source[2] or EMPTY.fullmatch(source[2]):
+    if "/" not in source[2] or VAGUE.fullmatch(source[2]):
         errs.append(f"src {n} has no link in the Where column of '## Sources'")
     if not re.search(r"\b(owner|dono|dona)\b", source[4], re.I):
         errs.append(f"src {n} is not of the owner (Author role: {source[4] or 'empty'})")
     for item in items:
-        errs += item_errors(item, bare(words))
+        errs += cell_errors((item + [""] * 3)[:4], words)
+    if errs:
+        errs.append("a request with a gap is not the spec: ask the owner once and add the answer to the text, or write the spec "
+                    "with spec-bdd and ask the owner OK")
     sources = []
     for r in req_rows:
         cells = dict(zip(header, r))

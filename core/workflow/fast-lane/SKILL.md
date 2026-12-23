@@ -21,7 +21,9 @@ Lane line: the first line of your first message, before any edit, and of the fin
 
 ## Step 1. Read the task and the profile
 
-Open with `ready.py check <card.json>` of `task-intake`: 0 go on, 3 ask the one question it prints and wait, 2 fix the card.
+Open with `"$SKILLS_DIR/task-intake/scripts/ready.py" check <card.json>`: 0 go on, 3 ask the one question it prints and wait,
+2 fix the card. Without `ready.py` installed, say so, fill the six fields with what the request already
+says, write them in the first message, and ask at most one question: the one that changes the result.
 
 1. Read `.agent/profile.md` (or `## Profile` in the root `CLAUDE.md` or `AGENTS.md`) as the base has
    it (`git show <base>:<file>`; a private `.agent/` linked from outside the repository is read there):

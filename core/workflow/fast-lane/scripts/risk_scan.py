@@ -201,7 +201,8 @@ def matches(path: str, patterns: list[str]) -> str | None:
 
 def git_run(repo: str, *args: str, stdin: bytes | None = None) -> subprocess.CompletedProcess:
     env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
-    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, LC_ALL="C")
+    env.update(GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", GIT_GRAFT_FILE=os.devnull, LC_ALL="C",
+               GIT_OPTIONAL_LOCKS="0")  # a scan never writes the index
     return subprocess.run(["git", "--no-replace-objects", "-c", "advice.graftFileDeprecated=false",
                            "-c", "core.fsmonitor=false", "-C", repo, *args],
                           check=True, capture_output=True, env=env, input=stdin)

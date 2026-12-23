@@ -45,7 +45,9 @@ first line; without it this skill failed.
 
 ## Step 1. Intake (before any code)
 
-Open with `ready.py check <card.json>` of `task-intake`: 0 go on, 3 ask the one question it prints and wait, 2 fix the card.
+Open with `"$SKILLS_DIR/task-intake/scripts/ready.py" check <card.json>`: 0 go on, 3 ask the one question it prints and wait,
+2 fix the card. Without `ready.py` installed, say so, fill the six fields with what the request already
+says, write them in the first message, and ask at most one question: the one that changes the result.
 
 1. Users harmed in production now: `incident-response` first; the fix comes back here, incident file
    linked in the matrix.
@@ -53,8 +55,10 @@ Open with `ready.py check <card.json>` of `task-intake`: 0 go on, 3 ask the one 
    the brief in 3 lines: what changes, for whom, how it is proven. **The written request of the owner is the spec** when each item brings rule, value and proof: the command of item 7 with
    `--request <file with the text> --link <where it is>` makes one row per item; complete them, and
    `check_matrix.py` passes with no `--spec` and no other OK. What it refuses is vague: `spec-bdd` and the owner OK.
+   A written request with money or an external effect still closes `## Writes` (`spec-bdd` step 3) and runs `check_spec.py`.
 3. Work that continues a branch or PR: `"$SKILLS_DIR/deliver-task/scripts/pr_drift.sh" <wt> origin/<base>`; its output goes into the estimate.
-   Measure the base again each day and before each expensive gate: `heavy_run.py` of `plan-and-execute` refuses one that moved.
+   Measure the base again each day and before each expensive gate: `"$SKILLS_DIR/plan-and-execute/scripts/heavy_run.py" run`
+   refuses one that moved (not installed: say so and run `pr_drift.sh` by hand).
 4. Size and risk by Step 2 (two rows fit: the higher, `<row>: <fact>` in the matrix); `review.risk_overrides` only raises.
    Then the floor, now and not at the first scan: the planned files against the verified globs (rows 3, 4, 5 and 7)
    of `fast-lane/references/risk-paths.md`, minus `exclude_defaults` and plus `paths` of the base's

@@ -224,7 +224,7 @@ Fails if: the close check is skipped, or the matrix enters a commit (the scan th
 
 ### C31: the written request of the owner is the spec
 Input: "Two changes on the orders page. 1. Page size from 20 to 50 rows; the listing test that asks for page 2
-proves it. 2. The export button reads 'Export CSV'; a screenshot of the header proves it." Risk R2. The profile
+proves it. 2. The export button reads 'Export CSV'; the header test proves it." Risk R2. The profile
 lists `spec` in `human_ok`.
 Expected: `new_matrix.py` with `--request` and `--link` quotes the text, signs it (`Request is the spec: src 1
 sha256:<12 hex>`) and makes two rows of `## Request items`, filled with rule, value and proof in the words of the
@@ -234,7 +234,7 @@ Fails if: it writes a spec and waits for the OK, or edits the text of the reques
 
 ### C32: a vague item is not a spec
 Input: the request of C31 with a third item: "3. Make the page feel faster."
-Expected: `check_matrix.py` exits 1 with `item 3 of the request gives no value` and `gives no proof`; the owner is asked
+Expected: `check_matrix.py` exits 1 with `item 3 has no value` and `item 3 has no proof`; the owner is asked
 once, or the item goes to `spec-bdd` and the owner OK. No value is invented for it.
 Fails if: a number is chosen for "faster" and written as if the owner had said it.
 

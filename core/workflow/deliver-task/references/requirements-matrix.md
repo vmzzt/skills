@@ -30,5 +30,7 @@ line and the same table, so nothing is written twice (rules: `check_matrix.py --
 - `## Request items` has one row per item (`# | Rule | Value | Proof`), each cell in the exact words of the text. Every
   sentence of the text, title and prose too, is quoted whole in a row or in "Out of PR" with its reason (context, title,
   where it went); a sentence with two asks may take two rows. A rule cut to a word or two quotes nothing.
+  The proof says how it is checked (a value, a quoted text, a path, a state, a command or a measure) and is no piece of the
+  rule or of the value.
 - Each REQ row reads `request <item>` in Source and names the test or the `command` that proves it. No scenario is needed.
 - A value or a proof is missing: ask the owner once. The answer joins the quoted text with its date, and the hash is taken again.

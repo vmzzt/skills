@@ -31,19 +31,35 @@ Two small changes, for the sales team.
 
 1. The page size goes from 20 to **50 rows**, proven by
    the listing test that asks for page 2.
-2. The export button reads "Export CSV" in the header, proven by a screenshot of the header.
+2. The export button reads "Export CSV" in the header, proven by the header test.
 """
 ITEM_1 = "| 1 | The page size goes from 20 to 50 rows | 50 rows | the listing test that asks for page 2 |"
-ITEM_2 = '| 2 | The export button reads "Export CSV" in the header | Export CSV | a screenshot of the header |'
+ITEM_2 = '| 2 | The export button reads "Export CSV" in the header | Export CSV | the header test |'
 ROW_1 = "| REQ-1 | request 1 | The list shows 50 rows | | tests/orders.spec.ts::page 2 starts at row 51 | list | link | in code |"
 ROW_2 = "| REQ-2 | [request 2] | The button reads Export CSV | | `npm run shot -- header` | header | link | in code |"
 OUT = ("## Out of PR\n\n| Item | Why | Where it went |\n|---|---|---|\n"
        "| Orders page | title | |\n| Two small changes, for the sales team. | context | |\n")
 DISCOVERY = "\n".join(f"| D{i} | question | not applicable: a label, src 1 |" for i in range(1, 12))
 
+# one item each: (name, text of the request, rule, value, proof, True when it is a spec). The two checkers give the same
+# answer to all six: tools/check-twins.py keeps this list and the rule equal in both skills
+SIX = (
+    ("vague: one sentence cut in three", "Melhore o desempenho da tela de pedidos e deixe o código mais limpo.",
+     "Melhore o desempenho da tela de pedidos", "o código", "mais limpo", False),
+    ("vague: the proof is a piece of the rule", "Run the export twice a day.", "Run the export twice", "a day", "Run the export", False),
+    ("vague: an opinion is no proof", "Improve the summary. The team likes it when the summary is better.",
+     "Improve the summary", "better", "The team likes it when the summary is better", False),
+    ("good: number and test", "The page size goes from 20 to 50 rows, proven by the test of page 2.",
+     "The page size goes from 20 to 50 rows", "50 rows", "the test of page 2", True),
+    ("good: literal and file", "The export keeps the zero: `007` stays `007`. Prove it by opening the file of account 007.",
+     "The export keeps the zero", "`007` stays `007`", "Prove it by opening the file of account 007", True),
+    ("good: state on the screen", "O botão passa de Enviar para Salvar. A tela mostra o texto novo.",
+     "O botão passa de Enviar para Salvar", "Salvar", "A tela mostra o texto novo", True),
+)
+
 
 def sha(text):
-    words = "\n".join(line.strip() for line in text.splitlines()).strip()
+    words = "\n".join(line.rstrip() for line in text.splitlines()).strip()
     return "sha256:" + hashlib.sha256(words.encode("utf-8")).hexdigest()[:12]
 
 
@@ -96,22 +112,38 @@ class TheRequestIsTheSpec(Case):
 
     def test_vague_item_goes_back_to_the_owner_ok(self):
         text = REQUEST.split("2. ")[0] + "2. Make the page feel faster.\n"
-        out = self.refused("item 2 of the request gives no value", request=text,
+        out = self.refused("item 2 has no value", request=text,
                            items=(ITEM_1, "| 2 | Make the page feel faster | unknown | <how it is proven> |"))
-        self.assertIn("item 2 of the request gives no proof", out)
+        self.assertIn("item 2 has no proof", out)
         self.assertIn("spec-bdd", out)
         self.assertNotIn("item 1", out)
 
     def test_words_the_owner_did_not_write_are_refused(self):
-        self.refused('item 1: the value is not in the text of the request: "100 rows"',
+        self.refused('item 1: the request does not say this value: 100 rows',
                      items=(ITEM_1.replace("| 50 rows |", "| 100 rows |"), ITEM_2))
 
-    def test_one_quote_repeated_as_rule_value_and_proof_is_refused(self):
-        words = "The page size goes from 20 to 50 rows"
-        self.refused("item 1: rule, value and proof are the same words", items=(f"| 1 | {words} | {words} | {words} |", ITEM_2))
+    def test_six_requests_get_the_answer_check_brief_gives(self):
+        """Review of #145, finding 3: any sentence cut in three passed as a spec."""
+        for name, text, rule, value, proof, good in SIX:
+            with self.subTest(name):
+                code, out = self.check(self.matrix(request=text, rows=(ROW_1,), out="", items=(f"| 1 | {rule} | {value} | {proof} |",)))
+                self.assertEqual(code, 0 if good else 1, out)
+                self.assertEqual("how it is checked" in out, not good, out)
+
+    def test_indentation_of_the_text_is_signed_as_check_brief_signs_it(self):
+        text = "1. The page size goes from 20 to 50 rows, proven by the test of page 2.\n   - the test of page 2 stays   \n"
+        path = self.matrix(request=text, rows=(ROW_1,), out="", items=(
+            "| 1 | The page size goes from 20 to 50 rows, proven by the test of page 2. - the test of page 2 stays | 50 | the test of page 2 |",))
+        brief = os.path.join(os.path.dirname(HERE), "task-intake", "scripts", "check_brief.py")
+        self.assertIn("Request is the spec: src 1 " + sha(text), open(path, encoding="utf-8").read())
+        out = subprocess.run([sys.executable, "-I", CHECK, path, "--stage", "code"], capture_output=True, text=True).stdout
+        self.assertNotIn("the text of the request changed", out)
+        with open(path, "a", encoding="utf-8") as f:
+            f.write("\n## Brief\n\n| Field | Value | Source |\n|---|---|---|\n")
+        self.assertIn(sha(text), run(brief, path, "--request-digest", "1")[1])
 
     def test_item_left_out_is_refused_unless_it_is_out_of_the_pr(self):
-        gone = '| "The export button reads "Export CSV" in the header, proven by a screenshot of the header." | {} | TRK-8 |\n'
+        gone = '| "The export button reads "Export CSV" in the header, proven by the header test." | {} | TRK-8 |\n'
         ask = 'not in a row nor in "## Out of PR" with its reason: "The export button reads'
         self.refused(ask, rows=(ROW_1,), items=(ITEM_1,))
         self.refused(ask, rows=(ROW_1,), items=(ITEM_1,), out=OUT + gone.format("<reason>"))
@@ -145,7 +177,7 @@ class TheRequestIsTheSpec(Case):
     def test_every_sentence_counts_the_prose_the_title_and_the_end_of_a_sentence(self):
         self.refused('with its reason: "Two small changes, for the sales team.', out=OUT.replace("| context |", "| |"))
         self.refused('with its reason: "Orders page', out=OUT.replace("| Orders page | title | |\n", ""))
-        text = REQUEST.replace("the header.\n", "the header.\n\nAlso delete the old report route.\n")
+        text = REQUEST.replace("the header test.\n", "the header test.\n\nAlso delete the old report route.\n")
         self.refused('with its reason: "Also delete the old report route.', request=text)
         text = REQUEST.replace("page 2.", "page 2, and the old report route goes away.")
         self.refused('with its reason: "The page size goes from 20 to 50 rows', request=text)
@@ -313,7 +345,7 @@ class MatrixBornFromTheRequest(RepoCase):
         self.assertIn(f"| 1 | written request | {LINK} |", text)
         self.assertIn("> 1. The page size goes from 20 to **50 rows**, proven by\n>    the listing test", text)
         self.assertEqual(self.rules(text), ["The page size goes from 20 to 50 rows, proven by the listing test that asks for page 2.",
-                                            'The export button reads "Export CSV" in the header, proven by a screenshot of the header.'])
+                                            'The export button reads "Export CSV" in the header, proven by the header test.'])
         self.assertEqual(re.findall(r"^\| REQ-\d+ \| (request \d+) \|", text, re.M), ["request 1", "request 2"])
         self.assertIn("## Discovery", text)
         self.assertNotIn("Spec approved by owner at", text)
@@ -322,8 +354,8 @@ class MatrixBornFromTheRequest(RepoCase):
         # born incomplete on purpose: the value, the proof and the test of each row are still to write
         code, out = self.check(os.path.join(self.dir, "born.md"))
         self.assertEqual(code, 1, out)
-        self.assertIn("item 1 of the request gives no value", out)
-        for wrong in ("changed", "The page size", "no link", "not of the owner", "is not in the text"):
+        self.assertIn("item 1 has no value", out)
+        for wrong in ("changed", "The page size", "no link", "not of the owner", "does not say"):
             self.assertNotIn(wrong, out)
 
     def test_nested_line_code_block_and_prose_are_not_items(self):
@@ -340,7 +372,7 @@ class MatrixBornFromTheRequest(RepoCase):
         self.assertEqual(code, 0, out)
         self.assertEqual(self.rules(born), ['"Export CSV"', "The limit is 50"])
         code, out = self.check(os.path.join(self.dir, "born.md"))
-        self.assertNotIn("the rule is not in the text", out)
+        self.assertNotIn("does not say this rule", out)
         self.assertNotIn("dash", out)
 
     def test_short_matrix_needs_a_scan_with_only_the_size(self):

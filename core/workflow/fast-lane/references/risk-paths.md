@@ -76,7 +76,7 @@ itself a row 7 signal.
 
 `**/infra/**`, `**/deploy/**`, `**/terraform/**`, `**/k8s/**` or `**/helm/**` that covers 80% of the files of
 the base (20 files or more) says where the repository lives, not what changed: at that share it marks four of five
-files picked at random. In 38 repositories measured, the largest share of any default glob was 66% and the next 37%.
+files picked at random.
 The folder then becomes a warning that shows the `.agent/risk-paths.json` to write. Inside it the signal stays for:
 
 - every other glob of the table, and names of money, login and secrets (`invoice`, `login`, `token`, `password`);
