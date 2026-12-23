@@ -52,8 +52,8 @@ trabalho do próximo gancho. Nunca bloqueia e não imprime nada.
 agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava cópia do texto.
 
 - Só volta a linha que o arquivo marca como escrita pelo dono, com ou sem comando de barra: disparo agendado, aviso automático,
-  resumo da compactação, resultado de ferramenta, mensagem de outro agente e pedido que o dono desfez ficam fora. Linha sem
-  marca (CLI antigo), ou com marca que o gancho não conhece, fica fora, e a última linha conta. O pedido de uma chamada sem
+  resumo da compactação, resultado de ferramenta, saída de comando que o dono rodou (`! cat página`), mensagem de outro agente e pedido que o dono desfez ficam fora. Linha sem
+  marca (CLI antigo, ou `/plan <pedido>`), ou com marca que o gancho não conhece, fica fora, e a última linha conta. O pedido de uma chamada sem
   tela (`claude -p`) conta como do dono. A resposta escolhida numa pergunta do agente é resultado de ferramenta: fica fora.
 - Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos.
 - Até 9.000 caracteres no Claude Code e 7.000 no Codex, para a ferramenta não cortar. Os mais novos têm preferência, um pedido

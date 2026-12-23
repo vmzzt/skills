@@ -3,8 +3,7 @@
 
 After a context compaction the agent keeps a summary, and a summary drops the constraints of the start of
 the task. This hook writes each prompt of the owner, secrets removed, to a private file outside the
-repository, so the agent can re-read the original requests (START.md, "After a compaction") and trust
-them over the summary.
+repository. It only stores: original_requests.py is what gives the requests back to the agent.
 
 Writes `<state>/prompts-<session id>.md`, mode 600, where <state> is $SKILLS_STATE_DIR, else
 $XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness. It never blocks and never fails a

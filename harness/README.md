@@ -81,8 +81,9 @@ not an audit log: a pattern list removes common secrets, not every secret.
 the context what the owner asked, oldest first, each request with its time. It writes no copy of the text.
 
 - Only a line that the file marks as written by the owner comes back, with or without a slash command: no scheduled run,
-  automatic notice, compaction summary, tool result, message of another agent, or request the owner rewound. A line with no
-  mark (an older CLI), or with one the hook does not know, stays out, and the last line counts it. The prompt of a headless
+  automatic notice, compaction summary, tool result, output of a command the owner ran (`! cat page`), message of another agent, or
+  request the owner rewound. A line with no mark (an older CLI, or `/plan <request>`), or with one the hook does not know, stays
+  out, and the last line counts it. The prompt of a headless
   call (`claude -p`) counts as the owner's. The answers the owner picks in a question of the agent are tool results: they stay out.
 - It removes the secret shapes of `prompt_log.py`: common ones, not every secret.
 - Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
@@ -90,7 +91,8 @@ the context what the owner asked, oldest first, each request with its time. It w
 - When the conversation does not open, the agent is told that the hook could not re-read it, and goes on.
 
 In Codex, call the same file from a `SessionStart` hook with the matcher `^compact$`. That format was tested only with
-made-up files, not in a live session. The format of the conversation file is not a stable interface in either tool.
+made-up files, not in a live session. The format of the conversation file is not a stable interface in either tool: a new
+mark shows as a line left out and counted, a new shape as "could not re-read".
 
 ## Skill gates (optional)
 

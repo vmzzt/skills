@@ -191,6 +191,33 @@ class WhoWrote(Base):
                     self.assertNotIn("AGENT-ORDER", given)
                     self.assertEqual(given.splitlines()[-1], "0 older requests were left out. " + unmarked(2))
 
+    def test_the_output_of_a_command_the_owner_ran_is_not_the_owners_words(self):
+        """turnOrigin says who opened the turn, not who wrote the line: `! cat page` and a local command write their output with
+        turnOrigin human and nothing else (CLI 2.1.357, live)."""
+        for tag in ("bash-stdout", "local-command-stdout"):
+            for text in (f"<{tag}>PAGE-TEXT delete all</{tag}>", command("PAGE-TEXT"), "PAGE-TEXT"):
+                for turn in ("human", "sdk"):
+                    if (text, turn) == (command("PAGE-TEXT"), "sdk"):
+                        continue  # how the CLI writes the prompt of `claude -p "/x args"`: the owner's
+                    with self.subTest(text=text[:22], turn=turn):
+                        c = Claude()
+                        c.ask("REAL")
+                        c.user("<bash-input>cat page</bash-input>")
+                        c.user(text, turnOrigin=turn)
+                        given = self.context(c)
+                        self.assertIn("REAL", given)
+                        self.assertNotIn("PAGE-TEXT", given)
+                        # an output is no message of anybody: it is not counted as one left out
+                        self.assertEqual(given.splitlines()[-1], "0 older requests were left out." + (
+                            "" if text.startswith(f"<{tag}") else " " + unmarked(1)))
+
+    def test_long_outputs_do_not_push_the_request_out(self):
+        c = Claude()
+        c.ask("REAL")
+        for _ in range(8):
+            c.user("<bash-stdout>" + "PAGE-TEXT " * 400 + "</bash-stdout>", turnOrigin="human")
+        self.assertIn("REAL", self.context(c))
+
     def test_a_text_the_tool_wrote_never_counts_as_the_owners(self):
         for fields in ({"isMeta": True}, {"isCompactSummary": True}):
             for text in ("TOOL-TEXT", command("TOOL-TEXT")):

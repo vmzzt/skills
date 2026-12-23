@@ -6,12 +6,13 @@ This hook re-reads it and adds the requests to the context, oldest first, each w
 removed (the list of prompt_log.py). It writes no copy of the text.
 
 Only what the file marks as written by the owner counts: no automatic notice, scheduled run, compaction summary, tool
-result, message of another agent, or request the owner rewound. A line with no mark, or with one this hook does not know,
+result, output of a command, message of another agent, or request the owner rewound. A line with no mark, or with one this hook does not know,
 stays out and is counted. The text fits the limit of each tool (Claude Code cuts at 10,000 characters, Codex at
 about 2,500 tokens): the newest requests win, a long one is cut in the middle, the last line says how many were left
 out. When the conversation does not open, the agent is told so. It always exits 0.
 
-The format of the conversation file is not a stable interface: a change of it shows as "could not re-read".
+The format of the conversation file is not a stable interface: a new mark shows as a line left out and counted, a new
+shape as "could not re-read".
 
 Usage: original_requests.py   (reads the hook JSON on stdin; settings: harness/settings.example.json)
 """
@@ -38,6 +39,7 @@ PARENT = re.compile(rb'\{"parentUuid":\s*(?:null|"([^"]+)")')
 UUID = re.compile(rb'"uuid":\s*"([^"]+)"')
 SIDECHAIN = re.compile(rb'"isSidechain":\s*true')
 COMMAND = re.compile(r"<command-name>/?([^<]*)</command-name>")
+OUTPUTS = ("<bash-", "<local-command-")  # what a command of the owner printed, or the command itself
 ADDED = ("<system-reminder>", "<ide_")  # blocks the tool puts next to the words of the owner
 ARGUMENTS = re.compile(r"<command-args>([\s\S]*)</command-args>")
 CODEX_EVENTS = (b'"user_message"', b'"UserMessage"', b'"thread_rolled_back"', b'"task_started"', b'"turn_started"')
@@ -67,16 +69,20 @@ def link(line):
         return None
 
 
-def by_owner(marks):
+def by_owner(marks, command):
     """True only when the file says that the owner wrote this. A value that is not on these lists is not the owner: the
-    scheduler, another agent, or something a later version adds. `origin` names the author; without it, the marks of the
-    turn must all agree. "sdk" is a headless call (`claude -p`): the prompt is of who made the call."""
+    scheduler, another agent, or something a later version adds. `origin` names the author; without it, `promptSource` says
+    how the line came in, and the turn must agree. `turnOrigin` alone is no author: it says who opened the turn, and the output
+    of a command the owner ran carries it too. "sdk" is a headless call (`claude -p`): the prompt is of who made the call, and one
+    with a slash command has only the mark of the turn."""
     if marks.get("isMeta") or marks.get("isCompactSummary"):
         return False
     if marks.get("origin") is not None:
         return isinstance(marks["origin"], dict) and marks["origin"].get("kind") == "human"
     turn, source = marks.get("turnOrigin"), marks.get("promptSource")
-    return not (turn is source is None) and turn in (None, "human", "sdk") and source in (None, "typed", "queued", "sdk")
+    if source is None:
+        return command and turn == "sdk"
+    return turn in (None, "human", "sdk") and source in ("typed", "queued", "sdk")
 
 
 def claude_request(line):
@@ -97,11 +103,12 @@ def claude_request(line):
             text = f"/{command[1]} {words[1].strip()}"
         marks = {**entry, **said_in}
         when = moment(marks["timestamp"])
-        if by_owner(marks):
+        if by_owner(marks, bool(command)):
             return when, text
         # what the tool itself writes in the place of the owner is no message: nothing was left out
         own = marks.get("isMeta") or marks.get("isCompactSummary") or text.lstrip()[:1] in ("", "<", "[")
-        return None if own and not marks.get("origin") and not marks.get("turnOrigin") else (when, None)
+        output = text.startswith(OUTPUTS)
+        return None if output or own and not marks.get("origin") and not marks.get("turnOrigin") else (when, None)
     except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return None
 
