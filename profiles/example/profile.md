@@ -155,7 +155,7 @@ estimates:
   wait_per_clicked_test_h: 2
   deviation_stop: 0.30
   per_conflict_min: 30
-  quote: P80
+  quote: P90
 
 delivery:
   pr_granularity: slice

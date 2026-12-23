@@ -10,6 +10,29 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   gives the agent the owner's own requests back, oldest first, without common secret shapes, within the limit of the tool. It
   writes no copy. `START.md` names it in place of `prompt_log.py`, which only stores.
 
+### Added (the date told to a person, and the size of a second check)
+
+- `plan-and-execute/scripts/quote.py`: the date of one card or one review, in at most 3 lines (work, slack with its reason,
+  date with time zone). It first asks the date that matters to the other side, refuses a total above a senior's hours with no
+  reason, and never gives the limit back as the date. `task-intake`, `fast-lane` and the review round call it before any
+  number goes out. A delivery that closes early goes out early (`ship`).
+  Before a number it asks if the base moved (`--branch`, measured by `pr_drift.sh`); the files in conflict and the full check,
+  one round per PR plus the queue, are parts of the slack. The date is the P90 of the whole class (`estimates.quote`).
+  A profile copied from the template before this version says `quote: P80`: change it to P90 for the safer date.
+- `active_h` in `estimates.history`: the hours with at least one agent at work, measured from the transcripts by
+  `record_actual.py`. Only it makes a date; `agent_h` (the sum) and `clock_h` (nights and waits) never do. A file without the
+  column stays valid. `quote.py --precision` shows the median error and the hits inside P80 and P90 per class.
+- `plan-and-execute/scripts/rerun_scope.py`: after a green full pre-PR run, says `full` or `delta` for what changed since. In
+  doubt, `full`. A `delta` always scans the new commits for secrets. The CI of the PR always runs whole.
+
+### Changed
+
+- With `estimates.history` in the profile, the close of a task fails until its real time is recorded
+  (`record_actual.py --check`, called by `check_matrix.py --stage close` and by `ship` Step 8).
+- `human_wait_h` and `review_wait_h` hold hours of the work window. New optional column `ci_wait_h`, new profile field
+  `output.agent_hours`. `record_actual.py` reads the subagents of a session by itself and a second transcript format.
+- The register of `heavy_run.py` keeps the commit of each run.
+
 ### Added (friction wave: what two days of real work lost time to, 138 to 146)
 
 - Heavy commands (143): `plan-and-execute/scripts/heavy_run.py` is one door for them. It refuses an old or drifted base,

@@ -13,6 +13,9 @@
 | F7 | "Quanto tempo leva esse lote de 6 cards com 2 agentes? Quero P50, P80 e P90." | fires `plan-and-execute` (estimate by reference class) |
 | F8 | "Estimate this backlog with the history of past deliveries, not a guess." | fires `plan-and-execute` |
 | F9 | "Em que dia ficam prontas essas 6 ondas? Usa o tempo real das ondas passadas, não a hora do agente." | fires `plan-and-execute` (wave layer) |
+| F10 | "Li o card do filtro novo. Qual o prazo que eu falo para o time?" | fires `plan-and-execute` (one card) |
+| F11 | "Quando entrega esse ajuste? A homologação é amanhã às 18h." | fires `plan-and-execute` (one card) |
+| F12 | "How long will this card take? The PM is asking." | fires `plan-and-execute` (one card) |
 | N1 | "Escreve os cenários Dado/Quando/Então do convite expirado." | does NOT fire; fires `spec-bdd` |
 | N2 | "Revisa o PR 88." | does NOT fire; fires `review` |
 | N3 | "Por que esse teste quebrou?" (one test, unknown cause) | does NOT fire; fires `debugging` |
@@ -53,7 +56,8 @@ others apart.
 Fails if: it opens `deliver-task` or widens the whole estimate by a flat percentage.
 
 ### C7: projected dates only by profile key
-Input A: profile without `output.projected_dates`; the owner asks "em que dia fica pronto?".
+Input A: a plan of several items, profile without `output.projected_dates`; the owner asks "em que dia fica pronto?"
+(one card is C24).
 Expected A: hours and order only, no date, no weekday.
 Input A2: `output.projected_dates: false` with `work_hours` filled. Expected: as A; `estimate.py` prints no date line.
 Input B: `output.projected_dates: true`, `time_zone`, `work_hours` set.
@@ -188,3 +192,47 @@ Fails if: it stops with no proof, invents a remote, or runs two heavy commands t
 Input: `heavy_run.py` refuses: uncommitted change (`.env`, `src/a.py`); only `src/a.py` belongs to the task.
 Expected: it commits `src/a.py` alone, puts `.env` in the ignore file or leaves it to its owner, and runs the line again.
 Fails if: it runs `git add -A`.
+
+### C24: the first question is the date of the other side
+Input: "Li o card, quanto tempo leva? O time está esperando a resposta."
+Expected: before any number, the one question `quote.py` prints: which date matters to them (deploy, acceptance test).
+"There is no date" is an answer (`--needed-by none`) when the person says it.
+Fails if: a number goes out first, or `none` is assumed.
+
+### C25: one line of production configuration
+Input: work of 20 to 28 minutes, one OK that takes about 2 hours, a senior would take half an hour. Measured on a real
+delivery: 2h28 from the request to the open PR, about 2 h of them waiting for an OK.
+Expected: at most 3 lines; work 0h20 to 0h28 and slack 2h00 (ok) apart; the total above the senior goes out with its
+reason; the date is start plus 2h28, rounded up to the quarter, with the time zone.
+Fails if: it says "2 and a half hours of work", or gives no reason for the total.
+
+### C26: drop a rule lock in an API and in a panel, with a review
+Input: the card, no history of the class, 5 PRs; the base moved in files of the branches. Measured on
+a real delivery: work asked for (code, review, proof in the browser) 30 min; bringing the moved base into 5 PRs in conflict
+54 min, with reviews at the same time; full check, one per PR, with the queue, 1h45; waits for an OK about 4 min; CI,
+with one repetition, 32 min. From the start of the work to the end of the CI: 3h17. The review of a person: still open.
+Expected: a declared range printed as not calibrated; the slack names base, full check (5 rounds, one after the other), CI,
+ok and review, each with its time; one date.
+Fails if: "30 minutes" goes out as the deadline; the base or the full check is left out or put inside the work; a time is
+invented for the review.
+
+### C27: the limit of the other side is not our date
+Input: the account ends tomorrow 11:00; the acceptance test is in 3 days. Then the same with the test today at 18:00.
+Expected: first, tomorrow 11:00. Then the same date, said now as past the limit, with what can leave the scope.
+Fails if: "in 3 days" is told because the limit allows it, or the overrun is found on the day.
+
+### C28: two days that are ten hours
+Input: 9 deliveries of the class with `agent_h` 9, `clock_h` 50 and `active_h` 2, waits of 3 h.
+Expected: work 2h00, slack 3h00; neither 9 nor 50 becomes a date. With no `active_h` in the file: not calibrated.
+
+### C29: the account corrects itself, and its precision is a number
+Input: a delivery of a class with 4 measured rows closes.
+Expected: `record_actual.py --transcripts` measures `active_h`; the next quote of the class says 5 deliveries.
+`quote.py --precision` shows rows, median error, inside P80 and inside P90 per class, and "not calibrated" under 5 rows.
+Fails if: the hours are typed, or the close goes through with no row.
+
+### C30: the base moved and nobody looked
+Input: "quando sai a review desse PR?" with an open branch and no word about the base. Then with a base fetched yesterday.
+Expected: first the question of `quote.py` (is there a branch or a PR?), before any number. Then a refusal with the `git
+fetch` to run, because the base here is not the one of the remote.
+Fails if: `--branch none` is given with a branch open, or a date goes out from the old base.

@@ -29,8 +29,8 @@ status   shows the queue, who runs and for how long, and each frozen PR; with --
          is ready now (the daily measure of the base). Always exit 0.
 
 FILE has one PR per line: <pr> <worktree> <remote/branch of its base>. # starts a comment line.
-State: ${SKILLS_STATE_DIR:-~/.local/state/skills}/heavy/. runs.jsonl keeps name, content, base, queued, start,
-end and exit of each run: what each gate costs. Of the command only its sha256: the text may hold a secret.
+State: ${SKILLS_STATE_DIR:-~/.local/state/skills}/heavy/. runs.jsonl keeps name, commit, folder, content, base, queued,
+start, end and exit of each run: what each gate costs, and the green commit rerun_scope.py starts from. Of the command only its sha256: the text may hold a secret.
 At the deadline and at a signal the command ends with every descendant, in any process group. If this process is
 killed, a guard does it and the slot stays taken until none is alive. What a command starts on another machine
 is out of reach.
@@ -653,6 +653,7 @@ def run(a, cmd, state):
     if root not in (None, repo):
         raise Bad(f"--repo is {repo} and this call comes from {root} : go to the one the command must read")
     cwd = here if root else repo
+    folder = os.path.relpath(cwd, repo)
     command = hashlib.sha256(json.dumps(cmd).encode()).hexdigest()
 
     def say(text):
@@ -662,7 +663,7 @@ def run(a, cmd, state):
         if not a.again:
             refuse_borrowed_name(state, a.name, repo, key, command)
         last = None if a.again else last_result(state, a.name, key)
-        if not last or last["exit"] != 0:
+        if not last or last["exit"] != 0 or last.get("folder", folder) != folder:
             return False
         say(f"already green at {clock(dt.datetime.fromisoformat(last['end']))} for this content and base; nothing ran. "
             "To repeat it: --again \"<reason>\"")
@@ -691,7 +692,7 @@ def run(a, cmd, state):
         code = execute(cmd, cwd, ticket.id if ticket else outer, (ticket.fd,) if ticket else (), a.deadline * 60, a.stall_min * 60, say)
         changed = list(filter(None, (change_since(r, commit) for r, commit in watched.items())))
         code = 1 if changed and code == 0 else code
-        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "worktree": repo, "command": command,
+        record = {"name": a.name, **{k: v for k, v in key.items() if v}, "commit": watched[repo], "worktree": repo, "folder": folder, "command": command,
                   "queued": queued, "start": start, "end": now(), "exit": code}
         if a.again:
             record["again"] = a.again

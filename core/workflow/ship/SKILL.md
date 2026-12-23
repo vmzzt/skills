@@ -58,10 +58,15 @@ its number (the lint refuses a number).
    computes the patch id itself: never copy one from the record. Exit 0: valid, also after a rebase that
    kept the patch. Exit 3: only tests, docs or lint config changed; `review` that delta, record it, check
    again. Exit 1: back to `review` (uncommitted work is in no patch: commit it first).
-5. Pre-PR check: `gate.pre_pr` run once for this code state, last line read, `exit=0`. It runs the CI
+5. Pre-PR check: `gate.pre_pr` run whole once, by `heavy_run.py run --name <gate>`, last line read, `exit=0`. It runs the CI
    steps of the repo in its order, related tests with coverage, the quality server when the profile
    has one, gitleaks on the diff, osv-scanner when the lockfile changed. Red: back to `implement`,
-   collect every fix of the round, run it again once.
+   collect every fix of the round, run it again once. Green, and the code changed after it:
+   `"$SKILLS_DIR/plan-and-execute/scripts/rerun_scope.py" --repo <wt> --base origin/<base> --gate <gate> -- <gate.pre_pr>` decides the next one.
+   `full` (exit 1, also in doubt or with no green run on record): the whole check again. `delta` (exit 0): the area
+   tests, the local linter on the files it lists, gitleaks on the new commits (always, before the push) and, at most, a read of the quality server that starts no suite. A low severity style
+   warning in a test or tool file is a spot fix or a note, never a full run. The CI of the PR always runs whole. The
+   PR body and the report say what ran whole, at which commit, and what was only delta.
 6. Ratchet: when the project has a quality baseline, `quality-gate` passes on this code state: no
    metric worse than the baseline. A PR may add code; it may not lower the bar.
 7. Finish line: `PASS` on the build that will ship (finish-line ledger) and G6 passed when selected.
@@ -113,6 +118,9 @@ the code returned, and the test that proves it with a real database. State the b
 ("in every integration test against the database, the routes behaved like this"); no FAQ, no
 "questions the reviewer may have". A reviewer question that the table would have answered is a
 defect of the PR text.
+
+A delivery that closed early goes out early: it never waits for the date that was told. The promise is a limit, not an
+appointment; say in one line that it is ready before.
 
 ## Step 3. Publish
 
@@ -185,6 +193,8 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
 - Report to the owner, at most 5 lines: state (profile states), what entered, decisions to confirm,
   what is out, evidence links. "Tested" says where.
 - `records.deliveries` (empty: `.agent/matrix/deliveries.md` of the main checkout): estimated vs real per gate, PR links, build, smoke evidence.
+- `estimates.history` set: `"$SKILLS_DIR/plan-and-execute/scripts/record_actual.py" --check --history <estimates.history> --id <id>`
+  exits 0, in both lanes. Exit 1 prints the line that records the real time; without it the task is not closed.
 - `records.friction` (default `.agent/friction.jsonl` of the main checkout, a path git ignores or outside git): one line per blocker, repeated review or loop round
   and gate run again in this task, in the format of `session-retro` Step 1; none: no line.
 - New rule: rules index line. Closed decision: `decision-record`. Item found after G2 or task back
@@ -199,4 +209,5 @@ where and why in the tracker; discarded: show branch, commits and worktree, the 
   With `delivery.pr_granularity: wave`, slices of up to 1 day get a review on the delta each, but one
   PR per wave; default `slice` keeps one PR per slice.
 - Publish text with AI marks, em dash, or a claim the diff does not support.
+- Call a delta run a full run, or decide `delta` by eye.
 - Report "done" from a merged PR without the post-merge smoke.

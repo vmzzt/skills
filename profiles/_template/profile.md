@@ -228,13 +228,13 @@ sizes:                     # overrides the deliver-task defaults when the house 
   L: "more than 1 day, 2 or more repos, or task returned from QA"
 
 estimates:
-  history: ""              # CSV of estimated vs real per PR (agent hours), OUTSIDE the repository (plan-and-execute references/estimation.md)
+  history: ""              # CSV of estimated vs real per PR (active, agent and clock hours), OUTSIDE the repository (plan-and-execute references/estimation.md); set, the close needs the real time
   wave_history: ""         # CSV of clock hours per wave (first commit to merge and clicked test), OUTSIDE the repository; the only source of dates
   wait_per_owner_ok_h: 7   # clock hours per owner OK when the wave history measured none (say it in the report)
   wait_per_clicked_test_h: 2   # clock hours per clicked test when the wave history measured none
   deviation_stop: 0.30     # deviation that makes the agent stop and tell the owner
-  per_conflict_min: 30     # estimate added per conflict or overlap file of pr_drift.sh
-  quote: P80               # the number promised to the owner; P50 and P90 are shown beside it
+  per_conflict_min: 30     # estimate added per conflict file of pr_drift.sh; quote.py adds it to the date
+  quote: P90               # the number behind the date told for one card or review (quote.py): P50, P80 or P90
 
 delivery:
   board_themes: [light, dark]   # themes of the before and after boards (work-communication board.mjs --themes); empty = both
@@ -243,7 +243,8 @@ delivery:
 output:
   projected_dates: false   # true = one last line with projected dates (ISO date, hour, time zone), from the wave layer (never from agent hours)
   time_zone: ""            # IANA zone of that line, for example "America/Sao_Paulo"
-  work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"
+  work_hours: ""           # window that counts for dates, for example "Mon-Fri 09:00-18:00"; in quote.py, only the waits for people (empty there = Mon-Fri 09:00-18:00)
+  agent_hours: ""          # window in which the agents work, for quote.py; empty = every hour
 ```
 
 ## House rules

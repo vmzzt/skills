@@ -36,12 +36,50 @@ dependencies between waves taken from the items.
 | Number | Meaning | Use |
 |---|---|---|
 | P50 | half of the deliveries of this class cost less | the plan and the checkpoint at half of it |
-| P80 | 4 in 5 cost less | what is promised to the owner (`estimates.quote`) |
-| P90 | 9 in 10 cost less | the risk line: what a bad case costs |
+| P80 | 4 in 5 cost less | what is promised to the owner for a plan |
+| P90 | 9 in 10 cost less | the risk line of a plan; the date told for one card (`estimates.quote` changes it) |
 
 PR layer: agent hours per item and on the total (Monte Carlo sum, never the sum of the high ends),
 and the critical path with N agents in agent hours. Wave layer: clock hours per wave, on the wave
 path, and the share of it that is waits added.
+
+## The date told for one card
+
+`quote.py` answers "when is it ready?" for one card or one review. Three times exist, and only the first makes a date:
+
+| Time | Column | Use |
+|---|---|---|
+| with at least one agent at work: the union of the intervals of all agents | `active_h` | the work told, plus the waits: the date |
+| the sum of the agents | `agent_h` | size and cost |
+| from the request to the merge, nights included | `clock_h` | what the other side lived; never a forecast |
+
+- **Number**: every delivery of the class with `active_h` (at least 5). The work shows P50 to `estimates.quote` (P90). The
+  slack starts with that quantile of whole deliveries, waits included, less the work. Why every one: on a history of 365
+  deliveries, the P90 from the whole class held 85% of 319 forecasts, and from its last 10 it held 76%.
+- **Did the base move?** Asked before any number when a branch or a PR exists. `--branch <wt>=origin/<base>` runs
+  `pr_drift.sh` against the base the remote has now, and each file in conflict adds `estimates.per_conflict_min`. The base
+  can still move after the quote: quote again when it does.
+- **Full check**: a round per PR (`--prs`), one after the other unless `--slots`, plus one wait in the queue. `--gate` takes both
+  from the last 10 green runs of the register of `heavy_run.py`, at the same quantile; no run there: `--check <hours>`. It adds
+  to the history on purpose, so the account can count a check twice when the agents of the class waited for theirs.
+- **No calibration**: `--work <low>-<high>` declared by the agent, for the agent. Count the build, the suite and the
+  review round, not a person typing. The line says it is not calibrated.
+- **Windows**: work, base, full check and CI count in `output.agent_hours` (empty: every hour, agents work at night). Waits for people
+  count in `output.work_hours` (empty: Mon-Fri 09:00-18:00, and the last line says it was assumed). The work comes first, then
+  the waits. A wait left blank in the history is not a zero: with under 5 deliveries that measured theirs, it asks `--wait`.
+- **Sanity**: `--senior` is what a person who knows the code would take. A total above it is nearly always wait or
+  excess: name the wait in `--why`, or cut.
+- **Limit of the other side**: it never becomes our date. The account ends before it: tell the earlier date. It ends
+  after: say so now, with `--cut`.
+- **Precision**: `quote.py --precision` forecasts each delivery from those of its class that closed on an earlier day,
+  and compares the work (not the waits) with the real.
+
+Examples (generic; hours of the senior are the answer of who asks):
+
+| Request | Work | Slack | Real |
+|---|---|---|---|
+| one line of production configuration | `--work 0:20-0:28` | `--wait ok=2`, with `--why` | 2h28 to the open PR, about 2 h of them waiting for an OK |
+| drop a rule lock in an API and in a panel, 5 PRs, with a review | `--work 0:20-0:30` | the base (54 min for 5 PRs in conflict), `--prs 5` (1h45 of full checks, queue included), `--wait ci=0:32`, `--wait ok=0:04`, `--wait review=<h>` | 3h17 to the end of the CI, some parts at the same time; the review still open |
 
 ## Granularity
 
@@ -128,10 +166,13 @@ mix both in one file. Record a row at the end of each wave.
 ## History file (`estimates.history`)
 
 A CSV outside the repository (it holds client work). Columns are in the docstring of `estimate.py`.
-`record_actual.py` appends one row at the close of each delivery, with agent hours measured from the
+`record_actual.py` appends one row at the close of each delivery, with active and agent hours measured from the
 transcripts (a gap counts when shorter than 15 minutes, or shorter than 60 minutes while a tool call
-runs), the clock hours, the waits apart, and the P50/P80/P90 given at the start. Its output line says
-whether the real fell inside P80: that is the calibration check.
+runs; a gap that ends in a message typed by a person is a wait, not active time, and so is a question asked by a tool), the clock hours, the waits apart, and the P50/P80/P90 given at the start. Its output line says
+whether the real fell inside P80: that is the calibration check. `human_wait_h` and `review_wait_h` hold only hours of
+the work window; `ci_wait_h` is the CI with no agent at work, at any hour. A file with no `active_h` stays valid: its
+rows size the work and calibrate no date. `record_actual.py --check --history H --id ID` exits 1, with the line to
+run, while the delivery is missing; the close of `deliver-task` and of `ship` runs it.
 
 Backtest: `estimate.py --backtest --history H --wave-history W`. PR layer: trains on the oldest 70%
 and checks the newest 30%. Wave layer: leaves one row out and forecasts it from the others (wave rows

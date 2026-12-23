@@ -49,6 +49,8 @@ Use the request to identify the scope. Search read-only in this order, even for 
 4. **Attached conversations.** Read the supplied chat, meeting notes, e-mail and screenshots.
    Check whether they settle a gap or contradict an earlier source.
 
+Someone waits for a time or a date: `"$SKILLS_DIR/plan-and-execute/scripts/quote.py"` on the card just read, before any number goes out.
+
 Log unavailable sources. If the scope changes, repeat the search for the new scope. Defer
 business questions until Step 4. A conflict is open even when both values have sources.
 

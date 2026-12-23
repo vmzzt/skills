@@ -452,7 +452,7 @@ class Record(unittest.TestCase):
         rc, out, _ = run(REC, "--history", self.h, "--id", "TRK-1", "--class", "bugfix", "--risk", "R1",
                          "--agent-h", "1", "--p80", "2.5", "--replace")
         self.assertEqual(rc, 0)
-        self.assertIn("inside P80", out)
+        self.assertIn("agent inside P80", out)
         self.assertEqual(len(read_rows(self.h)), 1)
 
     def test_hours_from_transcripts(self):
@@ -470,8 +470,111 @@ class Record(unittest.TestCase):
         self.assertEqual(rc, 0, err)
         self.assertIn("agent 0.83 h", out)
 
+    def log(self, name, *events):
+        """A transcript: (minute, kind), kind = said, tool, result, human, note or other."""
+        path = os.path.join(self.d, name)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        body = {"said": ("assistant", [{"type": "text"}]), "tool": ("assistant", [{"type": "tool_use"}]),
+                "result": ("user", [{"type": "tool_result"}]),
+                "ask": ("assistant", [{"type": "tool_use", "name": "AskUserQuestion"}]), "human": ("user", "go on"),
+                "note": ("user", "<task-notification>done"), "other": ("attachment", None)}
+        with open(path, "w", encoding="utf-8") as f:
+            for m, kind in events:
+                t, content = body[kind]
+                f.write(json.dumps({"type": t, "timestamp": f"2026-01-01T{10 + m // 60:02d}:{m % 60:02d}:00Z",
+                                    "message": {"content": content}}) + "\n")
+        return path
+
+    def record(self, *a, rid="T"):
+        rc, out, err = run(REC, "--history", self.h, "--id", rid, "--class", "bugfix", "--risk", "R1", *a)
+        self.assertEqual(rc, 0, err)
+        return read_rows(self.h)[-1], out
+
+    def test_active_hours_are_the_union_of_the_agents_and_agent_hours_the_sum(self):
+        a = self.log("a.jsonl", (0, "human"), (0, "tool"), (30, "result"), (30, "said"))
+        b = self.log("b.jsonl", (15, "human"), (15, "tool"), (45, "result"), (45, "said"))
+        row, out = self.record("--transcripts", a, b, "--clock-h", "6")
+        self.assertEqual((row["active_h"], row["agent_h"], row["clock_h"]), ("0.75", "1", "6"))
+        for w in ("active 0.75 h", "agent 1.00 h", "clock 6.00 h"):
+            self.assertIn(w, out)
+
+    def test_a_short_wait_for_a_person_is_not_active_time(self):
+        row, _ = self.record("--transcripts", self.log("a.jsonl", (0, "human"), (6, "said"), (7, "other"), (16, "human"), (22, "said")))
+        self.assertEqual(row["active_h"], "0.2")  # 6 + 6 minutes; the 10 in the middle wait for the person
+        row, _ = self.record("--transcripts", self.log("b.jsonl", (0, "human"), (6, "said"), (16, "note"), (22, "said")), rid="U")
+        self.assertEqual(row["active_h"], "0.37")  # what the machine says is no wait for a person
+        row, _ = self.record("--transcripts", self.log("c.jsonl", (0, "human"), (6, "tool"), (16, "human"), (22, "said")), rid="V")
+        self.assertEqual(row["active_h"], "0.37")  # a message typed while a command runs stops nothing
+
+    def test_a_question_asked_by_a_tool_waits_for_the_person(self):
+        row, _ = self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "ask"), (52, "result"), (58, "said")))
+        self.assertEqual(row["active_h"], "0.3")
+
+    def test_the_forecast_is_compared_with_the_active_hours_when_they_are_measured(self):
+        logs = [self.log(f"{n}.jsonl", (0, "human"), (0, "tool"), (30, "said")) for n in "abc"]
+        self.assertIn("active inside P80", self.record("--transcripts", *logs, "--p80", "1")[1])
+        self.assertIn("agent OUTSIDE P80", self.record("--agent-h", "1.5", "--p80", "1", rid="U")[1])
+
+    def test_the_subagents_of_a_session_count_with_nobody_naming_them(self):
+        a = self.log("s.jsonl", (0, "human"), (6, "said"))
+        self.log("s/subagents/agent-1.jsonl", (30, "human"), (42, "said"))
+        row, _ = self.record("--transcripts", a, os.path.join(self.d, "s", "subagents", "agent-1.jsonl"))
+        self.assertEqual((row["active_h"], row["agent_h"]), ("0.3", "0.3"))
+
+    def test_one_session_with_two_deliveries_is_cut_by_the_hour(self):
+        a = self.log("a.jsonl", (0, "human"), (12, "said"), (24, "said"), (36, "said"))
+        row, _ = self.record("--transcripts", a, "--since", "2026-01-01T10:12:00Z", "--until", "2026-01-01T10:24:00Z")
+        self.assertEqual((row["active_h"], row["agent_h"]), ("0.2", "0.2"))
+
+    def test_the_other_transcript_format_is_measured_too(self):
+        path = os.path.join(self.d, "rollout.jsonl")
+        with open(path, "w", encoding="utf-8") as f:
+            for m, p in ((0, {"type": "message", "role": "user"}), (0, {"type": "function_call"}), (30, {"type": "function_call_output"}),
+                         (30, {"type": "message", "role": "assistant"}), (40, {"type": "message", "role": "user"}),
+                         (46, {"type": "message", "role": "assistant"})):
+                f.write(json.dumps({"timestamp": f"2026-01-01T10:{m:02d}:00Z", "type": "response_item", "payload": p}) + "\n")
+        self.assertEqual(self.record("--transcripts", path)[0]["active_h"], "0.6")
+
+    def test_an_old_file_gains_the_column_and_keeps_its_rows(self):
+        history(self.d)
+        os.replace(os.path.join(self.d, "history.csv"), self.h)
+        row, _ = self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "said")))
+        rows = read_rows(self.h)
+        self.assertEqual((len(rows), rows[0]["active_h"], rows[0]["agent_h"], row["active_h"]), (21, "", "1.0", "0.2"))
+
+    def test_check_says_which_line_records_the_delivery(self):
+        def check(rid):
+            return run(REC, "--check", "--history", self.h, "--id", rid)
+        code, out, _ = check("T")  # no file yet
+        self.assertEqual(code, 1)
+        self.assertIn("record_actual.py", out)
+        self.assertIn("--transcripts", out)
+        self.record("--agent-h", "2")
+        self.assertEqual(check("T")[0], 1)  # typed agent hours calibrate no date
+        self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "said")), "--replace")
+        self.assertEqual(check("T")[0], 0)
+        self.assertEqual(check("T1")[0], 1)
+        self.record("--transcripts", self.log("a.jsonl", (0, "human"), (12, "said")), rid="W#12")
+        self.assertEqual((check("W")[0], check("W#1")[0]), (0, 1))
+        self.assertEqual(run(REC, "--check", "--history", self.h)[0], 2)
+        with open(self.h, "a", encoding="utf-8") as f:
+            f.write(",".join("INF" if i == 0 else "inf" for i in range(6)) + "\n")
+        self.assertEqual(check("INF")[0], 1)
+
+    def test_an_event_of_an_unknown_shape_is_read_past(self):
+        t = os.path.join(self.d, "odd.jsonl")
+        with open(t, "w", encoding="utf-8") as f:
+            for m in range(0, 61, 10):
+                f.write(json.dumps({"type": "assistant", "timestamp": f"2026-02-01T{10 + m // 60}:{m % 60:02d}:00Z",
+                                    "message": {"content": [{"type": ["a"]}]}}) + "\n")
+        code, _, err = run(REC, "--history", self.h, "--id", "ODD", "--class", "bugfix", "--risk", "R1", "--transcripts", t)
+        self.assertEqual(code, 0, err)
+
     def test_usage_errors_exit_2(self):
         base = ["--history", self.h, "--id", "X", "--risk", "R1", "--agent-h", "1"]
+        ok = ["--history", self.h, "--id", "X", "--risk", "R1", "--class", "bugfix"]
+        self.assertEqual(run(REC, *ok, "--agent-h", "1", "--since", "2026-01-01T10:00:00Z")[0], 2)
+        self.assertEqual(run(REC, *ok, "--transcripts", self.log("a.jsonl", (0, "said"), (5, "said")), "--since", "noon")[0], 2)
         self.assertEqual(run(REC, *base)[0], 2)                                  # no class
         self.assertEqual(run(REC, *base, "--class", "weird")[0], 2)
         self.assertEqual(run(REC, "--history", self.h, "--id", "X", "--class", "bugfix", "--risk", "high",
