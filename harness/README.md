@@ -127,7 +127,7 @@ reminder for a session that starts there. Use it to install in steps.
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
 gave_up, exit_block, ready, asked, held, let_go, with a time, the names of the six fields, a document extension of the
-configuration, `not checked` or the hash of the name of a decision; never a path, a command or a text. A file with no new
+configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
 record for 7 days is deleted.
 
 **Off.** `SKILLS_GATE=off` in the environment of the tool turns the gates off for a run. A broken event,
@@ -159,7 +159,8 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
   saved file, and applies the rules of `ready.py`. One behind a pipe or a shell variable is refused, with the reason.
 - **A question does not open the gate** and is not released after 2 rounds. A new card does, when each point asked has the
   origin `answer` and the owner wrote after the question: a prompt, one typed while the agent worked, or the answer of the
-  question tool. A tool result, an automatic notice and a message of another session do not count. For a subagent, the
+  question tool. A tool result, an automatic notice, the summary of a compaction and a message of another session do not
+  count. To check the open card again asks nothing new; another request or other options make a new question. For a subagent, the
   message is of who launched it. A transcript that does not open is accepted, and the record says `not checked`.
 - A value found somewhere else after asking is refused, and so is an answer to a question nobody asked.
 - **A document that goes out needs its extension in the format of the card**: a card that says three lines of text sends

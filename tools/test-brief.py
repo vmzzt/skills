@@ -127,6 +127,16 @@ class Generate(unittest.TestCase):
         # a card that is given is checked, on or off
         self.assertEqual(run("--lane", "fast", "--task", "x", card={"format": 1}, on=False)[0], 2)
 
+    def test_a_broken_gate_configuration_warns_and_goes_on(self):
+        # review 2 of PR 141: the base made the brief, and the hooks go on with "not checked"
+        with open(CONFIG + ".broken", "w") as f:
+            f.write("{")
+        r = subprocess.run([sys.executable, "-I", SCRIPT, "--lane", "fast", "--task", "x"], capture_output=True, text=True,
+                           env={"PATH": os.environ["PATH"], "HOME": "/nonexistent", "SKILLS_GATE_CONFIG": CONFIG + ".broken"})
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("Lane: fast", r.stdout)
+        self.assertIn("not a valid gate configuration", r.stderr)
+
     def test_usage_errors_exit_2(self):
         for args in (["--lane", "slow", "--task", "x"],             # slow needs a risk
                      ["--lane", "nope", "--task", "x"],

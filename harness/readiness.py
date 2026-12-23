@@ -86,6 +86,26 @@ def key(ready, name):
     return name if name in ready.FIELDS else "#" + hashlib.sha256(name.encode()).hexdigest()[:8]
 
 
+def question_key(card, field):
+    """What makes a question the same one when its card is checked again: the request and the options, hashed."""
+    import hashlib
+    words = [" ".join(t.lower().split()) for t in (card["request"], *sorted(field["options"]))]
+    return hashlib.sha256("\n".join(words).encode()).hexdigest()[:8]
+
+
+def asked_first(records):
+    """{point: when its question was first asked}. To check the open card again asks nothing new; another request, other
+    options or a card that passed in between make a new question."""
+    first, now = {}, {}
+    for r in records:
+        if r["kind"] == "ready":
+            first = {}
+        elif r["kind"] == "asked":
+            for point, question in zip(r["points"], r.get("questions") or [""] * len(r["points"])):
+                now[point] = first.setdefault((point, question), r.get("at", 0))
+    return now
+
+
 def pending(records):
     """The points asked and not answered yet."""
     points = []
@@ -115,7 +135,8 @@ def read_cards(event, rules, now):
             continue
         asked, points = ready.asked(card), ready.points(card)
         if asked:
-            state.add(session, agent, "asked", points=[key(ready, n) for n in asked], at=now)
+            state.add(session, agent, "asked", points=[key(ready, n) for n in asked],
+                      questions=[question_key(card, f) for f in asked.values()], at=now)
             continue
         values = {n: ready.known(f) for n, f in points.items()}
         answered = {key(ready, n) for n, v in values.items() if v and v[1] == "answer"}
@@ -143,7 +164,7 @@ def no_answer(event, points, records):
         for i, r in enumerate(main):
             last = i if r["kind"] == "ready" else last
         given = {p for r in main[:last] if r["kind"] == "asked" for p in r["points"]}
-    asked_at = {p: r.get("at", 0) for r in records if r["kind"] == "asked" for p in r["points"]}
+    asked_at = asked_first(records)
     never = points - set(asked_at) - given
     if never:
         return (f'The card says the owner answered about: {said(never)}, and nobody asked. Quote the words of the owner in "request" and use '
@@ -172,9 +193,11 @@ def heard_after(event, agent, at):
 
 def is_message(line, agent, at):
     """A line of the transcript that a person wrote after `at`: a prompt, one typed while the agent worked, or the answer
-    of the question tool. Not a tool result, an automatic notice or a message of another session."""
+    of the question tool. Not a tool result, an automatic notice, the summary of a compaction or a message of another session."""
     try:
         entry = json.loads(line)
+        if entry.get("isCompactSummary"):
+            return False
         said_in = entry["attachment"] if entry["type"] == "attachment" else entry
         when = (said_in.get("timestamp") or entry["timestamp"]).replace("Z", "+00:00")
         if datetime.fromisoformat(when).timestamp() <= at:

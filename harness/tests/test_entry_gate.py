@@ -522,7 +522,7 @@ class ReadyCard(Base):
         tool_result = {"content": [{"type": "tool_result", "tool_use_id": "t", "content": "ok"}, {"type": "text", "text": "a note"}]}
         queued = {"type": "attachment", "message": None, "attachment": {"type": "queued_command", "prompt": "text", "origin": {"kind": "human"}}}
         nobody = [("human", {"after": -60}), ("task-notification", {}), ("peer", {"isMeta": True}), (None, {"message": tool_result}),
-                  (None, {"isMeta": True}), ("coordinator", {}), (None, {"message": {"content": "<task-notification> done"}}),
+                  (None, {"isMeta": True}), ("coordinator", {}), (None, {"isCompactSummary": True, "isVisibleInTranscriptOnly": True}), (None, {"message": {"content": "<task-notification> done"}}),
                   # typed before the question, delivered after it
                   (None, {**queued, "attachment": {**queued["attachment"], "timestamp": "2026-01-01T00:00:00.000Z"}})]
         self.says(after=-90)
@@ -551,6 +551,49 @@ class ReadyCard(Base):
         self.assertIn("message of the owner", self.card({**ANSWER, "size": ["one line", "answer"]}, **who))
         self.says()
         self.assertEqual(self.card({**ANSWER, "size": ["one line", "answer"]}, **who), "")
+
+    def test_an_open_card_checked_again_keeps_the_answer_already_given(self):
+        # review 2 of PR 141, scenario 1
+        who = {"agent": None}
+        self.card(QUESTION, **who)
+        self.says(after=0.001)
+        time.sleep(0.01)
+        self.card(QUESTION, **who)
+        self.assertEqual(self.card(ANSWER, **who), "")
+        self.assertEqual(self.tool("Agent", {"prompt": "x"}, **who), "")
+
+    def test_two_points_answered_in_one_message_are_filled_one_at_a_time(self):
+        # review 2 of PR 141, scenario 2
+        who, size = {"agent": None}, {**QUESTION["format"], "options": ["one line", "one page"]}
+        self.card({**QUESTION, "size": size}, **who)
+        self.says(after=0.001)
+        time.sleep(0.01)
+        self.card({**QUESTION, "size": size, "format": ANSWER["format"]}, **who)
+        self.assertEqual(self.card({**ANSWER, "size": ["one line", "answer"]}, **who), "")
+        self.assertEqual(self.tool("Agent", {"prompt": "x"}, **who), "")
+
+    def test_a_question_that_changed_needs_a_new_message(self):
+        ask = QUESTION["format"]
+        changed = {"options": {**QUESTION, "format": {**ask, "options": ["one table", "a .docx"]}},
+                   "request": {**QUESTION, "request": "the invoice for the client"}}
+        for name, card in changed.items():
+            who = {"agent": None, "session": name}
+            self.card(QUESTION, **who)
+            self.says(after=0.001, session=name)
+            time.sleep(0.01)
+            self.card(card, **who)
+            self.assertIn("message of the owner", self.card(ANSWER, **who), name)
+            self.says(session=name)
+            self.assertEqual(self.card(ANSWER, **who), "", name)
+
+    def test_the_same_question_after_a_card_that_passed_is_a_new_one(self):
+        who = {"agent": None}
+        self.card(QUESTION, **who)
+        self.says(after=0.001)
+        time.sleep(0.01)
+        self.assertEqual(self.card(ANSWER, **who), "")
+        self.card(QUESTION, **who)
+        self.assertIn("message of the owner", self.card(ANSWER, **who))
 
     def test_the_answer_to_a_subagent_comes_from_who_launched_it(self):
         who = self.new_agent()

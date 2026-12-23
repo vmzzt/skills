@@ -70,11 +70,12 @@ def card_lines(arg: str) -> str:
 
 
 def card_owed() -> bool:
-    """True when the ready card is on in the local configuration of the gates."""
+    """True when the ready card is on in the local configuration of the gates; a broken one owes nothing, as in the hooks."""
     try:
         return STATE.ready_rules() is not None
     except RuntimeError as e:
-        raise SA.UsageError(str(e)) from None
+        print(f"brief: warning, {e}", file=sys.stderr)
+        return False
 
 
 def warn_no_card() -> None:
