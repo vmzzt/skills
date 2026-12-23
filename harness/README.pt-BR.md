@@ -43,8 +43,23 @@ permissões do agente.
 
 `prompt_log.py` grava cada pedido do dono, sem os formatos comuns de segredo, num arquivo privado fora do
 repositório (`$SKILLS_STATE_DIR`, ou `$XDG_STATE_HOME/skills-harness`, ou `~/.local/state/skills-harness`),
-sem depender do agente. Depois de uma compactação de contexto, o agente relê esse arquivo e confia nos
-pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
+sem depender do agente. Ele não devolve nada ao agente: depois de uma compactação, isso é
+trabalho do próximo gancho. Nunca bloqueia e não imprime nada.
+
+## Pedidos originais depois da compactação (opcional, SessionStart)
+
+`original_requests.py` roda depois de uma compactação de contexto (fonte `compact`), relê a conversa em disco e devolve ao
+agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava cópia do texto.
+
+- Só volta o que uma pessoa escreveu: aviso automático, resumo da compactação, resultado de ferramenta, mensagem de outro
+  agente e pedido que o dono desfez ficam fora. A resposta escolhida numa pergunta do agente é resultado de ferramenta: fica fora.
+- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos.
+- Até 9.000 caracteres no Claude Code e 7.000 no Codex, para a ferramenta não cortar. Os mais novos têm preferência, um pedido
+  longo é cortado no meio, e a última linha diz quantos ficaram de fora.
+- Quando a conversa não abre, o agente recebe o aviso de que o gancho não conseguiu reler, e segue.
+
+No Codex, chame o mesmo arquivo num gancho `SessionStart` com o matcher `^compact$`. Esse formato foi testado só com arquivo
+inventado, não numa sessão real. O formato da conversa em disco não é uma interface estável em nenhuma das duas ferramentas.
 
 ## Travas de skill (opcional)
 

@@ -4,6 +4,12 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (original requests after a compaction)
+
+- `harness/original_requests.py`, an optional SessionStart hook: after a compaction it re-reads the conversation on disk and
+  gives the agent the owner's own requests back, oldest first, without common secret shapes, within the limit of the tool. It
+  writes no copy. `START.md` names it in place of `prompt_log.py`, which only stores.
+
 ### Added (friction wave: what two days of real work lost time to, 138 to 146)
 
 - Heavy commands (143): `plan-and-execute/scripts/heavy_run.py` is one door for them. It refuses an old or drifted base,
