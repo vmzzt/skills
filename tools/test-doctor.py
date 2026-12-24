@@ -158,7 +158,7 @@ class Base(unittest.TestCase):
         for s in SKILLS:
             self.write(f"{repo}/core/work/{s}/SKILL.md",
                        f"---\nname: {s}\ndescription: >-\n  Does {s} things well.\n---\n\n# {s}\n\nThe text that only {s} carries in its body.\n")
-        for h in ("guard", "prompt_log", "original_requests", "skill_reminder", "entry_gate", "exit_gate", "merge_gate"):
+        for h in ("guard", "prompt_log", "original_requests", "skill_reminder", "entry_gate", "exit_gate", "merge_gate", "promise"):
             self.write(f"{repo}/harness/{h}.py", "")
         self.write(f"{repo}/install/builtin-commands.txt", BUILTINS)
         bare = os.path.join(self.tmp, "origin.git")

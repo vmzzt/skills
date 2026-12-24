@@ -45,8 +45,8 @@ spec = importlib.util.spec_from_file_location("skill_listing", os.path.join(HERE
 sl = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(sl)
 OK, FAIL, NC = "OK", "FAIL", "NOT CHECKED"
-HOOKS = ("guard", "prompt_log", "original_requests", "skill_reminder", "entry_gate", "exit_gate", "merge_gate")
-OPTIONAL_HOOKS = ("prompt_log", "original_requests")
+HOOKS = ("guard", "prompt_log", "original_requests", "skill_reminder", "entry_gate", "exit_gate", "merge_gate", "promise")
+OPTIONAL_HOOKS = ("prompt_log", "original_requests", "promise")
 REFUSAL = ("isn't loaded", "Nothing started", "built-in command of that name")
 BUILTIN_NAMES = re.compile(rb"turns off both built-in commands, /([\w-]+) and /([\w-]+)")
 # With skillOverrides, all that the copy of settings.json holds: the keys that shape the list, each with its type.

@@ -1,0 +1,199 @@
+"""Tests of harness/promise.py: an hour told to a person is kept in a register, and the session is woken before it.
+
+Rules under test, from a count of real complaints about deadlines (12 of 71: the hour that was promised passed with no word): a
+promise is registered with its hour; `wait` ends before it is due, and the end of a background command is what wakes a session;
+with the switch on, an answer that promises an hour with no register, or leaves one that passed, is asked once.
+
+Everything here is made up. Run: python3 -I harness/tests/test_promise.py
+"""
+import datetime as dt
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+TOOL = os.path.join(ROOT, "promise.py")
+
+
+def at(minutes):
+    return (dt.datetime.now().astimezone() + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+
+
+def hour(minutes, form="%H:%M"):
+    return (dt.datetime.now() + dt.timedelta(minutes=minutes)).strftime(form)
+
+
+class Base(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory(prefix="promise-")
+        self.addCleanup(tmp.cleanup)
+        self.dir = os.path.realpath(tmp.name)
+        self.config = os.path.join(self.dir, "gate.json")
+        self.configure(steps={"promise": True})
+        self.env = {"PATH": os.environ.get("PATH", ""), "HOME": self.dir, "SKILLS_STATE_DIR": os.path.join(self.dir, "state"),
+                    "SKILLS_GATE_CONFIG": self.config, "CLAUDE_CODE_SESSION_ID": "s1"}
+
+    def configure(self, **config):
+        with open(self.config, "w") as fh:
+            json.dump(config, fh)
+
+    def run_tool(self, *args, code=0, **env):
+        r = subprocess.run([sys.executable, "-I", TOOL, *args], capture_output=True, text=True, env={**self.env, **env}, timeout=20)
+        self.assertEqual(r.returncode, code, r.stderr + r.stdout)
+        return r.stdout + r.stderr
+
+    def stop(self, text, session="s1", **fields):
+        """The reason that holds the end of the answer, "" when it ends."""
+        ev = {"hook_event_name": "Stop", "session_id": session, "last_assistant_message": text, "cwd": self.dir, **fields}
+        r = subprocess.run([sys.executable, "-I", TOOL], input=json.dumps(ev), capture_output=True, text=True, env=self.env, timeout=20)
+        self.assertEqual((r.returncode, r.stderr), (0, ""))
+        if not r.stdout:
+            return ""
+        out = json.loads(r.stdout)
+        self.assertEqual(out["decision"], "block")
+        return out["reason"]
+
+
+class Register(Base):
+    def test_a_promise_is_kept_and_gives_the_command_that_waits(self):
+        out = self.run_tool("add", "the report of the hours", "--by", hour(60))
+        self.assertIn("wait 1", out)
+        self.assertIn("background", out)
+        out = self.run_tool("list")
+        self.assertIn("the report of the hours", out)
+        self.assertIn(hour(60), out)
+
+    def test_the_forms_of_an_hour(self):
+        for n, by in enumerate((hour(60), hour(60, "%Hh%M"), at(60)), 1):
+            self.assertIn(f"promise {n}", self.run_tool("add", "x", "--by", by))
+        for by in ("25:00", "soon", "", "12:75"):
+            self.assertIn("hour", self.run_tool("add", "x", "--by", by, code=2))
+
+    def test_an_hour_that_passed_is_refused(self):
+        for by in (hour(-5), at(-5)):
+            self.assertIn("passed", self.run_tool("add", "x", "--by", by, code=2))
+
+    def test_an_hour_after_midnight_is_the_next_day(self):
+        r = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r}); import promise, datetime as dt; "
+                            "now = dt.datetime(2026, 5, 4, 23, 50).astimezone(); print(promise.due('00:20', now) - now)"],
+                           capture_output=True, text=True)
+        self.assertEqual(r.stdout.strip(), "0:30:00", r.stderr)
+
+    def test_the_text_is_short_on_one_line_and_has_no_secret(self):
+        self.run_tool("add", "send the key\npassword=hunter2secret " + "w" * 400, "--by", hour(60))
+        folder = os.path.join(self.dir, "state", "agents")
+        with open(os.path.join(folder, os.listdir(folder)[0])) as fh:
+            kept = json.loads(fh.readline())
+        self.assertNotIn("hunter2secret", kept["what"])
+        self.assertNotIn("\n", kept["what"])
+        self.assertLessEqual(len(kept["what"]), 120)
+
+    def test_each_session_has_its_own(self):
+        self.run_tool("add", "mine", "--by", hour(60))
+        self.assertNotIn("mine", self.run_tool("list", CLAUDE_CODE_SESSION_ID="s2"))
+        self.assertIn("mine", self.run_tool("list", "--session", "s1", CLAUDE_CODE_SESSION_ID=""))
+        self.assertIn("--session", self.run_tool("list", CLAUDE_CODE_SESSION_ID="", code=2))
+
+    def test_an_unknown_or_closed_promise_is_an_error(self):
+        self.run_tool("add", "x", "--by", hour(60))
+        self.run_tool("done", "1")
+        for args in (("done", "1"), ("move", "1", "--by", hour(60)), ("done", "9")):
+            self.assertIn("no open promise", self.run_tool(*args, code=2))
+        self.assertNotIn("x by", self.run_tool("list"))
+
+
+class Wait(Base):
+    def test_it_ends_before_the_hour_and_says_what_to_do(self):
+        self.run_tool("add", "the report", "--by", at(0.1), "--warn", "0.08")  # due in 6 s, 5 s before
+        start = time.monotonic()
+        out = self.run_tool("wait", "1")
+        self.assertLess(time.monotonic() - start, 5)
+        for words in ("the report", "Tell the person", "done 1", "move 1"):
+            self.assertIn(words, out)
+
+    def test_it_warns_10_minutes_before_and_half_way_when_there_is_less(self):
+        r = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r}); import promise; "
+                            "print(promise.lead(3600), promise.lead(1200), promise.lead(600))"], capture_output=True, text=True)
+        self.assertEqual(r.stdout.split(), ["600", "600", "300.0"], r.stderr)
+
+    def test_a_promise_that_is_closed_ends_the_wait_with_nothing_to_do(self):
+        self.run_tool("add", "the report", "--by", hour(60))
+        p = subprocess.Popen([sys.executable, "-I", TOOL, "wait", "1"], stdout=subprocess.PIPE, text=True, env=self.env)
+        self.run_tool("done", "1")
+        self.assertIn("nothing to do", p.communicate(timeout=15)[0])
+
+    def test_a_promise_that_moves_is_waited_until_the_new_hour(self):
+        self.run_tool("add", "the report", "--by", at(0.05), "--warn", "0")
+        self.assertIn("Tell the person", self.run_tool("move", "1", "--by", at(0.12)))
+        start = time.monotonic()
+        self.run_tool("wait", "1")
+        self.assertGreater(time.monotonic() - start, 1)
+
+
+class Stop(Base):
+    def test_an_hour_promised_with_no_register_is_asked_once(self):
+        for n, text in enumerate(("Te aviso até {0}.", "Entrego o relatório às {0}.", "Volto com o número antes das {0}", "Fecho isso até as {1}.",
+                                  "Até {0} eu te mando o resumo.", "Fica pronto até {0}.", "I'll send it by {0}.", "I will report back at {0}.",
+                                  "> a quote\n\nTe aviso até {0}.", "| a | b |\n|---|---|\n| 1 | 2 |\n\nTe aviso até {0}.", "`x` e \"y\". Te aviso até {0}.")):
+            with self.subTest(text):
+                said = text.format(hour(90), hour(90, "%Hh%M"))
+                why = self.stop(said, session=f"p{n}")
+                self.assertIn("add", why)
+                self.assertIn(hour(90), why)
+                self.assertEqual(self.stop(said, session=f"p{n}"), "")
+
+    def test_a_registered_hour_ends_in_silence(self):
+        self.run_tool("add", "the report", "--by", hour(90))
+        self.assertEqual(self.stop(f"Te aviso até {hour(90)}."), "")
+        self.assertTrue(self.stop(f"Te aviso até {hour(150)}."))
+
+    def test_an_hour_that_is_no_promise_ends_in_silence(self):
+        for text in ("A janela renova às {0}.", "A reunião vai até {0}.", "O aviso das {0} já saiu.", "O aviso às {0} já saiu.", "Teto de cota até {0}: 58%.", "> Te aviso até {0}.", "`te aviso até {0}`",
+                     "```\nTe aviso até {0}\n```", "| Te aviso até {0} | x |", "Não entrego até {0}.", "Você me avisa até {0}?", "Te aviso quando fechar.",
+                     "O programa roda às {0}. Te aviso.", "Ele disse: \"te aviso até {0}\".", "The job runs at {0}."):
+            with self.subTest(text):
+                self.assertEqual(self.stop(text.format(hour(90))), "")
+
+    def test_an_hour_that_passed_or_is_far_is_no_new_promise(self):
+        for minutes in (-30, -120):
+            self.assertEqual(self.stop(f"Te aviso às {hour(minutes)}."), "")
+
+    def test_a_promise_that_passed_is_asked_once(self):
+        self.run_tool("add", "the report", "--by", at(0.03))
+        time.sleep(2.5)
+        why = self.stop("Segui com a outra parte.")
+        self.assertIn("the report", why)
+        self.assertIn("passed", why)
+        self.assertEqual(self.stop("Segui com a outra parte."), "")
+        self.run_tool("move", "1", "--by", at(0.03))  # the new hour passes too
+        time.sleep(2.5)
+        self.assertIn("passed", self.stop("Segui."))
+
+    def test_the_answer_to_a_held_stop_and_a_subagent_are_never_held(self):
+        said = f"Te aviso até {hour(90)}."
+        self.assertEqual(self.stop(said, stop_hook_active=True), "")
+        self.assertEqual(self.stop(said, hook_event_name="SubagentStop", agent_id="a1"), "")
+        self.assertEqual(self.stop(said, agent_id="a1"), "")
+
+    def test_it_is_off_by_default_and_in_an_ignored_folder(self):
+        said = f"Te aviso até {hour(90)}."
+        for config in ({}, {"steps": {"text": True}}, {"steps": {"promise": True}, "folders": [{"path": self.dir, "ignore": True}]}):
+            self.configure(**config)
+            self.assertEqual(self.stop(said), "", config)
+
+    def test_a_broken_event_or_configuration_ends_the_answer_and_says_so(self):
+        with open(self.config, "w") as fh:
+            fh.write("{")
+        for raw in ("", "[]", json.dumps({"hook_event_name": "Stop", "session_id": "s1", "last_assistant_message": f"Te aviso até {hour(90)}."})):
+            r = subprocess.run([sys.executable, "-I", TOOL], input=raw, capture_output=True, text=True, env=self.env)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("not checked", r.stdout)
+            self.assertNotIn("block", r.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main()
