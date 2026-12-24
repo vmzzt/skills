@@ -45,6 +45,11 @@ class PromptLog(unittest.TestCase):
         self.assertIn("Also keep the old API.", text)
         self.assertLess(text.index("billing"), text.index("old API"))
 
+    def test_a_limit_about_a_secret_keeps_its_words(self):
+        for limit in ("Sobre a senha: nunca apague o cofre antigo.", "About the token: do not publish the package."):
+            run(event(limit), self.state)
+            self.assertIn(limit, self.log())
+
     def test_secrets_are_removed_before_writing(self):
         secrets = ["ghp_" + "a" * 36, "sk-" + "b" * 40, "AKIA" + "C" * 16, "Bearer " + "d" * 30 + "xyz",
                    "password=hunter2secret", "-----BEGIN PRIVATE KEY-----"]

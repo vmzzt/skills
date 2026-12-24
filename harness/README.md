@@ -90,7 +90,10 @@ the context what the owner asked, oldest first, each request with its time. It w
   the tool runs this hook before it writes that the branch changed. So the introduction says that the summary wins about what was called off.
 - What the owner pasted (`<pasted_content>`) comes back with its marks, and the introduction says it is data. A cut never takes the marks away.
 - The file cannot tell the owner from a program that types in the terminal of the session, nor from who writes in the file itself.
-- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. The hook writes no copy, but the tool stores in the
+- After `--fork-session` of a session that was already compacted, and in a Codex thread that inherits its start, the older requests are in
+  another file. The hook does not read it, and the last line says that they are missing.
+- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. A sentence about a secret
+  ("the token: do not publish it") keeps its words, so a password that is a plain word in the middle of a sentence stays too. The hook writes no copy, but the tool stores in the
   conversation what the hook gives back.
 - Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
   is cut in the middle, and the last line says how many were left out.

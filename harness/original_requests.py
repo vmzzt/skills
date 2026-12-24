@@ -30,6 +30,7 @@ CLAUDE_LIMIT, CODEX_LIMIT = 9000, 7000
 SHORT = 1500  # a request up to this size is never cut to make room for an older one
 WORTH = 300  # less room than this shows nothing useful of a cut request
 GAP = "\n| [...]\n| "
+ELSEWHERE = " The conversation began in another file: requests from before are missing here. Ask for them when a limit matters."
 INTERRUPTED = "the owner interrupted the agent after this"
 REFUSED = "the owner refused a tool call after this"
 STOP = b"[Request interrupted by user"
@@ -108,13 +109,15 @@ def claude_request(line):
         command = COMMAND.search(text) if text.startswith("<command-") else None
         if command:  # what was typed after a slash command; the text after /compact is for the summary
             words = text.partition("<command-args>")[2].rpartition("</command-args>")[0].strip()
-            if command[1] == "compact" or not words:
+            if command[1] == "compact":
                 return None
-            text = f"/{command[1]} {words}"
+            text = f"/{command[1]} {words}".strip()
         marks = {**entry, **said_in}
         when = moment(marks["timestamp"])
         if by_owner(marks, bool(command)):
             return when, text
+        if command and not words:  # /status and the like, that the tool answers by itself
+            return None
         # what the tool itself writes in the place of the owner is no message: nothing was left out
         own = marks.get("isMeta") or marks.get("isCompactSummary") or text.lstrip()[:1] in ("", "<", "[")
         output = text.startswith(OUTPUTS)
@@ -142,9 +145,27 @@ def claude_stop(line):
     return None
 
 
+def way_back(place, parents, leaf):
+    """(the lines on the way from the last line to the first, whether it ends at the root). A link that leads nowhere goes on at
+    the line before, so a damaged file loses one line and not all before it."""
+    way, below = set(), {}  # below: a line of the way -> a line before it, to find the next free one without a walk
+    while leaf >= 0:
+        way.add(leaf)
+        below[leaf] = leaf - 1
+        if parents[leaf] is None:
+            return way, True
+        above, passed = place.get(parents[leaf], leaf), []
+        while above in below:
+            passed.append(above)
+            above = below[above]
+        below.update(dict.fromkeys(passed, above))
+        leaf = above
+    return way, False
+
+
 def claude_requests(lines):
-    """The requests on the way from the last line back to the first. A branch the owner rewound is not on it. A link
-    that leads nowhere goes on at the line before, so a damaged file loses one line and not all before it."""
+    """(the requests on the way from the last line back to the first, whether that is the start of the conversation). A branch the
+    owner rewound is not on the way. The fork of a compacted session begins at the boundary, which has no root in the file."""
     place, parents, said, stops, leaf = {}, [], {}, {}, -1
     for line in lines:
         ids = link(line)
@@ -152,33 +173,21 @@ def claude_requests(lines):
             continue
         leaf = place.setdefault(ids[0], len(parents))
         parents[leaf:leaf + 1] = [ids[1]]
-        request = claude_request(line)
+        request, stop = claude_request(line), claude_stop(line)
         if request:
             said[leaf] = request
-        stop = claude_stop(line)
         if stop:
             stops[leaf] = stop
     if not parents:
         raise ValueError("no line of a conversation")
-    way, below = set(), {}  # below: a line of the way -> a line before it, to find the next free one without a walk
-    while leaf >= 0:
-        way.add(leaf)
-        below[leaf] = leaf - 1
-        if parents[leaf] is None:
-            break
-        above, passed = place.get(parents[leaf], leaf), []
-        while above in below:
-            passed.append(above)
-            above = below[above]
-        below.update(dict.fromkeys(passed, above))
-        leaf = above
+    way, whole = way_back(place, parents, leaf)
     found = []
     for i in sorted(way):
         if i in said:
             found.append((*said[i], []))
         elif i in stops:
             mark_last(found, stops[i])
-    return found
+    return found, whole
 
 
 def mark_last(requests, stop):
@@ -190,8 +199,10 @@ def mark_last(requests, stop):
 
 # --- Codex ------------------------------------------------------------------------------------------
 def codex_requests(lines):
-    said, turn = [], 0
+    said, turn, whole = [], 0, True
     for line in lines:
+        if b'"history_base"' in line and b'"session_meta"' in line:
+            whole = whole and not codex_base(line)
         if not any(name in line for name in CODEX_EVENTS):
             continue
         try:
@@ -214,7 +225,16 @@ def codex_requests(lines):
                 said.append((turn, (moment(entry["timestamp"]), text, [])))
         except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
             continue
-    return [request for _, request in said]
+    return [request for _, request in said], whole
+
+
+def codex_base(line):
+    """True when the start of the conversation is in the file of another thread."""
+    try:
+        entry = json.loads(line)
+        return entry["type"] == "session_meta" and bool(entry["payload"].get("history_base"))
+    except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
+        return False
 
 
 # --- the text ---------------------------------------------------------------------------------------
@@ -296,12 +316,12 @@ def shorten(text, most):
     return "".join("".join(r) for r in runs)
 
 
-def report(requests, limit):
+def report(requests, whole, limit):
     unmarked = sum(text is None for _, text, _ in requests)
     requests = sorted((r for r in requests if r[1] and r[1].strip()), key=lambda r: r[0])
     if not requests:
-        raise ValueError("no request of a person in it")
-    room, shown = limit - size(INTRO) - 160, []  # 160: the last line
+        raise ValueError("no request of a person in it" + ("" if whole else "; it began in another file"))
+    room, shown = limit - size(INTRO) - 280, []  # 280: the last line with all its notes
     for n, (when, text, stops) in enumerate(reversed(requests), 1):
         head, body = f"[{when:%Y-%m-%d %H:%M %z}]" + "".join(f" ({s})" for s in stops), quoted(text)
         cost = size(head) + size(body) + 2
@@ -319,7 +339,7 @@ def report(requests, limit):
     last = f"{len(requests) - len(shown)} older requests were left out."
     if unmarked:
         last += f" {unmarked} messages that the conversation does not mark as the owner's were left out too."
-    return "\n".join([INTRO, *reversed(shown), last])
+    return "\n".join([INTRO, *reversed(shown), last + ("" if whole else ELSEWHERE)])
 
 
 def reread(path):
@@ -328,7 +348,7 @@ def reread(path):
     with open(path, "rb") as fh:
         codex = b'"session_meta"' in fh.readline()
         fh.seek(0)
-        return report(codex_requests(fh), CODEX_LIMIT) if codex else report(claude_requests(fh), CLAUDE_LIMIT)
+        return report(*codex_requests(fh), CODEX_LIMIT) if codex else report(*claude_requests(fh), CLAUDE_LIMIT)
 
 
 def main():

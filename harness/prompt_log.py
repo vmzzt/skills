@@ -21,6 +21,9 @@ import sys
 
 LIMIT = 4000
 SECRET_NAME = r"password|passwd|senha|secret|token|(?:api|access|secret)[_-]?key"
+# "the secret: never publish it" is a limit, not a value: a plain word with more words behind it, or a word that forbids. Without
+# this the filter would give the agent the opposite of the request.
+SENTENCE = r"[ \t]*(?:[^\W\d_]+[,;]?[ \t]+\S|(?:n[ãa]o|nunca|jamais|nem|sem|never|not|no|don't|do|without)\b)"
 SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
@@ -32,11 +35,10 @@ SECRETS = [
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"(?i)\b(?:Bearer\s+|Basic\s+(?=[A-Za-z+/]*[0-9=]))[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?<=://)[^\s/:@]{0,200}:[^\s/@]{1,200}@"),  # user:password@ of an address
-    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value on the same line. After a
-    # colon and a space, a plain word with more words behind it is a sentence ("the secret: never publish it"), not a value
-    re.compile(r"""(?i)["']?\b[\w.-]{0,40}?(?:""" + SECRET_NAME + r""")["']?[ \t]*(?:=[ \t]*|:(?![ \t]+[^\W\d_]+[ \t]+\S)[ \t]*)"""
+    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value on the same line
+    re.compile(r"""(?i)["']?(?<![\w.-])[\w.-]{0,200}?(?:""" + SECRET_NAME + r""")["']?[ \t]*(?:=|:(?!""" + SENTENCE + r"""))[ \t]*"""
                r"""(?:"[^"\n]*"|'[^'\n]*'|\S+)"""),
-    re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)\s+\S+"),
+    re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)[ \t](?!" + SENTENCE + r")[ \t]*\S+"),
 ]
 
 

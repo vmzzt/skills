@@ -37,6 +37,9 @@ def unmarked(n):
     return f"{n} messages that the conversation does not mark as the owner's were left out too."
 
 
+ELSEWHERE = " The conversation began in another file: requests from before are missing here. Ask for them when a limit matters."
+
+
 def stamp(n):
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(1_780_000_000 + 60 * n))
 
@@ -173,12 +176,13 @@ class WhoWrote(Base):
                                         "origin": {"kind": "human"}, "timestamp": stamp(3)})
         c.ask(command("the billing page", "plan"))
         c.user(command("headless", "plan"), turnOrigin="sdk")
-        c.ask(command("", "status"))
+        c.ask(command("", "deployx"))  # a skill with no argument may be the whole request
+        c.user(command("", "status"))  # a command of the tool itself has no mark
         c.ask("[urgent] bracket first")
         c.compact()
         text = self.context(c)
         self.assertInOrder(text, "headless request", "request with a picture", "typed while it worked",
-                           "/plan the billing page", "/plan headless", "[urgent] bracket first")
+                           "/plan the billing page", "/plan headless", "/deployx", "[urgent] bracket first")
         self.assertNotIn("PICTURE-DATA", text)
         self.assertNotIn("/status", text)
         self.assertEqual(text.splitlines()[-1], "0 older requests were left out.")
@@ -316,6 +320,36 @@ class WhoWrote(Base):
         c.answer()
         c.ask("AFTER-THE-GAP", parent="00000000-0000-4000-8000-ffffffffffff")
         self.assertInOrder(self.context(c), "BEFORE-THE-GAP", "AFTER-THE-GAP")
+
+    def test_a_fork_of_a_compacted_session_says_that_requests_are_missing(self):
+        # CLI 2.1.357, live: the new file begins at the compact_boundary, and its logicalParentUuid names a line that comes after it
+        c = Claude()
+        boundary = c.add("system", None, subtype="compact_boundary", logicalParentUuid="00000000-0000-4000-8000-000000000003")
+        c.user("SUMMARY-TEXT", isCompactSummary=True)
+        c.answer()
+        c.ask("AFTER-THE-FORK")
+        self.assertTrue(boundary)
+        for _ in range(2):
+            text = self.context(c)
+            self.assertIn("AFTER-THE-FORK", text)
+            self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + ELSEWHERE)
+            c.compact()
+
+    def test_a_fork_with_no_request_yet_says_why(self):
+        c = Claude()
+        c.add("system", None, subtype="compact_boundary", logicalParentUuid="00000000-0000-4000-8000-000000000002")
+        c.user("SUMMARY-TEXT", isCompactSummary=True)
+        self.assertIn("began in another file", self.context(c))
+
+    def test_every_note_of_the_last_line_fits_the_limit(self):
+        c = Claude()
+        c.add("system", None, subtype="compact_boundary", logicalParentUuid="00000000-0000-4000-8000-000000000002")
+        for i in range(2000):
+            c.ask(f"request-{i} " + "w" * (i % 50))
+            c.user("no mark")
+        text = self.context(c)
+        self.assertLessEqual(len(text), CLAUDE_LIMIT)
+        self.assertTrue(text.endswith(unmarked(2000) + ELSEWHERE))
 
     def test_a_missing_link_among_lines_out_of_order_ends(self):
         c = Claude()
@@ -559,8 +593,10 @@ class Text(Base):
 
     def test_plain_words_are_no_secret(self):
         c = Claude()
-        for limit in ("The secret: never publish the folder", "senha: nunca mude o campo", "token: não troque"):
-            c.ask(limit)
+        for limit in ("The secret: never publish the folder", "senha: nunca mude o campo", "token: não troque", "Sobre a senha: nunca apague o cofre antigo.",
+                      "About the token: do not publish the package.", "Cuidado com o token: não publique", "About the client secret: never rotate it",
+                      "Rode sem --senha nunca passe na linha", "Sobre a senha: nunca, em hipótese alguma", "senha:\n| Não apague o cofre antigo", "token:nunca publique"):
+            c.ask(limit.replace("\n| ", "\n"))
             self.assertIn(limit, self.context(c))
         words = "Use tokens.css, the password screen and https://example.test/a:b?c=d@e. O campo de senha fica igual. Basic layout, basic responsibilities stay, no token."
         c.ask(words)
@@ -716,6 +752,15 @@ class NeverStops(Base):
 
 
 class CodexRollout(Base):
+    def test_a_history_that_began_in_another_file_says_so(self):
+        # SessionMeta.history_base, codex-rs/protocol/src/protocol.rs
+        for base, end in ((None, ""), ({"thread_id": "t", "ordinal": 9}, ELSEWHERE)):
+            c = Codex()
+            c.lines.clear()
+            c.add("session_meta", {"id": "made-up", "history_base": base})
+            c.ask("HERE")
+            self.assertEqual(self.context(c).splitlines()[-1], "0 older requests were left out." + end)
+
     def test_only_typed_requests_come_back_within_the_smaller_limit(self):
         c = Codex()
         c.add("response_item", {"type": "message", "role": "user", "content": [
