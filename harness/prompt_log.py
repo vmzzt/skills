@@ -3,8 +3,7 @@
 
 After a context compaction the agent keeps a summary, and a summary drops the constraints of the start of
 the task. This hook writes each prompt of the owner, secrets removed, to a private file outside the
-repository, so the agent can re-read the original requests (START.md, "After a compaction") and trust
-them over the summary.
+repository. It only stores: original_requests.py is what gives the requests back to the agent.
 
 Writes `<state>/prompts-<session id>.md`, mode 600, where <state> is $SKILLS_STATE_DIR, else
 $XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness. It never blocks and never fails a
@@ -21,15 +20,28 @@ import re
 import sys
 
 LIMIT = 4000
+SECRET_NAME = r"password|passwd|senha|secret|token|(?:api|access|secret)[_-]?key"
+# "the secret: never publish it" is a limit. A word that forbids or limits is no value: without it the filter would give the agent the
+# opposite of the request. Every other word after the name goes, even when it is a plain one.
+FORBIDS = (r"(?:n[ãa]o|nunca|jamais|nem|sem|nada|nenhuma?|ningu[ée]m|evite|pare|s[óo]|somente|apenas|exceto|proibido|"
+           r"never|not|no|none|nobody|do|cannot|must|without|avoid|stop|only|except|[a-z]{2,7}n['’]t|can['’]t|dont|cant)")
+# also as **never**, (never) or "never"; what is glued to it (never-4x, never,4x) is a value
+LIMIT_WORD = (r"(?:[*_~(\[]{0,3}" + FORBIDS + r"|[\"'“‘]" + FORBIDS + r"[\"'”’])[*_~)\],.;:!?]{0,4}(?:\s|$)")
 SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
     re.compile(r"\bgithub_pat_[A-Za-z0-9_]{20,}"),
     re.compile(r"\bsk-[A-Za-z0-9_-]{20,}"),
-    re.compile(r"\bAKIA[0-9A-Z]{16}\b"),
+    re.compile(r"\b(?:glpat-|AIza|[sr]k_(?:live|test)_|npm_)[A-Za-z0-9_-]{16,}"),
+    re.compile(r"(?<![A-Za-z0-9_-])eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*"),
+    re.compile(r"\bA(?:KIA|SIA)[0-9A-Z]{16}\b"),
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
-    re.compile(r"(?i)\bBearer\s+[A-Za-z0-9._~+/=-]{16,}"),
-    re.compile(r"(?i)\b(password|passwd|secret|token|api[_-]?key)\s*[=:]\s*\S+"),
+    re.compile(r"(?i)\b(?:Bearer\s+|Basic\s+(?=[A-Za-z+/]*[0-9=]))[A-Za-z0-9._~+/=-]{16,}"),
+    re.compile(r"(?<=://)[^\s/:@]{0,200}:[^\s/@]{1,200}@"),  # user:password@ of an address
+    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value, also on the next line
+    re.compile(r"""(?i)["']?(?<![\w.-])[\w.-]{0,200}?(?:""" + SECRET_NAME + r""")["']?\s*[=:](?!\s*""" + LIMIT_WORD + r""")\s*"""
+               r"""(?:"[^"\n]*"\S*|'[^'\n]*'\S*|\S+)"""),
+    re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)\s(?!\s*" + LIMIT_WORD + r")\s*\S+"),
 ]
 
 
