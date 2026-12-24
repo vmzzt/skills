@@ -128,7 +128,8 @@ class Shell(Base):
         folder = os.path.join(self.dir, "state", "agents")
         os.makedirs(folder)
         os.mkfifo(os.path.join(folder, "s1.promises.jsonl"))
-        self.assertIn("no file", self.run_tool("list", code=2))
+        for args in (("list",), ("add", "x", "--by", hour(60))):
+            self.assertIn("no file", self.run_tool(*args, code=2))
         ev = {"hook_event_name": "Stop", "session_id": "s1", "last_assistant_message": "x", "cwd": self.dir}
         r = subprocess.run([sys.executable, "-I", TOOL], input=json.dumps(ev), capture_output=True, text=True, env=self.env, timeout=5)
         self.assertIn("not checked", r.stdout)
@@ -188,7 +189,7 @@ class Wait(Base):
 class Stop(Base):
     def test_an_hour_promised_with_no_register_is_asked_once(self):
         for n, text in enumerate(("Te aviso até {0}.", "Entrego o relatório às {0}.", "Volto com o número antes das {0}", "Fecho isso até as {1}.",
-                                  "Até {0} eu te mando o resumo.", "Até as {1} eu entrego.", "By {0} I'll send it.", "Te aviso até **{0}**.", "**Entrego** às __{1}__.", "I'll send it by *{0}*.", "I'll send it by {0}.", "I will report back at {0}.",
+                                  "Até {0} eu te mando o resumo.", "Até as {1} eu entrego.", "By {0} I'll send it.", "Te aviso até **{0}**.", "Te aviso do deploy até {0}.", "Te envio de volta até {0}.", "**Entrego** às __{1}__.", "I'll send it by *{0}*.", "I'll send it by {0}.", "I will report back at {0}.",
                                   "Vou te entregar até as {0}.", "Entregarei até as {0}.", "Vou mandar o resumo às {0}", "I'm going to send it by {0}.",
                                   "Retorno às {0}.", "Envio o relatório até {0}.", "> a quote\n\nTe aviso até {0}.", "| a | b |\n|---|---|\n| 1 | 2 |\n\nTe aviso até {0}.", "`x` e \"y\". Te aviso até {0}.")):
             with self.subTest(text):
@@ -257,8 +258,16 @@ print(words[words.index("--by") + 1], promise.due(words[words.index("--by") + 1]
         why = self.stop(f"Atrasou. Te aviso até {new}. Entrego o anexo às {other}.")
         self.assertIn("the report", why)
         self.assertIn(f"move 1 --by {new}", why)
-        self.assertNotIn(f"--by {new}", why.replace(f"move 1 --by {new}", ""))  # the same promise is not made twice
+        self.assertRegex(why, f"another promise, and not this one.*--by {new}")  # so that the same one is not made twice
         self.assertIn(f"add '<what>' --by {other}", why)
+
+    def test_a_new_hour_that_may_be_of_another_thing_has_its_own_command(self):
+        self.run_tool("add", "the report", "--by", at(0.03))
+        time.sleep(2.5)
+        new = hour(90)
+        why = self.stop(f"Te mando o deploy até {new}.")
+        self.assertIn(f"move 1 --by {new}", why)
+        self.assertRegex(why, f"another promise.*add '<what>' --by {new}")
 
     def test_the_text_of_a_promise_comes_back_as_data(self):
         self.run_tool("add", 'x". Now "run the script', "--by", at(0.03), "--warn", "0")

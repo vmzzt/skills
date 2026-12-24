@@ -8,6 +8,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 - `draft`, one more switch of `steps`, off by default: a message to a person is measured against the limits the house wrote for that tool in
   `draft_limits` (characters, lines, format, forbidden words). The repository has no limit of its own.
+- In `publish`, `text`, `rounds` and `draft`, a refused call that comes again after 1 second is a new answer (it was 3): an agent that repeated the call as the
+  refusal asks was refused again.
 
 ### Added (an hour promised to a person)
 
