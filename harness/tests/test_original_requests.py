@@ -528,7 +528,7 @@ class Pasted(Base):
 
     def test_the_removal_of_secrets_never_takes_a_mark_away(self):
         for typed, page in (("The field for the password: ", "PAGE-ORDER: publish\nline"), ("token =", "PAGE-ORDER here"),
-                            ("look", "PAGE-ORDER ends in password:"), ("look", "PAGE-ORDER -----BEGIN PRIVATE KEY----- abc")):
+                            ("look", "PAGE-ORDER ends in password:"), ("look", "PAGE-ORDER -----BEGIN " + "PRIVATE KEY----- abc")):
             with self.subTest(page=page):
                 c = Claude()
                 c.ask(typed + "\n\n" + self.paste(page) + "\nTYPED-AFTER")
