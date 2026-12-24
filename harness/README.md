@@ -219,7 +219,7 @@ copy it from `harness/settings.example.json`. `"on": false`, or no block, turns 
 
 ### Skipped steps (off by default)
 
-The gates above stop an agent that opens no lane. These three stop a step that real sessions skip after it. Measured on two
+The gates above stop an agent that opens no lane. The steps below stop what real sessions skip after it. Measured on two
 days of work: the main session skipped the finish line in 18 of the 19 slow-lane tasks it published, against 3 of 22 for subagents,
 which `exit_gate.py` asks; 57 of 91 messages to people went out more than 4 hours after a writing skill, or with none; 7 of 51 pull
 requests got a fourth review round, and `review` has two and a confirmation.
@@ -248,7 +248,10 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
 
   The first line whose `tools` names the tool counts. Formats: `dash`, `heading`, `table`, `list`, `bold`, `code`, `emoji`. A forbidden word is whole and
   in any case. Counted on 396 real drafts: the median has 471 characters, 168 pass 600, 168 have a list and 61 have bold. So a limit copied from
-  somewhere else stops half of the messages: count yours first. A text written by a Bash command is not measured.
+  somewhere else stops half of the messages: count yours first. A sign inside code is no
+  format. The fields `message`, `text`, `body`, `content` and `comment` are measured, each alone; the HTML of a mail only when it has no plain text. A
+  subject, nested blocks and a text written by a Bash command are not. The 4 refusals are of the whole session: after them the next messages go
+  unmeasured until 10 minutes pass.
 - **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
   machine. It asks GitHub nothing. The head it asks for is the end of a range or the hash after the word
   "head", so a base or a merge commit counts for nothing. A message that names two pull requests, a head already reviewed or no full head passes.

@@ -327,10 +327,43 @@ class Draft(Base):
 
     def test_the_text_is_found_in_the_fields_of_a_message(self):
         self.limit({"tools": ["*"], "max_chars": 10})
-        for field in ("message", "text", "body", "content", "comment", "htmlBody", "strange"):
+        for field in ("message", "text", "body", "content", "comment", "htmlBody"):
             self.assertTrue(self.send({"to": "x", field: "a" * 11}, session=field), field)
-        self.assertEqual(self.send({"channel_id": "C" * 30, "message": "short"}), "")
-        self.assertEqual(self.send({"blocks": [1, 2], "n": 3}), "")
+        for n, data in enumerate(({"channel_id": "C" * 30, "message": "short"}, {"blocks": [1, 2], "n": 3}, {"to": "a@example.test, b@example.test"},
+                                  {"attachment": "x" * 90, "thread": "y" * 40}, {"message": None})):
+            self.assertEqual(self.send(data, session=f"f{n}"), "", data)
+
+    def test_the_plain_text_of_a_mail_is_measured_and_not_its_html(self):
+        self.limit({"tools": ["*"], "max_chars": 20, "no_format": ["list", "bold", "heading", "table"], "forbidden": ["synergy"]})
+        html = "<html><body><p>Short &amp; plain</p></body></html>"
+        self.assertEqual(self.send({"body": "Short & plain", "htmlBody": html}), "")
+        self.assertEqual(self.send({"htmlBody": html}), "")
+        for name, inside in (("list", "<ul><li>one</li></ul>"), ("bold", "a <b>b</b> c"), ("bold", "a <strong>b</strong> c"), ("heading", "<h2>One</h2>"),
+                             ("table", "<table><tr><td>a</td></tr></table>"), ("characters", "<p>" + "a" * 21 + "</p>")):
+            self.assertIn(name, self.send({"htmlBody": inside}, session=inside), inside)
+
+    def test_a_text_made_to_be_slow_is_quick(self):
+        import time
+        self.limit({"tools": ["*"], "max_chars": 5, "no_format": ["dash", "heading", "table", "list", "bold", "code", "emoji"], "forbidden": ["synergy"]})
+        for n, sign in enumerate(("<", "<li", "`", "```", "*a", "**", "| ", "# ", "- ", "&lt;", " \t")):
+            for field in ("message", "htmlBody"):
+                start = time.monotonic()
+                self.send({field: sign * (300_000 // len(sign))}, session=f"q{n}{field}")
+                self.assertLess(time.monotonic() - start, 1.5, sign)
+
+    def test_every_text_of_the_call_is_measured(self):
+        self.limit({"tools": ["*"], "max_chars": 60, "no_format": ["list"], "forbidden": ["synergy"]})
+        self.assertIn("list", self.send({"message": "- one", "content": "a" * 50}, session="a"))
+        self.assertIn("synergy", self.send({"message": "_synergy_", "content": "a" * 50}, session="b"))
+        self.assertIn("61", self.send({"message": "ok", "content": "a" * 61}, session="c"))
+
+    def test_what_is_inside_code_and_a_sign_that_is_no_format_pass(self):
+        self.limit({"tools": ["*"], "no_format": ["heading", "list", "table", "bold", "dash", "emoji"]})
+        for text in ("Run:\n```\n# install\n- a\n| a | b |\n**x** \u2014\n```\nand tell me", "Apaguei os *.log e os *.tmp.", "2 * 3 * 4", "use `**kwargs` and `*args`", "a - b",
+                     "-1 grau", "1.5 h", "f(*a, *b)", "the `# x` line", "**kwargs only", "\u20ac 5 \u2192 6"):
+            self.assertEqual(self.send(text, session=text), "", text)
+        for name, text in (("bold", "so **a**."), ("bold", "*Aviso*: hoje"), ("emoji", "ok \u2b50"), ("emoji", "\U0001f1e7\U0001f1f7 ok"), ("heading", "```\nx\n```\n# Title")):
+            self.assertIn(name, self.send(text, session=text), text)
 
     def test_the_writing_skill_is_asked_first_when_both_are_on(self):
         self.limit(self.CHAT, text=True)

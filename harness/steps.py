@@ -1,4 +1,4 @@
-"""Three steps of the chain that real sessions skip, for entry_gate.py: each is asked at the moment it matters.
+"""Steps of the chain that real sessions skip, for entry_gate.py: each is asked at the moment it matters.
 
   publish  the main session that changed a repository hears once per task, at `git push` or `gh pr create`, which skills of
            its lane it did not call. A subagent hears it when it stops (exit_gate.py), with the same chain.
@@ -37,10 +37,14 @@ ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")
 ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|delta|revis\w+|rodada|leitura)\b", re.I)
 REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
 DRAFT_KEYS = {"tools", "max_chars", "max_lines", "no_format", "forbidden"}
-DRAFT_FIELDS = ("message", "text", "body", "content", "comment", "htmlBody", "html_body")
+DRAFT_FIELDS, HTML_FIELDS = ("message", "text", "body", "content", "comment"), ("htmlBody", "html_body")
+CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.S)
 FORMATS = {"dash": re.compile(r"[\u2013\u2014]"), "heading": re.compile(r"^#{1,6} ", re.M), "table": re.compile(r"^[ \t]*\|.*\|", re.M),
-           "list": re.compile(r"^[ \t]*(?:[-*\u2022]|\d{1,3}[.)])[ \t]", re.M), "bold": re.compile(r"(?<![\w*])\*\*?[^*\s][^*\n]{0,400}\*"),
-           "code": re.compile(r"```"), "emoji": re.compile("[\U0001f300-\U0001faff\u2600-\u27bf]")}
+           "list": re.compile(r"^[ \t]*(?:[-*\u2022]|\d{1,3}[.)])[ \t]", re.M),
+           "bold": re.compile(r"(?<![\w*(])\*\*?[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*?(?![\w*])"),
+           "code": re.compile(r"```"), "emoji": re.compile("[\U0001f1e6-\U0001f1ff\U0001f300-\U0001faff\u2600-\u27bf\u2b50\u2b55]")}
+# what the tags of a mail say, in the signs the formats are read by; every other tag is no text
+HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), (r"(?:br|/p|/div)", "\n"))]
 DRAFT_SECONDS, DRAFT_ROUNDS = 600, 4
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
@@ -166,34 +170,41 @@ def limits_of(tool, rules):
     return next((one for one in rules["draft_limits"] if any(fnmatch.fnmatchcase(tool, p) for p in one["tools"])), None)
 
 
-def draft(data):
-    """The text of a message: the field with a name of one, else the longest text of the call."""
-    named = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str)]
-    return max(named or [v for v in data.values() if isinstance(v, str)], key=len, default="")
+def drafts(data):
+    """The texts of a message, each measured alone. The HTML of a mail counts only when it has no plain text."""
+    plain = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str)]
+    return plain or [from_html(data[k]) for k in HTML_FIELDS if isinstance(data.get(k), str)]
+
+
+def from_html(text):
+    import html
+    for rx, sign in HTML:
+        text = rx.sub(sign, text)
+    return html.unescape(re.sub(r"<[^<>]*>", "", text)).strip()
 
 
 def off_limits(text, limits):
-    """What the draft has outside the limits, each with its measure."""
-    found, lines = [], len(text.strip().splitlines())
+    """What the draft has outside the limits, each with its measure. A sign inside code is no format."""
+    found, lines, words = [], len(text.strip().splitlines()), CODE.sub(" ", text)
     if limits.get("max_chars") and len(text) > limits["max_chars"]:
         found.append(f"{len(text)} characters, and the limit is {limits['max_chars']}")
     if limits.get("max_lines") and lines > limits["max_lines"]:
         found.append(f"{lines} lines, and the limit is {limits['max_lines']}")
-    found += [f"format: {name}" for name in limits.get("no_format", []) if FORMATS[name].search(text)]
+    found += [f"format: {name}" for name in limits.get("no_format", []) if FORMATS[name].search(text if name == "code" else words)]
     flat = " ".join(text.split())
-    found += [f'forbidden: "{word}"' for word in limits.get("forbidden", []) if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", flat, re.I)]
+    found += [f'forbidden: "{word}"' for word in limits.get("forbidden", []) if re.search(rf"(?<![^\W_]){re.escape(word)}(?![^\W_])", flat, re.I)]
     return found
 
 
 def unmeasured(event, rules, now):
     session, agent = state.who(event)
     limits = limits_of(event["tool_name"], rules)
-    text = draft(event["tool_input"])
-    found = off_limits(text, limits) if limits else []
+    texts = drafts(event["tool_input"]) if limits else []
+    found = list(dict.fromkeys(what for text in texts for what in off_limits(text, limits)))
     if not found:
         return ""
     held = [r for r in state.read(session, agent) if r["kind"] == "draft_asked" and r.get("at", 0) > now - DRAFT_SECONDS]
-    key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
+    key = hashlib.sha256("\0".join(texts).encode("utf-8", "replace")).hexdigest()[:16]
     if len(held) >= DRAFT_ROUNDS:
         return ""
     if not asked(session, agent, "draft_asked", now, 1, key=key):

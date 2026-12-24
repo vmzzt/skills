@@ -130,7 +130,7 @@ Para ligar, ponha `{"ready": {"on": true}}` no arquivo local (pode ser só isso)
 
 ### Passos pulados (desligado por padrão)
 
-Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e desliga: `{"steps": {"publish": true, "text": true, "rounds": true}}`.
+Chaves no bloco `steps` do arquivo local, cada uma com o seu liga e desliga: `{"steps": {"publish": true, "text": true, "rounds": true}}`.
 
 - `publish`: antes de `git push` ou `gh pr create`, a sessão principal que mudou um repositório ouve, uma vez por tarefa, quais skills
   da pista faltaram. Skill chamada há menos de 4 horas vale, e a chamada por subagente da tarefa também.
