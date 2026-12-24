@@ -120,6 +120,7 @@ request ask for a document with no format?
 | `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
 | `entry_gate.py` with `readiness.py`, off by default | PreToolUse on the same tools, on the ones that launch a subagent and on the ones that reach a person | the ready card (below): in doubt the agent does not do it, it asks |
 | `entry_gate.py` with `steps.py`, off by default | PreToolUse on Bash, on Agent and SendMessage, and on the tools that write to a person | the skipped steps (below): publish without the chain, a text without a writing skill, a review round too many |
+| `promise.py`, off by default | Stop, main session | an hour promised to a person (below): asked once when the register has none for it, or when it passed |
 | `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, answers it at the end of its whole report, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
@@ -160,7 +161,7 @@ reminder for a session that starts there. Use it to install in steps.
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
 gave_up, exit_block, ready, asked, held, let_go, card, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
 request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, the names of the six fields, a document extension of the
-configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text. A file with no new
+configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text, but for the line of a promise (below). A file with no new
 record for 7 days is deleted.
 
 **Off.** `SKILLS_GATE=off` in the environment of the tool turns the gates off for a run. A broken event,
@@ -249,6 +250,32 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
   `gh -R OWNER/REPO pr create`, a message sent by a Bash command, a verdict posted on another machine or in a file the
   hook cannot open. An agent can call the skill and not follow it.
 
+### An hour promised to a person (off by default)
+
+An agent says "I will send it by 18:00", works on, and the hour passes with no word. `promise.py` keeps the hour and wakes the session:
+
+```bash
+python3 -I harness/promise.py add "the report" --by 18:00   # prints the command that waits
+python3 -I harness/promise.py wait 1                        # in the background: it ends 10 minutes before
+python3 -I harness/promise.py done 1                        # or: move 1 --by 19:00
+```
+
+The end of a background command is what wakes a session, idle or not. It says what was promised and what to do: tell the person, even
+when it is only that it is late.
+
+With `{"steps": {"promise": true}}` and the `Stop` hook of `harness/settings.example.json`, the end of an answer of the main session is held once:
+
+- when it promises an hour in the first person ("I'll send it by 18:00", "te aviso até 18h") within the next 12 hours, and the register has
+  none within 5 minutes of it;
+- when an open promise has passed.
+
+A quote, code, a table, a question and a subagent hold nothing. The first person is read by a list of verbs: most hours of another thing pass, and
+one that is held by mistake is asked once. Counted on 9,903 real final answers: 48 would be held.
+How many of the 48 are no promise was not read. The session that ends takes its background commands with it: then only the next answer of the same
+session asks about the hour that passed. The register keeps the text of the promise: one line of at most 120 characters, common secret shapes out,
+mode 600. It goes after 7 days with no new record, when another agent starts: a promise for later than that needs another reminder. The hook
+reads the register, not the wait: a promise whose wait never ran is asked only when it passed. The state of the other gates holds no text. An hour with am or pm is not read.
+
 ### Merge: `tools/merge-pr.py`
 
 ```bash
@@ -297,7 +324,7 @@ The links point into this clone: the branch checked out here is what every sessi
 python3 -I harness/tests/test_guard.py     # every block and pass case; the last line prints the counts
 python3 -I harness/tests/test_prompt_log.py
 python3 -I harness/tests/test_original_requests.py
-for t in entry_gate steps exit_gate merge_gate skill_reminder shell_words; do python3 -I harness/tests/test_$t.py; done
+for t in entry_gate steps exit_gate merge_gate skill_reminder shell_words promise; do python3 -I harness/tests/test_$t.py; done
 python3 -I tools/test-merge-pr.py && python3 -I tools/test-brief.py
 ```
 

@@ -138,6 +138,15 @@ Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e deslig
 - `rounds`: pedir a revisão de um head novo, num PR com 3 heads já revistos, espera a linha `Round reason: <motivo>`. Depois de 2
   recusas, passa. Precisa do `SendMessage` no matcher da trava de entrada (`harness/settings.example.json`).
 
+### Hora prometida a uma pessoa (desligado por padrão)
+
+`promise.py add "o relatório" --by 18:00` guarda a hora e devolve o comando de espera. Rodado em segundo plano, `promise.py wait 1` termina
+10 minutos antes, e o fim dele acorda a sessão, parada ou não, para falar com a pessoa. Depois: `done 1`, ou `move 1 --by 19:00`.
+
+Com `{"steps": {"promise": true}}` e o gancho `Stop` de `harness/settings.example.json`, o fim da resposta da sessão principal é seguro uma vez
+quando promete uma hora na primeira pessoa sem registro, ou quando uma promessa aberta venceu. Citação, código, tabela, pergunta
+e subagente não seguram nada. A primeira pessoa é lida por uma lista de verbos: a hora de outra coisa quase sempre passa, e o engano é perguntado uma vez. O registro guarda uma linha de até 120 letras, sem os formatos comuns de segredo, e sai depois de 7 dias sem uso.
+
 ## Instalação
 
 ```bash

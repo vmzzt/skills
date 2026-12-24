@@ -384,7 +384,7 @@ if [ "$hooks" = 1 ]; then
   hd="$claude_dir/hooks"
   inside_root "$hd" || { echo "refused: $hd is outside --root $root" >&2; exit 2; }
   echo "hooks -> $hd"
-  for h in guard prompt_log original_requests skill_reminder entry_gate exit_gate merge_gate; do link "$here/harness/$h.py" "$hd/$h.py"; done
+  for h in guard prompt_log original_requests skill_reminder entry_gate exit_gate merge_gate promise; do link "$here/harness/$h.py" "$hd/$h.py"; done
   echo "note: settings.json is not edited; merge harness/settings.example.json by hand"
 fi
 if [ -n "$project" ]; then

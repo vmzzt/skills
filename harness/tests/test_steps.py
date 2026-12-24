@@ -459,7 +459,7 @@ class Switches(Base):
     def test_each_step_has_its_own_switch_and_all_are_off_by_default(self):
         with open(os.path.join(ROOT, "skill-gate.example.json")) as fh:
             self.assertEqual({k: v for k, v in json.load(fh)["steps"].items() if isinstance(v, bool)},
-                             {"publish": False, "text": False, "rounds": False})
+                             {"publish": False, "text": False, "rounds": False, "promise": False})
         for n, on in enumerate((None, "publish", "text", "rounds")):
             os.environ["SKILLS_STATE_DIR"] = os.path.join(self.dir, f"state{n}")
             self.configure(steps=self.ON)

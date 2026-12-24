@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (an hour promised to a person)
+
+- `harness/promise.py`: a register of the hours an agent promises. `wait`, run in the background, ends before the hour and wakes the session to tell
+  the person. With the switch `promise` of `steps`, off by default, a `Stop` hook asks once about a promise with no register, or one that passed.
+
 ### Added (the steps that real sessions skip)
 
 - `harness/steps.py`, three switches of the skill gates, all off by default (`steps` in `skill-gate.json`): `publish` asks the main
