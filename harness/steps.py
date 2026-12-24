@@ -22,6 +22,7 @@ import agent_state as state
 from shell_words import commands
 
 FRESH_SECONDS = 4 * 3600  # how long a skill called before still counts: its text is in the context, until a compaction
+PARALLEL_SECONDS = 1  # calls of one answer come together; an agent that repeats a refused call takes 2 seconds or more
 MAX_HEADS = 3  # round 1, round 2, and who asked for a fix confirms it: core/workflow/review/SKILL.md Step 3
 # the head a message asks for: the end of a range, or the hash after the word head. A base or a merge commit is none.
 ASKED_HEAD = re.compile(r"(?:\.\.\.?|\bhead\b[^\n.;,]{0,24}?[\s`:(])`?([0-9a-f]{40})\b", re.I)
@@ -57,11 +58,11 @@ def option(words, *names):
 
 def asked(session, agent, kind, now, rounds, since=0, key=""):
     """True while the call is refused: `rounds` answers of the agent after `since`, then it goes. The parallel calls of one
-    answer are one round, as in agent_state.refuse."""
+    answer are one round."""
     with state.alone(session, agent):
         before = [r["at"] for r in state.read(session, agent)
                   if r["kind"] == kind and r.get("key", "") == key and r.get("at", 0) >= since]
-        if before and abs(now - before[-1]) < state.ROUND_SECONDS:
+        if before and abs(now - before[-1]) < PARALLEL_SECONDS:
             return True
         if len(before) >= rounds:
             return False

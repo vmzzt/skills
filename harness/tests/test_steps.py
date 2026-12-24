@@ -116,8 +116,13 @@ class Publish(Base):
     def test_the_parallel_calls_of_one_answer_are_one_question(self):
         self.work()
         self.assertTrue(self.bash("git push"))
-        self.assertTrue(self.bash("gh pr create --fill", later=1))
+        self.assertTrue(self.bash("gh pr create --fill", later=0.5))
         self.assertEqual(self.bash("git push"), "")
+
+    def test_the_call_that_is_repeated_at_once_goes(self):
+        self.work()
+        self.assertTrue(self.bash("git push"))
+        self.assertEqual(self.bash("git push", later=2), "")
 
     def test_a_whole_chain_publishes_in_silence(self):
         self.work()
@@ -312,6 +317,7 @@ class Draft(Base):
         self.assertTrue(self.send("a" * 41))
         self.assertEqual(self.send("a" * 41), "")
         self.assertTrue(self.send("b" * 41))
+        self.assertEqual(self.send("b" * 41, later=2), "")  # an agent repeats a call in 2 seconds: seen in the real CLI
 
     def test_four_refusals_in_10_minutes_and_it_goes(self):
         for n in range(4):
