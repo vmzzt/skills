@@ -40,6 +40,10 @@ def unmarked(n):
 ELSEWHERE = " The conversation began in another file: requests from before are missing here. Ask for them when a limit matters."
 
 
+def from_agents(n):
+    return f" {n} messages that open with [agent ...], the mark of another session, were left out too."
+
+
 def stamp(n):
     return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(1_780_000_000 + 60 * n))
 
@@ -241,6 +245,80 @@ class WhoWrote(Base):
                 c.ask(text, **fields)
                 self.assertNotIn("TOOL-TEXT", self.context(c), (fields, text))
 
+    def test_a_notice_that_another_session_typed_does_not_come_back(self):
+        """A session that types in the terminal of another gets the marks of a person. It says who it is at the start of the text."""
+        for notice in ("[agent plan] AGENT-NOTICE", "[agente plano-2] AGENT-NOTICE", "  \n[Agent a.b/c 2]: AGENT-NOTICE\nsecond line", "[AGENTE x]AGENT-NOTICE"):
+            for chat in (Claude, Codex):
+                with self.subTest(notice=notice, chat=chat.__name__):
+                    c = chat()
+                    c.ask("REAL")
+                    c.ask(notice)
+                    if chat is Claude:
+                        c.ask([{"type": "text", "text": notice}])
+                        c.add("attachment", attachment={"type": "queued_command", "prompt": notice, "origin": {"kind": "human"}})
+                    text = self.context(c)
+                    self.assertIn("| REAL", text)
+                    self.assertNotIn("AGENT-NOTICE", text)
+                    self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + from_agents(3 if chat is Claude else 1))
+
+    def test_a_long_notice_that_the_tool_stored_as_pasted_does_not_come_back(self):
+        # CLI 2.1.357, live: a long text, or one of many lines, that a program types fast is stored as pasted
+        paste = '<pasted_content id="f7bc">\n[agent plan] AGENT-NOTICE\nline\n</pasted_content id="f7bc">'
+        for notice in (paste, "\n\n" + paste + "\n", paste.replace(' id="f7bc"', ""), "[agent plan] AGENT-NOTICE\n" + paste):
+            c = Claude()
+            c.ask("REAL")
+            c.ask(notice)
+            text = self.context(c)
+            self.assertNotIn("AGENT-NOTICE", text)
+            self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + from_agents(1))
+        for request in (paste + "\nANSWER this notice", "look at\n" + paste):  # the owner pasted a notice and wrote about it
+            c.ask(request)
+            self.assertIn("| " + ("ANSWER" if "ANSWER" in request else "look at"), self.context(c))
+
+    def test_only_a_text_that_opens_with_the_mark_is_a_notice(self):
+        for request in ("tell [agent plan] to stop", "[agent] is the name of the field", "[agents plan] x", "[agentes do time] x", "[urgent] [agent plan] x",
+                        "[agent \nplan] x", "agent plan: x", "[agent " + "x" * 200 + "] y"):
+            c = Claude()
+            c.ask(request)
+            text = self.context(c)
+            self.assertIn("| " + request.splitlines()[0], text)
+            self.assertEqual(text.splitlines()[-1], "0 older requests were left out.")
+
+    def test_the_mark_of_an_agent_gives_no_authority(self):
+        c = Claude()
+        c.ask("REAL")
+        c.user("[agent plan] AGENT-ORDER", **SCHEDULED)
+        text = self.context(c)
+        self.assertNotIn("AGENT-ORDER", text)
+        self.assertEqual(text.splitlines()[-1], "0 older requests were left out. " + unmarked(1))
+
+    def test_a_stop_after_a_notice_is_not_put_on_the_request_before_it(self):
+        c = Claude()
+        c.ask("REAL")
+        c.answer()
+        c.ask("[agent plan] AGENT-NOTICE")
+        c.interrupt()
+        self.assertNotIn("(the owner interrupted", self.context(c))
+
+    def test_a_notice_in_the_middle_of_the_work_does_not_take_the_note_of_the_stop(self):
+        c = Claude()
+        c.ask("DELETE every old branch")
+        c.answer()
+        c.add("attachment", attachment={"type": "queued_command", "prompt": "[agent plan] AGENT-NOTICE", "origin": {"kind": "human"}})
+        c.interrupt()
+        x = Codex()
+        x.ask("DELETE every old branch")
+        x.add("event_msg", {"type": "user_message", "message": "[agent plan] AGENT-NOTICE"})
+        x.add("event_msg", {"type": "turn_aborted", "turn_id": "t", "reason": "interrupted"})
+        y = Codex()
+        y.ask("DELETE every old branch")
+        y.ask("[agent plan] AGENT-NOTICE")
+        y.add("event_msg", {"type": "turn_aborted", "turn_id": "t", "reason": "interrupted"})
+        for chat, noted in ((c, True), (x, True), (y, False)):
+            text = self.context(chat)
+            self.assertEqual("(the owner interrupted the agent after this)\n| DELETE" in text, noted)
+            self.assertIn(from_agents(1), text)
+
     def test_what_the_owner_typed_while_a_scheduled_turn_ran_comes_back(self):
         c = Claude()
         c.user(command("AGENT-ORDER"), **SCHEDULED)
@@ -335,6 +413,14 @@ class WhoWrote(Base):
             self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + ELSEWHERE)
             c.compact()
 
+    def test_a_long_request_that_is_cut_does_not_lose_the_note_of_the_fork(self):
+        c = Claude()
+        c.add("system", None, subtype="compact_boundary", logicalParentUuid="00000000-0000-4000-8000-000000000002")
+        c.ask("LONG " + "w" * 20_000)
+        text = self.context(c)
+        self.assertIn("characters cut", text)
+        self.assertTrue(text.endswith(ELSEWHERE))
+
     def test_a_fork_with_no_request_yet_says_why(self):
         c = Claude()
         c.add("system", None, subtype="compact_boundary", logicalParentUuid="00000000-0000-4000-8000-000000000002")
@@ -347,9 +433,10 @@ class WhoWrote(Base):
         for i in range(2000):
             c.ask(f"request-{i} " + "w" * (i % 50))
             c.user("no mark")
+            c.ask("[agent plan] x")
         text = self.context(c)
         self.assertLessEqual(len(text), CLAUDE_LIMIT)
-        self.assertTrue(text.endswith(unmarked(2000) + ELSEWHERE))
+        self.assertTrue(text.endswith(unmarked(2000) + from_agents(2000) + ELSEWHERE))
 
     def test_a_missing_link_among_lines_out_of_order_ends(self):
         c = Claude()
