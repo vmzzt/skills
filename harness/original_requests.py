@@ -6,9 +6,10 @@ This hook re-reads it and adds the requests to the context, oldest first, each w
 removed (the list of prompt_log.py). It writes no copy of the text.
 
 Only what the file marks as written by the owner counts: no automatic notice, scheduled run, compaction summary, tool
-result, output of a command, message of another agent, or request the owner rewound. One the owner interrupted, or
-whose tool call the owner refused, comes back with that note. A line with no mark, or with one this hook does not know,
-stays out and is counted. The text fits the limit of each tool (Claude Code cuts at 10,000 characters, Codex at
+result, output of a command, message of another agent, or request the owner rewound. A text that opens with
+`[agent <name>]` is of another session that types in this terminal: it stays out and is counted, as a line with no mark
+or with one this hook does not know. A request the owner interrupted, or whose tool call the owner refused, comes back
+with that note. The text fits the limit of each tool (Claude Code cuts at 10,000 characters, Codex at
 about 2,500 tokens): the newest requests win, a long one is cut in the middle, the last line says how many were left
 out. When the conversation does not open, the agent is told so. It always exits 0.
 
@@ -30,6 +31,8 @@ CLAUDE_LIMIT, CODEX_LIMIT = 9000, 7000
 SHORT = 1500  # a request up to this size is never cut to make room for an older one
 WORTH = 300  # less room than this shows nothing useful of a cut request
 GAP = "\n| [...]\n| "
+# how a session that types in the terminal of another says who it is: the file gives that line the marks of a person
+AGENT = re.compile(r"\s*\[agente? [^\]\n]{1,80}\]", re.I)
 ELSEWHERE = " The conversation began in another file: requests from before are missing here. Ask for them when a limit matters."
 INTERRUPTED = "the owner interrupted the agent after this"
 REFUSED = "the owner refused a tool call after this"
@@ -318,10 +321,17 @@ def shorten(text, most):
 
 def report(requests, whole, limit):
     unmarked = sum(text is None for _, text, _ in requests)
-    requests = sorted((r for r in requests if r[1] and r[1].strip()), key=lambda r: r[0])
+    agents = sum(bool(text and AGENT.match(text)) for _, text, _ in requests)
+    requests = sorted((r for r in requests if r[1] and r[1].strip() and not AGENT.match(r[1])), key=lambda r: r[0])
     if not requests:
         raise ValueError("no request of a person in it" + ("" if whole else "; it began in another file"))
-    room, shown = limit - size(INTRO) - 280, []  # 280: the last line with all its notes
+    notes = ""
+    if unmarked:
+        notes += f" {unmarked} messages that the conversation does not mark as the owner's were left out too."
+    if agents:
+        notes += f" {agents} messages that open with [agent ...] were left out too: another session typed them."
+    notes += "" if whole else ELSEWHERE
+    room, shown = limit - size(INTRO) - size(notes) - 60, []  # 60: the rest of the last line
     for n, (when, text, stops) in enumerate(reversed(requests), 1):
         head, body = f"[{when:%Y-%m-%d %H:%M %z}]" + "".join(f" ({s})" for s in stops), quoted(text)
         cost = size(head) + size(body) + 2
@@ -330,16 +340,13 @@ def report(requests, whole, limit):
         if cost > most:
             if most < WORTH:
                 break
-            whole = size(body)
+            full = size(body)
             body = shorten(body, most - size(head) - 40)  # 40: the note on the next line
-            head += f" (about {whole - size(body)} characters cut)"
+            head += f" (about {full - size(body)} characters cut)"
             cost = size(head) + size(body) + 2
         shown.append(f"{head}\n{body}")
         room -= cost
-    last = f"{len(requests) - len(shown)} older requests were left out."
-    if unmarked:
-        last += f" {unmarked} messages that the conversation does not mark as the owner's were left out too."
-    return "\n".join([INTRO, *reversed(shown), last + ("" if whole else ELSEWHERE)])
+    return "\n".join([INTRO, *reversed(shown), f"{len(requests) - len(shown)} older requests were left out.{notes}"])
 
 
 def reread(path):

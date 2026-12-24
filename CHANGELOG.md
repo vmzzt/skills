@@ -9,6 +9,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 - `harness/original_requests.py`, an optional SessionStart hook: after a compaction it re-reads the conversation on disk and
   gives the agent the owner's own requests back, oldest first, without common secret shapes, within the limit of the tool. A request
   the owner interrupted has that note, and a pasted text keeps its marks. It writes no copy. `START.md` names it in place of `prompt_log.py`, which only stores.
+  A message that opens with `[agent <name>]`, typed by another session in the terminal of this one, stays out and is counted.
 
 ### Changed (secret shapes of the two prompt hooks)
 
