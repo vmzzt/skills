@@ -34,15 +34,18 @@ HOUR = r"([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)(?![\d:h])(?![ ]?[ap]\.?m\b)"
 NEAR_SECONDS = 300  # an hour told and the one of the register are the same within this
 SOON_SECONDS = 12 * 3600
 AT = r"(?:at[ée]|antes)(?:[ ]+(?:d?as|d?às|d?a|d?à))?|às|as|by|before|at|until"
-NOUNS = r"aviso|envio|retorno|fecho|termino"  # "retorno da cota às 18h" is a thing, "retorno às 18h" is a promise
+NOUNS = r"aviso|envio|retorno|fecho|termino"  # "retorno da cota às 18h" and "envio agendado" are things, "retorno às 18h" is a promise
 WHOM = r"(?:(?:te|lhe|vos)[ ]+)?"
-I_WILL = (rf"{WHOM}(?:entrego|mando|trago|volto|respondo|concluo|publico|(?:{NOUNS})(?![ ]+d[aeo]s?\b))|"
+SEND = r"(?:send|deliver|finish|reply|answer|report|post|publish|share|update|tell|let|call|message|write|bring|get|have|come)"
+I_WILL = (rf"{WHOM}(?:entrego|mando|trago|volto|respondo|concluo|publico|(?:{NOUNS})(?![ ]+(?:d[aeo]s?|\w+[ai]d[ao]s?)\b))|"
           rf"vou[ ]+{WHOM}(?:entregar|mandar|enviar|avisar|trazer|voltar|retornar|responder|terminar|concluir|fechar|publicar)|"
           r"(?:entregar|mandar|enviar|avisar|trar|voltar|retornar|responder|terminar|concluir|fechar|publicar)ei|"
-          r"fica[ ]+pront[oa]|(?:I(?:'ll|’ll|[ ]will)|I(?:'m|’m|[ ]am)[ ]going[ ]to)[ ]+(?!not\b|never\b)\w+")
-NOT_MINE = r"(?<!o )(?<!um )(?<!nunca )(?<!se )"  # "o aviso às 9h", "não entrego até"
-PROMISES = [re.compile(rf"\b{NOT_MINE}(?:{I_WILL})\b[^.!?:\n]{{0,60}}?(?<!\w)(?:{AT})[ ]+{HOUR}", re.I),
-            re.compile(rf"(?<!\w)(?:at[ée]|antes d)(?:[ ]*[aà]s)?[ ]+{HOUR},?[ ]+(?:eu[ ]+)?(?:te|lhe|vos)[ ]+(?:aviso|entrego|mando|envio|trago|respondo)\b", re.I)]
+          rf"(?:I(?:'ll|’ll|[ ]will)|I(?:'m|’m|[ ]am)[ ]going[ ]to)[ ]+{SEND}")
+NOT_MINE = r"(?<!o )(?<!um )(?<!nunca )(?<!se )(?<!não te )(?<!nao te )(?<!nunca te )"  # "o aviso às 9h", "não te aviso até"
+PROMISES = [re.compile(rf"\b{NOT_MINE}(?:{I_WILL})\b(?:(?![ ][-\u2013\u2014][ ])[^.!?:\n]){{0,60}}?(?<!\w)(?:{AT})[ ]+{HOUR}", re.I),
+            re.compile(rf"(?<!\w)(?:at[ée]|antes d)(?:[ ]*[aà]s)?[ ]+{HOUR},?[ ]+(?:eu[ ]+(?:te[ ]+|lhe[ ]+)?|te[ ]+|lhe[ ]+|vos[ ]+)"
+                       r"(?:aviso|entrego|mando|envio|trago|respondo|volto|fecho|termino|publico)\b", re.I),
+            re.compile(rf"\b(?:by|before)[ ]+{HOUR},?[ ]+I(?:'ll|’ll|[ ]will)[ ]+{SEND}\b", re.I)]
 NOT_SAID = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|^[ \t]*[>|][^\n]*$|\"[^\"\n]*\"|“[^”\n]*”", re.S | re.M)
 
 
@@ -193,16 +196,16 @@ def handle(event):
     if is_ignored(event.get("cwd") or "/"):
         return None
     session, kept = event["session_id"], promises(event["session_id"])
-    for number, one in kept.items():
-        if one["due"] <= time.time() and not one["asked"]:
-            state.add(session, AGENT, "late_asked", id=number)
-            return {"decision": "block", "reason": what_now(number, one)}
+    late = [(number, one) for number, one in kept.items() if one["due"] <= time.time() and not one["asked"]]
     asked = {r["due"] for r in state.read(session, AGENT) if r["kind"] == "hour_asked"}
     hours = [when for when in dict.fromkeys(told(event.get("last_assistant_message") or "", dt.datetime.now().astimezone()))
              if when not in asked and not any(abs(one["due"] - when) <= NEAR_SECONDS for one in kept.values())]
+    for number, _ in late:
+        state.add(session, AGENT, "late_asked", id=number)
     for when in hours:
         state.add(session, AGENT, "hour_asked", due=when)
-    return {"decision": "block", "reason": ask(hours)} if hours else None
+    reasons = [what_now(*one) for one in late] + ([ask(hours)] if hours else [])
+    return {"decision": "block", "reason": " ".join(reasons)} if reasons else None
 
 
 def ask(hours):

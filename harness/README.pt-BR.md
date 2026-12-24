@@ -144,8 +144,8 @@ Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e deslig
 10 minutos antes, e o fim dele acorda a sessão, parada ou não, para falar com a pessoa. Depois: `done 1`, ou `move 1 --by 19:00`.
 
 Com `{"steps": {"promise": true}}` e o gancho `Stop` de `harness/settings.example.json`, o fim da resposta da sessão principal é seguro uma vez
-quando promete uma hora na primeira pessoa sem registro, ou quando uma promessa aberta venceu. Hora de outra coisa, citação, código, tabela,
-pergunta e subagente não seguram nada. O registro guarda uma linha de até 120 letras, sem os formatos comuns de segredo, por 7 dias.
+quando promete uma hora na primeira pessoa sem registro, ou quando uma promessa aberta venceu. Citação, código, tabela, pergunta
+e subagente não seguram nada. A primeira pessoa é lida por uma lista de verbos: a hora de outra coisa quase sempre passa, e o engano é perguntado uma vez. O registro guarda uma linha de até 120 letras, sem os formatos comuns de segredo, por 7 dias.
 
 ## Instalação
 

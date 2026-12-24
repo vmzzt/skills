@@ -269,8 +269,9 @@ With `{"steps": {"promise": true}}` and the `Stop` hook of `harness/settings.exa
   none within 5 minutes of it;
 - when an open promise has passed.
 
-An hour of another thing, a quote, code, a table, a question and a subagent hold nothing. Counted on 9,889 real final answers: 53 would be held.
-How many of the 53 are no promise was not read. The session that ends takes its background commands with it: then only the next answer of the same
+A quote, code, a table, a question and a subagent hold nothing. The first person is read by a list of verbs: most hours of another thing pass, and
+one that is held by mistake is asked once. Counted on 9,898 real final answers: 48 would be held.
+How many of the 48 are no promise was not read. The session that ends takes its background commands with it: then only the next answer of the same
 session asks about the hour that passed. The register keeps the text of the promise: one line of at most 120 characters, common secret shapes out,
 mode 600, deleted after 7 days. The state of the other gates holds no text. An hour with am or pm is not read.
 

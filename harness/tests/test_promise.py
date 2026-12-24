@@ -158,7 +158,7 @@ class Wait(Base):
 class Stop(Base):
     def test_an_hour_promised_with_no_register_is_asked_once(self):
         for n, text in enumerate(("Te aviso até {0}.", "Entrego o relatório às {0}.", "Volto com o número antes das {0}", "Fecho isso até as {1}.",
-                                  "Até {0} eu te mando o resumo.", "Fica pronto até {0}.", "I'll send it by {0}.", "I will report back at {0}.",
+                                  "Até {0} eu te mando o resumo.", "Até as {1} eu entrego.", "By {0} I'll send it.", "I'll send it by {0}.", "I will report back at {0}.",
                                   "Vou te entregar até as {0}.", "Entregarei até as {0}.", "Vou mandar o resumo às {0}", "I'm going to send it by {0}.",
                                   "Retorno às {0}.", "Envio o relatório até {0}.", "> a quote\n\nTe aviso até {0}.", "| a | b |\n|---|---|\n| 1 | 2 |\n\nTe aviso até {0}.", "`x` e \"y\". Te aviso até {0}.")):
             with self.subTest(text):
@@ -196,7 +196,9 @@ print(words[words.index("--by") + 1], promise.due(words[words.index("--by") + 1]
 
     def test_an_hour_that_is_no_promise_ends_in_silence(self):
         for n, text in enumerate(("A janela renova às {0}.", "A reunião vai até {0}.", "O aviso das {0} já saiu.", "O aviso às {0} já saiu.", "Aviso: a janela de manutenção começa às {0}.", "Retorno da cota: às {0}.",
-                     "Retorno da cota às {0}.", "Envio do relatório até {0}.", "I will not finish by {0}.", "I'll never send it by {0}.", "Não vou entregar até {0}.", "Nunca entrego até {0}.",
+                     "Retorno da cota às {0}.", "Envio do relatório até {0}.", "I will not finish by {0}.", "I'll never send it by {0}.", "Não vou entregar até {0}.", "Nunca entrego até {0}.", "O build do CI fica pronto às {0}.", "I will need your approval before {0}.",
+                     "I'll be blocked until {0}.", "Envio agendado para rodar às {0}.", "Aviso - a cota volta às {0}.", "Não te aviso até {0}.",
+                     "I will probably not finish by {0}.", "Nunca te mando até {0}.",
                      "I will send it by {0} pm.", "Teto de cota até {0}: 58%.", "> Te aviso até {0}.", "`te aviso até {0}`",
                      "```\nTe aviso até {0}\n```", "| Te aviso até {0} | x |", "Não entrego até {0}.", "Você me avisa até {0}?", "Entrego até {0}?", "Te aviso quando fechar.",
                      "O programa roda às {0}. Te aviso.", "Ele disse: \"te aviso até {0}\".", "The job runs at {0}.")):
@@ -217,6 +219,14 @@ print(words[words.index("--by") + 1], promise.due(words[words.index("--by") + 1]
         self.run_tool("move", "1", "--by", at(0.03))  # the new hour passes too
         time.sleep(2.5)
         self.assertIn("passed", self.stop("Segui."))
+
+    def test_a_promise_that_passed_and_a_new_hour_are_asked_together(self):
+        self.run_tool("add", "the report", "--by", at(0.03))
+        time.sleep(2.5)
+        new = hour(90)
+        why = self.stop(f"Atrasou. Te aviso até {new}.")
+        self.assertIn("the report", why)
+        self.assertIn(f"--by {new}", why)
 
     def test_the_answer_to_a_held_stop_and_a_subagent_are_never_held(self):
         said = f"Te aviso até {hour(90)}."
