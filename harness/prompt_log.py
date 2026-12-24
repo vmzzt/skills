@@ -21,9 +21,12 @@ import sys
 
 LIMIT = 4000
 SECRET_NAME = r"password|passwd|senha|secret|token|(?:api|access|secret)[_-]?key"
-# "the secret: never publish it" is a limit, not a value: a plain word with more words behind it, or a word that forbids. Without
-# this the filter would give the agent the opposite of the request.
-SENTENCE = r"[ \t]*(?:[^\W\d_]+[,;]?[ \t]+\S|(?:n[ãa]o|nunca|jamais|nem|sem|never|not|no|don't|do|without)\b)"
+# "the secret: never publish it" is a limit. A word that forbids or limits is no value: without it the filter would give the agent the
+# opposite of the request. Every other word after the name goes, even when it is a plain one.
+FORBIDS = (r"(?:n[ãa]o|nunca|jamais|nem|sem|nada|nenhuma?|ningu[ée]m|evite|pare|s[óo]|somente|apenas|exceto|proibido|"
+           r"never|not|no|none|nobody|do|cannot|must|without|avoid|stop|only|except|[a-z]{2,7}n['’]t|can['’]t|dont|cant)")
+# also as **never**, (never) or "never"; what is glued to it (never-4x, never,4x) is a value
+LIMIT_WORD = (r"(?:[*_~(\[]{0,3}" + FORBIDS + r"|[\"'“‘]" + FORBIDS + r"[\"'”’])[*_~)\],.;:!?]{0,4}(?:\s|$)")
 SECRETS = [
     re.compile(r"-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(-----END [A-Z ]*PRIVATE KEY-----|$)"),
     re.compile(r"\bgh[pousr]_[A-Za-z0-9]{20,}"),
@@ -35,10 +38,10 @@ SECRETS = [
     re.compile(r"\bxox[abprs]-[A-Za-z0-9-]{10,}"),
     re.compile(r"(?i)\b(?:Bearer\s+|Basic\s+(?=[A-Za-z+/]*[0-9=]))[A-Za-z0-9._~+/=-]{16,}"),
     re.compile(r"(?<=://)[^\s/:@]{0,200}:[^\s/@]{1,200}@"),  # user:password@ of an address
-    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value on the same line
-    re.compile(r"""(?i)["']?(?<![\w.-])[\w.-]{0,200}?(?:""" + SECRET_NAME + r""")["']?[ \t]*(?:=|:(?!""" + SENTENCE + r"""))[ \t]*"""
-               r"""(?:"[^"\n]*"|'[^'\n]*'|\S+)"""),
-    re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)[ \t](?!" + SENTENCE + r")[ \t]*\S+"),
+    # a name that ends in password, senha, token ..., in a file, in JSON or in a sentence, and its value, also on the next line
+    re.compile(r"""(?i)["']?(?<![\w.-])[\w.-]{0,200}?(?:""" + SECRET_NAME + r""")["']?\s*[=:](?!\s*""" + LIMIT_WORD + r""")\s*"""
+               r"""(?:"[^"\n]*"\S*|'[^'\n]*'\S*|\S+)"""),
+    re.compile(r"(?i)(?<!\S)--?(?:password|senha|secret|token)\s(?!\s*" + LIMIT_WORD + r")\s*\S+"),
 ]
 
 

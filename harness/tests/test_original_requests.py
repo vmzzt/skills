@@ -591,11 +591,26 @@ class Text(Base):
             self.assertNotIn("Q" * 16, text)
             self.assertInOrder(text, "BEGIN", "<REDACTED>", "FINISH")
 
+    def test_a_value_in_a_sentence_or_on_the_next_line_is_removed(self):
+        # every one of these was removed before the words that forbid were kept
+        for ask in ("password:\nMADEUP-9", "login: root, password: MADEUP, host: db", "password: MADEUP # prod", "password: not-MADEUP-9f8a7b",
+                    "use api_key: " + "MADEUP" * 4 + " for the call", "--password MADEUP --host db", "senha: MADEUP e siga", "token = MADEUP now",
+                    "password: nunca-MADEUP", "password: never,MADEUP", 'password: "do MADEUP now"', "password: **MADEUP**", "token: client-MADEUP", "password: MADEUPnt now", 'token="a"MADEUP', "secret:\n\nMADEUP"):
+            c = Claude()
+            c.ask("BEGIN " + ask + "\nEND")
+            text = self.context(c)
+            self.assertNotIn("MADEUP", text, ask)
+            self.assertInOrder(text, "BEGIN", "<REDACTED>", "END")
+
     def test_plain_words_are_no_secret(self):
         c = Claude()
         for limit in ("The secret: never publish the folder", "senha: nunca mude o campo", "token: não troque", "Sobre a senha: nunca apague o cofre antigo.",
                       "About the token: do not publish the package.", "Cuidado com o token: não publique", "About the client secret: never rotate it",
-                      "Rode sem --senha nunca passe na linha", "Sobre a senha: nunca, em hipótese alguma", "senha:\n| Não apague o cofre antigo", "token:nunca publique"):
+                      "Rode sem --senha nunca passe na linha", "Sobre a senha: nunca, em hipótese alguma", "senha:\n| Não apague o cofre antigo", "token:nunca publique",
+                      "password: don't print it", "password: don\u2019t print it", "token: only the owner reads it", "senha: ninguém troca", "token: evite o log",
+                      "secret = never in the log", "senha: jamais.",
+                      "The token: can't leave this machine", "Sobre o token: **não** publique o pacote", "password: shouldn't go out", "token: _never_ log it",
+                      'senha: "nunca" no log', "secret: (never) in the log", "token: won\u2019t be shared"):
             c.ask(limit.replace("\n| ", "\n"))
             self.assertIn(limit, self.context(c))
         words = "Use tokens.css, the password screen and https://example.test/a:b?c=d@e. O campo de senha fica igual. Basic layout, basic responsibilities stay, no token."

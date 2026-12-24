@@ -92,8 +92,8 @@ the context what the owner asked, oldest first, each request with its time. It w
 - The file cannot tell the owner from a program that types in the terminal of the session, nor from who writes in the file itself.
 - After `--fork-session` of a session that was already compacted, and in a Codex thread that inherits its start, the older requests are in
   another file. The hook does not read it, and the last line says that they are missing.
-- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. A sentence about a secret
-  ("the token: do not publish it") keeps its words, so a password that is a plain word in the middle of a sentence stays too. The hook writes no copy, but the tool stores in the
+- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. The word after "the token:" goes even
+  in a sentence, but a word that forbids or limits (never, do not, only) stays. The hook writes no copy, but the tool stores in the
   conversation what the hook gives back.
 - Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
   is cut in the middle, and the last line says how many were left out.

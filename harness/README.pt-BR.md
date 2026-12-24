@@ -62,8 +62,8 @@ agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava c
 - O arquivo não distingue o dono de um programa que digita no terminal da sessão, nem de quem escreve no próprio arquivo.
 - Depois de `--fork-session` numa sessão já compactada, e numa thread do Codex que herda o começo, os pedidos antigos ficam em outro
   arquivo. O gancho não lê esse arquivo, e a última linha avisa que eles faltam.
-- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos. Uma frase sobre o segredo ("a senha: nunca mude")
-  fica inteira; por isso, uma senha que é palavra comum no meio de uma frase também fica. O gancho não grava cópia, mas a ferramenta guarda na conversa o que ele devolve.
+- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos. A palavra depois de "a senha:" sai até
+  numa frase, mas a que proíbe ou limita (nunca, não, só) fica. O gancho não grava cópia, mas a ferramenta guarda na conversa o que ele devolve.
 - Até 9.000 caracteres no Claude Code e 7.000 no Codex, para a ferramenta não cortar. Os mais novos têm preferência, um pedido
   longo é cortado no meio, e a última linha diz quantos ficaram de fora.
 - Quando a conversa não abre, o agente recebe o aviso de que o gancho não conseguiu reler, e segue.
