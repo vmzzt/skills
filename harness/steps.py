@@ -38,13 +38,16 @@ ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|delta|revis\w+|rodada|leit
 REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
 DRAFT_KEYS = {"tools", "max_chars", "max_lines", "no_format", "forbidden"}
 DRAFT_FIELDS, HTML_FIELDS = ("message", "text", "body", "content", "comment"), ("htmlBody", "html_body")
-CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.S)
+CODE = re.compile(r"```.*?(?:```|\Z)|~~~.*?(?:~~~|\Z)|`[^`\n]*`", re.S)
 FORMATS = {"dash": re.compile(r"[\u2013\u2014]"), "heading": re.compile(r"^#{1,6} ", re.M), "table": re.compile(r"^[ \t]*\|.*\|", re.M),
            "list": re.compile(r"^[ \t]*(?:[-*\u2022]|\d{1,3}[.)])[ \t]", re.M),
-           "bold": re.compile(r"(?<![\w*(])\*\*?[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*?(?![\w*])"),
+           "bold": re.compile(r"(?<![\w*])\*\*[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*(?![\w*])|"
+                              r"(?<![\w*(])\*\*?[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*?(?![\w*])"),
            "code": re.compile(r"```"), "emoji": re.compile("[\U0001f1e6-\U0001f1ff\U0001f300-\U0001faff\u2600-\u27bf\u2b50\u2b55]")}
+IS_HTML = re.compile(r"</?(?:html|body|p|div|br|span|a|ul|ol|li|b|strong|i|em|table|pre|style|h[1-6])\b[^<>]*>", re.I)
+UNSEEN = ("style", "script", "head")  # tags whose inside no reader sees
 # what the tags of a mail say, in the signs the formats are read by; every other tag is no text
-HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), (r"(?:br|/p|/div)", "\n"))]
+HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), ("/?pre", "\n```\n"), (r"(?:br|/p|/div)", "\n"))]
 DRAFT_SECONDS, DRAFT_ROUNDS = 600, 4
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
@@ -165,22 +168,36 @@ def limits_of(tool, rules):
     for one in rules["draft_limits"]:
         names, words = one["tools"], one.get("forbidden", [])
         wrong = set(one) - DRAFT_KEYS or not all(isinstance(x, str) for x in [*names, *words]) or isinstance(names, str) or isinstance(words, str)
-        if wrong or set(one.get("no_format", [])) - set(FORMATS) or not all(type(one.get(k, 0)) is int for k in ("max_chars", "max_lines")):
+        wrong = wrong or not all(w.strip() for w in words)
+        if wrong or set(one.get("no_format", [])) - set(FORMATS) or not all(type(one.get(k, 0)) is int and one.get(k, 0) >= 0 for k in ("max_chars", "max_lines")):
             raise ValueError("draft_limits")
     return next((one for one in rules["draft_limits"] if any(fnmatch.fnmatchcase(tool, p) for p in one["tools"])), None)
 
 
 def drafts(data):
     """The texts of a message, each measured alone. The HTML of a mail counts only when it has no plain text."""
-    plain = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str)]
+    plain = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str) and data[k].strip()]
+    plain = [from_html(text) if IS_HTML.search(text) else text for text in plain]
     return plain or [from_html(data[k]) for k in HTML_FIELDS if isinstance(data.get(k), str)]
+
+
+def without(tag, text):
+    """The text with no `<tag>...</tag>`. One that never closes stays, and ends the search: a hostile text is read once."""
+    low, kept, at, opened = text.lower(), [], 0, re.compile(rf"<{tag}[\s>]")
+    while (start := opened.search(low, at)) and (end := low.find(f"</{tag}>", start.end())) >= 0:
+        kept.append(text[at:start.start()])
+        at = end + len(tag) + 3
+    return "".join(kept) + text[at:]
 
 
 def from_html(text):
     import html
+    for tag in UNSEEN:
+        text = without(tag, text)
     for rx, sign in HTML:
         text = rx.sub(sign, text)
-    return html.unescape(re.sub(r"<[^<>]*>", "", text)).strip()
+    text = re.sub(r"&#x?[0-9a-f]{9,};?", "", re.sub(r"<[^<>]*>", "", text), flags=re.I)  # no character has so long a number
+    return re.sub(r"\n\s*\n", "\n", html.unescape(text)).strip()
 
 
 def off_limits(text, limits):

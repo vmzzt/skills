@@ -338,14 +338,27 @@ class Draft(Base):
         html = "<html><body><p>Short &amp; plain</p></body></html>"
         self.assertEqual(self.send({"body": "Short & plain", "htmlBody": html}), "")
         self.assertEqual(self.send({"htmlBody": html}), "")
+        for n, empty in enumerate(("", "  \n")):
+            self.assertIn("synergy", self.send({"body": empty, "htmlBody": "<p>synergy</p>"}, session=f"e{n}"))
+        self.assertIn("synergy", self.send({"htmlBody": "&#" + "9" * 6000 + "; synergy"}, session="huge"))
         for name, inside in (("list", "<ul><li>one</li></ul>"), ("bold", "a <b>b</b> c"), ("bold", "a <strong>b</strong> c"), ("heading", "<h2>One</h2>"),
                              ("table", "<table><tr><td>a</td></tr></table>"), ("characters", "<p>" + "a" * 21 + "</p>")):
             self.assertIn(name, self.send({"htmlBody": inside}, session=inside), inside)
 
+    def test_html_in_a_field_of_plain_text_is_read_without_its_tags(self):
+        self.limit({"tools": ["*"], "max_chars": 20, "max_lines": 3, "no_format": ["list", "heading"]})
+        style = '<style>p { color: red; margin: 0 0 12px }</style>'
+        self.assertEqual(self.send({"body": style + '<p style="color:red">one</p><p>two</p><p>three</p>'}), "")
+        self.assertEqual(self.send({"body": "<header>hi</header><p>you</p>"}, session="header"), "")
+        self.limit({"tools": ["*"], "no_format": ["list", "heading"]})
+        self.assertEqual(self.send({"body": "<p>run</p><pre># x\n- y</pre>"}, session="pre"), "")
+        self.assertIn("list", self.send({"body": "<ul><li>one</li></ul>"}, session="list"))
+        self.assertEqual(self.send({"message": "a < b and c > d"}, session="signs"), "")
+
     def test_a_text_made_to_be_slow_is_quick(self):
         import time
         self.limit({"tools": ["*"], "max_chars": 5, "no_format": ["dash", "heading", "table", "list", "bold", "code", "emoji"], "forbidden": ["synergy"]})
-        for n, sign in enumerate(("<", "<li", "`", "```", "*a", "**", "| ", "# ", "- ", "&lt;", " \t")):
+        for n, sign in enumerate(("<", "<li", "<style>", "<p>", "~~~", "`", "```", "*a", "**", "| ", "# ", "- ", "&lt;", " \t")):
             for field in ("message", "htmlBody"):
                 start = time.monotonic()
                 self.send({field: sign * (300_000 // len(sign))}, session=f"q{n}{field}")
@@ -360,9 +373,9 @@ class Draft(Base):
     def test_what_is_inside_code_and_a_sign_that_is_no_format_pass(self):
         self.limit({"tools": ["*"], "no_format": ["heading", "list", "table", "bold", "dash", "emoji"]})
         for text in ("Run:\n```\n# install\n- a\n| a | b |\n**x** \u2014\n```\nand tell me", "Apaguei os *.log e os *.tmp.", "2 * 3 * 4", "use `**kwargs` and `*args`", "a - b",
-                     "-1 grau", "1.5 h", "f(*a, *b)", "the `# x` line", "**kwargs only", "\u20ac 5 \u2192 6"):
+                     "-1 grau", "1.5 h", "f(*a, *b)", "the `# x` line", "**kwargs only", "~~~\n# x\n- y\n~~~", "\u20ac 5 \u2192 6"):
             self.assertEqual(self.send(text, session=text), "", text)
-        for name, text in (("bold", "so **a**."), ("bold", "*Aviso*: hoje"), ("emoji", "ok \u2b50"), ("emoji", "\U0001f1e7\U0001f1f7 ok"), ("heading", "```\nx\n```\n# Title")):
+        for name, text in (("bold", "so **a**."), ("bold", "(**a b**)"), ("bold", "*Aviso*: hoje"), ("emoji", "ok \u2b50"), ("emoji", "\U0001f1e7\U0001f1f7 ok"), ("heading", "```\nx\n```\n# Title")):
             self.assertIn(name, self.send(text, session=text), text)
 
     def test_the_writing_skill_is_asked_first_when_both_are_on(self):
@@ -380,7 +393,8 @@ class Draft(Base):
 
     def test_broken_limits_let_the_message_go_and_say_so(self):
         for limits in ("x", [1], [{"max_chars": 5}], [{"tools": ["*"], "max_chars": "5"}], [{"tools": ["*"], "no_format": ["colour"]}], [{"tools": ["*"], "forbidden": "x"}],
-                       [{"tools": ["*"], "max_chars": True}], [{"tools": ["*"], "max_char": 5}]):
+                       [{"tools": ["*"], "max_chars": True}], [{"tools": ["*"], "max_char": 5}], [{"tools": ["*"], "max_chars": -1}],
+                       [{"tools": ["*"], "forbidden": [""]}], [{"tools": ["*"], "forbidden": [" "]}]):
             self.configure(steps={"draft": True, "draft_limits": limits})
             ev = {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": SLACK, "tool_input": {"message": "a" * 90}, "cwd": self.plain}
             r = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(ev), capture_output=True, text=True, env=self.env)

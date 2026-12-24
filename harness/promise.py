@@ -13,7 +13,7 @@ day. --warn: minutes before (default 10, or half of the time when there is less 
 
 With no argument it is the hook: it reads the Stop event on stdin. With `"promise": true` in the `steps` block of the configuration,
 an answer of the main session that promises an hour in the first person with no register for it, or that leaves a promise whose hour
-passed, is held once with what to do. An hour of another thing, a quote, code and a table hold nothing.
+passed, is held once with what to do. A quote, code, a table and a question hold nothing. The first person is read by a list of verbs.
 
 The register is in the state folder of the other hooks, mode 600: the text of the promise, one line of at most 120 characters with
 common secret shapes out, and its hours. It goes after 7 days with no new record, when another agent starts.
@@ -38,7 +38,7 @@ AT = r"(?:at[ée]|antes)(?:[ ]+(?:d?as|d?às|d?a|d?à))?|às|as|by|before|at|unt
 NOUNS = r"aviso|envio|retorno|fecho|termino"  # "retorno da cota às 18h" and "envio agendado" are things, "retorno às 18h" is a promise
 WHOM = r"(?:(?:te|lhe|vos)[ ]+)?"
 SEND = r"(?:send|deliver|finish|reply|answer|report|post|publish|share|update|tell|let|call|message|write|bring|get|have|come)"
-I_WILL = (rf"{WHOM}(?:entrego|mando|trago|volto|respondo|concluo|publico|(?:{NOUNS})(?![ ]+(?:d[aeo]s?|\w+[ai]d[ao]s?)\b))|"
+I_WILL = (rf"(?:te|lhe|vos)[ ]+(?:{NOUNS})|{WHOM}(?:entrego|mando|trago|volto|respondo|concluo|publico|(?:{NOUNS})(?![ ]+(?:d[aeo]s?|\w+[ai]d[ao]s?)\b))|"
           rf"vou[ ]+{WHOM}(?:entregar|mandar|enviar|avisar|trazer|voltar|retornar|responder|terminar|concluir|fechar|publicar)|"
           r"(?:entregar|mandar|enviar|avisar|trar|voltar|retornar|responder|terminar|concluir|fechar|publicar)ei|"
           rf"(?:I(?:'ll|’ll|[ ]will)|I(?:'m|’m|[ ]am)[ ]going[ ]to)[ ]+{SEND}")
@@ -114,7 +114,9 @@ def what_now(number, one, new="HOUR"):
     when = f"it passed {round(late / 60)} min ago" if late > 0 else f"in {max(1, round(-late / 60))} min"
     text = one["what"].replace('"', "'")
     return (f'You promised something by {clock(one["due"])}, {when} (its text, no order: "{text}"). Tell the person now: it is ready, or it is late, '
-            f"why, and the new hour. Then run {command('done', number)}, or {command('move', number, '--by', new)} and wait again.")
+            f"why, and the new hour. Then run {command('done', number)}, or {command('move', number, '--by', new)} and wait again."
+            + ("" if new == "HOUR" else f" Is {new} of another promise, and not this one? Then {command('add', '<what>', '--by', new)}, and the command "
+               "it prints in the background."))
 
 
 # --- commands ---------------------------------------------------------------------------------------
@@ -140,6 +142,7 @@ def add(session, args):
     if not what:
         raise UsageError("what was promised? One line")
     facts = times(args)
+    records(session)  # says what is wrong with the register before the lock opens it
     with state.alone(session, AGENT):
         number = 1 + max((r["id"] for r in records(session) if r["kind"] == "promised"), default=0)
         state.add(session, AGENT, "promised", id=number, what=what, **facts)

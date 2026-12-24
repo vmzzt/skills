@@ -160,7 +160,7 @@ reminder for a session that starts there. Use it to install in steps.
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
 gave_up, exit_block, ready, asked, held, let_go, card, publish_asked, text_asked, draft_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
-request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, the names of the six fields, a document extension of the
+request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, a hash of a message that was held (a short one can be guessed from it), the names of the six fields, a document extension of the
 configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text, but for the line of a promise (below). A file with no new
 record for 7 days is deleted.
 
@@ -246,15 +246,15 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
     {"tools": ["mcp__*chat*"], "max_chars": 600, "max_lines": 8, "no_format": ["heading", "table"], "forbidden": ["synergy"]}]}}
   ```
 
-  The first line whose `tools` names the tool counts. Formats: `dash`, `heading`, `table`, `list`, `bold`, `code`, `emoji`. A forbidden word is whole and
+  The first line whose `tools` names the tool counts, and only a tool that is also in `text_tools` is measured. Formats: `dash`, `heading`, `table`, `list`, `bold`, `code`, `emoji`. A forbidden word is whole and
   in any case. Counted on 396 real drafts: the median has 471 characters, 168 pass 600, 168 have a list and 61 have bold. So a limit copied from
   somewhere else stops half of the messages: count yours first. A sign inside code is no
-  format. The fields `message`, `text`, `body`, `content` and `comment` are measured, each alone; the HTML of a mail only when it has no plain text. A
+  format. The fields `message`, `text`, `body`, `content` and `comment` are measured, each alone; the HTML of a mail only when it has no plain text, and without its tags. A
   subject, nested blocks and a text written by a Bash command are not. The 4 refusals are of the whole session: after them the next messages go
   unmeasured until 10 minutes pass.
 - **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
   machine. It asks GitHub nothing. The head it asks for is the end of a range or the hash after the word
-  "head", so a base or a merge commit counts for nothing. A message that names two pull requests, a head already reviewed or no full head passes.
+  "head", so a base or a merge commit named in another way counts for nothing ("the head of main <sha>" is still read as one). A message that names two pull requests, a head already reviewed or no full head passes.
 - Replayed on the 37,800 real calls of the two days: `publish` asked 14 times, each with a step that was missing; `rounds` held 5 of 975
   messages to agents, all of them a fourth round or later, and 3 more like them passed unseen; `text` asked in 6 stretches of 4 hours.
 - Cost, in CPU time per call (median of 21 runs, Linux): 19 to 23 ms off, as before this part; 22 ms on for most commands, 25 to 29 ms on for a push, a
