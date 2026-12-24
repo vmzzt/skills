@@ -86,6 +86,7 @@ quer um documento sem dizer o formato?
 | `entry_gate.py` | PreToolUse em Skill, UserPromptExpansion | registra cada skill chamada por agente |
 | `entry_gate.py` | PreToolUse em Write, Edit, NotebookEdit, Bash | nega a primeira edição ou `git commit` dentro de repositório git até o agente chamar `deliver-task`, `fast-lane` ou `ship-wave`; depois de 2 rodadas negadas libera e registra `gave_up` |
 | `entry_gate.py` com `readiness.py`, desligado por padrão | PreToolUse nas mesmas ferramentas, nas que disparam subagente e nas que chegam a uma pessoa | o cartão de prontidão (abaixo): na dúvida o agente não faz, pergunta |
+| `entry_gate.py` com `steps.py`, desligado por padrão | PreToolUse em Bash, em Agent e SendMessage, e nas que escrevem a uma pessoa | os passos pulados (abaixo): envio sem a cadeia, texto sem skill de escrita, rodada de revisão a mais |
 | `exit_gate.py` | SubagentStop | o autor que pulou skill da pista ouve a lista uma vez e depois para |
 | `merge_gate.py` | PreToolUse em Bash | recusa `gh pr merge` e `gh api .../merge` crus e aponta `tools/merge-pr.py` |
 
@@ -126,6 +127,16 @@ Para ligar, ponha `{"ready": {"on": true}}` no arquivo local (pode ser só isso)
   mesma resposta contam uma rodada só.
 - Cada skill de entrada começa uma tarefa e pede cartão novo. A sessão principal, com cartão ou liberada, cobre os subagentes.
 - Desligado, o `tools/brief.py` só avisa quando falta o cartão.
+
+### Passos pulados (desligado por padrão)
+
+Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e desliga: `{"steps": {"publish": true, "text": true, "rounds": true}}`.
+
+- `publish`: antes de `git push` ou `gh pr create`, a sessão principal que mudou um repositório ouve, uma vez por tarefa, quais skills
+  da pista faltaram. Skill chamada há menos de 4 horas vale, e a chamada por subagente da tarefa também.
+- `text`: mensagem a uma pessoa, ou o rascunho dela, espera uma skill de escrita das últimas 4 horas. Depois de 2 recusas, passa.
+- `rounds`: pedir a revisão de um head novo, num PR com 3 heads já revistos, espera a linha `Round reason: <motivo>`. Depois de 2
+  recusas, passa. Precisa do `SendMessage` no matcher da trava de entrada (`harness/settings.example.json`).
 
 ## Instalação
 

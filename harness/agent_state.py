@@ -2,8 +2,9 @@
 
 `<state>/agents/<session>.<agent>.jsonl` (agent "main" for the main session), mode 0600, one JSON
 record per line: skill (name, and the risk and review-round words of its arguments), edit, commit,
-denied, gave_up, exit_block, and of the ready card ready, asked, held, let_go (readiness.py). Fixed words
-and times only: never a path, a command or a text. A record is one O_APPEND write; what is read first and written after
+denied, gave_up, exit_block, of the ready card ready, asked, held, let_go (readiness.py), and of the steps
+card, publish_asked, text_asked, round_asked, reviewed, verdict (steps.py). Fixed words, times, the number of a pull request, a hash of its
+repository and the start of its heads: never a path, a command or a text. A record is one O_APPEND write; what is read first and written after
 (the rounds of refuse()) takes the lock of the file. <state> is $SKILLS_STATE_DIR, else
 $XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness, as in prompt_log.py. A file with no
 new record for 7 days is deleted when another agent starts its own.
@@ -23,7 +24,7 @@ except ImportError:  # no file lock on this platform: parallel calls may count a
 ENTRY = ("deliver-task", "fast-lane", "ship-wave")
 SKILL_NAME = re.compile(r"[a-z0-9][a-z0-9:_-]{0,63}")
 RISK = re.compile(r"\bR([0-3])\b")
-NEEDS = {"skill": "name", "denied": "at", "held": "at", "asked": "points"}  # the field a record of this kind is useless without
+NEEDS = {"skill": "name", "denied": "at", "held": "at", "asked": "points", "reviewed": "key"}  # the field a record of this kind is useless without
 READY_LISTS = ("dispatch", "read_only_agents", "deliver", "documents")
 KEEP_SECONDS = 7 * 86400
 MAX_ROUNDS = 2
@@ -115,7 +116,7 @@ def refuse(session, agent, kind, released, now, of_task=list):
         return False
 
 
-def add_skill(session, agent, name, args):
+def add_skill(session, agent, name, args, now=None):
     name = name.strip()
     if not SKILL_NAME.fullmatch(name):
         return
@@ -125,7 +126,7 @@ def add_skill(session, agent, name, args):
         facts["risk"] = "R" + max(risks)
     if ROUND.search(args):
         facts["round"] = True
-    add(session, agent, "skill", name=name.rsplit(":", 1)[-1], **facts)
+    add(session, agent, "skill", name=name.rsplit(":", 1)[-1], at=time.time() if now is None else now, **facts)
 
 
 def who(event):
@@ -188,6 +189,23 @@ def ready_rules():
                 raise TypeError
         documents = [e.lstrip(".").lower() for e in rules["documents"]]
         return {**rules, "documents": documents, "entries": {*ENTRY, *(n for f in config.get("folders", []) for n in f.get("entry", []))}}
+    return configured(read, None)
+
+
+STEP_SWITCHES = ("publish", "text", "rounds")
+STEP_LISTS = ("text_tools", "text_skills")
+
+
+def step_rules():
+    """The `steps` part of the configuration, None while every step is off."""
+    def read(config):
+        rules = config.get("steps", {})
+        with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "skill-gate.example.json"), encoding="utf-8") as fh:
+            rules = {**json.load(fh)["steps"], **rules}
+        if not all(isinstance(rules[k], bool) for k in STEP_SWITCHES) or not all(
+                isinstance(rules[k], list) and all(isinstance(x, str) for x in rules[k]) for k in STEP_LISTS):
+            raise TypeError
+        return rules if any(rules[k] for k in STEP_SWITCHES) else None
     return configured(read, None)
 
 
