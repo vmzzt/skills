@@ -145,7 +145,7 @@ Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e deslig
 
 Com `{"steps": {"promise": true}}` e o gancho `Stop` de `harness/settings.example.json`, o fim da resposta da sessão principal é seguro uma vez
 quando promete uma hora na primeira pessoa sem registro, ou quando uma promessa aberta venceu. Citação, código, tabela, pergunta
-e subagente não seguram nada. A primeira pessoa é lida por uma lista de verbos: a hora de outra coisa quase sempre passa, e o engano é perguntado uma vez. O registro guarda uma linha de até 120 letras, sem os formatos comuns de segredo, por 7 dias.
+e subagente não seguram nada. A primeira pessoa é lida por uma lista de verbos: a hora de outra coisa quase sempre passa, e o engano é perguntado uma vez. O registro guarda uma linha de até 120 letras, sem os formatos comuns de segredo, e sai depois de 7 dias sem uso.
 
 ## Instalação
 

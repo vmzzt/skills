@@ -120,7 +120,7 @@ request ask for a document with no format?
 | `entry_gate.py` | PreToolUse on Write, Edit, NotebookEdit, Bash | denies the first edit or commit (`git commit`, `merge`, `rebase`, `cherry-pick`, `revert`, `am`) inside a git repository until that agent called `deliver-task`, `fast-lane` or `ship-wave`; after 2 denied rounds it lets go and records `gave_up` |
 | `entry_gate.py` with `readiness.py`, off by default | PreToolUse on the same tools, on the ones that launch a subagent and on the ones that reach a person | the ready card (below): in doubt the agent does not do it, it asks |
 | `entry_gate.py` with `steps.py`, off by default | PreToolUse on Bash, on Agent and SendMessage, and on the tools that write to a person | the skipped steps (below): publish without the chain, a text without a writing skill, a review round too many |
-| `promise.py`, off by default | Stop, main session | an hour promised to a person (below): asked once when nothing will wake the session before it |
+| `promise.py`, off by default | Stop, main session | an hour promised to a person (below): asked once when the register has none for it, or when it passed |
 | `exit_gate.py` | SubagentStop | an author (edited or committed in a repository) that skipped skills of its lane hears the list once, answers it at the end of its whole report, then stops |
 | `merge_gate.py` | PreToolUse on Bash | refuses a raw `gh pr merge` or `gh api .../merge` and names `tools/merge-pr.py` |
 
@@ -270,10 +270,11 @@ With `{"steps": {"promise": true}}` and the `Stop` hook of `harness/settings.exa
 - when an open promise has passed.
 
 A quote, code, a table, a question and a subagent hold nothing. The first person is read by a list of verbs: most hours of another thing pass, and
-one that is held by mistake is asked once. Counted on 9,898 real final answers: 48 would be held.
+one that is held by mistake is asked once. Counted on 9,903 real final answers: 48 would be held.
 How many of the 48 are no promise was not read. The session that ends takes its background commands with it: then only the next answer of the same
 session asks about the hour that passed. The register keeps the text of the promise: one line of at most 120 characters, common secret shapes out,
-mode 600, deleted after 7 days. The state of the other gates holds no text. An hour with am or pm is not read.
+mode 600. It goes after 7 days with no new record, when another agent starts: a promise for later than that needs another reminder. The hook
+reads the register, not the wait: a promise whose wait never ran is asked only when it passed. The state of the other gates holds no text. An hour with am or pm is not read.
 
 ### Merge: `tools/merge-pr.py`
 
