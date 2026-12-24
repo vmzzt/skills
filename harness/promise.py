@@ -30,14 +30,18 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import agent_state as state  # noqa: E402
 
 AGENT = "promises"  # the register is a file of the state folder, as one of an agent
-HOUR = r"([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)(?![\d:h])"
+HOUR = r"([01]?\d|2[0-3])(?::([0-5]\d)|h([0-5]\d)?)(?![\d:h])(?![ ]?[ap]\.?m\b)"  # 6:00 pm is not read
 NEAR_SECONDS = 300  # an hour told and the one of the register are the same within this
 SOON_SECONDS = 12 * 3600
 AT = r"(?:at[ée]|antes)(?:[ ]+(?:d?as|d?às|d?a|d?à))?|às|as|by|before|at|until"
-I_WILL = (r"(?:(?:te|lhe|vos)[ ]+)?(?:aviso|entrego|mando|envio|trago|volto|retorno|respondo|termino|concluo|fecho|publico)|"
-          r"fica[ ]+pront[oa]|I(?:'ll|’ll|[ ]will)[ ]+\w+")
-NOT_MINE = r"(?<!não )(?<!nao )(?<!nunca )(?<!o )(?<!um )(?<!do )(?<!no )(?<!ao )(?<!se )"  # "o aviso das 9h", "não entrego até"
-PROMISES = [re.compile(rf"\b{NOT_MINE}(?:{I_WILL})\b[^.!?\n]{{0,60}}?(?<!\w)(?:{AT})[ ]+{HOUR}", re.I),
+NOUNS = r"aviso|envio|retorno|fecho|termino"  # "retorno da cota às 18h" is a thing, "retorno às 18h" is a promise
+WHOM = r"(?:(?:te|lhe|vos)[ ]+)?"
+I_WILL = (rf"{WHOM}(?:entrego|mando|trago|volto|respondo|concluo|publico|(?:{NOUNS})(?![ ]+d[aeo]s?\b))|"
+          rf"vou[ ]+{WHOM}(?:entregar|mandar|enviar|avisar|trazer|voltar|retornar|responder|terminar|concluir|fechar|publicar)|"
+          r"(?:entregar|mandar|enviar|avisar|trar|voltar|retornar|responder|terminar|concluir|fechar|publicar)ei|"
+          r"fica[ ]+pront[oa]|(?:I(?:'ll|’ll|[ ]will)|I(?:'m|’m|[ ]am)[ ]going[ ]to)[ ]+(?!not\b|never\b)\w+")
+NOT_MINE = r"(?<!o )(?<!um )(?<!nunca )(?<!se )"  # "o aviso às 9h", "não entrego até"
+PROMISES = [re.compile(rf"\b{NOT_MINE}(?:{I_WILL})\b[^.!?:\n]{{0,60}}?(?<!\w)(?:{AT})[ ]+{HOUR}", re.I),
             re.compile(rf"(?<!\w)(?:at[ée]|antes d)(?:[ ]*[aà]s)?[ ]+{HOUR},?[ ]+(?:eu[ ]+)?(?:te|lhe|vos)[ ]+(?:aviso|entrego|mando|envio|trago|respondo)\b", re.I)]
 NOT_SAID = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`|^[ \t]*[>|][^\n]*$|\"[^\"\n]*\"|“[^”\n]*”", re.S | re.M)
 
@@ -86,7 +90,7 @@ def promises(session):
 
 def clock(moment):
     when = dt.datetime.fromtimestamp(moment)
-    return when.strftime("%H:%M") if when.date() == dt.date.today() else when.strftime("%Y-%m-%d %H:%M")
+    return when.strftime("%H:%M") if abs(moment - time.time()) <= SOON_SECONDS else when.strftime("%Y-%m-%d %H:%M")
 
 
 def command(*args):
@@ -112,6 +116,8 @@ def times(args):
     now = dt.datetime.now().astimezone()
     when = due(args.by, now)
     left = (when - now).total_seconds()
+    if args.warn is not None and args.warn < 0:
+        raise UsageError("--warn is a number of minutes before the hour")
     return {"due": when.timestamp(), "warn": min(left, args.warn * 60) if args.warn is not None else lead(left)}
 
 
@@ -136,15 +142,20 @@ def move(session, args):
 
 
 def wait(session, args):
-    opened(session, args.id)
-    while True:
-        one = promises(session).get(args.id)
-        if not one:
-            return f"promise {args.id} is closed: nothing to do"
+    one = promises(session).get(args.id)
+    if not one and not any(r["kind"] == "promised" and r["id"] == args.id for r in state.read(session, AGENT)):
+        raise UsageError(f"no promise {args.id} in this session")
+    if one:
+        print(f"waiting for promise {args.id}, by {clock(one['due'])}", flush=True)
+    while one:
         left = one["due"] - one["warn"] - time.time()
         if left <= 0:
             return what_now(args.id, one)
-        time.sleep(min(left, 5))  # read again: it may be closed or moved
+        time.sleep(min(left, 1))  # read again: it may be closed or moved
+        last, one = one, promises(session).get(args.id)
+        if not one and not state.read(session, AGENT):
+            return "The register is gone. " + what_now(args.id, last)
+    return f"promise {args.id} is closed: nothing to do"
 
 
 def done(session, args):
@@ -187,14 +198,19 @@ def handle(event):
             state.add(session, AGENT, "late_asked", id=number)
             return {"decision": "block", "reason": what_now(number, one)}
     asked = {r["due"] for r in state.read(session, AGENT) if r["kind"] == "hour_asked"}
-    for when in told(event.get("last_assistant_message") or "", dt.datetime.now().astimezone()):
-        if when not in asked and not any(abs(one["due"] - when) <= NEAR_SECONDS for one in kept.values()):
-            state.add(session, AGENT, "hour_asked", due=when)
-            return {"decision": "block", "reason": (
-                f"You told a person an hour, {clock(when)}, and nothing will wake you before it. Run {command('add', chr(34) + '<what>' + chr(34), '--by', clock(when))} "
-                "and then the command it prints, in the background. Then end with the same answer. Not a promise of yours? End with the same "
-                "answer: this is asked once for each hour.")}
-    return None
+    hours = [when for when in dict.fromkeys(told(event.get("last_assistant_message") or "", dt.datetime.now().astimezone()))
+             if when not in asked and not any(abs(one["due"] - when) <= NEAR_SECONDS for one in kept.values())]
+    for when in hours:
+        state.add(session, AGENT, "hour_asked", due=when)
+    return {"decision": "block", "reason": ask(hours)} if hours else None
+
+
+def ask(hours):
+    """What a held answer has to do about the hours it told."""
+    names = [dt.datetime.fromtimestamp(when).strftime("%H:%M") for when in hours]
+    runs = " and ".join(command("add", '"<what>"', "--by", name) for name in names)
+    return (f"You told a person an hour, {' and '.join(names)}, and nothing will wake you before it. Run {runs} and then the command each one prints, "
+            "in the background. Then end with the same answer. Not a promise of yours? End with the same answer: this is asked once for each hour.")
 
 
 def main(argv):

@@ -20,7 +20,7 @@ TOOL = os.path.join(ROOT, "promise.py")
 
 
 def at(minutes):
-    return (dt.datetime.now().astimezone() + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+    return (dt.datetime.now().astimezone() + dt.timedelta(minutes=minutes)).isoformat()
 
 
 def hour(minutes, form="%H:%M"):
@@ -60,22 +60,26 @@ class Base(unittest.TestCase):
 
 class Register(Base):
     def test_a_promise_is_kept_and_gives_the_command_that_waits(self):
-        out = self.run_tool("add", "the report of the hours", "--by", hour(60))
+        by = hour(60)  # once: the minute may turn during the test
+        out = self.run_tool("add", "the report of the hours", "--by", by)
         self.assertIn("wait 1", out)
         self.assertIn("background", out)
         out = self.run_tool("list")
         self.assertIn("the report of the hours", out)
-        self.assertIn(hour(60), out)
+        self.assertIn(by, out)
 
     def test_the_forms_of_an_hour(self):
         for n, by in enumerate((hour(60), hour(60, "%Hh%M"), at(60)), 1):
             self.assertIn(f"promise {n}", self.run_tool("add", "x", "--by", by))
+        self.assertIn("--warn", self.run_tool("add", "x", "--by", hour(60), "--warn", "-3", code=2))
         for by in ("25:00", "soon", "", "12:75"):
             self.assertIn("hour", self.run_tool("add", "x", "--by", by, code=2))
 
     def test_an_hour_that_passed_is_refused(self):
-        for by in (hour(-5), at(-5)):
-            self.assertIn("passed", self.run_tool("add", "x", "--by", by, code=2))
+        self.assertIn("passed", self.run_tool("add", "x", "--by", at(-5), code=2))
+        r = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r}); import promise, datetime as dt; "
+                            "promise.due('17:55', dt.datetime(2026, 5, 4, 18, 0).astimezone())"], capture_output=True, text=True)
+        self.assertIn("UsageError: 17:55 passed", r.stderr)
 
     def test_an_hour_after_midnight_is_the_next_day(self):
         r = subprocess.run([sys.executable, "-I", "-c", f"import sys; sys.path.insert(0, {ROOT!r}); import promise, datetime as dt; "
@@ -123,8 +127,25 @@ class Wait(Base):
     def test_a_promise_that_is_closed_ends_the_wait_with_nothing_to_do(self):
         self.run_tool("add", "the report", "--by", hour(60))
         p = subprocess.Popen([sys.executable, "-I", TOOL, "wait", "1"], stdout=subprocess.PIPE, text=True, env=self.env)
+        self.addCleanup(p.kill)
+        self.assertIn("waiting", p.stdout.readline())  # it runs: only now the promise closes
         self.run_tool("done", "1")
         self.assertIn("nothing to do", p.communicate(timeout=15)[0])
+        self.assertIn("nothing to do", self.run_tool("wait", "1"))  # closed before the wait began
+
+    def test_a_register_that_is_gone_does_not_end_the_wait_in_silence(self):
+        self.run_tool("add", "the report", "--by", hour(60))
+        p = subprocess.Popen([sys.executable, "-I", TOOL, "wait", "1"], stdout=subprocess.PIPE, text=True, env=self.env)
+        self.addCleanup(p.kill)
+        p.stdout.readline()
+        folder = os.path.join(self.dir, "state", "agents")
+        os.remove(os.path.join(folder, os.listdir(folder)[0]))
+        self.assertRegex(p.communicate(timeout=15)[0], "(?s)register is gone.*the report")
+
+    def test_promises_made_at_once_have_each_a_number(self):
+        procs = [subprocess.Popen([sys.executable, "-I", TOOL, "add", f"x{n}", "--by", hour(60)], stdout=subprocess.PIPE, text=True, env=self.env) for n in range(8)]
+        numbers = {p.communicate(timeout=20)[0].split(":")[0] for p in procs}
+        self.assertEqual(len(numbers), 8)
 
     def test_a_promise_that_moves_is_waited_until_the_new_hour(self):
         self.run_tool("add", "the report", "--by", at(0.05), "--warn", "0")
@@ -138,13 +159,35 @@ class Stop(Base):
     def test_an_hour_promised_with_no_register_is_asked_once(self):
         for n, text in enumerate(("Te aviso até {0}.", "Entrego o relatório às {0}.", "Volto com o número antes das {0}", "Fecho isso até as {1}.",
                                   "Até {0} eu te mando o resumo.", "Fica pronto até {0}.", "I'll send it by {0}.", "I will report back at {0}.",
-                                  "> a quote\n\nTe aviso até {0}.", "| a | b |\n|---|---|\n| 1 | 2 |\n\nTe aviso até {0}.", "`x` e \"y\". Te aviso até {0}.")):
+                                  "Vou te entregar até as {0}.", "Entregarei até as {0}.", "Vou mandar o resumo às {0}", "I'm going to send it by {0}.",
+                                  "Retorno às {0}.", "Envio o relatório até {0}.", "> a quote\n\nTe aviso até {0}.", "| a | b |\n|---|---|\n| 1 | 2 |\n\nTe aviso até {0}.", "`x` e \"y\". Te aviso até {0}.")):
             with self.subTest(text):
-                said = text.format(hour(90), hour(90, "%Hh%M"))
+                when = dt.datetime.now() + dt.timedelta(minutes=90)
+                said = text.format(when.strftime("%H:%M"), when.strftime("%Hh%M"))
                 why = self.stop(said, session=f"p{n}")
                 self.assertIn("add", why)
-                self.assertIn(hour(90), why)
+                self.assertIn(when.strftime("%H:%M"), why)
                 self.assertEqual(self.stop(said, session=f"p{n}"), "")
+
+    def test_two_hours_of_one_answer_are_asked_together(self):
+        a, b, c, d = (hour(m) for m in (90, 150, 200, 240))
+        said = f"Te aviso até {a}. Entrego o resto às {b}."
+        why = self.stop(said)
+        self.assertIn(a, why)
+        self.assertIn(b, why)
+        self.assertEqual(self.stop(said), "")
+        self.run_tool("add", "a", "--by", c)
+        why = self.stop(f"Te aviso até {c}. Entrego às {d}.")
+        self.assertNotIn(c, why)
+        self.assertIn(d, why)
+
+    def test_the_command_it_asks_for_runs_over_midnight(self):
+        r = subprocess.run([sys.executable, "-I", "-c", f"""import sys; sys.path.insert(0, {ROOT!r}); import promise, datetime as dt, shlex
+now = dt.datetime(2026, 5, 4, 23, 50).astimezone()
+when = next(promise.told("Te aviso até 00:20.", now))
+words = shlex.split(promise.ask([when]).split("Run ")[1].split(" and then")[0])
+print(words[words.index("--by") + 1], promise.due(words[words.index("--by") + 1], now).timestamp() == when)"""], capture_output=True, text=True)
+        self.assertEqual(r.stdout.split(), ["00:20", "True"], r.stderr)
 
     def test_a_registered_hour_ends_in_silence(self):
         self.run_tool("add", "the report", "--by", hour(90))
@@ -152,11 +195,13 @@ class Stop(Base):
         self.assertTrue(self.stop(f"Te aviso até {hour(150)}."))
 
     def test_an_hour_that_is_no_promise_ends_in_silence(self):
-        for text in ("A janela renova às {0}.", "A reunião vai até {0}.", "O aviso das {0} já saiu.", "O aviso às {0} já saiu.", "Teto de cota até {0}: 58%.", "> Te aviso até {0}.", "`te aviso até {0}`",
-                     "```\nTe aviso até {0}\n```", "| Te aviso até {0} | x |", "Não entrego até {0}.", "Você me avisa até {0}?", "Te aviso quando fechar.",
-                     "O programa roda às {0}. Te aviso.", "Ele disse: \"te aviso até {0}\".", "The job runs at {0}."):
+        for n, text in enumerate(("A janela renova às {0}.", "A reunião vai até {0}.", "O aviso das {0} já saiu.", "O aviso às {0} já saiu.", "Aviso: a janela de manutenção começa às {0}.", "Retorno da cota: às {0}.",
+                     "Retorno da cota às {0}.", "Envio do relatório até {0}.", "I will not finish by {0}.", "I'll never send it by {0}.", "Não vou entregar até {0}.", "Nunca entrego até {0}.",
+                     "I will send it by {0} pm.", "Teto de cota até {0}: 58%.", "> Te aviso até {0}.", "`te aviso até {0}`",
+                     "```\nTe aviso até {0}\n```", "| Te aviso até {0} | x |", "Não entrego até {0}.", "Você me avisa até {0}?", "Entrego até {0}?", "Te aviso quando fechar.",
+                     "O programa roda às {0}. Te aviso.", "Ele disse: \"te aviso até {0}\".", "The job runs at {0}.")):
             with self.subTest(text):
-                self.assertEqual(self.stop(text.format(hour(90))), "")
+                self.assertEqual(self.stop(text.format(hour(90)), session=f"n{n}"), "")
 
     def test_an_hour_that_passed_or_is_far_is_no_new_promise(self):
         for minutes in (-30, -120):
