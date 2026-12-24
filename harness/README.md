@@ -72,9 +72,36 @@ your machine first.
 `prompt_log.py` writes each prompt of the owner, with common secret shapes removed, to a private file
 outside the repository (`$SKILLS_STATE_DIR`, else `$XDG_STATE_HOME/skills-harness`, else
 `~/.local/state/skills-harness`, file `prompts-<session id>.md`, mode 600), without the agent's help.
-After a context compaction the agent re-reads that file and trusts the original requests over the
-summary. It never blocks and prints nothing; a prompt over 4000 characters is cut. It is a convenience,
+It gives nothing back to the agent: after a compaction, that is the job of the next hook. It never blocks and prints nothing; a prompt over 4000 characters is cut. It is a convenience,
 not an audit log: a pattern list removes common secrets, not every secret.
+
+## Original requests after a compaction (optional, SessionStart)
+
+`original_requests.py` runs after a context compaction (source `compact`), re-reads the conversation on disk and adds to
+the context what the owner asked, oldest first, each request with its time. It writes no copy of the text.
+
+- Only a line that the file marks as written by the owner comes back, with or without a slash command: no scheduled run,
+  automatic notice, compaction summary, tool result, output of a command the owner ran (`! cat page`), message of another agent, or
+  request the owner rewound. A line with no mark (an older CLI, or `/plan <request>`), or with one the hook does not know, stays
+  out, and the last line counts it. The prompt of a headless
+  call (`claude -p`) counts as the owner's. The answers the owner picks in a question of the agent are tool results: they stay out.
+- A request the owner interrupted (Esc) or whose tool call the owner refused comes back with that note. The text of a refusal does not come
+  back: it is a tool result, and a tool can write the same words. A request rewound right before the compaction still comes back, because
+  the tool runs this hook before it writes that the branch changed. So the introduction says that the summary wins about what was called off.
+- What the owner pasted (`<pasted_content>`) comes back with its marks, and the introduction says it is data. A cut never takes the marks away.
+- The file cannot tell the owner from a program that types in the terminal of the session, nor from who writes in the file itself.
+- After `--fork-session` of a session that was already compacted, and in a Codex thread that inherits its start, the older requests are in
+  another file. The hook does not read it, and the last line says that they are missing.
+- It removes the secret shapes of `prompt_log.py`: common ones, not every secret. The word after "the token:" goes even
+  in a sentence, but a word that forbids or limits (never, do not, only) stays. The hook writes no copy, but the tool stores in the
+  conversation what the hook gives back.
+- Up to 9,000 characters in Claude Code and 7,000 in Codex, so the tool does not cut it. The newest requests win, a long one
+  is cut in the middle, and the last line says how many were left out.
+- When the conversation does not open, the agent is told that the hook could not re-read it, and goes on.
+
+In Codex, call the same file from a `SessionStart` hook with the matcher `^compact$`. That format was tested only with
+made-up files, not in a live session. The format of the conversation file is not a stable interface in either tool: a new
+mark shows as a line left out and counted, a new shape as "could not re-read".
 
 ## Skill gates (optional)
 
@@ -266,10 +293,12 @@ The links point into this clone: the branch checked out here is what every sessi
 ```bash
 python3 -I harness/tests/test_guard.py     # every block and pass case; the last line prints the counts
 python3 -I harness/tests/test_prompt_log.py
+python3 -I harness/tests/test_original_requests.py
 for t in entry_gate steps exit_gate merge_gate skill_reminder shell_words; do python3 -I harness/tests/test_$t.py; done
 python3 -I tools/test-merge-pr.py && python3 -I tools/test-brief.py
 ```
 
 Source: https://code.claude.com/docs/en/hooks (PreToolUse, exit code 2), checked 2026-12-09. Skill gates (agent_id in PreToolUse,
 permissionDecision, UserPromptExpansion, SubagentStart, SubagentStop), checked 2026-12-21, CLI 2.1.354. Matcher rules and the
-name of the tool that launches a subagent (`Agent`), checked 2026-12-22 in a session of CLI 2.1.355.
+name of the tool that launches a subagent (`Agent`), checked 2026-12-22 in a session of CLI 2.1.355. SessionStart after a
+compaction, checked 2026-12-23 in a session of CLI 2.1.357; for Codex, https://developers.openai.com/codex/hooks, read the same day.

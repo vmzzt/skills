@@ -43,8 +43,33 @@ permissões do agente.
 
 `prompt_log.py` grava cada pedido do dono, sem os formatos comuns de segredo, num arquivo privado fora do
 repositório (`$SKILLS_STATE_DIR`, ou `$XDG_STATE_HOME/skills-harness`, ou `~/.local/state/skills-harness`),
-sem depender do agente. Depois de uma compactação de contexto, o agente relê esse arquivo e confia nos
-pedidos originais mais que no resumo. Nunca bloqueia e não imprime nada.
+sem depender do agente. Ele não devolve nada ao agente: depois de uma compactação, isso é
+trabalho do próximo gancho. Nunca bloqueia e não imprime nada.
+
+## Pedidos originais depois da compactação (opcional, SessionStart)
+
+`original_requests.py` roda depois de uma compactação de contexto (fonte `compact`), relê a conversa em disco e devolve ao
+agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava cópia do texto.
+
+- Só volta a linha que o arquivo marca como escrita pelo dono, com ou sem comando de barra: disparo agendado, aviso automático,
+  resumo da compactação, resultado de ferramenta, saída de comando que o dono rodou (`! cat página`), mensagem de outro agente e pedido que o dono desfez ficam fora. Linha sem
+  marca (CLI antigo, ou `/plan <pedido>`), ou com marca que o gancho não conhece, fica fora, e a última linha conta. O pedido de uma chamada sem
+  tela (`claude -p`) conta como do dono. A resposta escolhida numa pergunta do agente é resultado de ferramenta: fica fora.
+- O pedido que o dono interrompeu (Esc), ou em que recusou uma ferramenta, volta com essa nota. O texto da recusa não volta: é
+  resultado de ferramenta, e uma ferramenta pode escrever as mesmas palavras. O pedido desfeito logo antes da compactação ainda volta,
+  porque o gancho roda antes de a conversa registrar a troca de ramo. Por isso a introdução diz que, sobre o que foi cancelado, vale o resumo.
+- O que o dono colou (`<pasted_content>`) volta com as marcas, e a introdução diz que é dado. O corte nunca tira as marcas.
+- O arquivo não distingue o dono de um programa que digita no terminal da sessão, nem de quem escreve no próprio arquivo.
+- Depois de `--fork-session` numa sessão já compactada, e numa thread do Codex que herda o começo, os pedidos antigos ficam em outro
+  arquivo. O gancho não lê esse arquivo, e a última linha avisa que eles faltam.
+- Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos. A palavra depois de "a senha:" sai até
+  numa frase, mas a que proíbe ou limita (nunca, não, só) fica. O gancho não grava cópia, mas a ferramenta guarda na conversa o que ele devolve.
+- Até 9.000 caracteres no Claude Code e 7.000 no Codex, para a ferramenta não cortar. Os mais novos têm preferência, um pedido
+  longo é cortado no meio, e a última linha diz quantos ficaram de fora.
+- Quando a conversa não abre, o agente recebe o aviso de que o gancho não conseguiu reler, e segue.
+
+No Codex, chame o mesmo arquivo num gancho `SessionStart` com o matcher `^compact$`. Esse formato foi testado só com arquivo
+inventado, não numa sessão real. O formato da conversa em disco não é uma interface estável em nenhuma das duas ferramentas.
 
 ## Travas de skill (opcional)
 

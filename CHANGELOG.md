@@ -11,6 +11,17 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
   skill in the last 4 hours; `rounds` holds the review of a fourth head without a written reason. `rounds` needs `SendMessage` in the matcher of
   the entry gate (`harness/settings.example.json`).
 
+### Added (original requests after a compaction)
+
+- `harness/original_requests.py`, an optional SessionStart hook: after a compaction it re-reads the conversation on disk and
+  gives the agent the owner's own requests back, oldest first, without common secret shapes, within the limit of the tool. A request
+  the owner interrupted has that note, and a pasted text keeps its marks. It writes no copy. `START.md` names it in place of `prompt_log.py`, which only stores.
+
+### Changed (secret shapes of the two prompt hooks)
+
+- `harness/prompt_log.py` and `harness/original_requests.py` also remove `DB_PASSWORD=`, a secret in JSON, `senha:`, `--password x`, the password of an
+  address, JWT, `Basic`, and the keys of four more services.
+
 ### Added (the date told to a person, and the size of a second check)
 
 - `plan-and-execute/scripts/quote.py`: the date of one card or one review, in at most 3 lines (work, slack with its reason,

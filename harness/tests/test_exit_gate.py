@@ -157,13 +157,13 @@ class Settings(unittest.TestCase):
         self.assertLessEqual({
             ("PreToolUse", ENTRY_TOOLS, "entry_gate.py"),
             ("PreToolUse", "Bash", "merge_gate.py"), ("UserPromptExpansion", "", "entry_gate.py"),
-            ("SubagentStop", "", "exit_gate.py"), ("SubagentStart", "", "skill_reminder.py"),
+            ("SessionStart", "compact", "original_requests.py"), ("SubagentStop", "", "exit_gate.py"), ("SubagentStart", "", "skill_reminder.py"),
             ("UserPromptSubmit", "", "skill_reminder.py")}, wired)
         self.assertNotIn("Stop", hooks)
         # review 2, finding 1: a file that is not there must not stop every tool call
         gates = [h["command"] for ms in hooks.values() for m in ms for h in m["hooks"]
                  if not re.search("guard|prompt_log", h["command"])]
-        self.assertEqual(len(gates), 6)
+        self.assertEqual(len(gates), 7)
         for command in gates:
             r = subprocess.run(["sh", "-c", command], input="{}", capture_output=True, text=True,
                                env={"PATH": os.environ["PATH"], "HOME": "/nonexistent"})
