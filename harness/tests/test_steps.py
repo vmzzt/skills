@@ -259,6 +259,96 @@ class Text(Base):
         self.assertEqual(self.send(), "")
 
 
+class Draft(Base):
+    """A message to a person is measured against the limits of the house: size, format and forbidden words."""
+    CHAT = {"tools": ["mcp__chat__*"], "max_chars": 40, "max_lines": 2, "no_format": ["list", "dash"], "forbidden": ["synergy", "deep dive"]}
+
+    def setUp(self):
+        super().setUp()
+        self.limit(self.CHAT)
+
+    def limit(self, *limits, **steps):
+        self.configure(steps={"draft": True, "draft_limits": list(limits), **steps})
+
+    def send(self, message, tool=SLACK, **who):
+        return self.call(tool, {"channel": "C1", "message": message} if isinstance(message, str) else message, cwd=self.plain, **who)
+
+    def test_each_limit_is_measured_and_named(self):
+        for text, words in (("a" * 41, ("41", "40")), ("a\nb\nc", ("3 lines", "2")), ("- one", ("list",)), ("1. one", ("list",)), ("so \u2014 it", ("dash",)),
+                            ("Synergy now", ("synergy",)), ("a DEEP  dive", ("deep dive",))):
+            with self.subTest(text):
+                why = self.send(text, session=text)  # a session of its own: after 4 refusals a session is let go
+                for word in words:
+                    self.assertIn(word, why)
+        why = self.send("- synergy " + "a" * 40, session="all")
+        self.assertTrue(all(w in why for w in ("50", "list", "synergy")), why)
+
+    def test_a_draft_inside_the_limits_passes(self):
+        for text in ("a" * 40, "a\nb", "a-b, 2-3 days", "synergyx and deepdive", "1.5 hours", "**bold** is not in the limits"):
+            self.assertEqual(self.send(text, session=text), "", text)
+
+    def test_every_format_that_can_be_named(self):
+        for name, text in (("dash", "a \u2013 b"), ("heading", "# Title"), ("table", "| a | b |"), ("list", "* one"), ("bold", "so **bold**"), ("bold", "so *bold* now"),
+                           ("code", "```\nx\n```"), ("emoji", "done \U0001f389")):
+            self.limit({"tools": ["*"], "no_format": [name]})
+            self.assertIn(name, self.send(text, session=name + text), text)
+            self.assertEqual(self.send("plain words, 3 * 4 * 5 = 60", session=name + text), "")
+
+    def test_the_first_line_of_limits_that_names_the_tool_counts(self):
+        self.limit({"tools": ["mcp__mail__*"], "max_chars": 100}, self.CHAT, {"tools": ["*"], "max_chars": 5})
+        self.assertEqual(self.send("a" * 90, tool="mcp__mail__create_draft"), "")
+        self.assertIn("40", self.send("a" * 90))
+        self.assertIn("limit is 5", self.send("a" * 90, tool="mcp__other__send_message", session="s2"))
+
+    def test_a_tool_with_no_limits_and_one_that_reads_are_not_measured(self):
+        self.assertEqual(self.send("a" * 90, tool="mcp__mail__create_draft"), "")
+        self.assertEqual(self.send("a" * 90, tool="mcp__chat__search_send_message"), "")
+        self.limit()
+        self.assertEqual(self.send("a" * 90), "")
+        self.limit(self.CHAT, draft=False, rounds=True)  # limits with the switch off
+        self.assertEqual(self.send("a" * 90), "")
+
+    def test_the_same_text_again_goes_and_a_new_one_is_measured(self):
+        self.assertTrue(self.send("a" * 41))
+        self.assertEqual(self.send("a" * 41), "")
+        self.assertTrue(self.send("b" * 41))
+
+    def test_four_refusals_in_10_minutes_and_it_goes(self):
+        for n in range(4):
+            self.assertTrue(self.send("a" * (41 + n)))
+        self.assertEqual(self.send("a" * 90), "")
+        self.assertTrue(self.send("a" * 91, later=700))
+
+    def test_the_text_is_found_in_the_fields_of_a_message(self):
+        self.limit({"tools": ["*"], "max_chars": 10})
+        for field in ("message", "text", "body", "content", "comment", "htmlBody", "strange"):
+            self.assertTrue(self.send({"to": "x", field: "a" * 11}, session=field), field)
+        self.assertEqual(self.send({"channel_id": "C" * 30, "message": "short"}), "")
+        self.assertEqual(self.send({"blocks": [1, 2], "n": 3}), "")
+
+    def test_the_writing_skill_is_asked_first_when_both_are_on(self):
+        self.limit(self.CHAT, text=True)
+        self.assertIn("work-communication", self.send("a" * 41))
+        self.skill("work-communication")
+        self.assertIn("40", self.send("a" * 41))
+
+    def test_the_state_keeps_no_text(self):
+        self.send("SECRET-WORDS " * 9)
+        folder = os.path.join(self.dir, "state", "agents")
+        for name in os.listdir(folder):
+            with open(os.path.join(folder, name)) as fh:
+                self.assertNotIn("SECRET", fh.read())
+
+    def test_broken_limits_let_the_message_go_and_say_so(self):
+        for limits in ("x", [1], [{"max_chars": 5}], [{"tools": ["*"], "max_chars": "5"}], [{"tools": ["*"], "no_format": ["colour"]}], [{"tools": ["*"], "forbidden": "x"}],
+                       [{"tools": ["*"], "max_chars": True}], [{"tools": ["*"], "max_char": 5}]):
+            self.configure(steps={"draft": True, "draft_limits": limits})
+            ev = {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": SLACK, "tool_input": {"message": "a" * 90}, "cwd": self.plain}
+            r = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(ev), capture_output=True, text=True, env=self.env)
+            self.assertIn("not checked", r.stdout, limits)
+            self.assertNotIn("deny", r.stdout)
+
+
 class Rounds(Base):
     """E3: a review of a new head, on a pull request with 3 reviewed heads, waits for its written reason."""
 
@@ -459,7 +549,7 @@ class Switches(Base):
     def test_each_step_has_its_own_switch_and_all_are_off_by_default(self):
         with open(os.path.join(ROOT, "skill-gate.example.json")) as fh:
             self.assertEqual({k: v for k, v in json.load(fh)["steps"].items() if isinstance(v, bool)},
-                             {"publish": False, "text": False, "rounds": False, "promise": False})
+                             {"publish": False, "text": False, "rounds": False, "promise": False, "draft": False})
         for n, on in enumerate((None, "publish", "text", "rounds")):
             os.environ["SKILLS_STATE_DIR"] = os.path.join(self.dir, f"state{n}")
             self.configure(steps=self.ON)

@@ -4,6 +4,11 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 
 ## [Unreleased]
 
+### Added (a draft measured before a person reads it)
+
+- `draft`, one more switch of `steps`, off by default: a message to a person is measured against the limits the house wrote for that tool in
+  `draft_limits` (characters, lines, format, forbidden words). The repository has no limit of its own.
+
 ### Added (an hour promised to a person)
 
 - `harness/promise.py`: a register of the hours an agent promises. `wait`, run in the background, ends before the hour and wakes the session to tell

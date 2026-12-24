@@ -3,6 +3,8 @@
   publish  the main session that changed a repository hears once per task, at `git push` or `gh pr create`, which skills of
            its lane it did not call. A subagent hears it when it stops (exit_gate.py), with the same chain.
   text     a tool that writes to a person waits for a writing skill of the last FRESH_SECONDS.
+  draft    a message to a person is measured against `draft_limits`, the limits the house wrote for that tool: size, lines, format,
+           forbidden words. The same text again goes: who repeats it decided.
   rounds   a message that asks an agent to review a new head of a pull request with MAX_HEADS reviewed heads waits for a line
            `Round reason: <why>`. Skill `review` has two rounds and a last confirmation, no more.
 
@@ -33,6 +35,12 @@ REMOTE_URL = re.compile(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", re.M)
 ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
 ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|delta|revis\w+|rodada|leitura)\b", re.I)
 REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
+DRAFT_KEYS = {"tools", "max_chars", "max_lines", "no_format", "forbidden"}
+DRAFT_FIELDS = ("message", "text", "body", "content", "comment", "htmlBody", "html_body")
+FORMATS = {"dash": re.compile(r"[\u2013\u2014]"), "heading": re.compile(r"^#{1,6} ", re.M), "table": re.compile(r"^[ \t]*\|.*\|", re.M),
+           "list": re.compile(r"^[ \t]*(?:[-*\u2022]|\d{1,3}[.)])[ \t]", re.M), "bold": re.compile(r"(?<![\w*])\*\*?[^*\s][^*\n]{0,400}\*"),
+           "code": re.compile(r"```"), "emoji": re.compile("[\U0001f300-\U0001faff\u2600-\u27bf]")}
+DRAFT_SECONDS, DRAFT_ROUNDS = 600, 4
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
 FILE_OPTIONS = {"-F", "--body-file", "--field", "--input"}
@@ -146,6 +154,53 @@ def unwritten(event, rules, now):
             + " with the Skill tool, check the text against it, then repeat this call.")
 
 
+# --- draft ------------------------------------------------------------------------------------------
+def limits_of(tool, rules):
+    """The limits of the house for a tool: the first of `draft_limits` that names it, None without one."""
+    for one in rules["draft_limits"]:
+        names, words = one["tools"], one.get("forbidden", [])
+        wrong = set(one) - DRAFT_KEYS or not all(isinstance(x, str) for x in [*names, *words]) or isinstance(names, str) or isinstance(words, str)
+        if wrong or set(one.get("no_format", [])) - set(FORMATS) or not all(type(one.get(k, 0)) is int for k in ("max_chars", "max_lines")):
+            raise ValueError("draft_limits")
+    return next((one for one in rules["draft_limits"] if any(fnmatch.fnmatchcase(tool, p) for p in one["tools"])), None)
+
+
+def draft(data):
+    """The text of a message: the field with a name of one, else the longest text of the call."""
+    named = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str)]
+    return max(named or [v for v in data.values() if isinstance(v, str)], key=len, default="")
+
+
+def off_limits(text, limits):
+    """What the draft has outside the limits, each with its measure."""
+    found, lines = [], len(text.strip().splitlines())
+    if limits.get("max_chars") and len(text) > limits["max_chars"]:
+        found.append(f"{len(text)} characters, and the limit is {limits['max_chars']}")
+    if limits.get("max_lines") and lines > limits["max_lines"]:
+        found.append(f"{lines} lines, and the limit is {limits['max_lines']}")
+    found += [f"format: {name}" for name in limits.get("no_format", []) if FORMATS[name].search(text)]
+    flat = " ".join(text.split())
+    found += [f'forbidden: "{word}"' for word in limits.get("forbidden", []) if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", flat, re.I)]
+    return found
+
+
+def unmeasured(event, rules, now):
+    session, agent = state.who(event)
+    limits = limits_of(event["tool_name"], rules)
+    text = draft(event["tool_input"])
+    found = off_limits(text, limits) if limits else []
+    if not found:
+        return ""
+    held = [r for r in state.read(session, agent) if r["kind"] == "draft_asked" and r.get("at", 0) > now - DRAFT_SECONDS]
+    key = hashlib.sha256(text.encode("utf-8", "replace")).hexdigest()[:16]
+    if len(held) >= DRAFT_ROUNDS:
+        return ""
+    if not asked(session, agent, "draft_asked", now, 1, key=key):
+        return ""
+    return ("A person will read this, and it is outside the limits of the house: " + "; ".join(found) + ". Write it again inside them, then repeat "
+            "the call. If the person asked for it this way, repeat the same text: it goes.")
+
+
 # --- rounds -----------------------------------------------------------------------------------------
 def origin(folder, hops=3):
     """owner/name of the repository that holds `folder`, "" when it has no such remote. A clone of a clone of this machine
@@ -247,5 +302,7 @@ def missed(event, rules, now):
     if tool in ("Agent", "Task", "SendMessage"):
         why = extra_round(event, now) if rules["rounds"] else ""
     else:
-        why = unwritten(event, rules, now) if rules["text"] and is_message(tool, rules) else ""
+        message = (rules["text"] or rules["draft"]) and is_message(tool, rules)
+        why = unwritten(event, rules, now) if message and rules["text"] else ""
+        why = why or (unmeasured(event, rules, now) if message and rules["draft"] else "")
     return "" if why and is_ignored(event.get("cwd") or "/") else why

@@ -3,7 +3,7 @@
 `<state>/agents/<session>.<agent>.jsonl` (agent "main" for the main session), mode 0600, one JSON
 record per line: skill (name, and the risk and review-round words of its arguments), edit, commit,
 denied, gave_up, exit_block, of the ready card ready, asked, held, let_go (readiness.py), and of the steps
-card, publish_asked, text_asked, round_asked, reviewed, verdict (steps.py). Fixed words, times, the number of a pull request, a hash of its
+card, publish_asked, text_asked, draft_asked, round_asked, reviewed, verdict (steps.py). Fixed words, times, the number of a pull request, a hash of its
 repository and the start of its heads: never a path, a command or a text, but for the one line of a promise (promise.py). A record is one O_APPEND write; what is read first and written after
 (the rounds of refuse()) takes the lock of the file. <state> is $SKILLS_STATE_DIR, else
 $XDG_STATE_HOME/skills-harness, else ~/.local/state/skills-harness, as in prompt_log.py. A file with no
@@ -192,7 +192,7 @@ def ready_rules():
     return configured(read, None)
 
 
-STEP_SWITCHES = ("publish", "text", "rounds", "promise")
+STEP_SWITCHES = ("publish", "text", "rounds", "promise", "draft")
 STEP_LISTS = ("text_tools", "text_skills")
 
 
@@ -203,7 +203,8 @@ def step_rules():
         with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "skill-gate.example.json"), encoding="utf-8") as fh:
             rules = {**json.load(fh)["steps"], **rules}
         if not all(isinstance(rules[k], bool) for k in STEP_SWITCHES) or not all(
-                isinstance(rules[k], list) and all(isinstance(x, str) for x in rules[k]) for k in STEP_LISTS):
+                isinstance(rules[k], list) and all(isinstance(x, str) for x in rules[k]) for k in STEP_LISTS) or not isinstance(
+                rules["draft_limits"], list):
             raise TypeError
         return rules if any(rules[k] for k in STEP_SWITCHES) else None
     return configured(read, None)

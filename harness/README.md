@@ -159,7 +159,7 @@ reminder for a session that starts there. Use it to install in steps.
 
 **State.** One small append-only file per agent, `<state>/agents/<session>.<agent>.jsonl` (mode 600; same
 state folder as the prompt log). It holds skill names, a risk code and the words edit, commit, denied,
-gave_up, exit_block, ready, asked, held, let_go, card, publish_asked, text_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
+gave_up, exit_block, ready, asked, held, let_go, card, publish_asked, text_asked, draft_asked, round_asked, reviewed, verdict, with a time, the number of a reviewed pull
 request, a hash of its repository (a guess of the name can be checked against it), the first 12 characters of its heads, the names of the six fields, a document extension of the
 configuration, `not checked` or the hash of a question or of the name of a decision; never a path, a command or a text, but for the line of a promise (below). A file with no new
 record for 7 days is deleted.
@@ -228,6 +228,7 @@ requests got a fourth review round, and `review` has two and a confirmation.
 |---|---|---|---|
 | `publish` | which skills of its lane the main session, or a subagent of the task, did not call | at `git push` or `gh pr create`, when the task changed a repository | after 1 answer, once per task |
 | `text` | a writing skill (`text_skills`) of the last 4 hours | at a tool of `text_tools`: a message to a person or its draft | after 2 refusals, until the 4 hours end |
+| `draft` | the limits of the house for that tool (`draft_limits`) | at a message to a person whose text is outside them | when the same text comes again; after 4 refusals in 10 minutes |
 | `rounds` | a line `Round reason: <why>` | at a message to an agent that asks for the review of a new head of a pull request with 3 reviewed heads | after 2 refusals |
 
 Turn each one on in `~/.config/skills-repo/skill-gate.json`: `{"steps": {"publish": true, "text": true, "rounds": true}}`. A list you
@@ -238,6 +239,16 @@ leave out is the one of `harness/skill-gate.example.json`. `rounds` needs `SendM
   arguments of the entry skill; without one the smallest chain (R0) is asked. A skill called in the last 4 hours counts for the next task, and
   a card that `ready.py check` passes counts as `task-intake`, with the ready card on or off. A dry run, the removal of a branch, a task that changed nothing, a review round and a house entry
   skill pass.
+- **`draft`** measures only what the house wrote. No limit is on by itself, and none is in this repository:
+
+  ```json
+  {"steps": {"draft": true, "draft_limits": [
+    {"tools": ["mcp__*chat*"], "max_chars": 600, "max_lines": 8, "no_format": ["heading", "table"], "forbidden": ["synergy"]}]}}
+  ```
+
+  The first line whose `tools` names the tool counts. Formats: `dash`, `heading`, `table`, `list`, `bold`, `code`, `emoji`. A forbidden word is whole and
+  in any case. Counted on 396 real drafts: the median has 471 characters, 168 pass 600, 168 have a list and 61 have bold. So a limit copied from
+  somewhere else stops half of the messages: count yours first. A text written by a Bash command is not measured.
 - **`rounds`** counts the heads whose verdict (`Head: <40 hex>`) an agent posted with `gh pr review` or `gh api .../reviews` on this
   machine. It asks GitHub nothing. The head it asks for is the end of a range or the hash after the word
   "head", so a base or a merge commit counts for nothing. A message that names two pull requests, a head already reviewed or no full head passes.

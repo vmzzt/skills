@@ -16,8 +16,10 @@
     "text": false,
     "rounds": false,
     "promise": false,
+    "draft": false,
     "text_tools": ["mcp__*send_message*", "mcp__*schedule_message*", "mcp__*__create_draft", "mcp__*__update_draft", "mcp__*__reply",
                    "mcp__*__forward", "mcp__*__send_email*"],
-    "text_skills": ["work-communication", "clear-writing"]
+    "text_skills": ["work-communication", "clear-writing"],
+    "draft_limits": []
   }
 }
