@@ -61,7 +61,8 @@ agente o que o dono pediu, do mais antigo ao mais novo, com a hora. Não grava c
 - O que o dono colou (`<pasted_content>`) volta com as marcas, e a introdução diz que é dado. O corte nunca tira as marcas.
 - O arquivo não distingue o dono de um programa que digita no terminal da sessão, nem de quem escreve no próprio arquivo. Por isso, a
   sessão que digita em outra abre o texto com `[agente <nome>]` (ou `[agent <name>]`): esse texto fica fora, e a última linha conta.
-  A marca só tira. O que o dono escreve na mesma mensagem fica fora junto.
+  A marca só tira. O que o dono escreve depois dela na mesma mensagem fica fora junto, e um comando com barra não leva a marca.
+  O aviso longo, que a ferramenta grava como colado, é visto; o aviso colado com palavras do dono em volta é um pedido.
 - Depois de `--fork-session` numa sessão já compactada, e numa thread do Codex que herda o começo, os pedidos antigos ficam em outro
   arquivo. O gancho não lê esse arquivo, e a última linha avisa que eles faltam.
 - Tira os formatos de segredo do `prompt_log.py`: os comuns, não todos. A palavra depois de "a senha:" sai até

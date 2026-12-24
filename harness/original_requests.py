@@ -169,7 +169,7 @@ def way_back(place, parents, leaf):
 def claude_requests(lines):
     """(the requests on the way from the last line back to the first, whether that is the start of the conversation). A branch the
     owner rewound is not on the way. The fork of a compacted session begins at the boundary, which has no root in the file."""
-    place, parents, said, stops, leaf = {}, [], {}, {}, -1
+    place, parents, said, queued, stops, leaf = {}, [], {}, set(), {}, -1
     for line in lines:
         ids = link(line)
         if not ids:
@@ -179,18 +179,29 @@ def claude_requests(lines):
         request, stop = claude_request(line), claude_stop(line)
         if request:
             said[leaf] = request
+            if b'"queued_command"' in line:
+                queued.add(leaf)
         if stop:
             stops[leaf] = stop
     if not parents:
         raise ValueError("no line of a conversation")
     way, whole = way_back(place, parents, leaf)
-    found = []
+    found, aside = [], []  # aside: notices that came in the middle of the work on a request, which a stop is not about
     for i in sorted(way):
         if i in said:
-            found.append((*said[i], []))
+            (aside if i in queued and is_notice(said[i][1]) else found).append((*said[i], []))
         elif i in stops:
             mark_last(found, stops[i])
-    return found, whole
+    return found + aside, whole
+
+
+def is_notice(text):
+    """True for a text of another session: it opens with the mark, or it is all pasted and the pasted text opens with it (the tool
+    stores a long text that is typed fast as pasted). A pasted notice with words of the owner around it is a request."""
+    if not text:
+        return False
+    runs = [run for run in pieces(text) if run[1].strip()]
+    return bool(runs and AGENT.match(runs[0][1])) and (not runs[0][0] or not any(run[1].strip() for run in runs if not run[0]))
 
 
 def mark_last(requests, stop):
@@ -220,7 +231,8 @@ def codex_requests(lines):
                 gone = sorted({t for t, _ in said})[-event["num_turns"]:]
                 said = [(t, request) for t, request in said if t not in gone]
             elif kind == "turn_aborted" and event.get("reason") == "interrupted":
-                mark_last([request for _, request in said], INTERRUPTED)
+                turns = [t for t, _ in said]
+                mark_last([request for i, (t, request) in enumerate(said) if t not in turns[:i] or not is_notice(request[1])], INTERRUPTED)
             elif kind == "user_message":
                 said.append((turn, (moment(entry["timestamp"]), event["message"], [])))
             elif kind == "item_completed" and item.get("type") == "UserMessage":
@@ -321,15 +333,15 @@ def shorten(text, most):
 
 def report(requests, whole, limit):
     unmarked = sum(text is None for _, text, _ in requests)
-    agents = sum(bool(text and AGENT.match(text)) for _, text, _ in requests)
-    requests = sorted((r for r in requests if r[1] and r[1].strip() and not AGENT.match(r[1])), key=lambda r: r[0])
+    agents = sum(is_notice(text) for _, text, _ in requests)
+    requests = sorted((r for r in requests if r[1] and r[1].strip() and not is_notice(r[1])), key=lambda r: r[0])
     if not requests:
         raise ValueError("no request of a person in it" + ("" if whole else "; it began in another file"))
     notes = ""
     if unmarked:
         notes += f" {unmarked} messages that the conversation does not mark as the owner's were left out too."
     if agents:
-        notes += f" {agents} messages that open with [agent ...] were left out too: another session typed them."
+        notes += f" {agents} messages that open with [agent ...], the mark of another session, were left out too."
     notes += "" if whole else ELSEWHERE
     room, shown = limit - size(INTRO) - size(notes) - 60, []  # 60: the rest of the last line
     for n, (when, text, stops) in enumerate(reversed(requests), 1):

@@ -91,7 +91,8 @@ the context what the owner asked, oldest first, each request with its time. It w
 - What the owner pasted (`<pasted_content>`) comes back with its marks, and the introduction says it is data. A cut never takes the marks away.
 - The file cannot tell the owner from a program that types in the terminal of the session, nor from who writes in the file itself. So a
   session that types in another opens the text with `[agent <name>]` (or `[agente <nome>]`): that text stays out, and the last line counts
-  it. The mark only takes away. Words the owner adds in the same message stay out with it.
+  it. The mark only takes away. Words the owner adds after it in the same message stay out too, and a slash command cannot carry
+  the mark. A long notice that the tool stored as pasted is seen; a pasted notice with words of the owner around it is a request.
 - After `--fork-session` of a session that was already compacted, and in a Codex thread that inherits its start, the older requests are in
   another file. The hook does not read it, and the last line says that they are missing.
 - It removes the secret shapes of `prompt_log.py`: common ones, not every secret. The word after "the token:" goes even

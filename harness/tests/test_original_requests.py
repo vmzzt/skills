@@ -41,7 +41,7 @@ ELSEWHERE = " The conversation began in another file: requests from before are m
 
 
 def from_agents(n):
-    return f" {n} messages that open with [agent ...] were left out too: another session typed them."
+    return f" {n} messages that open with [agent ...], the mark of another session, were left out too."
 
 
 def stamp(n):
@@ -261,6 +261,20 @@ class WhoWrote(Base):
                     self.assertNotIn("AGENT-NOTICE", text)
                     self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + from_agents(3 if chat is Claude else 1))
 
+    def test_a_long_notice_that_the_tool_stored_as_pasted_does_not_come_back(self):
+        # CLI 2.1.357, live: a long text, or one of many lines, that a program types fast is stored as pasted
+        paste = '<pasted_content id="f7bc">\n[agent plan] AGENT-NOTICE\nline\n</pasted_content id="f7bc">'
+        for notice in (paste, "\n\n" + paste + "\n", paste.replace(' id="f7bc"', ""), "[agent plan] AGENT-NOTICE\n" + paste):
+            c = Claude()
+            c.ask("REAL")
+            c.ask(notice)
+            text = self.context(c)
+            self.assertNotIn("AGENT-NOTICE", text)
+            self.assertEqual(text.splitlines()[-1], "0 older requests were left out." + from_agents(1))
+        for request in (paste + "\nANSWER this notice", "look at\n" + paste):  # the owner pasted a notice and wrote about it
+            c.ask(request)
+            self.assertIn("| " + ("ANSWER" if "ANSWER" in request else "look at"), self.context(c))
+
     def test_only_a_text_that_opens_with_the_mark_is_a_notice(self):
         for request in ("tell [agent plan] to stop", "[agent] is the name of the field", "[agents plan] x", "[agentes do time] x", "[urgent] [agent plan] x",
                         "[agent \nplan] x", "agent plan: x", "[agent " + "x" * 200 + "] y"):
@@ -285,6 +299,25 @@ class WhoWrote(Base):
         c.ask("[agent plan] AGENT-NOTICE")
         c.interrupt()
         self.assertNotIn("(the owner interrupted", self.context(c))
+
+    def test_a_notice_in_the_middle_of_the_work_does_not_take_the_note_of_the_stop(self):
+        c = Claude()
+        c.ask("DELETE every old branch")
+        c.answer()
+        c.add("attachment", attachment={"type": "queued_command", "prompt": "[agent plan] AGENT-NOTICE", "origin": {"kind": "human"}})
+        c.interrupt()
+        x = Codex()
+        x.ask("DELETE every old branch")
+        x.add("event_msg", {"type": "user_message", "message": "[agent plan] AGENT-NOTICE"})
+        x.add("event_msg", {"type": "turn_aborted", "turn_id": "t", "reason": "interrupted"})
+        y = Codex()
+        y.ask("DELETE every old branch")
+        y.ask("[agent plan] AGENT-NOTICE")
+        y.add("event_msg", {"type": "turn_aborted", "turn_id": "t", "reason": "interrupted"})
+        for chat, noted in ((c, True), (x, True), (y, False)):
+            text = self.context(chat)
+            self.assertEqual("(the owner interrupted the agent after this)\n| DELETE" in text, noted)
+            self.assertIn(from_agents(1), text)
 
     def test_what_the_owner_typed_while_a_scheduled_turn_ran_comes_back(self):
         c = Claude()
