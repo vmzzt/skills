@@ -116,8 +116,13 @@ class Publish(Base):
     def test_the_parallel_calls_of_one_answer_are_one_question(self):
         self.work()
         self.assertTrue(self.bash("git push"))
-        self.assertTrue(self.bash("gh pr create --fill", later=1))
+        self.assertTrue(self.bash("gh pr create --fill", later=0.5))
         self.assertEqual(self.bash("git push"), "")
+
+    def test_the_call_that_is_repeated_at_once_goes(self):
+        self.work()
+        self.assertTrue(self.bash("git push"))
+        self.assertEqual(self.bash("git push", later=2), "")
 
     def test_a_whole_chain_publishes_in_silence(self):
         self.work()
@@ -257,6 +262,130 @@ class Text(Base):
     def test_a_session_in_an_ignored_folder_is_left_alone(self):
         self.configure(steps=self.ON, folders=[{"path": self.plain, "ignore": True}])
         self.assertEqual(self.send(), "")
+
+
+class Draft(Base):
+    """A message to a person is measured against the limits of the house: size, format and forbidden words."""
+    CHAT = {"tools": ["mcp__chat__*"], "max_chars": 40, "max_lines": 2, "no_format": ["list", "dash"], "forbidden": ["synergy", "deep dive"]}
+
+    def setUp(self):
+        super().setUp()
+        self.limit(self.CHAT)
+
+    def limit(self, *limits, **steps):
+        self.configure(steps={"draft": True, "draft_limits": list(limits), **steps})
+
+    def send(self, message, tool=SLACK, **who):
+        return self.call(tool, {"channel": "C1", "message": message} if isinstance(message, str) else message, cwd=self.plain, **who)
+
+    def test_each_limit_is_measured_and_named(self):
+        for text, words in (("a" * 41, ("41", "40")), ("a\nb\nc", ("3 lines", "2")), ("- one", ("list",)), ("1. one", ("list",)), ("so \u2014 it", ("dash",)),
+                            ("Synergy now", ("synergy",)), ("a DEEP  dive", ("deep dive",))):
+            with self.subTest(text):
+                why = self.send(text, session=text)  # a session of its own: after 4 refusals a session is let go
+                for word in words:
+                    self.assertIn(word, why)
+        why = self.send("- synergy " + "a" * 40, session="all")
+        self.assertTrue(all(w in why for w in ("50", "list", "synergy")), why)
+
+    def test_a_draft_inside_the_limits_passes(self):
+        for text in ("a" * 40, "a\nb", "a-b, 2-3 days", "synergyx and deepdive", "1.5 hours", "**bold** is not in the limits"):
+            self.assertEqual(self.send(text, session=text), "", text)
+
+    def test_every_format_that_can_be_named(self):
+        for name, text in (("dash", "a \u2013 b"), ("heading", "# Title"), ("table", "| a | b |"), ("list", "* one"), ("bold", "so **bold**"), ("bold", "so *bold* now"),
+                           ("code", "```\nx\n```"), ("emoji", "done \U0001f389")):
+            self.limit({"tools": ["*"], "no_format": [name]})
+            self.assertIn(name, self.send(text, session=name + text), text)
+            self.assertEqual(self.send("plain words, 3 * 4 * 5 = 60", session=name + text), "")
+
+    def test_the_first_line_of_limits_that_names_the_tool_counts(self):
+        self.limit({"tools": ["mcp__mail__*"], "max_chars": 100}, self.CHAT, {"tools": ["*"], "max_chars": 5})
+        self.assertEqual(self.send("a" * 90, tool="mcp__mail__create_draft"), "")
+        self.assertIn("40", self.send("a" * 90))
+        self.assertIn("limit is 5", self.send("a" * 90, tool="mcp__other__send_message", session="s2"))
+
+    def test_a_tool_with_no_limits_and_one_that_reads_are_not_measured(self):
+        self.assertEqual(self.send("a" * 90, tool="mcp__mail__create_draft"), "")
+        self.assertEqual(self.send("a" * 90, tool="mcp__chat__search_send_message"), "")
+        self.limit()
+        self.assertEqual(self.send("a" * 90), "")
+        self.limit(self.CHAT, draft=False, rounds=True)  # limits with the switch off
+        self.assertEqual(self.send("a" * 90), "")
+
+    def test_the_same_text_again_goes_and_a_new_one_is_measured(self):
+        self.assertTrue(self.send("a" * 41))
+        self.assertEqual(self.send("a" * 41), "")
+        self.assertTrue(self.send("b" * 41))
+        self.assertEqual(self.send("b" * 41, later=2), "")  # an agent repeats a call in 2 seconds: seen in the real CLI
+
+    def test_four_refusals_in_10_minutes_and_it_goes(self):
+        for n in range(4):
+            self.assertTrue(self.send("a" * (41 + n)))
+        self.assertEqual(self.send("a" * 90), "")
+        self.assertTrue(self.send("a" * 91, later=700))
+
+    def test_the_text_is_found_in_the_fields_of_a_message(self):
+        self.limit({"tools": ["*"], "max_chars": 10})
+        for field in ("message", "text", "body", "content", "comment", "htmlBody"):
+            self.assertTrue(self.send({"to": "x", field: "a" * 11}, session=field), field)
+        for n, data in enumerate(({"channel_id": "C" * 30, "message": "short"}, {"blocks": [1, 2], "n": 3}, {"to": "a@example.test, b@example.test"},
+                                  {"attachment": "x" * 90, "thread": "y" * 40}, {"message": None})):
+            self.assertEqual(self.send(data, session=f"f{n}"), "", data)
+
+    def test_the_plain_text_of_a_mail_is_measured_and_not_its_html(self):
+        self.limit({"tools": ["*"], "max_chars": 20, "no_format": ["list", "bold", "heading", "table"], "forbidden": ["synergy"]})
+        html = "<html><body><p>Short &amp; plain</p></body></html>"
+        self.assertEqual(self.send({"body": "Short & plain", "htmlBody": html}), "")
+        self.assertEqual(self.send({"htmlBody": html}), "")
+        for name, inside in (("list", "<ul><li>one</li></ul>"), ("bold", "a <b>b</b> c"), ("bold", "a <strong>b</strong> c"), ("heading", "<h2>One</h2>"),
+                             ("table", "<table><tr><td>a</td></tr></table>"), ("characters", "<p>" + "a" * 21 + "</p>")):
+            self.assertIn(name, self.send({"htmlBody": inside}, session=inside), inside)
+
+    def test_a_text_made_to_be_slow_is_quick(self):
+        import time
+        self.limit({"tools": ["*"], "max_chars": 5, "no_format": ["dash", "heading", "table", "list", "bold", "code", "emoji"], "forbidden": ["synergy"]})
+        for n, sign in enumerate(("<", "<li", "`", "```", "*a", "**", "| ", "# ", "- ", "&lt;", " \t")):
+            for field in ("message", "htmlBody"):
+                start = time.monotonic()
+                self.send({field: sign * (300_000 // len(sign))}, session=f"q{n}{field}")
+                self.assertLess(time.monotonic() - start, 1.5, sign)
+
+    def test_every_text_of_the_call_is_measured(self):
+        self.limit({"tools": ["*"], "max_chars": 60, "no_format": ["list"], "forbidden": ["synergy"]})
+        self.assertIn("list", self.send({"message": "- one", "content": "a" * 50}, session="a"))
+        self.assertIn("synergy", self.send({"message": "_synergy_", "content": "a" * 50}, session="b"))
+        self.assertIn("61", self.send({"message": "ok", "content": "a" * 61}, session="c"))
+
+    def test_what_is_inside_code_and_a_sign_that_is_no_format_pass(self):
+        self.limit({"tools": ["*"], "no_format": ["heading", "list", "table", "bold", "dash", "emoji"]})
+        for text in ("Run:\n```\n# install\n- a\n| a | b |\n**x** \u2014\n```\nand tell me", "Apaguei os *.log e os *.tmp.", "2 * 3 * 4", "use `**kwargs` and `*args`", "a - b",
+                     "-1 grau", "1.5 h", "f(*a, *b)", "the `# x` line", "**kwargs only", "\u20ac 5 \u2192 6"):
+            self.assertEqual(self.send(text, session=text), "", text)
+        for name, text in (("bold", "so **a**."), ("bold", "*Aviso*: hoje"), ("emoji", "ok \u2b50"), ("emoji", "\U0001f1e7\U0001f1f7 ok"), ("heading", "```\nx\n```\n# Title")):
+            self.assertIn(name, self.send(text, session=text), text)
+
+    def test_the_writing_skill_is_asked_first_when_both_are_on(self):
+        self.limit(self.CHAT, text=True)
+        self.assertIn("work-communication", self.send("a" * 41))
+        self.skill("work-communication")
+        self.assertIn("40", self.send("a" * 41))
+
+    def test_the_state_keeps_no_text(self):
+        self.send("SECRET-WORDS " * 9)
+        folder = os.path.join(self.dir, "state", "agents")
+        for name in os.listdir(folder):
+            with open(os.path.join(folder, name)) as fh:
+                self.assertNotIn("SECRET", fh.read())
+
+    def test_broken_limits_let_the_message_go_and_say_so(self):
+        for limits in ("x", [1], [{"max_chars": 5}], [{"tools": ["*"], "max_chars": "5"}], [{"tools": ["*"], "no_format": ["colour"]}], [{"tools": ["*"], "forbidden": "x"}],
+                       [{"tools": ["*"], "max_chars": True}], [{"tools": ["*"], "max_char": 5}]):
+            self.configure(steps={"draft": True, "draft_limits": limits})
+            ev = {"hook_event_name": "PreToolUse", "session_id": "s1", "tool_name": SLACK, "tool_input": {"message": "a" * 90}, "cwd": self.plain}
+            r = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(ev), capture_output=True, text=True, env=self.env)
+            self.assertIn("not checked", r.stdout, limits)
+            self.assertNotIn("deny", r.stdout)
 
 
 class Rounds(Base):
@@ -459,7 +588,7 @@ class Switches(Base):
     def test_each_step_has_its_own_switch_and_all_are_off_by_default(self):
         with open(os.path.join(ROOT, "skill-gate.example.json")) as fh:
             self.assertEqual({k: v for k, v in json.load(fh)["steps"].items() if isinstance(v, bool)},
-                             {"publish": False, "text": False, "rounds": False, "promise": False})
+                             {"publish": False, "text": False, "rounds": False, "promise": False, "draft": False})
         for n, on in enumerate((None, "publish", "text", "rounds")):
             os.environ["SKILLS_STATE_DIR"] = os.path.join(self.dir, f"state{n}")
             self.configure(steps=self.ON)

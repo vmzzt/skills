@@ -1,8 +1,10 @@
-"""Three steps of the chain that real sessions skip, for entry_gate.py: each is asked at the moment it matters.
+"""Steps of the chain that real sessions skip, for entry_gate.py: each is asked at the moment it matters.
 
   publish  the main session that changed a repository hears once per task, at `git push` or `gh pr create`, which skills of
            its lane it did not call. A subagent hears it when it stops (exit_gate.py), with the same chain.
   text     a tool that writes to a person waits for a writing skill of the last FRESH_SECONDS.
+  draft    a message to a person is measured against `draft_limits`, the limits the house wrote for that tool: size, lines, format,
+           forbidden words. The same text again goes: who repeats it decided.
   rounds   a message that asks an agent to review a new head of a pull request with MAX_HEADS reviewed heads waits for a line
            `Round reason: <why>`. Skill `review` has two rounds and a last confirmation, no more.
 
@@ -20,6 +22,7 @@ import agent_state as state
 from shell_words import commands
 
 FRESH_SECONDS = 4 * 3600  # how long a skill called before still counts: its text is in the context, until a compaction
+PARALLEL_SECONDS = 1  # calls of one answer come together; an agent that repeats a refused call takes 2 seconds or more
 MAX_HEADS = 3  # round 1, round 2, and who asked for a fix confirms it: core/workflow/review/SKILL.md Step 3
 # the head a message asks for: the end of a range, or the hash after the word head. A base or a merge commit is none.
 ASKED_HEAD = re.compile(r"(?:\.\.\.?|\bhead\b[^\n.;,]{0,24}?[\s`:(])`?([0-9a-f]{40})\b", re.I)
@@ -33,6 +36,16 @@ REMOTE_URL = re.compile(r"^[ \t]*url[ \t]*=[ \t]*(\S+)", re.M)
 ON_A_HOST = re.compile(r"(?:://[^/]+/|^[^/:]+:)([\w.-]+/[\w.-]+?)(?:\.git)?/?$")  # an address by https or by ssh
 ASKS_REVIEW = re.compile(r"\b(?:review|re-?read|round|delta|revis\w+|rodada|leitura)\b", re.I)
 REASON = re.compile(r"^[ \t>*_`-]{0,8}Round reason:[ \t*_`]{0,8}\S.{14,}$", re.I | re.M)
+DRAFT_KEYS = {"tools", "max_chars", "max_lines", "no_format", "forbidden"}
+DRAFT_FIELDS, HTML_FIELDS = ("message", "text", "body", "content", "comment"), ("htmlBody", "html_body")
+CODE = re.compile(r"```.*?(?:```|\Z)|`[^`\n]*`", re.S)
+FORMATS = {"dash": re.compile(r"[\u2013\u2014]"), "heading": re.compile(r"^#{1,6} ", re.M), "table": re.compile(r"^[ \t]*\|.*\|", re.M),
+           "list": re.compile(r"^[ \t]*(?:[-*\u2022]|\d{1,3}[.)])[ \t]", re.M),
+           "bold": re.compile(r"(?<![\w*(])\*\*?[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*?(?![\w*])"),
+           "code": re.compile(r"```"), "emoji": re.compile("[\U0001f1e6-\U0001f1ff\U0001f300-\U0001faff\u2600-\u27bf\u2b50\u2b55]")}
+# what the tags of a mail say, in the signs the formats are read by; every other tag is no text
+HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), (r"(?:br|/p|/div)", "\n"))]
+DRAFT_SECONDS, DRAFT_ROUNDS = 600, 4
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
 FILE_OPTIONS = {"-F", "--body-file", "--field", "--input"}
@@ -49,11 +62,11 @@ def option(words, *names):
 
 def asked(session, agent, kind, now, rounds, since=0, key=""):
     """True while the call is refused: `rounds` answers of the agent after `since`, then it goes. The parallel calls of one
-    answer are one round, as in agent_state.refuse."""
+    answer are one round."""
     with state.alone(session, agent):
         before = [r["at"] for r in state.read(session, agent)
                   if r["kind"] == kind and r.get("key", "") == key and r.get("at", 0) >= since]
-        if before and abs(now - before[-1]) < state.ROUND_SECONDS:
+        if before and abs(now - before[-1]) < PARALLEL_SECONDS:
             return True
         if len(before) >= rounds:
             return False
@@ -144,6 +157,60 @@ def unwritten(event, rules, now):
         return ""
     return ("A person will read this. No writing skill was called in the last 4 hours: call " + " or ".join(rules["text_skills"])
             + " with the Skill tool, check the text against it, then repeat this call.")
+
+
+# --- draft ------------------------------------------------------------------------------------------
+def limits_of(tool, rules):
+    """The limits of the house for a tool: the first of `draft_limits` that names it, None without one."""
+    for one in rules["draft_limits"]:
+        names, words = one["tools"], one.get("forbidden", [])
+        wrong = set(one) - DRAFT_KEYS or not all(isinstance(x, str) for x in [*names, *words]) or isinstance(names, str) or isinstance(words, str)
+        if wrong or set(one.get("no_format", [])) - set(FORMATS) or not all(type(one.get(k, 0)) is int for k in ("max_chars", "max_lines")):
+            raise ValueError("draft_limits")
+    return next((one for one in rules["draft_limits"] if any(fnmatch.fnmatchcase(tool, p) for p in one["tools"])), None)
+
+
+def drafts(data):
+    """The texts of a message, each measured alone. The HTML of a mail counts only when it has no plain text."""
+    plain = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str)]
+    return plain or [from_html(data[k]) for k in HTML_FIELDS if isinstance(data.get(k), str)]
+
+
+def from_html(text):
+    import html
+    for rx, sign in HTML:
+        text = rx.sub(sign, text)
+    return html.unescape(re.sub(r"<[^<>]*>", "", text)).strip()
+
+
+def off_limits(text, limits):
+    """What the draft has outside the limits, each with its measure. A sign inside code is no format."""
+    found, lines, words = [], len(text.strip().splitlines()), CODE.sub(" ", text)
+    if limits.get("max_chars") and len(text) > limits["max_chars"]:
+        found.append(f"{len(text)} characters, and the limit is {limits['max_chars']}")
+    if limits.get("max_lines") and lines > limits["max_lines"]:
+        found.append(f"{lines} lines, and the limit is {limits['max_lines']}")
+    found += [f"format: {name}" for name in limits.get("no_format", []) if FORMATS[name].search(text if name == "code" else words)]
+    flat = " ".join(text.split())
+    found += [f'forbidden: "{word}"' for word in limits.get("forbidden", []) if re.search(rf"(?<![^\W_]){re.escape(word)}(?![^\W_])", flat, re.I)]
+    return found
+
+
+def unmeasured(event, rules, now):
+    session, agent = state.who(event)
+    limits = limits_of(event["tool_name"], rules)
+    texts = drafts(event["tool_input"]) if limits else []
+    found = list(dict.fromkeys(what for text in texts for what in off_limits(text, limits)))
+    if not found:
+        return ""
+    held = [r for r in state.read(session, agent) if r["kind"] == "draft_asked" and r.get("at", 0) > now - DRAFT_SECONDS]
+    key = hashlib.sha256("\0".join(texts).encode("utf-8", "replace")).hexdigest()[:16]
+    if len(held) >= DRAFT_ROUNDS:
+        return ""
+    if not asked(session, agent, "draft_asked", now, 1, key=key):
+        return ""
+    return ("A person will read this, and it is outside the limits of the house: " + "; ".join(found) + ". Write it again inside them, then repeat "
+            "the call. If the person asked for it this way, repeat the same text: it goes.")
 
 
 # --- rounds -----------------------------------------------------------------------------------------
@@ -247,5 +314,7 @@ def missed(event, rules, now):
     if tool in ("Agent", "Task", "SendMessage"):
         why = extra_round(event, now) if rules["rounds"] else ""
     else:
-        why = unwritten(event, rules, now) if rules["text"] and is_message(tool, rules) else ""
+        message = (rules["text"] or rules["draft"]) and is_message(tool, rules)
+        why = unwritten(event, rules, now) if message and rules["text"] else ""
+        why = why or (unmeasured(event, rules, now) if message and rules["draft"] else "")
     return "" if why and is_ignored(event.get("cwd") or "/") else why

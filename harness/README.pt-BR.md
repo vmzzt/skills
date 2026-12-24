@@ -130,11 +130,13 @@ Para ligar, ponha `{"ready": {"on": true}}` no arquivo local (pode ser só isso)
 
 ### Passos pulados (desligado por padrão)
 
-Três chaves no bloco `steps` do arquivo local, cada uma com o seu liga e desliga: `{"steps": {"publish": true, "text": true, "rounds": true}}`.
+Chaves no bloco `steps` do arquivo local, cada uma com o seu liga e desliga: `{"steps": {"publish": true, "text": true, "rounds": true}}`.
 
 - `publish`: antes de `git push` ou `gh pr create`, a sessão principal que mudou um repositório ouve, uma vez por tarefa, quais skills
   da pista faltaram. Skill chamada há menos de 4 horas vale, e a chamada por subagente da tarefa também.
 - `text`: mensagem a uma pessoa, ou o rascunho dela, espera uma skill de escrita das últimas 4 horas. Depois de 2 recusas, passa.
+- `draft`: a mensagem a uma pessoa é medida contra os limites que a casa escreveu em `draft_limits`, por ferramenta: letras, linhas, formato e
+  palavra proibida. Sem limite escrito, nada é medido. O mesmo texto repetido passa; depois de 4 recusas em 10 minutos, também.
 - `rounds`: pedir a revisão de um head novo, num PR com 3 heads já revistos, espera a linha `Round reason: <motivo>`. Depois de 2
   recusas, passa. Precisa do `SendMessage` no matcher da trava de entrada (`harness/settings.example.json`).
 
