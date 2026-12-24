@@ -354,6 +354,12 @@ class Draft(Base):
         self.assertEqual(self.send({"body": "<p>run</p><pre># x\n- y</pre>"}, session="pre"), "")
         self.assertIn("list", self.send({"body": "<ul><li>one</li></ul>"}, session="list"))
         self.assertEqual(self.send({"message": "a < b and c > d"}, session="signs"), "")
+        self.limit({"tools": ["*"], "max_chars": 60, "no_format": ["list", "heading", "table", "bold"], "forbidden": ["synergy"]})
+        for text in ("O `<li>` some no celular.", "A tag `<h1>` sumiu.", "The `<table>` and `</table>` tags", "```\n<ul><li>x</li></ul>\n```", "A <li> sumiu da tela",
+                     "Ana <a@b.example.test>", "use <b> here"):
+            self.assertEqual(self.send(text, session=text), "", text)
+        shifted = "\u0130" * 30 + "<style>x</style><p>synergy</p>"  # a letter that grows in lower case
+        self.assertIn("synergy", self.send({"body": shifted}, session="shifted"))
 
     def test_a_text_made_to_be_slow_is_quick(self):
         import time

@@ -44,10 +44,11 @@ FORMATS = {"dash": re.compile(r"[\u2013\u2014]"), "heading": re.compile(r"^#{1,6
            "bold": re.compile(r"(?<![\w*])\*\*[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*(?![\w*])|"
                               r"(?<![\w*(])\*\*?[^*\s](?:[^*\n]{0,400}[^*\s])?\*\*?(?![\w*])"),
            "code": re.compile(r"```"), "emoji": re.compile("[\U0001f1e6-\U0001f1ff\U0001f300-\U0001faff\u2600-\u27bf\u2b50\u2b55]")}
-IS_HTML = re.compile(r"</?(?:html|body|p|div|br|span|a|ul|ol|li|b|strong|i|em|table|pre|style|h[1-6])\b[^<>]*>", re.I)
+# a mail in HTML closes its tags; a message that cites one, in code or not, is no HTML
+IS_HTML = re.compile(r"</(?:html|body|p|div|span|a|ul|ol|li|b|strong|i|em|table|pre|style|h[1-6])>", re.I)
 UNSEEN = ("style", "script", "head")  # tags whose inside no reader sees
 # what the tags of a mail say, in the signs the formats are read by; every other tag is no text
-HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), ("/?pre", "\n```\n"), (r"(?:br|/p|/div)", "\n"))]
+HTML = [(re.compile(rf"<{tag}\b[^<>]*>", re.I), sign) for tag, sign in (("li", "\n- "), (r"h[1-6]", "\n# "), ("table", "\n| |\n"), (r"/?(?:b|strong)", "**"), ("/?pre", "\n```\n"), (r"(?:br|/?p|/?div)", "\n"))]
 DRAFT_SECONDS, DRAFT_ROUNDS = 600, 4
 REVIEW_TEXT = {"-c", "--comment", "-a", "--approve", "-r", "--request-changes", "-b", "--body", "-F", "--body-file"}
 API_WRITES = {"-f", "--raw-field", "-F", "--field", "--input"}
@@ -177,16 +178,17 @@ def limits_of(tool, rules):
 def drafts(data):
     """The texts of a message, each measured alone. The HTML of a mail counts only when it has no plain text."""
     plain = [data[k] for k in DRAFT_FIELDS if isinstance(data.get(k), str) and data[k].strip()]
-    plain = [from_html(text) if IS_HTML.search(text) else text for text in plain]
+    plain = [from_html(text) if IS_HTML.search(CODE.sub(" ", text)) else text for text in plain]
     return plain or [from_html(data[k]) for k in HTML_FIELDS if isinstance(data.get(k), str)]
 
 
 def without(tag, text):
     """The text with no `<tag>...</tag>`. One that never closes stays, and ends the search: a hostile text is read once."""
-    low, kept, at, opened = text.lower(), [], 0, re.compile(rf"<{tag}[\s>]")
-    while (start := opened.search(low, at)) and (end := low.find(f"</{tag}>", start.end())) >= 0:
+    kept, at = [], 0
+    opened, closed = re.compile(rf"<{tag}[\s>]", re.I), re.compile(f"</{tag}>", re.I)
+    while (start := opened.search(text, at)) and (end := closed.search(text, start.end())):
         kept.append(text[at:start.start()])
-        at = end + len(tag) + 3
+        at = end.end()
     return "".join(kept) + text[at:]
 
 
