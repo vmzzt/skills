@@ -212,7 +212,7 @@ Regras para escrever skills: [CONTRACT.pt-BR.md](CONTRACT.pt-BR.md). Princípios
 | `FL` | FL1, FL2, ... | passos do script da linha de chegada | finish-line |
 | `S` | S1, S2, ... | cenários da spec | spec-bdd |
 | `T` | T1, T2, ... | tarefas de um plano | plan-and-execute |
-| `CC-` | CC-1 a CC-17 | regras de código limpo | implement |
+| `CC-` | CC-1 a CC-23 | regras de código limpo | implement |
 | `BUG-` | BUG-1, BUG-2, ... | problemas que o cliente simulado relata | client-sim |
 | `FND-` | FND-1, FND-2, ... | achados de uma revisão | review, secure-review |
 | `ADR-` | ADR-001, ADR-002, ... | registros de decisão | decision-record |

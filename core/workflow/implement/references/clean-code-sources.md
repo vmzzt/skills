@@ -12,6 +12,10 @@ Primary sources only. Each line: what was taken from it.
 - John Ousterhout, *A Philosophy of Software Design*, 2nd ed., Yaknyam Press, 2021. Deep modules,
   "define errors out of existence", comments that describe what is not obvious, critique of
   over-splitting functions (counterweight to rule CC-5).
+- Fabio Akita, "Clean Code pra Agentes de IA", 2026: names an agent finds by search, errors with
+  context, comments with provenance, explicit types, tests an agent runs alone, predictable paths (CC-18 to
+  CC-23). Not taken: "keep every comment the agent writes" (CC-14 wins).
+  https://akitaonrails.com/2026/04/20/clean-code-para-agentes-de-ia/
 - Kent Beck, *Tidy First?*, O'Reilly, 2023. Separate structure changes from behavior changes in
   different commits.
 - Bertrand Meyer, *Object-Oriented Software Construction*, 2nd ed., Prentice Hall, 1997.

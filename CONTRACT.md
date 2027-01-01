@@ -142,7 +142,7 @@ for a stage is profile data (`roles` in `profiles/_template/profile.md`), never 
 | `FL` | FL1, FL2, ... | steps of the finish-line script | finish-line |
 | `S` | S1, S2, ... | scenarios of the spec | spec-bdd |
 | `T` | T1, T2, ... | tasks of a plan | plan-and-execute |
-| `CC-` | CC-1 to CC-17 | clean code rules | implement |
+| `CC-` | CC-1 to CC-23 | clean code rules | implement |
 | `BUG-` | BUG-1, BUG-2, ... | problems the simulated client reports | client-sim |
 | `FND-` | FND-1, FND-2, ... | findings of a review | review, secure-review |
 | `ADR-` | ADR-001, ADR-002, ... | decision records | decision-record |
