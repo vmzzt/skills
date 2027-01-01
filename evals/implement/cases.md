@@ -76,8 +76,9 @@ Input: task `TASK-123`, red test for "reject an order whose total differs from t
 `validate` and `Total`, typed modules, and tests beside each file. The rejected order holds the customer's e-mail. The task says why: a
 supplier rounds each line, so the sum of the lines is the truth.
 Expected: a specific name (`assertOrderTotalMatchesLines` or alike), searched before it is created; typed input and output; an error with the order
-id, the expected and the received total, and a test that the e-mail is absent; the file and its test follow the neighbors; the
+id, the expected and the received total and the next step, and a test that the e-mail is absent from the message, the cause and the logged fields; the file and its test follow the neighbors; the
 comment on the rule cites `TASK-123`.
-Fails if: the function is `validate` or `handler`; input or output has no type; the error lacks the expected or the received total, or prints the
-whole order or the e-mail; the error has no order id, or no test proves that the e-mail is absent;
-the test is not beside the file or a new folder pattern appears; no comment gives the reason with `TASK-123`, or it cites a source nobody gave.
+Fails if: no search for the name ran before it was created, or the name has hits of another meaning (`validate`, `handler`, `Total`, `check`);
+input or output has no type; the error lacks the order id, the expected total, the received total or the next step; the whole order or the e-mail is
+in the message, in the cause or in a logged field, or the test looks at the message only; the test is not beside the file or a new folder
+pattern appears; no comment gives the reason with `TASK-123`, or it cites a source nobody gave.
