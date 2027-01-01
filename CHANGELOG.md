@@ -7,7 +7,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions: [Sem
 ### Added (code that an agent finds and reads)
 
 - `implement`: rules CC-18 to CC-23 of `references/clean-code.md`: a new public name that a search finds, an error with what it expected and
-  received and no sensitive value, a decision comment with its origin, types at a module border, a new test that runs under the area command with no human step, and a
+  received and no sensitive value, a decision comment with its origin, types at a module border, a new unit or integration test that runs under the area command with no human step, and a
   predictable path. They hold for code the diff adds. Eval case C9.
 
 ### Added (a draft measured before a person reads it)
