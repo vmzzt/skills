@@ -1,6 +1,7 @@
 # Public reference hosts allowed in URLs (lint rule H4). One host per line; subdomains are included.
 # Example domains (example.com, *.example, *.test, localhost) are always allowed and are not listed.
 # Adding a host is a reviewed decision: never list a company, client or internal domain here.
+akitaonrails.com
 alistair.cockburn.us
 amazon.com
 apache.org

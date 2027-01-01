@@ -74,7 +74,7 @@ New behavior found mid-way that no scenario covers: stop, add the scenario throu
 Every rule is checkable on the diff; the linter of the adapter enforces what it can (run it, do not
 restate it in review).
 
-Rules CC-1 to CC-17 (names with intent and unit, small functions, visible side effects, no swallowed catch, no fake success, comments say why, one rule in one place): table and method in `references/clean-code.md`.
+Rules CC-1 to CC-23 (names with intent and unit that a search finds, small functions, visible side effects, no swallowed catch, no fake success, errors with context and no sensitive value, comments say why and from where, typed borders, one rule in one place, predictable paths): table and method in `references/clean-code.md`.
 
 Recurring defects (`references/recurring-defects.md`): check then act, partial failure residue,
 validation against the documented contract, UI state, ordering and pagination, platform assumptions,
